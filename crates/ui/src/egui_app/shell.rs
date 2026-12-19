@@ -532,6 +532,14 @@ fn viewport_panel(
     let trackpad_consumed_scroll = ui.input(|input| {
         super::viewport_trackpad::update(state, input, pos, resp.rect, hot && !touch_owns_input)
     });
+    // #6717: the 3D mouse moves the view while the window is focused -
+    // the gate SolidCraft uses (the page with the camera), not the
+    // pointer's. The reader wakes the loop while the cap moves; the
+    // repaint keeps frames coming between its wakes.
+    let space_mouse_moved = ui.input(|input| super::space_mouse::update(state, input.focused));
+    if space_mouse_moved {
+        ui.ctx().request_repaint();
+    }
 
     // Presses - only over the pane, like the imgui hot-window gate. A press
     // is remembered, not acted on: the release decides pick vs orbit. The

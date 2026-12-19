@@ -1125,6 +1125,7 @@ dependencies = [
  "serde_json",
  "solidcraft-look",
  "solidcraft-panel-layout",
+ "solidcraft-space-mouse",
  "solidcraft-theme",
  "solidcraft-ui-kit",
  "solidcraft-ui-registry",

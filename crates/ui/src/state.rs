@@ -2189,6 +2189,14 @@ pub struct State {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds. A per-user preference, off (v1) by default.
     pub debug_v2_paths: bool,
+    /// #6717: a 3D mouse moves the 3D view (`space_mouse`). A per-user
+    /// preference, on by default: nothing changes without a device.
+    pub space_mouse_enabled: bool,
+    /// #6717: the overall 3D mouse speed, 0.1 to 5; 1 is the default.
+    pub space_mouse_speed: f32,
+    /// #6717: invert each of the six cap axes (X, Y, Z, Rx, Ry, Rz);
+    /// none inverted is the default.
+    pub space_mouse_invert: [bool; 6],
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
@@ -2745,6 +2753,9 @@ impl State {
             check_for_updates: true,
             regenerate_linked: false,
             debug_v2_paths: false,
+            space_mouse_enabled: true,
+            space_mouse_speed: 1.0,
+            space_mouse_invert: [false; 6],
             viewport_toolbar: None,
             mouse_mapping: None,
             last_update_check_utc: None,

@@ -375,6 +375,9 @@ pub(crate) mod turn_handles;
 pub(crate) mod viewport_layout;
 pub(crate) mod viewport_touch;
 pub(crate) mod viewport_trackpad;
+// #6717: the 3D mouse (SpaceMouse) reader, its report mapping and its
+// settings rows (the Navigation page of the Settings window).
+pub(crate) mod space_mouse;
 pub(crate) mod nav_input;
 pub(crate) mod nav_presets;
 // #5231 (revD slice 5): the hint line under the Display pill and the

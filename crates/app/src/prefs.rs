@@ -37,6 +37,10 @@
 //! #3812 adds the external MCP servers (`prefs_mcp`): the programs that
 //! this person lets CamCraft start (written only when there is one).
 //!
+//! #6717 adds the 3D mouse (3Dconnexion SpaceMouse) choices: on/off,
+//! overall speed and per-axis invert (`prefs_spacemouse`; written only
+//! away from their defaults, absent reads as on, 1 and no invert).
+//!
 //! Provenance: our own design, specced from issue #877; the folder and
 //! the atomic write are `app::recent`'s (#662).
 
@@ -45,6 +49,11 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::schema::{ColorVision, ThemeRef};
+
+// #6717: the 3D mouse keys of the file, split out (the repo's sibling-file
+// convention: `#[path]`, as `state_settings.rs` does).
+#[path = "prefs_spacemouse.rs"]
+mod prefs_spacemouse;
 
 /// The preferences file's name inside the config folder.
 pub const FILE_NAME: &str = "prefs.json";
@@ -102,6 +111,12 @@ pub struct ViewPrefs {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds in place of the old planners (v1). Off by default.
     pub debug_v2_paths: bool,
+    /// #6717: a 3D mouse moves the 3D view; on by default.
+    pub space_mouse_enabled: bool,
+    /// #6717: overall 3D mouse speed, 0.1 to 5; `1.0` is the default.
+    pub space_mouse_speed: f32,
+    /// #6717: invert each of the six cap axes (X, Y, Z, Rx, Ry, Rz).
+    pub space_mouse_invert: [bool; 6],
 }
 
 impl Default for ViewPrefs {
@@ -122,6 +137,9 @@ impl Default for ViewPrefs {
             mouse_mapping: None,
             regenerate_linked: false,
             debug_v2_paths: false,
+            space_mouse_enabled: true,
+            space_mouse_speed: 1.0,
+            space_mouse_invert: [false; 6],
         }
     }
 }
@@ -180,6 +198,15 @@ struct OnDisk {
     /// #7382: written only when true (the v2 path planner).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     debug_v2_paths: Option<bool>,
+    /// #6717: written only when false (the 3D mouse is on by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    space_mouse_enabled: Option<bool>,
+    /// #6717: written only when it is not the default 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    space_mouse_speed: Option<f32>,
+    /// #6717: written only when an axis is inverted, as a list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    space_mouse_invert: Option<Vec<bool>>,
 }
 
 fn vision_word(c: ColorVision) -> &'static str {
@@ -208,6 +235,9 @@ impl ViewPrefs {
         let cadmpeg_path = self.cadmpeg_path.clone();
         let check_for_updates = (!self.check_for_updates).then_some(false);
         let last_update_check_utc = self.last_update_check_utc.map(serde_json::Value::from);
+        // #6717: the 3D mouse keys, each written only away from its default.
+        let (space_mouse_enabled, space_mouse_speed, space_mouse_invert) =
+            prefs_spacemouse::to_disk(self.space_mouse_enabled, self.space_mouse_speed, &self.space_mouse_invert);
         let disk = OnDisk {
             format: FORMAT.to_owned(),
             theme,
@@ -227,6 +257,9 @@ impl ViewPrefs {
             mouse_mapping: self.mouse_mapping.clone(),
             regenerate_linked_models: self.regenerate_linked.then_some(true),
             debug_v2_paths: self.debug_v2_paths.then_some(true),
+            space_mouse_enabled,
+            space_mouse_speed,
+            space_mouse_invert,
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
             tracing::warn!("preferences not serialised: {e}");
@@ -291,6 +324,13 @@ impl ViewPrefs {
         };
         let external_mcp_servers_stated = disk.external_mcp_servers.filter(|v| !v.is_null());
         let external_mcp_servers = crate::prefs_mcp::from_value(external_mcp_servers_stated.clone(), &mut notes);
+        // #6717: a bad 3D mouse value falls back to its default, named.
+        let (space_mouse_enabled, space_mouse_speed, space_mouse_invert) = prefs_spacemouse::from_disk(
+            disk.space_mouse_enabled,
+            disk.space_mouse_speed,
+            disk.space_mouse_invert,
+            &mut notes,
+        );
         Ok((
             Self {
                 theme,
@@ -308,6 +348,9 @@ impl ViewPrefs {
                 mouse_mapping: disk.mouse_mapping.filter(|id| !id.trim().is_empty()),
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
                 debug_v2_paths: disk.debug_v2_paths == Some(true),
+                space_mouse_enabled,
+                space_mouse_speed,
+                space_mouse_invert,
             },
             notes,
         ))

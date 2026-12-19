@@ -39,6 +39,13 @@ pub(crate) fn run_windowed(pick: gpu::GpuPick, want: Option<String>, mcp_port: O
     shell.state.start_update_check(std::sync::Arc::new(move || {
         let _ = update_proxy.send_event(());
     }));
+    // #6717: the 3D mouse reader wakes the Wait event loop while the cap
+    // is deflected. Its own thread, started once; off Windows nothing
+    // starts and the waker is dropped.
+    let mouse_proxy = event_loop.create_proxy();
+    crate::egui_app::space_mouse::install(std::sync::Arc::new(move || {
+        let _ = mouse_proxy.send_event(());
+    }));
     // #183: the opt-in live MCP server. Its waker posts an empty user
     // event, which wakes the idle loop for a frame that answers the call.
     if let Some(port) = mcp_port {

@@ -395,3 +395,6 @@ mod toolbar_page;
 // #7549: the mouse mapping row.
 #[path = "settings_window/navigation_page.rs"]
 mod navigation_page;
+// #6717: the 3D mouse rows.
+#[path = "settings_window/space_mouse_page.rs"]
+mod space_mouse_page;

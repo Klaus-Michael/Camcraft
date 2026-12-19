@@ -46,6 +46,11 @@ impl State {
         self.show_start_tip = stored.show_start_tip;
         self.regenerate_linked = stored.regenerate_linked;
         self.debug_v2_paths = stored.debug_v2_paths;
+        // #6717: the 3D mouse choices (the reader reads the device, the
+        // shell's frame applies them by these).
+        self.space_mouse_enabled = stored.space_mouse_enabled;
+        self.space_mouse_speed = stored.space_mouse_speed;
+        self.space_mouse_invert = stored.space_mouse_invert;
         self.viewport_toolbar = stored.viewport_toolbar;
         let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
         self.mouse_mapping = mapping;
@@ -125,6 +130,9 @@ impl State {
             mouse_mapping: self.mouse_mapping.clone(),
             regenerate_linked: self.regenerate_linked,
             debug_v2_paths: self.debug_v2_paths,
+            space_mouse_enabled: self.space_mouse_enabled,
+            space_mouse_speed: self.space_mouse_speed,
+            space_mouse_invert: self.space_mouse_invert,
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };
