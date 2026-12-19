@@ -1,7 +1,8 @@
 //! #6717: 3D mouse (3Dconnexion SpaceMouse and friends) navigation:
 //! tilt and twist to orbit, push sideways and up/down to pan, push in
-//! and pull out to zoom, with the on/off switch, the overall speed and
-//! the per-axis invert of the settings.
+//! and pull out to zoom, roll to spin the view, with the on/off switch,
+//! the roll switch, the overall speed and the per-axis invert of the
+//! settings.
 //!
 //! The Windows reader (`device`, cfg-gated) decodes the device's reports
 //! and publishes the latest six axes here; every frame the shell applies
@@ -115,5 +116,12 @@ pub(crate) fn update(state: &mut State, focused: bool) -> bool {
     if dt.is_zero() || dt > EPISODE_GAP {
         return false;
     }
-    mapping::apply(&mut state.cam, &axes, &state.space_mouse_invert, state.space_mouse_speed, dt.as_secs_f32())
+    mapping::apply(
+        &mut state.cam,
+        &axes,
+        &state.space_mouse_invert,
+        state.space_mouse_roll,
+        state.space_mouse_speed,
+        dt.as_secs_f32(),
+    )
 }

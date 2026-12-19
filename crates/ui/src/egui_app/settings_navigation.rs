@@ -5,10 +5,10 @@
 //! OK / Cancel / Apply hold it like every other setting (#5957).
 //!
 //! #6717 adds the 3D mouse (3Dconnexion SpaceMouse) choices of the same
-//! page: the on/off switch, the overall speed and the invert of each of
-//! the six cap axes (the device's order: X, Y, Z, Rx, Ry, Rz). They are
-//! per-user preferences too (`spaceMouse*` in `prefs.json`), held and
-//! written by the window like the rest.
+//! page: the on/off switch, the roll switch, the overall speed and the
+//! invert of each of the six cap axes (the device's order: X, Y, Z, Rx,
+//! Ry, Rz). They are per-user preferences too (`spaceMouse*` in
+//! `prefs.json`), held and written by the window like the rest.
 //!
 //! Provenance: our own page; the list is SolidCraft's (`nav_presets`).
 
@@ -23,6 +23,7 @@ use crate::state::State;
 pub(crate) const MOUSE_MAPPING: &str = "Mouse mapping";
 /// #6717: the 3D mouse rows' names (and what the search finds them by).
 pub(crate) const SPACE_MOUSE: &str = "3D mouse navigation";
+pub(crate) const SPACE_MOUSE_ROLL: &str = "3D mouse roll (Ry)";
 pub(crate) const SPACE_MOUSE_SPEED: &str = "3D mouse speed";
 /// #6717: the six invert rows, in the device's axis order.
 pub(crate) const SPACE_MOUSE_INVERT: [&str; 6] = [
@@ -42,10 +43,11 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
 }
 
 /// Restore page defaults: the default mapping and the default 3D mouse
-/// choices (on, speed 1, no axis inverted).
+/// choices (on, roll on, speed 1, no axis inverted).
 pub(crate) fn defaults(state: &mut State) {
     set(state, None);
     state.space_mouse_enabled = true;
+    state.space_mouse_roll = true;
     state.space_mouse_speed = 1.0;
     state.space_mouse_invert = [false; 6];
     state.persist_prefs();
@@ -71,10 +73,12 @@ fn draw(ui: &mut Ui, state: &mut State) {
     space_mouse(ui, state);
 }
 
-/// #6717: the 3D mouse rows - the switch, the speed and the six inversions.
+/// #6717: the 3D mouse rows - the switch, the roll, the speed and the
+/// six inversions.
 fn space_mouse(ui: &mut Ui, state: &mut State) {
-    let help = "Tilt and twist to orbit, push sideways and up/down to pan, push in and pull out to \
-                zoom. A 3Dconnexion SpaceMouse (or another multi-axis controller) must be plugged in.";
+    let help = "Tilt and twist to orbit, push sideways and up/down to pan, push in and pull out \
+                to zoom, and roll to spin the view. A 3Dconnexion SpaceMouse (or another \
+                multi-axis controller) must be plugged in.";
     let mut enabled = state.space_mouse_enabled;
     row(ui, SPACE_MOUSE, Some(help), |ui| {
         layout::prop_row_hint(ui, SPACE_MOUSE, help, |ui| {
@@ -84,6 +88,19 @@ fn space_mouse(ui: &mut Ui, state: &mut State) {
     });
     if enabled != state.space_mouse_enabled {
         state.space_mouse_enabled = enabled;
+        state.persist_prefs();
+    }
+    let roll_help = "Spin the view about the line of sight with the cap's roll axis (Ry). \
+                     Off: rolling the cap does nothing.";
+    let mut roll = state.space_mouse_roll;
+    row(ui, SPACE_MOUSE_ROLL, Some(roll_help), |ui| {
+        layout::prop_row_hint(ui, SPACE_MOUSE_ROLL, roll_help, |ui| {
+            let r = solidcraft_ui_kit::checkbox(ui, "", &mut roll);
+            layout::name_by_row(ui, r);
+        });
+    });
+    if roll != state.space_mouse_roll {
+        state.space_mouse_roll = roll;
         state.persist_prefs();
     }
     let speed_help = "How fast the view moves with the cap, 0.1 to 5; 1 is the device's own pace.";
@@ -111,7 +128,7 @@ fn space_mouse(ui: &mut Ui, state: &mut State) {
             1 => "Reverse the cap's push in and pull out (zoom).",
             2 => "Reverse the cap's up and down push (pan vertically).",
             3 => "Reverse the cap's tilt (orbit up and down).",
-            4 => "Reverse the cap's roll. The view never rolls, so this changes nothing yet.",
+            4 => "Reverse the cap's roll (the view's spin about the line of sight).",
             _ => "Reverse the cap's twist (orbit left and right).",
         };
         let mut invert = state.space_mouse_invert[axis];

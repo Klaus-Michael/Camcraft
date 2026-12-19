@@ -46,8 +46,9 @@ pub struct SettingValues {
     debug_v2_paths: bool,
     viewport_toolbar: Option<Vec<String>>,
     mouse_mapping: Option<String>,
-    /// #6717: the 3D mouse choices (on/off, speed, per-axis invert).
+    /// #6717: the 3D mouse choices (on/off, roll, speed, per-axis invert).
     space_mouse_enabled: bool,
+    space_mouse_roll: bool,
     space_mouse_speed: f32,
     space_mouse_invert: [bool; 6],
     /// The held cadmpeg path change (`None`: the file's path stands).
@@ -227,6 +228,7 @@ impl State {
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
             space_mouse_enabled: self.space_mouse_enabled,
+            space_mouse_roll: self.space_mouse_roll,
             space_mouse_speed: self.space_mouse_speed,
             space_mouse_invert: self.space_mouse_invert,
             cadmpeg: self.prefs_hold.cadmpeg.clone(),
@@ -270,7 +272,7 @@ impl State {
                 flags,
                 v.viewport_toolbar.clone(),
                 v.mouse_mapping.clone(),
-                (v.space_mouse_enabled, v.space_mouse_speed, v.space_mouse_invert),
+                (v.space_mouse_enabled, v.space_mouse_roll, v.space_mouse_speed, v.space_mouse_invert),
             )
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
@@ -292,6 +294,7 @@ impl State {
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
         self.mouse_mapping.clone_from(&s.mouse_mapping);
         self.space_mouse_enabled = s.space_mouse_enabled;
+        self.space_mouse_roll = s.space_mouse_roll;
         self.space_mouse_speed = s.space_mouse_speed;
         self.space_mouse_invert = s.space_mouse_invert;
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);

@@ -10,15 +10,13 @@
 //! viewport takes pointer gestures: `shell`'s viewport panel drives the same
 //! `crate::interact` pick, hover and camera functions the imgui shell does,
 //! from egui's own input state. Since M-f the surfaces here fire commands
-//! through the shared `crate::actions` layer - the entry every surface,
-//! here and (until it retired) on the imgui side, calls - so the effects
-//! live once. At M-g imgui retired and this is the shell
+//! through the shared `crate::actions` layer, every surface's one entry, so
+//! the effects live once. At M-g imgui retired and this is the shell
 //! (docs/spike-egui-go-no-go.md, migration law); the generators, commands
-//! and persistence underneath were shared and untouched throughout. Since
-//! M1.5 the viewport wears its corner furniture - `viewport_hud` hosts the
-//! kit's view compass (#5963), the hud layout and the nav bar, and
-//! keeps the gesture-eating rule (a press on the furniture arms nothing)
-//! in one place.
+//! and persistence underneath were shared and untouched throughout. M1.5
+//! gave the viewport its corner furniture - view compass (#5963), hud
+//! layout, nav bar - in `viewport_hud`, which keeps the gesture-eating rule
+//! (a press on the furniture arms nothing) in one place.
 //! Provenance: our own code, from our own spike.
 
 // pub(crate) for its own unit tests and the shell's init path: the M4.2
@@ -375,8 +373,7 @@ pub(crate) mod turn_handles;
 pub(crate) mod viewport_layout;
 pub(crate) mod viewport_touch;
 pub(crate) mod viewport_trackpad;
-// #6717: the 3D mouse (SpaceMouse) reader, its report mapping and its
-// settings rows (the Navigation page of the Settings window).
+// #6717: the 3D mouse reader, its mapping and settings (Navigation page).
 pub(crate) mod space_mouse;
 pub(crate) mod nav_input;
 pub(crate) mod nav_presets;

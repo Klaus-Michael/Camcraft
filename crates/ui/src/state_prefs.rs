@@ -49,6 +49,7 @@ impl State {
         // #6717: the 3D mouse choices (the reader reads the device, the
         // shell's frame applies them by these).
         self.space_mouse_enabled = stored.space_mouse_enabled;
+        self.space_mouse_roll = stored.space_mouse_roll;
         self.space_mouse_speed = stored.space_mouse_speed;
         self.space_mouse_invert = stored.space_mouse_invert;
         self.viewport_toolbar = stored.viewport_toolbar;
@@ -131,6 +132,7 @@ impl State {
             regenerate_linked: self.regenerate_linked,
             debug_v2_paths: self.debug_v2_paths,
             space_mouse_enabled: self.space_mouse_enabled,
+            space_mouse_roll: self.space_mouse_roll,
             space_mouse_speed: self.space_mouse_speed,
             space_mouse_invert: self.space_mouse_invert,
             external_mcp_servers: stated.external_mcp_servers,

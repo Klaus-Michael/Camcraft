@@ -833,6 +833,9 @@ fn docs_images_snapshot_match_the_rendered_steps() {
         target: [0.0, 0.0, 10.0],
         yaw: 0.9,
         pitch: 0.42,
+        // The goldens were rendered before #6717's roll field existed;
+        // level keeps the pictures identical.
+        roll: 0.0,
         dist: 150.0,
         // The goldens were rendered with the house perspective; #434's
         // field must stay spelled out here so the pictures keep their framing.

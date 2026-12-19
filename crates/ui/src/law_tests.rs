@@ -1998,6 +1998,37 @@ mod view_compass_tests {
         );
     }
 
+    /// #6717: roll turns the basis about the line of sight - right rides
+    /// where up was (negated at a quarter turn), up where right was,
+    /// forward does not move - and a full turn comes home. roll = 0 is
+    /// the unrolled camera every build before #6717's roll had, so the
+    /// mouse-only navigation is untouched by the field.
+    #[test]
+    fn roll_spins_the_basis_about_the_sight_line() {
+        let cam = Camera { yaw: 0.7, pitch: 0.2, dist: 55.0, ..Camera::default() };
+        let (r0, u0, f0) = cam.view_basis();
+        let (r0, u0, f0) = ([r0.0, r0.1, r0.2], [u0.0, u0.1, u0.2], [f0.0, f0.1, f0.2]);
+        let quarter = Camera { roll: std::f64::consts::FRAC_PI_2, ..cam };
+        let (r1, u1, f1) = quarter.view_basis();
+        let (r1, u1, f1) = ([r1.0, r1.1, r1.2], [u1.0, u1.1, u1.2], [f1.0, f1.1, f1.2]);
+        assert!(near(r1, [-u0[0], -u0[1], -u0[2]]), "a quarter roll puts right where up was: {r1:?}");
+        assert!(near(u1, r0), "and up where right was: {u1:?}");
+        assert!(near(f1, f0), "forward does not move: {f1:?}");
+        let full = Camera { roll: std::f64::consts::TAU, ..cam };
+        let (r2, u2, _) = full.view_basis();
+        let (r2, u2) = ([r2.0, r2.1, r2.2], [u2.0, u2.1, u2.2]);
+        assert!(near(r2, r0) && near(u2, u0), "a full turn comes home");
+        // `roll_by` spins free, wraps into one turn, and a non-finite
+        // delta moves nothing (the Prime Directive's belt).
+        let mut spun = Camera::default();
+        spun.roll_by(-1.0);
+        assert!((spun.roll - (std::f64::consts::TAU - 1.0)).abs() < 1e-12, "it wraps: {}", spun.roll);
+        spun.roll_by(1.0);
+        assert!(spun.roll.abs() < 1e-12, "back to zero: {}", spun.roll);
+        spun.roll_by(f32::NAN);
+        assert!(spun.roll.abs() < 1e-12, "a non-finite delta moves nothing");
+    }
+
     #[test]
     fn the_compass_poses_the_cameras_own_axes() {
         // The kit's compass draws from these three: right and up lie in the

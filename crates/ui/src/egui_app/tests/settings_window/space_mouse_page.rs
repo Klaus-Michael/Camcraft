@@ -1,13 +1,14 @@
-//! #6717: the 3D mouse rows of the Navigation page: the switch, the
-//! speed and the six invert rows work through the window's hold like
-//! every other setting - a click shows at once, Apply and OK write the
-//! per-user file, and "Restore page defaults" goes back to the defaults.
+//! #6717: the 3D mouse rows of the Navigation page: the switch, the roll
+//! switch, the speed and the six invert rows work through the window's
+//! hold like every other setting - a click shows at once, Apply and OK
+//! write the per-user file, and "Restore page defaults" goes back to the
+//! defaults.
 //! Gate map: covers ui::egui_app::settings_navigation, ui::state_prefs,
 //! ui::state_settings.
 //! Provenance: our own tests over our own page; no vendor material.
 
 use super::*;
-use crate::egui_app::settings_navigation::{SPACE_MOUSE, SPACE_MOUSE_INVERT, SPACE_MOUSE_SPEED};
+use crate::egui_app::settings_navigation::{SPACE_MOUSE, SPACE_MOUSE_INVERT, SPACE_MOUSE_ROLL, SPACE_MOUSE_SPEED};
 
 /// The switch: on by default, a click shows at once and waits for Apply
 /// or OK, the page's reset turns it on again.
@@ -31,14 +32,38 @@ fn the_3d_mouse_switch_is_kept_and_reset() {
     assert!(h.state().state.pending.is_empty(), "a setting, never a command");
 }
 
-/// The six invert rows and the speed row are on the page, and one invert
-/// click shows at once, waits for Apply and comes back on the reset.
+/// The roll switch: on by default (the cap's Ry spins the view), a click
+/// shows at once and waits for Apply or OK, the page's reset turns it on
+/// again.
+#[test]
+fn the_roll_switch_is_kept_and_reset() {
+    let dir = temp_dir("spacemouse-roll");
+    let file = dir.join(prefs::FILE_NAME);
+    let mut h = open_on(&dir, Section::Navigation);
+    assert!(h.state().state.space_mouse_roll, "on by default");
+    h.get_by_label(SPACE_MOUSE_ROLL).click();
+    h.run_steps(2);
+    assert!(!h.state().state.space_mouse_roll, "shows at once");
+    assert_eq!(row_check(&h, SPACE_MOUSE_ROLL).accesskit_node().toggled(), Some(Toggled::False));
+    assert!(prefs::load(&file).0.space_mouse_roll, "held until Apply or OK");
+    apply(&mut h);
+    assert!(!prefs::load(&file).0.space_mouse_roll, "Apply writes it");
+    press(&mut h, settings::RESET);
+    assert!(h.state().state.space_mouse_roll, "the reset is on");
+    press(&mut h, settings::OK);
+    assert!(prefs::load(&file).0.space_mouse_roll, "the reset is kept");
+}
+
+/// The six invert rows, the speed row and the roll row are on the page,
+/// and one invert click shows at once, waits for Apply and comes back on
+/// the reset.
 #[test]
 fn the_3d_mouse_rows_are_on_the_page_and_an_invert_is_kept() {
     let dir = temp_dir("spacemouse-invert");
     let file = dir.join(prefs::FILE_NAME);
     let mut h = open_on(&dir, Section::Navigation);
     assert!(h.query_all_by_label(SPACE_MOUSE_SPEED).next().is_some(), "the speed row is drawn");
+    assert!(h.query_all_by_label(SPACE_MOUSE_ROLL).next().is_some(), "the roll row is drawn");
     for name in SPACE_MOUSE_INVERT {
         assert!(h.query_all_by_label(name).next().is_some(), "the row {name:?} is drawn");
     }
@@ -60,13 +85,13 @@ fn the_3d_mouse_rows_are_on_the_page_and_an_invert_is_kept() {
 }
 
 /// A file that states a 3D mouse choice shows it on the page: the file's
-/// speed and inversions are the rows' values at the first frame.
+/// speed, roll and inversions are the rows' values at the first frame.
 #[test]
 fn a_stated_3d_mouse_choice_loads_into_the_rows() {
     let dir = temp_dir("spacemouse-load");
     std::fs::write(
         dir.join(prefs::FILE_NAME),
-        r#"{"format":"camcraft-prefs/1","spaceMouseEnabled":false,"spaceMouseSpeed":2.5,"spaceMouseInvert":[true,false,true,false,false,true]}"#,
+        r#"{"format":"camcraft-prefs/1","spaceMouseEnabled":false,"spaceMouseRoll":false,"spaceMouseSpeed":2.5,"spaceMouseInvert":[true,false,true,false,false,true]}"#,
     )
     .expect("write prefs");
     let mut h = shell_harness();
@@ -74,6 +99,7 @@ fn a_stated_3d_mouse_choice_loads_into_the_rows() {
     h.run();
     let st = &h.state().state;
     assert!(!st.space_mouse_enabled);
+    assert!(!st.space_mouse_roll);
     assert_eq!(st.space_mouse_speed, 2.5);
     assert_eq!(st.space_mouse_invert, [true, false, true, false, false, true]);
 }

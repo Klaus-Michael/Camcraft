@@ -31,6 +31,12 @@ pub struct Camera {
     pub target: [f64; 3],
     pub yaw: f64,
     pub pitch: f64,
+    /// Roll about the line of sight, in radians (#6717): the 3D mouse's
+    /// Ry spins it, the view-cube, "frame view" and the nav bar's named
+    /// orientations reset it to level. `0.0` is the unrolled camera every
+    /// build before #6717 had - the roll rotation is the identity there,
+    /// so mouse and trackpad navigation are untouched by this field.
+    pub roll: f64,
     pub dist: f64,
     /// How this camera projects; carried by every camera transform so
     /// draw, pick and dolly math stay on one matrix by construction.
@@ -46,6 +52,7 @@ impl Default for Camera {
             target: [0.0, 0.0, 0.0],
             yaw: -0.9,
             pitch: 0.5,
+            roll: 0.0,
             dist: 80.0,
             projection: ProjectionMode::default(),
             frame: crate::view_frame::ViewFrame::default(),
@@ -63,6 +70,19 @@ impl Camera {
                 self.yaw = 0.0;
             }
         }
+    }
+
+    /// Spin the view about the line of sight by `delta` radians (#6717):
+    /// the 3D mouse's roll axis. Free-spinning like yaw - no pole clamp,
+    /// since a roll about the view axis never flips - and wrapped to one
+    /// turn so a long session cannot drift the angle. A non-finite delta
+    /// is ignored (the Prime Directive's belt, not a path).
+    pub fn roll_by(&mut self, delta: f32) {
+        let d = f64::from(delta);
+        if !d.is_finite() {
+            return;
+        }
+        self.roll = (self.roll + d).rem_euclid(std::f64::consts::TAU);
     }
 
     pub fn pan(&mut self, dx: f32, dy: f32) {
@@ -96,6 +116,7 @@ impl Camera {
             target: center,
             yaw: -0.9,
             pitch: 0.5,
+            roll: 0.0,
             dist: (radius * 3.2).clamp(1.0, 50_000.0),
             projection: ProjectionMode::default(),
             frame: crate::view_frame::ViewFrame::default(),
@@ -155,6 +176,7 @@ impl Camera {
             target: self.target,
             yaw,
             pitch: n[2].clamp(-1.0, 1.0).asin(),
+            roll: 0.0,
             dist: self.dist,
             projection: self.projection,
             frame: self.frame,
@@ -169,6 +191,7 @@ impl Camera {
             target: self.target,
             yaw,
             pitch,
+            roll: 0.0,
             dist: self.dist,
             projection: self.projection,
             frame: self.frame,
@@ -213,13 +236,37 @@ impl Camera {
         normalize([self.target[0] - e[0], self.target[1] - e[1], self.target[2] - e[2]])
     }
 
+    /// The right vector with the camera's roll applied: the unrolled right
+    /// rotated about the forward axis (#6717). `roll = 0` is the identity,
+    /// so this is exactly the yaw/pitch camera every build before #6717
+    /// had; `basis_up` crosses this with forward, so the whole orthonormal
+    /// basis rolls together and every consumer - view matrix, rays, dolly
+    /// and pan - follows it.
+    #[must_use]
+    fn basis_right(&self) -> (f64, f64, f64) {
+        let base = self.basis_right_unrolled();
+        if !self.roll.is_finite() || self.roll == 0.0 {
+            return base;
+        }
+        let (fx, fy, fz) = self.fwd();
+        let (cos, sin) = (self.roll.cos(), self.roll.sin());
+        // Rodrigues about the unit forward axis: right is perpendicular to
+        // forward, so the dot term vanishes and the result stays unit and
+        // perpendicular; `normalize` only cleans float drift.
+        let cx = fy * base.2 - fz * base.1;
+        let cy = fz * base.0 - fx * base.2;
+        let cz = fx * base.1 - fy * base.0;
+        normalize([base.0 * cos + cx * sin, base.1 * cos + cy * sin, base.2 * cos + cz * sin])
+    }
+
     /// Right = normalize(cross(forward, up)), with up the orbit frame's
     /// local +Z (world Z on a mill, #1993); at an exact pole the cross
     /// vanishes, and the guard evaluates the same expression at the camera's
     /// (quarter-snapped, see `toward`) yaw instead - the limit every
-    /// near-pole view already rides (#622).
+    /// near-pole view already rides (#622). This is the yaw/pitch right,
+    /// before the #6717 roll.
     #[must_use]
-    fn basis_right(&self) -> (f64, f64, f64) {
+    fn basis_right_unrolled(&self) -> (f64, f64, f64) {
         let (fx, fy, _) = self.frame.to_local(self.fwd());
         let (x, y, _) = normalize([fy, -fx, 0.0]);
         if x == 0.0 && y == 0.0 {

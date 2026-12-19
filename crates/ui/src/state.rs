@@ -2192,6 +2192,9 @@ pub struct State {
     /// #6717: a 3D mouse moves the 3D view (`space_mouse`). A per-user
     /// preference, on by default: nothing changes without a device.
     pub space_mouse_enabled: bool,
+    /// #6717: the cap's roll axis (Ry) spins the view about the line of
+    /// sight; on by default, off: the roll axis does nothing.
+    pub space_mouse_roll: bool,
     /// #6717: the overall 3D mouse speed, 0.1 to 5; 1 is the default.
     pub space_mouse_speed: f32,
     /// #6717: invert each of the six cap axes (X, Y, Z, Rx, Ry, Rz);
@@ -2754,6 +2757,7 @@ impl State {
             regenerate_linked: false,
             debug_v2_paths: false,
             space_mouse_enabled: true,
+            space_mouse_roll: true,
             space_mouse_speed: 1.0,
             space_mouse_invert: [false; 6],
             viewport_toolbar: None,
