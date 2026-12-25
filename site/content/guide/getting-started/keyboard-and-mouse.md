@@ -95,6 +95,15 @@ The wheel settings are in **Settings > Navigation**, under the mouse mapping:
   each wheel notch.
 - **Smooth wheel zoom**: on by default. Off applies each notch in one frame.
 
+A 3Dconnexion SpaceMouse (or another multi-axis controller) moves the view
+on Windows, in **Settings > Navigation** under **3D mouse navigation**:
+tilt and twist to orbit, push sideways and up/down to pan, push in and pull
+out to zoom, and roll to spin the view about the line of sight (**3D mouse
+roll (Ry)**, on by default). The speed is 1x by default (0.1x to 5x), and
+each of the six axes has its own invert switch; X, Y and Z are inverted by
+default. The 3D mouse is on by default. It needs no setting in a project:
+it is kept per user, like the wheel settings.
+
 The arrow keys and the PageUp and PageDown keys act only when the pointer is
 over the view, no field or control has the keyboard focus, and no menu or popup is open.
 A playing simulation keeps the arrow keys. An open simulation keeps PageUp and

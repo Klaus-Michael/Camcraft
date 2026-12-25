@@ -324,9 +324,10 @@ impl Shell {
         // `state` (and its world) drops after all GPU objects.
         // #183: the MCP listener stops (and its thread is joined) first,
         // so no wake-up reaches a closing loop.
-        // #6717: the 3D mouse reader stops first too (it owns the device
-        // handles and closes them itself; its wakes must not reach a
-        // closing loop).
+        // #6717: the 3D mouse reader stops first too (the stop flag
+        // ends its thread within one wait slice; it owns the device
+        // handles and closes them itself. A wake after the loop closes
+        // is ignored, so a late one does no harm).
         crate::egui_app::space_mouse::shutdown();
         self.state.shutdown_documents();
         self.state.update_watcher.clear();

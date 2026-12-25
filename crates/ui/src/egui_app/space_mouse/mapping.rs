@@ -6,7 +6,13 @@
 //! keep repainting while the cap is deflected.
 //!
 //! The mapping (issue #6717's spec, for CamCraft's Z-up camera; every
-//! sign has its per-axis invert in the settings):
+//! sign has its per-axis invert in the settings). The directions below
+//! are the base mapping, with no axis inverted. The shipped default
+//! (`DEFAULT_SPACE_MOUSE_INVERT`) inverts X, Y and Z, so a new user
+//! gets the opposite of the base pan and zoom: push right pans left
+//! (the model follows the cap), push in zooms out, push down pans up.
+//! Rx, Ry and Rz are not inverted by default. The tests pin both the
+//! base and the default.
 //!
 //! - X (push left/right), + = right: pan sideways, the view follows the
 //!   cap (push right and the camera strafes right, the model slides left).
@@ -45,7 +51,7 @@ const SPAN_RAW: f64 = 330.0;
 /// of `Camera::pan`, where 1 px moves the target `dist * 0.0015` world
 /// units and the view is `2 * dist * tan(30deg)` world units tall (the
 /// trace eye geometry's `TAN_HALF_FOV`); `dist` cancels.
-const PAN_PX_PER_S: f32 = 0.6 * 2.0 * 0.577_350_269_189_625_8 / 0.0015;
+const PAN_PX_PER_S: f32 = 0.6 * 2.0 * 0.577_350_26 / 0.0015;
 /// Orbit at full deflection, in Camcraft orbit-pixels per second: about
 /// 2 rad/s (SolidCraft's turn rate) at `Camera::orbit`'s 0.01 rad/px.
 const ORBIT_PX_PER_S: f32 = 200.0;
@@ -92,7 +98,7 @@ pub(crate) fn moving(axes: &[i16; 6]) -> bool {
 /// bounds), `dt` is the seconds since the last application (clamped to
 /// `(0, DT_MAX]`). True when the view moved.
 pub(crate) fn apply(cam: &mut Camera, axes: &[i16; 6], invert: &[bool; 6], roll: bool, speed: f32, dt: f32) -> bool {
-    if !(dt > 0.0) || !dt.is_finite() {
+    if dt <= 0.0 || !dt.is_finite() {
         return false;
     }
     let dt = dt.min(DT_MAX);
@@ -107,11 +113,12 @@ pub(crate) fn apply(cam: &mut Camera, axes: &[i16; 6], invert: &[bool; 6], roll:
     };
     let (x, y, z, rx, ry, rz) = (axis(0), axis(1), axis(2), axis(3), axis(4), axis(5));
     let mut moved = false;
-    // Pan: the view follows the cap - push right and the camera strafes
-    // right (the model slides left), push down and it moves down. `pan`
-    // moves the target against `right` for its dx and with `up` for its
-    // dy, and Z's + is down, so both X and Z carry a minus here; the
-    // settings' invert flips either axis from this default.
+    // Pan: the base mapping follows the cap - push right and the camera
+    // strafes right (the model slides left), push down and it moves down.
+    // `pan` moves the target against `right` for its dx and with `up` for
+    // its dy, and Z's + is down, so both X and Z carry a minus here; the
+    // settings' invert flips either axis from this base, and the shipped
+    // default inverts both.
     let (px, pz) = (-(x as f32) * PAN_PX_PER_S * dt, -(z as f32) * PAN_PX_PER_S * dt);
     if px != 0.0 || pz != 0.0 {
         cam.pan(px, pz);
@@ -132,7 +139,8 @@ pub(crate) fn apply(cam: &mut Camera, axes: &[i16; 6], invert: &[bool; 6], roll:
     }
     // Roll: the cap's Ry spins the view about the line of sight when the
     // settings' roll switch is on (the Fusion-style free roll); off, it
-    // does nothing. The invert row flips either from this default.
+    // does nothing. The invert row flips it from the base, and the
+    // shipped default leaves Ry uninverted.
     if roll && ry != 0.0 {
         cam.roll_by(ry as f32 * ROLL_RAD_PER_S * dt);
         moved = true;
@@ -284,6 +292,50 @@ mod tests {
             "the invert flips the roll: {}",
             flipped.roll
         );
+    }
+
+    /// The shipped default inverts X, Y and Z and leaves the rotational
+    /// axes alone: a new user's push right pans left (the model follows
+    /// the cap), push in zooms out, push down pans up, and Ry rolls the
+    /// same way as the base mapping. This pins what a new user gets,
+    /// which the other tests (all on `[false; 6]` or their own list)
+    /// do not.
+    #[test]
+    fn the_default_invert_flips_the_linear_axes() {
+        use camcraft_app::prefs::DEFAULT_SPACE_MOUSE_INVERT;
+        assert_eq!(DEFAULT_SPACE_MOUSE_INVERT, [true, true, true, false, false, false]);
+        // X: the default pans the opposite way to the base mapping.
+        let mut base = Camera::default();
+        apply(&mut base, &[350, 0, 0, 0, 0, 0], &[false; 6], false, 1.0, DT_MAX);
+        let mut default = Camera::default();
+        apply(&mut default, &[350, 0, 0, 0, 0, 0], &DEFAULT_SPACE_MOUSE_INVERT, false, 1.0, DT_MAX);
+        assert!(
+            (base.target[0] - Camera::default().target[0]) * (default.target[0] - Camera::default().target[0]) < 0.0,
+            "push right pans left under the default: {base:?} vs {default:?}"
+        );
+        // Y: push in zooms out under the default, in under the base.
+        let d0 = Camera::default().dist;
+        let mut base = Camera::default();
+        apply(&mut base, &[0, -350, 0, 0, 0, 0], &[false; 6], false, 1.0, DT_MAX);
+        assert!(base.dist < d0, "base: push in zooms in");
+        let mut default = Camera::default();
+        apply(&mut default, &[0, -350, 0, 0, 0, 0], &DEFAULT_SPACE_MOUSE_INVERT, false, 1.0, DT_MAX);
+        assert!(default.dist > d0, "default: push in zooms out");
+        // Z: push down pans up under the default.
+        let mut base = Camera::default();
+        apply(&mut base, &[0, 0, 350, 0, 0, 0], &[false; 6], false, 1.0, DT_MAX);
+        let mut default = Camera::default();
+        apply(&mut default, &[0, 0, 350, 0, 0, 0], &DEFAULT_SPACE_MOUSE_INVERT, false, 1.0, DT_MAX);
+        assert!(
+            (base.target[1] - Camera::default().target[1]) * (default.target[1] - Camera::default().target[1]) < 0.0,
+            "push down pans up under the default"
+        );
+        // Ry: not inverted by default, so the roll matches the base.
+        let mut base = Camera::default();
+        apply(&mut base, &[0, 0, 0, 0, 350, 0], &[false; 6], true, 1.0, DT_MAX);
+        let mut default = Camera::default();
+        apply(&mut default, &[0, 0, 0, 0, 350, 0], &DEFAULT_SPACE_MOUSE_INVERT, true, 1.0, DT_MAX);
+        assert_eq!(default.roll, base.roll, "Ry is not inverted by default");
     }
 
     /// The pan rate is SolidCraft's 0.6 viewport heights per second in

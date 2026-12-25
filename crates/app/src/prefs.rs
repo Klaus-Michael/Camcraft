@@ -46,13 +46,17 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::prefs_disk::{OnDisk, ThemeOnDisk};
+use crate::prefs_disk::OnDisk;
 use crate::schema::{ColorVision, ThemeRef};
 
 // #6717: the 3D mouse keys of the file, split out (the repo's sibling-file
 // convention: `#[path]`, as `state_settings.rs` does).
 #[path = "prefs_spacemouse.rs"]
 mod prefs_spacemouse;
+// #877: the theme and colour-vision conversions, split out to keep this
+// file under the 400-line rule.
+#[path = "prefs_theme.rs"]
+mod prefs_theme;
 
 pub use prefs_spacemouse::DEFAULT_SPACE_MOUSE_INVERT;
 
@@ -178,26 +182,12 @@ impl Default for ViewPrefs {
     }
 }
 
-fn vision_word(c: ColorVision) -> &'static str {
-    match c {
-        ColorVision::Off => "off",
-        ColorVision::Protan => "protan",
-        ColorVision::Deutan => "deutan",
-        ColorVision::Tritan => "tritan",
-    }
-}
-
 impl ViewPrefs {
     /// The file text: our own `camcraft-prefs/1` JSON.
     #[must_use]
     pub fn to_json(&self) -> String {
-        let theme = match &self.theme {
-            ThemeRef::Dark => None,
-            ThemeRef::Named(n) => Some(ThemeOnDisk::Named(n.clone())),
-            ThemeRef::File(p) => Some(ThemeOnDisk::File(p.clone())),
-        };
-        let color_vision =
-            (self.color_vision != ColorVision::Off).then(|| vision_word(self.color_vision).to_owned());
+        let theme = prefs_theme::theme_to_disk(&self.theme);
+        let color_vision = prefs_theme::color_vision_to_disk(self.color_vision);
         let skip_tool_holders = self.skip_tool_holders;
         let import_tool_holders = skip_tool_holders.then_some(false);
         let ai_offline_only = self.ai_offline_only.then_some(true);
@@ -253,28 +243,9 @@ impl ViewPrefs {
             return Err(format!("format '{}' is not {FORMAT}", disk.format));
         }
         let mut notes = Vec::new();
-        let theme = match disk.theme {
-            None => ThemeRef::Dark,
-            Some(ThemeOnDisk::File(p)) => ThemeRef::File(p),
-            Some(ThemeOnDisk::Named(n)) if n == "dark" => ThemeRef::Dark,
-            Some(ThemeOnDisk::Named(n)) if crate::commands::theme::is_builtin(&n) => {
-                ThemeRef::Named(n)
-            }
-            Some(ThemeOnDisk::Named(n)) => {
-                notes.push(format!("theme '{n}' is not a built-in - using dark"));
-                ThemeRef::Dark
-            }
-        };
-        let color_vision = match disk.color_vision.as_deref() {
-            None => ColorVision::Off,
-            Some(w) => match ColorVision::ALL.into_iter().find(|c| vision_word(*c) == w) {
-                Some(c) => c,
-                None => {
-                    notes.push(format!("colour-vision mode '{w}' is not known - using off"));
-                    ColorVision::Off
-                }
-            },
-        };
+        let theme = prefs_theme::theme_from_disk(disk.theme, &mut notes);
+        let color_vision =
+            prefs_theme::color_vision_from_disk(disk.color_vision.as_deref(), &mut notes);
         let skip_tool_holders = disk.import_tool_holders == Some(false);
         let ai_offline_only = disk.ai_offline_only == Some(true);
         // #1873: a blank path is "not set", never a program named "".

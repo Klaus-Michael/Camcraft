@@ -91,7 +91,7 @@ fn space_mouse(ui: &mut Ui, state: &mut State) {
     let mut enabled = state.space_mouse_enabled;
     row(ui, SPACE_MOUSE, Some(help), |ui| {
         layout::prop_row_hint(ui, SPACE_MOUSE, help, |ui| {
-            let r = solidcraft_ui_kit::checkbox(ui, "", &mut enabled);
+            let r = solidcraft_ui_kit::checkbox(ui, "", &mut enabled).on_hover_text(help);
             layout::name_by_row(ui, r);
         });
     });
@@ -104,7 +104,7 @@ fn space_mouse(ui: &mut Ui, state: &mut State) {
     let mut roll = state.space_mouse_roll;
     row(ui, SPACE_MOUSE_ROLL, Some(roll_help), |ui| {
         layout::prop_row_hint(ui, SPACE_MOUSE_ROLL, roll_help, |ui| {
-            let r = solidcraft_ui_kit::checkbox(ui, "", &mut roll);
+            let r = solidcraft_ui_kit::checkbox(ui, "", &mut roll).on_hover_text(roll_help);
             layout::name_by_row(ui, r);
         });
     });
@@ -141,9 +141,9 @@ fn space_mouse(ui: &mut Ui, state: &mut State) {
             _ => "Reverse the cap's twist (orbit left and right).",
         };
         let mut invert = state.space_mouse_invert[axis];
-        row(ui, *name, Some(help), |ui| {
+        row(ui, name, Some(help), |ui| {
             layout::prop_row_hint(ui, name, help, |ui| {
-                let r = solidcraft_ui_kit::checkbox(ui, "", &mut invert);
+                let r = solidcraft_ui_kit::checkbox(ui, "", &mut invert).on_hover_text(help);
                 layout::name_by_row(ui, r);
             });
         });

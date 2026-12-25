@@ -3,7 +3,8 @@
 //! of a nul-separated property list, and the scan's quiet refusal where
 //! no device answers. The IDs are SolidCraft's test's own (a wired
 //! 3Dconnexion device and a keyboard).
-//! Provenance: our own tests over the ported helpers in `device.rs`.
+//! Provenance: our own tests over the ported helpers in `device.rs`
+//! and `device_pnp.rs`.
 
 use super::*;
 
@@ -30,6 +31,28 @@ fn nul_separated_lists_split_into_their_strings() {
     }
     assert_eq!(split_multi_sz(&buffer), ["HID#VID_256F", "HID#VID_046D"]);
     assert!(split_multi_sz(&[]).is_empty());
+}
+
+/// A wireless device sends all six axes in report 1 (12 bytes after the
+/// id); the split layout would read only X, Y and Z. The combined form
+/// decodes all six, and a short split report 1 still decodes only the
+/// three translation axes.
+#[test]
+fn a_combined_report_one_carries_all_six_axes() {
+    let layout = Layout::default();
+    let combined = combined_layout();
+    let mut buffer = vec![1_u8];
+    for value in [100_i16, -200, 300, -100, 200, -300] {
+        buffer.extend_from_slice(&value.to_le_bytes());
+    }
+    let report = decode_report(&layout, &combined, &buffer).expect("a combined report decodes");
+    assert_eq!(
+        report.axes,
+        [Some(100), Some(-200), Some(300), Some(-100), Some(200), Some(-300)],
+        "all six axes, in the device's order"
+    );
+    let split = decode_report(&layout, &combined, &[1, 100, 0, 200, 0, 44, 1]).expect("a split report decodes");
+    assert_eq!(split.axes, [Some(100), Some(200), Some(300), None, None, None], "a short report 1 is the split form");
 }
 
 /// The scan reads only what Plug and Play states; with no PnP answer (a

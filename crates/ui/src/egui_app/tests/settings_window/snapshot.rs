@@ -8,7 +8,9 @@
 
 use super::*;
 use crate::egui_app::nav_presets;
-use crate::egui_app::settings_navigation::MOUSE_MAPPING;
+use crate::egui_app::settings_navigation::{
+    MOUSE_MAPPING, SPACE_MOUSE, SPACE_MOUSE_INVERT, SPACE_MOUSE_ROLL, SPACE_MOUSE_SPEED,
+};
 
 /// Every setting of every page, as the state holds it.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +30,11 @@ pub(super) struct Values {
     mapping: Option<String>,
     /// #7558: the four wheel settings.
     wheel: camcraft_app::prefs::WheelPrefs,
+    /// #6717: the 3D mouse settings.
+    space_mouse_enabled: bool,
+    space_mouse_roll: bool,
+    space_mouse_speed: f32,
+    space_mouse_invert: [bool; 6],
     cadmpeg: Option<String>,
     notice: Option<String>,
 }
@@ -49,6 +56,10 @@ pub(super) fn values(h: &H) -> Values {
         toolbar: st.viewport_toolbar.clone(),
         mapping: st.mouse_mapping.clone(),
         wheel: st.wheel.clone(),
+        space_mouse_enabled: st.space_mouse_enabled,
+        space_mouse_roll: st.space_mouse_roll,
+        space_mouse_speed: st.space_mouse_speed,
+        space_mouse_invert: st.space_mouse_invert,
         cadmpeg: st.cadmpeg_path(),
         notice: st.update_available.as_ref().map(|r| r.version.clone()),
     }
@@ -120,12 +131,45 @@ fn change_every_page(h: &mut H, dir: &std::path::Path) {
     pick(h, MOUSE_MAPPING, nav_presets::preset(Some("fusion")).label);
     // #7558: the three wheel checkboxes and the speed slider.
     super::navigation_page::wheel_edits(h);
+    // #6717: the 3D mouse switch, the roll switch and one invert row.
+    space_mouse_edits(h);
     tab(h, Section::Updates);
     h.get_by_label(settings::CHECK_FOR_UPDATES).click();
     h.run_steps(2);
     // Last: the harness's pointer misses under a UI zoom.
     tab(h, Section::Appearance);
     pick(h, settings::UI_SCALE, "125 %");
+}
+
+/// #6717: the 3D mouse edits through the page: the switch, the roll
+/// switch, one invert row and the speed field, each showing at once.
+/// The speed goes through the numeric field like a person types it: a
+/// direct state write would read as an outside change and Cancel would
+/// (correctly) keep it.
+/// The numeric field drawn on the 3D mouse speed row.
+fn speed_field<'a>(h: &'a H) -> egui_kittest::Node<'a> {
+    let bounds = h.get_by_role_and_label(Role::Label, SPACE_MOUSE_SPEED).rect();
+    h.query_all_by_role(Role::SpinButton)
+        .find(|n| (n.rect().center().y - bounds.center().y).abs() < 3.0)
+        .expect("the 3D mouse speed field on its row")
+}
+
+fn space_mouse_edits(h: &mut H) {
+    h.get_by_label(SPACE_MOUSE).click();
+    h.run_steps(2);
+    h.get_by_label(SPACE_MOUSE_ROLL).click();
+    h.run_steps(2);
+    h.get_by_label(SPACE_MOUSE_INVERT[0]).click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Label, SPACE_MOUSE_SPEED).scroll_to_me();
+    h.run();
+    speed_field(h).click();
+    h.run();
+    speed_field(h).type_text("2.5");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(h.state().state.space_mouse_speed, 2.5, "the typed speed shows at once");
 }
 
 /// A shell on `dir` with an update notice up, the window open.
@@ -166,6 +210,10 @@ fn cancel_puts_every_setting_back_and_writes_nothing() {
         ("toolbar", changed.toolbar == before.toolbar),
         ("mapping", changed.mapping == before.mapping),
         ("wheel", changed.wheel == before.wheel),
+        ("3D mouse", changed.space_mouse_enabled == before.space_mouse_enabled),
+        ("3D mouse roll", changed.space_mouse_roll == before.space_mouse_roll),
+        ("3D mouse speed", changed.space_mouse_speed == before.space_mouse_speed),
+        ("3D mouse invert", changed.space_mouse_invert == before.space_mouse_invert),
         ("cadmpeg", changed.cadmpeg == before.cadmpeg),
         ("notice", changed.notice == before.notice),
     ] {
@@ -241,6 +289,11 @@ fn ok_writes_every_change_and_closes() {
         (changed.theme, changed.vision, changed.ui_scale, LineWidth::Heavy, Antialias::Off, true, true, false)
     );
     assert_eq!((p.skip_tool_holders, p.ai_offline_only, p.check_for_updates), (true, true, false));
+    assert_eq!(
+        (p.space_mouse_enabled, p.space_mouse_roll, p.space_mouse_speed, p.space_mouse_invert),
+        (false, false, changed.space_mouse_speed, changed.space_mouse_invert),
+        "the 3D mouse edits are kept on OK"
+    );
     assert_eq!((p.viewport_toolbar, p.cadmpeg_path), (changed.toolbar, changed.cadmpeg));
     assert_eq!(p.mouse_mapping.as_deref(), Some("fusion"));
     assert_eq!(h.state().state.history.is_dirty(), dirty, "a setting is not an unsaved change");

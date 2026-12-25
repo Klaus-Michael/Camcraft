@@ -44,7 +44,20 @@ pub(super) fn from_disk(
     let enabled = enabled != Some(false);
     let roll = roll != Some(false);
     let speed = match speed {
-        Some(v) if v.is_finite() && v > 0.0 => v,
+        Some(v) if v.is_finite() && v > 0.0 => {
+            // The settings row only holds 0.1 to 5; clamp a stated value
+            // to that range (naming it) instead of starting the row out
+            // of range. The mapping clamps again at use.
+            if !(0.1..=5.0).contains(&v) {
+                notes.push(format!(
+                    "3D mouse speed {v} is outside 0.1 to 5 - using {}",
+                    v.clamp(0.1, 5.0)
+                ));
+                v.clamp(0.1, 5.0)
+            } else {
+                v
+            }
+        }
         Some(v) => {
             notes.push(format!(
                 "3D mouse speed {v} is not a positive number - using 1"
@@ -98,11 +111,13 @@ mod tests {
     /// #6717: a changed 3D mouse choice survives the round trip.
     #[test]
     fn the_3d_mouse_choices_survive_a_round_trip() {
-        let mut prefs = ViewPrefs::default();
-        prefs.space_mouse_enabled = false;
-        prefs.space_mouse_roll = false;
-        prefs.space_mouse_speed = 2.5;
-        prefs.space_mouse_invert = [false, false, true, false, false, true];
+        let prefs = ViewPrefs {
+            space_mouse_enabled: false,
+            space_mouse_roll: false,
+            space_mouse_speed: 2.5,
+            space_mouse_invert: [false, false, true, false, false, true],
+            ..Default::default()
+        };
         let text = prefs.to_json();
         assert!(
             text.contains("spaceMouseEnabled")
@@ -119,6 +134,25 @@ mod tests {
             read.space_mouse_invert,
             [false, false, true, false, false, true]
         );
+    }
+
+    /// #6717: a stated speed outside the row's 0.1 to 5 range clamps
+    /// to the range and names it, instead of starting the row out of
+    /// range.
+    #[test]
+    fn a_speed_outside_the_row_range_clamps_and_names_it() {
+        let (prefs, notes) = ViewPrefs::from_json(
+            r#"{"format":"camcraft-prefs/1","spaceMouseSpeed":1000.0}"#,
+        )
+        .expect("a stated speed keeps the file");
+        assert_eq!(prefs.space_mouse_speed, 5.0, "clamped to the row's top");
+        assert_eq!(notes.len(), 1, "the clamp is named: {notes:?}");
+        let (prefs, notes) = ViewPrefs::from_json(
+            r#"{"format":"camcraft-prefs/1","spaceMouseSpeed":0.01}"#,
+        )
+        .expect("a stated speed keeps the file");
+        assert_eq!(prefs.space_mouse_speed, 0.1, "clamped to the row's bottom");
+        assert_eq!(notes.len(), 1, "the clamp is named: {notes:?}");
     }
 
     /// #6717: a 3D mouse value this build cannot use falls back to the

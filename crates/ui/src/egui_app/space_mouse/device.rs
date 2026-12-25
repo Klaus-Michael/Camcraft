@@ -10,7 +10,9 @@
 //! not read (v1): a device of a vendor whose wire format is known
 //! (3Dconnexion `0x256f`, Logitech `0x046d` - the same two the kit's own
 //! fallback names) is read with the kit's `Layout::default()` (numbered
-//! reports: 1 carries X Y Z, 2 carries Rx Ry Rz, 16-bit signed, +-350).
+//! reports: 1 carries X Y Z, 2 carries Rx Ry Rz, 16-bit signed, +-350),
+//! or, for a report 1 that carries all six axes in one go (the wireless
+//! form), the same axes all in report 1 (`combined_layout`).
 //!
 //! Provenance: the discovery is SolidCraft's
 //! `apps/solidcraft/src/space_mouse/windows_hid.rs` ported nearly
@@ -28,18 +30,8 @@ use std::time::Duration;
 
 use camcraft_app::clock::Instant;
 
-use solidcraft_space_mouse::Layout;
-use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
-    CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_DevNode_PropertyW, CM_Get_Device_Interface_List_SizeW,
-    CM_Get_Device_Interface_ListW, CM_Get_Device_Interface_PropertyW, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW,
-    CONFIGRET, CR_BUFFER_SMALL, CR_SUCCESS,
-};
-use windows_sys::Win32::Devices::HumanInterfaceDevice::{
-    GUID_DEVINTERFACE_HID, HidD_GetAttributes, HidD_GetProductString, HIDD_ATTRIBUTES,
-};
-use windows_sys::Win32::Devices::Properties::{
-    DEVPKEY_Device_HardwareIds, DEVPKEY_Device_InstanceId, DEVPROP_TYPE_STRING, DEVPROP_TYPE_STRING_LIST, DEVPROPTYPE,
-};
+use solidcraft_ui_kit::space_mouse::{Field, Layout, MAX_BUTTONS, Report};
+use windows_sys::Win32::Devices::HumanInterfaceDevice::{HidD_GetAttributes, HidD_GetProductString, HIDD_ATTRIBUTES};
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT, ERROR_IO_PENDING, GENERIC_READ,
 };
@@ -86,6 +78,7 @@ pub(super) fn start(wake: Arc<dyn Fn() + Send + Sync>) {
 /// closes (unplugged, refused) is rescanned after [`SCAN_PERIOD`].
 fn run(wake: Arc<dyn Fn() + Send + Sync>) {
     let layout = Layout::default();
+    let combined = combined_layout();
     let mut open: Option<OpenDevice> = None;
     // `None` scans (and wakes) on the first turn; the clock itself is
     // never wound back (an `Instant` may sit closer to the boot than
@@ -97,7 +90,7 @@ fn run(wake: Arc<dyn Fn() + Send + Sync>) {
         if super::STOP.load(Ordering::Relaxed) {
             break;
         }
-        if open.is_none() && last_scan.map_or(true, |t| t.elapsed() >= SCAN_PERIOD) {
+        if open.is_none() && last_scan.is_none_or(|t| t.elapsed() >= SCAN_PERIOD) {
             last_scan = Some(Instant::now());
             open = multi_axis_controllers().into_iter().find_map(|path| OpenDevice::open(&path));
             if open.is_some() {
@@ -108,7 +101,7 @@ fn run(wake: Arc<dyn Fn() + Send + Sync>) {
             std::thread::sleep(Duration::from_millis(100));
             continue;
         };
-        if dev.read(&layout).is_err() {
+        if dev.read(&layout, &combined).is_err() {
             dev.close();
             open = None;
             // The view must not keep moving on the last reading of a
@@ -124,14 +117,19 @@ fn run(wake: Arc<dyn Fn() + Send + Sync>) {
         // device that went silent, not one that stopped changing).
         super::publish_frame(dev.last, dev.name.clone());
         let now_moving = super::mapping::moving(&dev.last);
-        if now_moving {
-            if last_wake.map_or(true, |t| t.elapsed() >= WAKE_PERIOD) {
+        // Wakes only while the shell wants them: the switch on and the
+        // window focused (see `super::WANT`). A held cap with the 3D
+        // mouse off, or in another window, wakes nothing.
+        if super::WANT.load(Ordering::Relaxed) {
+            if now_moving {
+                if last_wake.is_none_or(|t| t.elapsed() >= WAKE_PERIOD) {
+                    (wake)();
+                    last_wake = Some(Instant::now());
+                }
+            } else if was_moving {
+                // The frame that settles the view after the cap came back.
                 (wake)();
-                last_wake = Some(Instant::now());
             }
-        } else if was_moving {
-            // The frame that settles the view after the cap came back.
-            (wake)();
         }
         was_moving = now_moving;
     }
@@ -192,10 +190,12 @@ impl OpenDevice {
 
     /// One overlapped read: the report in, the axes merged into `last`.
     /// `Err` ends the device (unplugged, cancelled, or a read the buffer
-    /// cannot hold); the caller closes and rescans.
-    fn read(&mut self, layout: &Layout) -> Result<(), ()> {
-        let mut overlapped = OVERLAPPED::default();
-        overlapped.hEvent = self.event;
+    /// cannot hold); the caller closes and rescans. Every exit after a
+    /// pending `ReadFile` cancels and waits first, so the stack
+    /// `OVERLAPPED` never goes out of scope while the read could still
+    /// write to it.
+    fn read(&mut self, layout: &Layout, combined: &Layout) -> Result<(), ()> {
+        let mut overlapped = OVERLAPPED { hEvent: self.event, ..Default::default() };
         let mut got = 0_u32;
         let started = unsafe {
             ReadFile(self.handle, self.buffer.as_mut_ptr(), self.buffer.len() as u32, &mut got, &mut overlapped)
@@ -209,28 +209,28 @@ impl OpenDevice {
                 match unsafe { WaitForSingleObject(self.event, WAIT_SLICE_MS) } {
                     WAIT_OBJECT_0 => break,
                     WAIT_TIMEOUT if super::STOP.load(Ordering::Relaxed) => {
-                        // Cancel, then wait for the cancellation to
-                        // complete: the OVERLAPPED on this stack must
-                        // not go out of scope while the read could
-                        // still write to it.
-                        unsafe { CancelIoEx(self.handle, null()) };
-                        loop {
-                            if unsafe { WaitForSingleObject(self.event, WAIT_SLICE_MS) } != WAIT_TIMEOUT {
-                                break;
-                            }
-                        }
+                        self.cancel_wait(&mut overlapped);
                         return Err(());
                     }
                     WAIT_TIMEOUT => {}
-                    _ => return Err(()),
+                    _ => {
+                        self.cancel_wait(&mut overlapped);
+                        return Err(());
+                    }
                 }
             }
         }
-        if unsafe { GetOverlappedResult(self.handle, &overlapped, &mut got, 0) } == 0 || got == 0 {
+        // The wait loop only breaks once the read has completed (or
+        // the synchronous call returned at once), so no cancel is
+        // needed here: the stack `OVERLAPPED` is safe to drop.
+        if unsafe { GetOverlappedResult(self.handle, &overlapped, &mut got, 0) } == 0 {
+            return Err(());
+        }
+        if got == 0 {
             return Err(());
         }
         let Ok(len) = usize::try_from(got) else { return Err(()) };
-        if let Some(report) = layout.decode(&self.buffer[..len]) {
+        if let Some(report) = decode_report(layout, combined, &self.buffer[..len]) {
             for (slot, value) in self.last.iter_mut().zip(report.axes) {
                 if let Some(value) = value {
                     *slot = value;
@@ -240,15 +240,69 @@ impl OpenDevice {
         Ok(())
     }
 
-    /// Release both handles. No read is in flight when this runs (the
-    /// read loop returned `Err` only after its own cancellation, or the
-    /// device itself ended the I/O).
-    fn close(&mut self) {
-        let (handle, event) = (self.handle, self.event);
-        unsafe {
-            CloseHandle(handle);
-            CloseHandle(event);
+    /// Cancel the pending overlapped read and wait until it completes:
+    /// the `OVERLAPPED` on the caller's stack must not go out of scope
+    /// while the read could still write to it.
+    fn cancel_wait(&self, overlapped: &mut OVERLAPPED) {
+        unsafe { CancelIoEx(self.handle, overlapped) };
+        loop {
+            if unsafe { WaitForSingleObject(self.event, WAIT_SLICE_MS) } != WAIT_TIMEOUT {
+                break;
+            }
         }
+    }
+
+    /// Release both handles (each once). No read is in flight when this
+    /// runs on the normal path (the read loop returned `Err` only after
+    /// its own cancellation, or the device itself ended the I/O); the
+    /// `Drop` below covers an unwind.
+    fn close(&mut self) {
+        if self.handle != INVALID_HANDLE_VALUE {
+            unsafe { CloseHandle(self.handle) };
+            self.handle = INVALID_HANDLE_VALUE;
+        }
+        if self.event != INVALID_HANDLE_VALUE {
+            unsafe { CloseHandle(self.event) };
+            self.event = INVALID_HANDLE_VALUE;
+        }
+    }
+}
+
+impl Drop for OpenDevice {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+/// The wireless form of the assumed wire format: all six axes in report
+/// 1, six signed 16-bit values scaled to +-350, in the device's order.
+/// A report 1 with 12 or more bytes after its id shows this form; a
+/// split device's report 1 carries only six bytes.
+fn combined_layout() -> Layout {
+    Layout {
+        axes: std::array::from_fn(|index| {
+            Some(Field {
+                report_id: 1,
+                bit_offset: u32::try_from(index).unwrap_or(0) * 16,
+                bits: 16,
+                logical_min: -350,
+                logical_max: 350,
+                relative: true,
+            })
+        }),
+        buttons: [None; MAX_BUTTONS],
+        numbered: true,
+    }
+}
+
+/// Decode one input report: a report 1 with 12 or more bytes after its
+/// id carries all six axes (the wireless form); every other report uses
+/// the split layout (report 1: X Y Z, report 2: Rx Ry Rz).
+fn decode_report(layout: &Layout, combined: &Layout, buffer: &[u8]) -> Option<Report> {
+    if buffer.first() == Some(&1) && buffer.len() >= 13 {
+        combined.decode(buffer)
+    } else {
+        layout.decode(buffer)
     }
 }
 
@@ -264,115 +318,13 @@ fn product_string(handle: windows_sys::Win32::Foundation::HANDLE) -> String {
     String::from_utf16_lossy(&wide[..end])
 }
 
-/// `s` as a nul-terminated wide string.
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-/// The strings of a nul-separated list (`REG_MULTI_SZ`, or one string),
-/// without empty ones (SolidCraft's helper).
-fn split_multi_sz(buffer: &[u16]) -> Vec<String> {
-    buffer.split(|c| *c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect()
-}
-
-/// The paths of the present HID interfaces whose top-level collection is
-/// a multi-axis controller (SolidCraft's `multi_axis_controllers`, with
-/// its PnP-only scan: no device on the bus is ever asked for anything).
-fn multi_axis_controllers() -> Vec<String> {
-    interfaces()
-        .into_iter()
-        .filter(|path| {
-            let Some(instance) =
-                interface_strings(path, &DEVPKEY_Device_InstanceId).and_then(|ids| ids.into_iter().next())
-            else {
-                return false;
-            };
-            devnode_strings(&instance, &DEVPKEY_Device_HardwareIds).is_some_and(|ids| is_multi_axis(&ids))
-        })
-        .collect()
-}
-
-/// Whether a device with these hardware IDs is a multi-axis controller.
-fn is_multi_axis(hardware_ids: &[String]) -> bool {
-    hardware_ids.iter().any(|id| id.eq_ignore_ascii_case(MULTI_AXIS_CONTROLLER))
-}
-
-/// The paths of the present HID interfaces (SolidCraft's helper).
-fn interfaces() -> Vec<String> {
-    for _ in 0..LIST_TRIES {
-        let mut len = 0_u32;
-        // SAFETY: `len` is a valid place for the size; the class GUID is a
-        // static; no device filter.
-        let sized = unsafe {
-            CM_Get_Device_Interface_List_SizeW(&mut len, &GUID_DEVINTERFACE_HID, null(), CM_GET_DEVICE_INTERFACE_LIST_PRESENT)
-        };
-        if sized != CR_SUCCESS || len == 0 {
-            return Vec::new();
-        }
-        let mut buffer = vec![0_u16; len as usize];
-        // SAFETY: `buffer` holds `len` wide characters, the length given.
-        let listed = unsafe {
-            CM_Get_Device_Interface_ListW(
-                &GUID_DEVINTERFACE_HID,
-                null(),
-                buffer.as_mut_ptr(),
-                len,
-                CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
-            )
-        };
-        match listed {
-            CR_SUCCESS => return split_multi_sz(&buffer),
-            CR_BUFFER_SMALL => continue,
-            _ => return Vec::new(),
-        }
-    }
-    Vec::new()
-}
-
-/// A string or string-list property, read by `get` (property type,
-/// buffer, its size in bytes) in two calls: the size, then the value
-/// (SolidCraft's helper).
-fn property_strings(get: impl Fn(*mut DEVPROPTYPE, *mut u8, *mut u32) -> CONFIGRET) -> Option<Vec<String>> {
-    let mut kind: DEVPROPTYPE = 0;
-    let mut size = 0_u32;
-    if get(&mut kind, null_mut(), &mut size) != CR_BUFFER_SMALL || size == 0 || size > MAX_PROPERTY_BYTES {
-        return None;
-    }
-    let mut buffer = vec![0_u16; (size as usize).div_ceil(2)];
-    let mut size = (buffer.len() * 2) as u32;
-    if get(&mut kind, buffer.as_mut_ptr().cast(), &mut size) != CR_SUCCESS
-        || (kind != DEVPROP_TYPE_STRING && kind != DEVPROP_TYPE_STRING_LIST)
-    {
-        return None;
-    }
-    Some(split_multi_sz(&buffer))
-}
-
-/// A string property of the device interface at `path` (SolidCraft's helper).
-fn interface_strings(path: &str, key: &windows_sys::Win32::Foundation::DEVPROPKEY) -> Option<Vec<String>> {
-    let path = wide(path);
-    property_strings(|kind, buffer, size| {
-        // SAFETY: `path` is nul-terminated and outlives the call; `buffer`
-        // is null (asking the size) or holds `*size` bytes.
-        unsafe { CM_Get_Device_Interface_PropertyW(path.as_ptr(), key, kind, buffer, size, 0) }
-    })
-}
-
-/// A string property of the device with instance ID `instance`
-/// (SolidCraft's helper).
-fn devnode_strings(instance: &str, key: &windows_sys::Win32::Foundation::DEVPROPKEY) -> Option<Vec<String>> {
-    let instance = wide(instance);
-    let mut devnode = 0_u32;
-    // SAFETY: `instance` is nul-terminated and outlives the call;
-    // `devnode` is a valid place for the result.
-    if unsafe { CM_Locate_DevNodeW(&mut devnode, instance.as_ptr(), CM_LOCATE_DEVNODE_NORMAL) } != CR_SUCCESS {
-        return None;
-    }
-    property_strings(|kind, buffer, size| {
-        // SAFETY: `buffer` is null (asking the size) or holds `*size` bytes.
-        unsafe { CM_Get_DevNode_PropertyW(devnode, key, kind, buffer, size, 0) }
-    })
-}
+/// The Plug and Play discovery (present interfaces, hardware IDs),
+/// split out to keep this file under the 400-line rule.
+#[path = "device_pnp.rs"]
+mod pnp;
+use pnp::{multi_axis_controllers, wide};
+#[cfg(test)]
+use pnp::{is_multi_axis, split_multi_sz};
 
 #[cfg(test)]
 #[path = "device_tests.rs"]

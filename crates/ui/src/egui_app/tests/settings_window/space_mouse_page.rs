@@ -109,6 +109,26 @@ fn the_3d_mouse_rows_are_on_the_page_and_an_invert_is_kept() {
     );
 }
 
+/// Opt-in: writes PNGs only when `CAMCRAFT_6717_SHOTS_OUT` names a folder.
+/// The before shot is the same Navigation page on `main` (no 3D mouse
+/// rows); these are the after shots, with the rows on and one invert
+/// toggled.
+#[test]
+#[ignore = "evidence generator: opt-in with CAMCRAFT_6717_SHOTS_OUT"]
+fn render_3d_mouse_evidence_6717() {
+    let _gpu = crate::headless_gpu::gpu_guard();
+    let Some(out) = std::env::var_os("CAMCRAFT_6717_SHOTS_OUT").map(PathBuf::from) else { return };
+    let _ = std::fs::create_dir_all(&out);
+    let dir = temp_dir("spacemouse-shots");
+    let mut h = open_on(&dir, Section::Navigation);
+    h.get_by_label(SPACE_MOUSE_INVERT[5]).scroll_to_me();
+    h.run_steps(2);
+    h.render().expect("render").save(out.join("navigation-3d-mouse-defaults.png")).expect("save image");
+    h.get_by_label(SPACE_MOUSE_INVERT[2]).click();
+    h.run_steps(2);
+    h.render().expect("render").save(out.join("navigation-3d-mouse-invert-toggled.png")).expect("save image");
+}
+
 /// A file that states a 3D mouse choice shows it on the page: the file's
 /// speed, roll and inversions are the rows' values at the first frame.
 #[test]

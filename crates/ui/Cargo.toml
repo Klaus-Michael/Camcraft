@@ -30,11 +30,10 @@ camcraft-ui-kit = { workspace = true }
 # viewport chrome, so keep it out of camcraft-ui-kit.
 solidcraft-ui-kit = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
 solidcraft-theme = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
-# #6717: the 3D mouse report decoder (Layout::decode), already in the lock
-# through the kit at the same pinned rev; the kit maps axes but does not
-# re-export the decoder, and the reader here decodes what Win32 reads.
-solidcraft-space-mouse = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
 # The interface faces (IBM Plex, OFL 1.1; decision 659-solidcraft-look).
+# #6717: the 3D mouse report decoder is read through the kit's
+# re-export (`solidcraft_ui_kit::space_mouse`, crates/ui-kit/src/lib.rs),
+# so no direct solidcraft-space-mouse dependency is needed.
 solidcraft-look = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
 # The kit's widget registry (already in the lock through the kit): the
 # shell clears it as each frame starts (#5268).

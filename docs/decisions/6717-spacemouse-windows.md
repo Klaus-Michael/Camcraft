@@ -19,9 +19,10 @@ Rx, Ry, Rz - the device's order). They are per-user preferences
 (`spaceMouse*` keys in `prefs.json`, written only away from their defaults),
 held and written by the Settings window like every other setting.
 
-**Why Windows first:** the maintainer's directive for this work: the machine
-that runs the test is Windows, and only Windows is targeted. The module is
-written so the rest of the world compiles unchanged (the reader is
+**Why Windows first:** this PR's choice, not a maintainer decision (the
+maintainer has not answered the open questions on #6717): the machine
+that runs the test is Windows, and only Windows is targeted. The module
+is written so the rest of the world compiles unchanged (the reader is
 `cfg(target_os = "windows")`; everywhere else the slot stays empty and the
 frame update does nothing), so a Linux (spacenavd/hidraw) or macOS (IOKit)
 reader can be added later without touching the mapping or the settings.
@@ -32,10 +33,9 @@ direct dependency of `camcraft-ui` under `cfg(windows)`) - not hidapi. The
 reader is hand-written Win32 FFI over the `windows-sys` features added to
 the existing dependency (`Win32_Devices_*`, `Win32_Storage_FileSystem`,
 `Win32_System_IO`), with the overlapped-read shape hidapi's own `hid.c`
-uses. `solidcraft-space-mouse` (already in the lock through the UI kit at
-the pinned rev) joins the kit's other packages as a direct dependency: the
-kit maps axes and applies its dead zone, but it does not re-export the
-report decoder, and the app side has to decode what Win32 reads.
+uses. The report decoder comes through the UI kit's re-export
+(`solidcraft_ui_kit::space_mouse`, `crates/ui-kit/src/lib.rs` at the
+pinned rev), so no direct `solidcraft-space-mouse` dependency is needed.
 
 **Why the vendor gate and the assumed wire format:** reading a report
 descriptor (hidapi's `HidD_GetPreparsedData` route, or the kit's
@@ -46,44 +46,54 @@ and 2 carrying Rx Ry Rz as three signed 16-bit values each, scaled to
 +-350 - and the kit pairs vendors `0x046d` (Logitech) and `0x256f`
 (3Dconnexion) with it. v1 therefore opens only a multi-axis controller of
 those two vendors (`HidD_GetAttributes` after Plug and Play named it) and
-reads it with `Layout::default()`. A multi-axis device of any other vendor
-is left alone; descriptor parsing for it is a follow-up.
+reads it with `Layout::default()`. A report 1 that carries all six axes
+in one go (the wireless form, 12 or more bytes after its id) is read
+with a combined layout of the same six signed 16-bit values, instead of
+losing the rotation axes. A multi-axis device of any other vendor is
+left alone; descriptor parsing for it is a follow-up.
 
-**Axis mapping (documented choice, per-axis invert available):** HID X
-(push left/right, + right) pans sideways, the view following the cap (push
-right and the camera strafes right, the model slides left); HID Y (push
-in/pull out, + towards the user) zooms, push in zooming in, at the kit's
-1.5-per-second rate converted to `Camera::zoom`'s wheel steps; HID Z (push
-up/down, + down - the kit's `Axes` convention) pans vertically, the view
-following the cap (push down and the camera moves down), agreeing with X;
-Rx (tilt, + the cap's top away) orbits up; Rz (twist, + clockwise from
-above) orbits yaw, the model turning the way the cap is turned; Ry (roll)
-spins the view about the line of sight at the same ~2 rad/s pace (SolidCraft's
-own free-orbit roll rate), behind the settings' roll switch - off, Ry moves
-nothing, as v1 had it. The dead zone (|v| <= 20 of +-350), the pan rate
+**Axis mapping (documented choice, per-axis invert available):** the base
+mapping (no axis inverted) is: HID X (push left/right, + right) pans
+sideways, the view following the cap (push right and the camera strafes
+right, the model slides left); HID Y (push in/pull out, + towards the
+user) zooms, push in zooming in, at the kit's 1.5-per-second rate
+converted to `Camera::zoom`'s wheel steps; HID Z (push up/down, + down -
+the kit's `Axes` convention) pans vertically, the view following the cap
+(push down and the camera moves down), agreeing with X; Rx (tilt, + the
+cap's top away) orbits up; Rz (twist, + clockwise from above) orbits yaw,
+the model turning the way the cap is turned; Ry (roll) spins the view
+about the line of sight at the same ~2 rad/s pace (SolidCraft's own
+free-orbit roll rate), behind the settings' roll switch - off, Ry moves
+nothing, as v1 had it. The shipped default inverts X, Y and Z (the
+author's choice, confirmed by the author as the intended defaults), so a
+new user gets the opposite of the base pan and zoom: push right pans
+left, push in zooms out, push down pans up. Rx, Ry and Rz are not
+inverted by default. The dead zone (|v| <= 20 of +-350), the pan rate
 (0.6 viewport heights per second, 462 pan-pixels per second in
 `Camera::pan`'s units), the turn rate (about 2 rad/s, 200 orbit-pixels per
 second), the roll rate and the frame clamp are the kit's own numbers
 (`ui-egui`'s `normalized` and `device_camera` at the pinned rev
-feb7a6ceaafe). The signs of CamCraft's camera are CamCraft's choice: each is
-pinned by a unit test in `space_mouse/mapping.rs`, and the invert setting
-exists precisely because a preference differs.
+feb7a6ceaafe). The signs of CamCraft's camera are CamCraft's choice: the
+base and the shipped default are each pinned by a unit test in
+`space_mouse/mapping.rs`, and the invert setting exists precisely because
+a preference differs.
 
 **Pan direction, confirmed on hardware (SpaceNavigator, 2026-12-19):** the
 first build panned X so the *content* followed the cap while Z panned so the
 *view* followed the cap - the two axes used opposite conventions, and the
 tester read left/right as inverted next to up/down, which felt right. The
-maintainer chose **view follows the cap** for both (push right -> the camera
-strafes right; push down -> the camera moves down), so X now carries the
-same minus Z always did. The per-axis invert still flips either from this
-default.
+author chose **view follows the cap** for the base mapping for both (push
+right -> the camera strafes right; push down -> the camera moves down),
+so X carries the same minus Z always did. The shipped default then
+inverted X, Y and Z (see above); the per-axis invert still flips either
+from the base.
 
-**Roll axis, added on the maintainer's word (2026-12-19):** the maintainer
-asked for the navigation experience Fusion 360 offers, which has a roll
-axis, controllable through a settings option, and confirmed two choices:
-the roll switch is **on by default** (anyone who dislikes the spin switches
-it off), and the view-cube, "frame view" and the named orientations **reset
-roll to level** (a canonical view after a click, Fusion's behaviour too).
+**Roll axis (2026-12-19):** added to give the navigation experience
+Fusion 360 offers, which has a roll axis, controllable through a
+settings option. The author chose two defaults: the roll switch is
+**on by default** (anyone who dislikes the spin switches it off), and
+the view-cube, "frame view" and the named orientations **reset roll to
+level** (a canonical view after a click, Fusion's behaviour too).
 The camera gained a `roll` field - the view basis rotates about the line of
 sight, so the view matrix, ray-picking, cursor dolly and pan all follow it
 with no further change - and `Camera::roll_by` spins it free, wrapped to one
@@ -98,19 +108,16 @@ ran the round and reported it good); the invert row flips it from the
 default either way. The roll row's help and
 the Ry invert row's help say what the axis now does.
 
-**File-size housekeeping (maintainer's word, 2026-12-19):** the v1 keys grew
-`prefs.rs` past the 400-line rule (409 lines at the v1 commit); the roll keys
-added six more. The theme and colour-vision disk handling (the `ThemeOnDisk`
-shape and its two conversions) moved to a `prefs_theme.rs` sibling module -
-the file's own established pattern (`prefs_mcp`, `prefs_setups`,
-`prefs_spacemouse`) - leaving `prefs.rs` at 379. The file's format and the
-round trip are unchanged; the app's test suite is green over the move. The
-same v1 commit had also left the module hub `egui_app/mod.rs` three lines
-past its 536-line budget (the `mod space_mouse;` declaration and comment).
-The maintainer chose to **trim the text** rather than raise the budget: the
-spike-era migration history in the file's header doc was compressed (the M-f
-and M1.5 sentences keep every fact) and the declaration comment shortened to
-one line, landing at exactly 536 with no content lost.
+**File-size housekeeping:** the v1 keys grew `prefs.rs` past the 400-line
+rule, and merging upstream lost the `prefs_theme.rs` split the roll commit
+had made (upstream had meanwhile moved the `ThemeOnDisk` shape itself into
+`prefs_disk.rs`). The rework therefore extracts only the theme and
+colour-vision *conversions* into a `prefs_theme.rs` sibling module (the
+file's own established pattern: `prefs_mcp`, `prefs_setups`,
+`prefs_spacemouse`), leaving `prefs.rs` at 366 lines; `state_settings.rs`
+gives up its `restore_settings` method to a `state_settings_restore.rs`
+sibling the same way. The files' formats and the round trips are
+unchanged, and the test suites are green over the moves.
 
 **Focus, not hover:** the view moves while the window is focused, as
 SolidCraft gates on the page showing the camera - not on the pointer being
