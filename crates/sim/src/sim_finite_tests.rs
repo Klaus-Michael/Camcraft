@@ -32,12 +32,12 @@ fn assert_finite(sc: &Script) {
     assert_eq!(sc.cum.last().copied().unwrap_or(0.0), sc.total);
 }
 
-/// The issue's case: A, B gives 1.2e308 s; the connector back to A
-/// would make it infinite. The build keeps A and B, drops the third
-/// program, and says so.
+/// The issue's case: A, B gives 1.26e308 s (finite over its XY+Z legs);
+/// the connector back to A would make it infinite. The build keeps A
+/// and B, drops the third program, and says so.
 #[test]
 fn connectors_that_sum_past_finite_time_stop_the_build() {
-    let (a, b) = (stand(p(0.0, 0.0, 1e306)), stand(p(2e306, 0.0, 0.0)));
+    let (a, b) = (stand(p(0.0, 0.0, 1e305)), stand(p(2e306, 0.0, 0.0)));
     let two = script([("A", &a), ("B", &b)], &slow());
     assert!(two.total.is_finite() && !two.truncated, "{}", two.total);
 
@@ -52,6 +52,22 @@ fn connectors_that_sum_past_finite_time_stop_the_build() {
     }
     let end = sc.at(f64::INFINITY);
     assert!(end.done && end.pos == p(2e306, 0.0, 0.0));
+}
+
+/// When a single split connector's own XY + Z legs sum past finite time
+/// (1.2e308 + 0.6e308 > f64::MAX), the build stops before B (#5675).
+#[test]
+fn connector_legs_that_sum_past_finite_time_stop_the_build() {
+    let (a, b) = (stand(p(0.0, 0.0, 1e306)), stand(p(2e306, 0.0, 0.0)));
+    let sc = script([("A", &a), ("B", &b)], &slow());
+    assert_finite(&sc);
+    assert!(sc.truncated);
+    assert_eq!(sc.ops, ["A"]);
+    assert!(sc.connectors.is_empty());
+    assert_eq!(sc.total, 0.0);
+    for t in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 0.0] {
+        assert_eq!(sc.at(t).pos, p(0.0, 0.0, 1e306));
+    }
 }
 
 /// The same law inside one program: the move that would overflow and
@@ -86,7 +102,7 @@ fn dwells_that_sum_past_finite_time_stop_the_build() {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 1e308,
-            first_move,
+            first_move, deep: None,
         });
     }
     let sc = script([("D", &t)], &Traverse::default());
@@ -104,7 +120,7 @@ fn dwell_at(first_move: usize, bottom_z: f64, dwell: f64) -> Cycle {
         entry_z: 0.0,
         peck: 0.0,
         dwell,
-        first_move,
+        first_move, deep: None,
     }
 }
 

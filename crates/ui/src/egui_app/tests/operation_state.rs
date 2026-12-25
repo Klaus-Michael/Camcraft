@@ -7,6 +7,7 @@
 //! (status_text), workspace::fold_state and browser_tree.
 //! Provenance: our own tests; no HSMWorks material involved.
 
+use camcraft_app::testkit;
 use super::pane_fold::{chip_texts, seeded};
 use super::*;
 use crate::egui_app::layout::Tone;
@@ -378,13 +379,13 @@ fn moving_a_tagged_fixture_updates_live_first_traverse_in_ui_state_and_banner() 
 
     {
         let st = &mut h.state_mut().state;
-        let clamp = model::spawn(&st.world, "Clamp1");
-        model::set_facets(
+        let clamp = testkit::model(&st.world, "Clamp1");
+        testkit::land_facets(
             &st.world,
             &clamp,
             cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, 5.0)).facets.to_vec().into(),
         );
-        model::set_rev(&st.world, &clamp, 1);
+        testkit::pin_rev(&st.world, &clamp, 1);
         let cmd = TagFixture::new(&st.world, "Clamp1", None).expect("tag");
         st.history.execute(&st.world, cmd);
     }

@@ -82,9 +82,9 @@ fn pose(a_deg: f64, b_deg: f64) -> [f64; 3] {
 fn judge_in(path: &Toolpath, f: &MeshedFixture, fixed: bool, axis: Option<RotaryAxis>) -> (Vec<Warning>, Vec<Warning>) {
     let boxes = [f.aabb];
     let wh = if fixed {
-        Workholding { turning: &[], fixed: &boxes, axis }
+        Workholding { a_turn_short: false, turning: &[], fixed: &boxes, axis , chain: None}
     } else {
-        Workholding { turning: &boxes, fixed: &[], axis }
+        Workholding { a_turn_short: false, turning: &boxes, fixed: &[], axis , chain: None}
     };
     let t = tool();
     let stack = steel_stack(&t, &camcraft_tools::holder_profile::HolderStack::cylinder(&t), None);
@@ -156,7 +156,7 @@ fn a_posed_rapid_kept_by_the_mesh_names_its_band() {
     let (lo, hi) = (p(70.0, -12.0, 60.0), p(90.0, 12.0, 65.0));
     let bar = MeshedFixture::new("Bar1", FixtureBox { min: lo, max: hi }, Arc::<[Triangle]>::from(cube(lo, hi)));
     let boxes = [vise.aabb, bar.aabb];
-    let wh = Workholding { turning: &boxes, fixed: &[], axis: None };
+    let wh = Workholding { a_turn_short: false, turning: &boxes, fixed: &[], axis: None , chain: None};
     let t = tool();
     let stack = steel_stack(&t, &camcraft_tools::holder_profile::HolderStack::cylinder(&t), None);
     let fixtures = [vise, bar];

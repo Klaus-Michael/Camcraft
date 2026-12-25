@@ -1,0 +1,165 @@
+{
+  "control": "sinumerik-802d-turn",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 1 (motion command), 6 (plane selection), 7 (tool nose radius compensation), 8 (settable zero offset), 9 (non-modal suppression of settable zero offset), 10 (positioning behavior), 13 (inch/metric input), 14 (absolute/incremental), 15 (feed rate/spindle)) must not share a block (verified ncfacts claims, sinumerik-802d-turn p.121).",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G33",
+          "G34",
+          "G35",
+          "G331",
+          "G332"
+        ],
+        [
+          "G18",
+          "G19"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59",
+          "G500"
+        ],
+        [
+          "G53",
+          "G153"
+        ],
+        [
+          "G60",
+          "G64"
+        ],
+        [
+          "G70",
+          "G71",
+          "G700",
+          "G710"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95",
+          "G96"
+        ]
+      ],
+      "id": "SINUMERIK-802D-TURN-01",
+      "kind": "same_group",
+      "source": {
+        "doc": "6FC5698-2AA00-0RP3",
+        "page": 121
+      },
+      "why": "A block may hold at most one G code of each group; two of one group contradict each other (for example G0 and G1, or G94 and G95)."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-turn p.176): M limit: max 5 M functions per block.",
+      "id": "SINUMERIK-802D-TURN-02",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 5,
+      "source": {
+        "doc": "6FC5698-2AA00-0RP3",
+        "page": 176
+      },
+      "why": "A block may hold at most five M functions."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-turn p.177): H limit: max 3 H functions per block.",
+      "id": "SINUMERIK-802D-TURN-03",
+      "kind": "max_per_block",
+      "letter": "H",
+      "max": 3,
+      "source": {
+        "doc": "6FC5698-2AA00-0RP3",
+        "page": 177
+      },
+      "why": "A block may hold at most three H functions."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-turn p.125): T limit: 1 to 32000; T limit: tool number 1 to 32000.",
+      "id": "SINUMERIK-802D-TURN-04",
+      "integer": true,
+      "kind": "word_range",
+      "max": 32000,
+      "min": 0,
+      "source": {
+        "doc": "6FC5698-2AA00-0RP3",
+        "page": 125
+      },
+      "why": "A tool number T is a whole number of at most 32000. T0 is not flagged.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-turn p.121): D limit: 0 to 9; D limit: 1 to 9.",
+      "id": "SINUMERIK-802D-TURN-05",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9,
+      "min": 0,
+      "source": {
+        "doc": "6FC5698-2AA00-0RP3",
+        "page": 121
+      },
+      "why": "A tool has at most nine cutting edges, D1 to D9; D0 turns the offset off.",
+      "word": "D"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-turn p.125): P limit: 1 to 9999; P limit: 1 to 9999.",
+      "id": "SINUMERIK-802D-TURN-06",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "6FC5698-2AA00-0RP3",
+        "page": 125
+      },
+      "why": "The repeat count P of a subprogram call is a whole number from 1 to 9999.",
+      "word": "P"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-turn p.126): X limit: ±0.001 to 99999.999.",
+      "id": "SINUMERIK-802D-TURN-07",
+      "kind": "word_range",
+      "max": 99999.999,
+      "min": -99999.999,
+      "source": {
+        "doc": "6FC5698-2AA00-0RP3",
+        "page": 126
+      },
+      "why": "An X position is at most 99999.999 in size.",
+      "word": "X"
+    },
+    {
+      "codes": [
+        "G4",
+        "G74",
+        "G75"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-turn p.146): G74 modal: no (one-shot); G75 modal: no (one-shot); G4 in_modal_group: 2 (special action, dwell).",
+      "id": "SINUMERIK-802D-TURN-08",
+      "kind": "only_g_code",
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5698-2AA00-0RP3",
+        "page": 146
+      },
+      "why": "A dwell G4, the reference point approach G74 and the fixed point approach G75 must have their own block: no other G code may share it."
+    }
+  ],
+  "title": "Siemens Sinumerik 802D (lathe, generated from ncfacts)"
+}

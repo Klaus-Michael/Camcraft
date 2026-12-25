@@ -35,8 +35,8 @@ fn fit_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         (Some("cylinder"), None) => FitKind::Cylinder(margin),
         (Some(other), None) => return Err(format!("\"shape\" must be \"box\" or \"cylinder\", not \"{other}\"")),
     };
-    let (cmd, shape) = stock_fit::fit_command(&env.world, kind)?;
-    env.history.execute(&env.world, cmd);
+    let (cmd, shape) = stock_fit::fit_command(env.session.world(), kind)?;
+    env.session.execute(cmd);
     Ok(json!({ "stock": project::stock_to_json(&shape) }))
 }
 

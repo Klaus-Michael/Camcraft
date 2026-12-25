@@ -1,0 +1,270 @@
+{
+  "control": "knd-k100ti",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 04, 06, 07) must not share a block (verified ncfacts claims, knd-k100ti p.23).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G32",
+          "G90",
+          "G92",
+          "G93",
+          "G94"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "KND-K100TI-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 23
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G96 and G97). The manual says the last one of the group is used (p. 24), so the block may not run in the mode you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (knd-k100ti p.56): M limit: 2 digits after M; one M code per block.",
+      "id": "KND-K100TI-02",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 56
+      },
+      "suggest": [
+        {
+          "fix": "Put each M code in a block of its own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Only one M code is valid in a block on this control. With two, one of them is not run, and the coolant or spindle may not do what you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (knd-k100ti p.69): M limit: 0 to 99.",
+      "id": "KND-K100TI-03",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 69
+      },
+      "suggest": [
+        {
+          "fix": "Use an M code from M00 to M99, written as a whole number.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "M codes on this control are whole numbers from 0 to 99. A larger or broken code is not one the control knows.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (knd-k100ti p.67): N limit: 1 to 9999 (0 not allowed; leading zeros optional).",
+      "id": "KND-K100TI-04",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 67
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 1 to 9999, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers from 1 to 9999; N0 is not allowed.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (knd-k100ti p.67): O limit: 1 to 9999 (0 not allowed; leading zeros optional).",
+      "id": "KND-K100TI-05",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 67
+      },
+      "suggest": [
+        {
+          "fix": "Give the program a number from 1 to 9999.",
+          "trade_off": "Calls of this program (M98 P) must use the new number."
+        }
+      ],
+      "why": "Program numbers on this control are whole numbers from 1 to 9999; O0 is not allowed.",
+      "word": "O"
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M98 needs the word P (verified ncfacts claim, knd-k100ti p.65).",
+      "id": "KND-K100TI-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which subprogram is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 65
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "M98 calls a subprogram by its number in the P word (with an optional repeat count). Without P the control does not know which subprogram to run."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M91 needs the word P (verified ncfacts claim, knd-k100ti p.58).",
+      "id": "KND-K100TI-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the target block, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 58
+      },
+      "triggers": [
+        "M91"
+      ],
+      "why": "M91 jumps to the block whose sequence number is in the P word. Without P there is no target block."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (knd-k100ti p.81): G70 requires_word: P, Q.",
+      "id": "KND-K100TI-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the block number of the contour start, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 81
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "The finishing cycle G70 needs P, the first block of the finishing contour. Without it the control does not know where the contour starts."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (knd-k100ti p.81): G70 requires_word: P, Q.",
+      "id": "KND-K100TI-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the block number of the contour end, so no fix can be suggested safely; add the Q word.",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 81
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "The finishing cycle G70 needs Q, the last block of the finishing contour. Without it the control does not know where the contour ends."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "G36 needs the word X (verified ncfacts claim, knd-k100ti p.127).",
+      "id": "KND-K100TI-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the sensor position, so no fix can be suggested safely; add the X word.",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 127
+      },
+      "triggers": [
+        "G36"
+      ],
+      "why": "G36 (automatic tool compensation in X) needs X, the absolute position of the measuring sensor. Without it the control has no position to measure against."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "G37 needs the word Z (verified ncfacts claim, knd-k100ti p.127).",
+      "id": "KND-K100TI-11",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the sensor position, so no fix can be suggested safely; add the Z word.",
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 127
+      },
+      "triggers": [
+        "G37"
+      ],
+      "why": "G37 (automatic tool compensation in Z) needs Z, the absolute position of the measuring sensor. Without it the control has no position to measure against."
+    },
+    {
+      "codes": [
+        "G31"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (knd-k100ti p.259): G31 conflicts_with: tool nose radius compensation (G41, G42).",
+      "id": "KND-K100TI-12",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "KND-B05B-T00N-0007",
+        "page": 259
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel the compensation with G40 in a block before the G31 block.",
+          "trade_off": "The tool nose radius is not compensated on the skip move."
+        }
+      ],
+      "why": "The skip function G31 is not allowed while tool nose radius compensation (G41 or G42) is on: the control alarms."
+    }
+  ],
+  "title": "KND K100Ti lathe control (generated from ncfacts)"
+}

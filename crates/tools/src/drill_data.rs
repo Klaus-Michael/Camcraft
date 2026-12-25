@@ -60,6 +60,11 @@ pub const CARBIDE_FEED_SHARE: f64 = 0.8;
 /// factor.
 pub const SPOT_FEED_SHARE: f64 = 0.8;
 
+/// The most feed per revolution that the drill table lets stand: our own
+/// factor. The table states a start at or under the middle of the printed
+/// range, and the top of such a range is about twice its middle.
+pub const FEED_CEILING_SHARE: f64 = 2.0;
+
 /// The row of work material `m`.
 #[must_use]
 pub fn drill_row(m: WorkMaterial) -> DrillRow {

@@ -186,7 +186,7 @@ fn family_edges_spot_checks() {
     assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CHAMFER_2D);
     assert_eq!(OpType::Deburr.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Thread.info().tool_kinds, tool_law::THREAD_MILL);
-    assert_eq!(OpType::Threading.info().tool_kinds, &[ToolKind::Thread]);
+    assert_eq!(OpType::Threading.info().tool_kinds, tool_law::THREAD_INSERT);
     assert_eq!(OpType::FormTurning.info().tool_kinds, &[ToolKind::Form]);
     assert_eq!(OpType::BoringTurning.info().tool_kinds, &[ToolKind::Bore]);
     assert_eq!(OpType::Facing.info().tool_kinds, &[ToolKind::Turning]);

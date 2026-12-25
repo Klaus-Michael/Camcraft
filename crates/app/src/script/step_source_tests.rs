@@ -8,7 +8,7 @@ use serde_json::json;
 
 fn saved_source(env: &Env) -> String {
     let entry =
-        entry_from_model(&env.world, "jaw", DatumChoice::ModelOrigin, None).expect("library entry");
+        entry_from_model(env.session.world(), "jaw", DatumChoice::ModelOrigin, None).expect("library entry");
     entry.step_source.expect("library keeps STEP")
 }
 
@@ -33,7 +33,7 @@ fn script_step_reimport_saves_new_source_and_undo_redo_restores_each_source() {
     std::fs::write(&path, &updated).expect("new STEP");
     api::v_import(&mut env, vec![json!(path)]).expect("re-import");
     assert_eq!(saved_source(&env), updated);
-    let saved = serde_json::to_string(&project::collect(&env.world)).expect("save project");
+    let saved = serde_json::to_string(&project::collect(env.session.world())).expect("save project");
     let loaded = crate::world::new_world();
     project::open_noted(&loaded, &saved).expect("load project");
     let entity = model::find_by_name(&loaded, "jaw").expect("loaded jaw");
@@ -41,9 +41,9 @@ fn script_step_reimport_saves_new_source_and_undo_redo_restores_each_source() {
         crate::step_source::of(&loaded, &entity).as_deref(),
         Some(updated.as_str())
     );
-    env.history.undo(&env.world);
+    env.session.undo();
     assert_eq!(saved_source(&env), original);
-    env.history.redo(&env.world);
+    env.session.redo();
     assert_eq!(saved_source(&env), updated);
     std::fs::remove_dir_all(dir).expect("cleanup");
 }

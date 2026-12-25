@@ -11,6 +11,8 @@
 mod common;
 #[path = "tormach_post/tool_changes.rs"]
 mod tool_changes;
+#[path = "tormach_post/belt_range.rs"]
+mod belt_range;
 
 use camcraft_app::machine::parse_mch;
 use common::legacy_program::as_program;

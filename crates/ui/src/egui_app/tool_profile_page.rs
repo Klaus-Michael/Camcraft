@@ -21,8 +21,20 @@ use camcraft_app::units::{self, Unit};
 
 use crate::state::{ErrorScope, State, ToolColumn, is_spun_kind};
 
-/// The side view's size, logical px.
+/// The side view's smallest size, logical px; #7413: it widens with its
+/// column, to twice that, and keeps its height, so the line under it
+/// stays in view in a window that only grew wider.
 const VIEW: Vec2 = Vec2::new(260.0, 230.0);
+/// #7413: the width of the controls column of the Profile tab.
+const CONTROLS_W: f32 = 240.0;
+/// #7413: the narrowest the points column may be beside the controls:
+/// below it, the points and the side view go under the controls.
+const POINTS_MIN_W: f32 = 380.0;
+/// #7413: the tool shape window opens wide enough for the controls beside
+/// the whole points table, and the user can make it as small as one
+/// column of the side view's width.
+pub(super) const WINDOW: super::kit_window::Sizes =
+    super::kit_window::Sizes { default: Vec2::new(760.0, 700.0), min: Vec2::new(360.0, 320.0) };
 fn note_ink() -> Color32 {
     crate::egui_app::theme::current().tool_note
 }
@@ -96,15 +108,30 @@ fn profile_section(ui: &mut Ui, state: &mut State, exists: bool, u: Unit) {
         return;
     }
     state.sync_tool_profile_ui();
-    // #2397: two columns - the outline controls on the left, the points
-    // and the to-scale side view on the right. The window is wide enough
-    // for both, so no row or button is clipped at the bottom.
-    ui.horizontal_top(|ui| {
-        ui.set_width(240.0);
-        ui.vertical(|ui| profile_controls(ui, state, u));
+    // #2397: the outline controls, then the points and the to-scale side view.
+    columns(ui, state, u, profile_controls, profile_view);
+}
+
+/// #2397, #7413: the controls on the left and the points and side view
+/// on the right when the window has the room for both; in a narrow window
+/// the points and the view go under the controls. The right column takes
+/// the width that is left, so the table and the view grow with the window.
+pub(super) fn columns(ui: &mut Ui, state: &mut State, u: Unit, left: fn(&mut Ui, &mut State, Unit), right: fn(&mut Ui, &mut State, Unit)) {
+    let gap = ui.spacing().item_spacing.x * 2.0 + 1.0;
+    if ui.available_width() >= CONTROLS_W + gap + POINTS_MIN_W {
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(Vec2::new(CONTROLS_W, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_width(CONTROLS_W);
+                left(ui, state, u);
+            });
+            ui.separator();
+            ui.vertical(|ui| right(ui, state, u));
+        });
+    } else {
+        left(ui, state, u);
         ui.separator();
-        ui.vertical(|ui| profile_view(ui, state, u));
-    });
+        right(ui, state, u);
+    }
 }
 
 /// The outline's controls: what landed, Parametric / Custom, Apply
@@ -200,7 +227,8 @@ fn profile_controls(ui: &mut Ui, state: &mut State, u: Unit) {
     super::tool_summary::numbers_note_in_column(ui, state);
 }
 
-/// The points table and the flat side view, with the live refusal.
+/// The points table, the holder line or the live refusal, and the flat
+/// side view.
 fn profile_view(ui: &mut Ui, state: &mut State, u: Unit) {
     points_table(ui, state, u);
     let tool = state.tool_ui.to_tool();
@@ -209,7 +237,8 @@ fn profile_view(ui: &mut Ui, state: &mut State, u: Unit) {
     let check = if points.is_empty() { Err("No holder: the tool has none.".to_owned()) } else { super::tool_preview_inputs::holder_check(&tool, &points) };
     let cutter = camcraft_app::tool_cutter::shown(&tool, state.editor_tool_cutter().as_ref()).map(|c| c.outline()).unwrap_or_default();
     let holder: Vec<(f64, f64)> = check.as_ref().map_or_else(|_| points.iter().map(|p| (p.z, p.r)).collect(), SpunProfile::outline);
-    side_view(ui, &tool, (&cutter, true), (&holder, check.is_ok()), u);
+    // #7413: the holder line, or the refusal, stands under the table and
+    // over the side view: it stays in view on a short screen.
     match &check {
         Ok(s) => {
             state.retire_profile_refusal();
@@ -229,6 +258,7 @@ fn profile_view(ui: &mut Ui, state: &mut State, u: Unit) {
             ui.colored_label(bad_ink(), e);
         }
     }
+    side_view(ui, &tool, (&cutter, true), (&holder, check.is_ok()), u);
 }
 
 /// The points, tip-up: z, r, arc radius (0 = line), insert after,
@@ -271,7 +301,9 @@ pub(super) fn len_cell(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Response {
 /// one to-scale preview stands in the property panel.
 pub(super) fn side_view(ui: &mut Ui, tool: &Tool, cutter: (&[(f64, f64)], bool), holder: (&[(f64, f64)], bool), u: Unit) {
     const PAD: f32 = 16.0;
-    let (resp, painter) = ui.allocate_painter(VIEW, Sense::hover());
+    // #7413: the view fills its column's width.
+    let w = ui.available_width().clamp(VIEW.x, 2.0 * VIEW.x);
+    let (resp, painter) = ui.allocate_painter(Vec2::new(w, VIEW.y), Sense::hover());
     let rect = resp.rect;
     let pal = crate::egui_app::theme::current();
     painter.rect_filled(rect, 4.0, pal.tool_ground);

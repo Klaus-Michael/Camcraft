@@ -126,6 +126,22 @@ fn inside_without_holes_is_the_growth_plan_and_auto_ignores_the_stock() {
     assert_eq!(cut(&band(), PassStart::Auto, Some(&stock())), old, "Auto reads no stock outline");
 }
 
+/// #3570 item 4: Auto on the Adaptive plan reads neither the stock
+/// outline nor the side of the area. On a band with a stock outline the
+/// ring strategies resolve Auto to a side (#5608 `resolve_pocket`; round
+/// a part, #3744 `resolves`); the Adaptive plan does not, so each side
+/// gives the plan of `pocket_started` (the Auto path every file cut
+/// before #3355), byte for byte. (No stock and no part is that plan.)
+#[test]
+fn auto_reads_neither_the_stock_nor_the_side() {
+    let Ok(old) = pocket_started(&band(), &params(), &[], &CornerRelief::default(), PassStart::Auto) else { panic!("auto") };
+    for (stock, around_part) in [(Some(stock()), false), (Some(stock()), true), (None, true)] {
+        let side = StartSide { start: PassStart::Auto, stock: stock.clone(), around_part };
+        let Ok(t) = pocket_started_on(&band(), &params(), &[], &CornerRelief::default(), &side) else { panic!("{side:?}") };
+        assert!(t == old, "Auto read the side: stock {}, around_part {around_part}", stock.is_some());
+    }
+}
+
 /// #3622 pin (moved to #3754): an Adaptive ring fallback whose rings
 /// fall back to the Auto order too (the completeness guard) is one area.
 /// It counts one time, its cause is the Adaptive plan, and its note

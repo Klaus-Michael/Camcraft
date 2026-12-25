@@ -15,6 +15,8 @@ mod f0_deburr_edge_filters;
 mod f0_deburr_links;
 #[path = "../deburr_unreachable.rs"]
 mod f0_deburr_unreachable;
+#[path = "../deep_peck.rs"]
+mod f0_deep_peck;
 #[path = "../default_machine_limits.rs"]
 mod f0_default_machine_limits;
 #[path = "../dirty_flag.rs"]
@@ -79,8 +81,14 @@ mod f0_engrave_law;
 mod f0_equal_steps;
 #[path = "../explain_option.rs"]
 mod f0_explain_option;
+#[path = "../face_air.rs"]
+mod f0_face_air;
 #[path = "../face_blend.rs"]
 mod f0_face_blend;
+#[path = "../face_finish_beside_stock.rs"]
+mod f0_face_finish_beside_stock;
+#[path = "../face_finish_plane.rs"]
+mod f0_face_finish_plane;
 #[path = "../face_holes.rs"]
 mod f0_face_holes;
 #[path = "../face_holes_below_cut.rs"]
@@ -107,12 +115,24 @@ mod f0_feature_pick_wire;
 mod f0_fidelity_copies;
 #[path = "../fine_bore_cycle.rs"]
 mod f0_fine_bore_cycle;
+#[path = "../finish3d_bent_chords.rs"]
+mod f0_finish3d_bent_chords;
 #[path = "../finish3d_direction.rs"]
 mod f0_finish3d_direction;
+#[path = "../finish3d_holder_tilt.rs"]
+mod f0_finish3d_holder_tilt;
 #[path = "../finish3d_hop_height.rs"]
 mod f0_finish3d_hop_height;
+#[path = "../finish3d_one_piece.rs"]
+mod f0_finish3d_one_piece;
 #[path = "../finish3d_pass_start.rs"]
 mod f0_finish3d_pass_start;
+#[path = "../finish3d_roof_chords.rs"]
+mod f0_finish3d_roof_chords;
+#[path = "../finish3d_stock_to_leave.rs"]
+mod f0_finish3d_stock_to_leave;
+#[path = "../finish3d_stock_to_leave_doc.rs"]
+mod f0_finish3d_stock_to_leave_doc;
 #[path = "../first_4axis_part_right_side.rs"]
 mod f0_first_4axis_part_right_side;
 #[path = "../first_traverse.rs"]
@@ -121,6 +141,8 @@ mod f0_first_traverse;
 mod f0_first_traverse_mill_turn;
 #[path = "../first_traverse_posed.rs"]
 mod f0_first_traverse_posed;
+#[path = "../first_traverse_post_edit.rs"]
+mod f0_first_traverse_post_edit;
 #[path = "../first_traverse_rotary.rs"]
 mod f0_first_traverse_rotary;
 #[path = "../first_traverse_rotary_mill_turn.rs"]
@@ -131,6 +153,10 @@ mod f0_first_traverse_table;
 mod f0_first_traverse_table_tilt;
 #[path = "../first_traverse_trunnion.rs"]
 mod f0_first_traverse_trunnion;
+#[path = "../fixture_clearance_7223.rs"]
+mod f0_fixture_clearance_7223;
+#[path = "../fixture_clearance_pattern_7223.rs"]
+mod f0_fixture_clearance_pattern_7223;
 #[path = "../fixture_keys_lenient.rs"]
 mod f0_fixture_keys_lenient;
 #[path = "../fixture_law_gaps.rs"]
@@ -163,6 +189,8 @@ mod f0_fixture_profile_collision;
 mod f0_fixture_profiles;
 #[path = "../fixture_route.rs"]
 mod f0_fixture_route;
+#[path = "../fixture_smoothing.rs"]
+mod f0_fixture_smoothing;
 #[path = "../fixture_step_library.rs"]
 mod f0_fixture_step_library;
 #[path = "../fixture_turn.rs"]
@@ -191,6 +219,8 @@ mod f0_generation_progress;
 mod f0_golden_cl;
 #[path = "../grblhal_post.rs"]
 mod f0_grblhal_post;
+#[path = "../guide_multiaxis_refusal.rs"]
+mod f0_guide_multiaxis_refusal;
 #[path = "../haas_machines.rs"]
 mod f0_haas_machines;
 #[path = "../heights.rs"]
@@ -205,6 +235,8 @@ mod f0_holder_library;
 mod f0_holder_reference;
 #[path = "../hole_feed_rating.rs"]
 mod f0_hole_feed_rating;
+#[path = "../hole_kind_pick_door.rs"]
+mod f0_hole_kind_pick_door;
 #[path = "../hole_wall_flats.rs"]
 mod f0_hole_wall_flats;
 #[path = "../hole_wall_pins.rs"]

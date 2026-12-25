@@ -111,11 +111,11 @@ fn add_fixture_plate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         let rot = opt_nums::<4>(a, "rotation")?.unwrap_or(IDENTITY_Q);
         PlatePlacement::At(Location { pos: point(pos), rot })
     };
-    let cmd = InsertPlate::new(&env.world, &params, target.as_deref(), placement).map_err(cmd_err)?;
+    let cmd = InsertPlate::new(env.session.world(), &params, target.as_deref(), placement).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     let view = cmd.plate().map(plate_view);
     let loc = cmd.location();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let mut out = loc_view(&loc);
     out["fixture"] = json!(name);
     out["setup"] = json!(target);
@@ -125,12 +125,12 @@ fn add_fixture_plate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
 
 fn set_fixture_plate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let current = plate_of(&env.world, name).map_err(cmd_err)?.params.ok_or_else(|| format!("'{name}' is not a built-in plate"))?;
-    let cmd = SetPlate::new(&env.world, name, with_overrides(current, a)?).map_err(cmd_err)?;
+    let current = plate_of(env.session.world(), name).map_err(cmd_err)?.params.ok_or_else(|| format!("'{name}' is not a built-in plate"))?;
+    let cmd = SetPlate::new(env.session.world(), name, with_overrides(current, a)?).map_err(cmd_err)?;
     let moved: Vec<String> = cmd.moved().map(str::to_owned).collect();
     let warning = cmd.warning().map(str::to_owned);
-    env.history.execute(&env.world, cmd);
-    let view = plate_of(&env.world, name).ok().map(|d| plate_view(&d));
+    env.session.execute(cmd);
+    let view = plate_of(env.session.world(), name).ok().map(|d| plate_view(&d));
     Ok(json!({ "fixture": name, "plate": view, "moved": moved, "warning": warning }))
 }
 
@@ -151,9 +151,9 @@ fn place_on_plate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
         Some(v) => v.as_f64().ok_or("\"yaw\" must be degrees")?,
     };
     let label = at.label();
-    let cmd = PlaceOnPlate::new(&env.world, name, plate, at, yaw).map_err(cmd_err)?;
+    let cmd = PlaceOnPlate::new(env.session.world(), name, plate, at, yaw).map_err(cmd_err)?;
     let loc = cmd.location();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let mut out = loc_view(&loc);
     out["fixture"] = json!(name);
     out["plate"] = json!(plate);
@@ -164,24 +164,24 @@ fn place_on_plate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
 fn detect_plate_grid(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     let cmd = if matches!(a.get("clear"), Some(Value::Bool(true))) {
-        SetPlateGrid::clear(&env.world, name)
+        SetPlateGrid::clear(env.session.world(), name)
     } else {
-        SetPlateGrid::detect(&env.world, name)
+        SetPlateGrid::detect(env.session.world(), name)
     }
     .map_err(cmd_err)?;
     let view = cmd.plate().map(plate_view);
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "fixture": name, "plate": view }))
 }
 
 fn get_plate_grid(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let d = plate_of(&env.world, name).map_err(cmd_err)?;
+    let d = plate_of(env.session.world(), name).map_err(cmd_err)?;
     let names: Vec<String> = d.holes.holes().into_iter().map(|(n, _, _)| n).collect();
     let mut out = plate_view(&d);
     out["fixture"] = json!(name);
     out["locations"] = json!(names);
-    out["carries"] = json!(mount::riders(&env.world, name));
+    out["carries"] = json!(mount::riders(env.session.world(), name));
     Ok(out)
 }
 

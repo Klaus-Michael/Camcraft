@@ -73,8 +73,19 @@ pub(super) fn material_of(
 ) -> Result<Material, GenError> {
     match src {
         SrcRef::Stock => {
-            let name = crate::setup::stock_entity_name(world, setup);
-            named_material(world, setup, &name, "no stock: set it up in Setup first")
+            if crate::setup_stock::uses_carried_stock(world, setup) {
+                if let Some((_, b, _)) = crate::setup_stock::carried_origin_stock(world, setup) {
+                    usable(crate::geometry::cube(b.min, b.max).facets.to_vec(), b.max.z, "the carried stock")
+                } else {
+                    let msg = crate::setup_stock::carry_refusal_for(world, setup)
+                        .map(|why| format!("{}: {why}", crate::rest::REST_CARRY_REFUSAL))
+                        .unwrap_or_else(|| "no stock: set it up in Setup first".into());
+                    Err(GenError::Invalid(msg))
+                }
+            } else {
+                let name = crate::setup::stock_entity_name(world, setup);
+                named_material(world, setup, &name, "no stock: set it up in Setup first")
+            }
         }
         SrcRef::Entity(name) => named_material(world, setup, name, &format!("no entity named '{name}'")),
         SrcRef::Selection(items) => {
@@ -130,8 +141,9 @@ pub(super) fn material_of(
 /// program gate reads the same pair (`model_fidelity::op_problem`).
 pub(super) fn judged_material(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Material, GenError> {
     let mut m = material_of(world, setup, src)?;
-    if !matches!(src, SrcRef::Stock) {
-        let stock = crate::setup::stock_entity_name(world, setup);
+    if !matches!(src, SrcRef::Stock)
+        && let Some(stock) = crate::setup_stock::effective_stock_entity_name(world, setup)
+    {
         let stock_excess = crate::model_fidelity::excess_of(world, &stock);
         m.file_tolerance = (m.excess == 0.0 || m.file_tolerance)
             && (stock_excess == 0.0 || crate::model_fidelity::file_tolerance_behind(world, &stock));

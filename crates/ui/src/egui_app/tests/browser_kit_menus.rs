@@ -1,7 +1,10 @@
 //! #5952 part 2: the Browser row menus are the kit's `NodeMenu::Items`.
 //! The items keep the old menus' rows, order and disabled states; a pick
-//! queues the same undoable command; a retype, a tool's Delete and Stop using
-//! as fixture are submenus with one confirming child, and Enter on a fresh menu never answers a decision.
+//! queues the same undoable command; a retype and Stop using as fixture are
+//! submenus with one confirming child, and Enter on a fresh menu never
+//! answers a decision. #7697: a tool row has no menu any more - the tool
+//! library window deletes a document tool - so the tool's Delete tests live
+//! in `tests::tool_library_delete_tool`.
 //! Gate map: covers ui::egui_app::browser_menu, tree_menu, fixture_menu.
 //! Provenance: our own tests over the SolidCraft kit's Browser menus.
 
@@ -19,6 +22,17 @@ fn row_of(state: &State, want: impl Fn(&Leaf) -> bool) -> (Vec<Leaf>, usize) {
 
 fn labels(items: &[solidcraft_ui_kit::menu::Item]) -> Vec<String> {
     items.iter().map(|i| i.label.clone()).collect()
+}
+
+/// A shell with a setup and "Block" tagged as its fixture: the live
+/// decision row that the keyboard laws below are pinned on (#7697: the
+/// tool's Delete was the other one).
+fn tagged_fixture() -> Harness<'static, ShellUi> {
+    let mut h = shell_harness();
+    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.state_mut().state.pending.push_back(CommandKind::TagFixture { name: "Block".into(), setup: None });
+    h.run_steps(3);
+    h
 }
 
 #[test]
@@ -77,22 +91,6 @@ fn a_kind_runs_from_its_confirming_child_and_a_dark_paste_queues_nothing() {
 }
 
 #[test]
-fn a_tools_delete_is_a_submenu_with_a_confirming_child() {
-    let mut h = shell_harness();
-    let (leaves, ix) = row_of(&h.state().state, |l| matches!(l, Leaf::Tool(n) if n == "EM-0600-4FL"));
-    let state = &mut h.state_mut().state;
-    let items = browser_menu::items(state, &leaves, ix);
-    assert_eq!(labels(&items), ["Tool", "Delete"]);
-    assert_eq!(items[1].children.len(), 2, "Enter on Delete only opens its submenu");
-    assert_eq!(items[1].children[0].label, "Cancel", "the child cursor starts on the harmless row");
-    assert_eq!(items[1].children[1].label, "Confirm delete EM-0600-4FL");
-    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, browser_menu::CANCEL);
-    assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "Cancel deletes nothing");
-    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &items[1].children[1].id);
-    assert!(state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "the child queues the undoable DeleteTool");
-}
-
-#[test]
 fn the_model_and_fixtures_menus_keep_their_rows() {
     let mut h = shell_harness();
     h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
@@ -106,23 +104,6 @@ fn the_model_and_fixtures_menus_keep_their_rows() {
     let items = browser_menu::items(state, &leaves, ix);
     assert_eq!(labels(&items)[0], "Fixtures");
     assert!(items.iter().skip(1).all(|i| i.enabled), "outside the browser build every fixture row is live");
-}
-
-/// Shift+F10 on a focused row opens the kit menu; 
-#[test]
-fn enter_on_a_fresh_tool_menu_deletes_nothing() {
-    let mut h = shell_harness();
-    h.run_steps(2);
-    h.get_by_label("Browser: EM-0600-4FL").focus();
-    h.run_steps(2);
-    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
-    h.run_steps(3);
-    assert!(h.state().state.tree_menu.is_some(), "Shift+F10 opens the row's menu from the keyboard");
-    h.key_press(egui::Key::Enter);
-    h.run_steps(3);
-    let state = &h.state().state;
-    assert!(model::find_by_name(&state.world, "EM-0600-4FL").is_some(), "Enter did not delete the tool");
-    assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))));
 }
 
 /// "Stop using as fixture" takes a workpiece out of the workholding and the
@@ -175,7 +156,7 @@ fn a_pick_on_a_setup_row_activates_that_setup() {
 fn a_kit_menu_near_the_right_edge_stays_inside_the_window() {
     use solidcraft_ui_kit::browser::BrowserState;
     let rows = vec![tree_rows::Row {
-        label: "Contour1".into(), suffix: String::new(), kind: tree_rows::Kind::Op, icon: None, state: None, live: None, selected: false, hidden: false, depth: 1,
+        label: "Contour1".into(), suffix: String::new(), kind: tree_rows::Kind::Op, icon: None, state: None, live: None, mark: None, selected: false, hidden: false, depth: 1,
     }];
     let leaves = vec![Leaf::Op("Contour1".into())];
     let menus = |_: usize| {
@@ -201,14 +182,16 @@ fn a_kit_menu_near_the_right_edge_stays_inside_the_window() {
     }
 }
 
-/// The kit puts the child cursor on the first child of a submenu: Shift+F10,
-/// Enter, Enter (and Right, Enter) must land on Cancel, never on Confirm.
+/// Shift+F10 opens the row's menu from the keyboard; Enter on a fresh menu
+/// never answers a decision. #7697: the tool's Delete left this menu (the
+/// tool library window asks there), so the law is pinned on the fixture row.
 #[test]
 fn two_enters_on_a_fresh_decision_menu_run_nothing() {
     for open_with_right in [false, true] {
-        let mut h = shell_harness();
-        h.run_steps(2);
-        h.get_by_label("Browser: EM-0600-4FL").focus();
+        let mut h = tagged_fixture();
+        // A tagged model stands twice (its setup's Fixtures child and the
+        // Models row); either row carries the same menu.
+        h.get_all_by_label("Browser: Block").next().expect("a Block row").focus();
         h.run_steps(2);
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
         h.run_steps(3);
@@ -218,36 +201,39 @@ fn two_enters_on_a_fresh_decision_menu_run_nothing() {
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
         let state = &h.state().state;
-        assert!(model::find_by_name(&state.world, "EM-0600-4FL").is_some(), "the tool stands");
-        assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::DeleteTool(_))), "no DeleteTool was queued");
+        assert!(camcraft_app::fixture::tagged(&state.world, None).iter().any(|(n, _)| n == "Block"), "Block is still a fixture");
+        assert!(!state.pending.iter().any(|c| matches!(c, CommandKind::UntagFixture(_))), "no UntagFixture was queued");
     }
 }
 
-/// The Confirm child is picked explicitly, by its name.
+/// The Confirm child is picked explicitly, by its name (not by index).
 #[test]
-fn the_confirm_child_deletes_when_picked_by_name() {
-    let mut h = shell_harness();
-    h.run_steps(2);
-    h.get_by_label("Browser: EM-0600-4FL").click_secondary();
-    h.run_steps(3);
-    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete").last().expect("the menu Delete").click();
-    h.run_steps(3);
-    h.get_by_label("Confirm delete EM-0600-4FL").click();
-    h.run_steps(3);
-    assert!(model::find_by_name(&h.state().state.world, "EM-0600-4FL").is_none(), "the confirmed tool is deleted");
+fn the_confirm_child_answers_when_picked_by_name() {
+    let mut h = tagged_fixture();
+    let (leaves, ix) = row_of(&h.state().state, |l| matches!(l, Leaf::Model(n) if n == "Block"));
+    let state = &mut h.state_mut().state;
+    let items = browser_menu::items(state, &leaves, ix);
+    let row = items.iter().find(|i| i.label == "Stop using as fixture").expect("the decision row");
+    let confirm = row.children[1].clone();
+    assert_eq!(confirm.label, "Confirm stop using Block as fixture", "the child names what it does");
+    browser_menu::pick(&egui::Context::default(), state, &leaves, ix, &confirm.id);
+    assert!(
+        state.pending.iter().any(|c| matches!(c, CommandKind::UntagFixture(_))),
+        "the named child queues the undoable UntagFixture"
+    );
+    assert!(state.tree_menu.is_none());
 }
 
 /// The submenu's children are named for a screen reader: buttons, live.
 #[test]
 fn the_decision_children_have_accessible_names() {
     use egui_kittest::kittest::NodeT;
-    let mut h = shell_harness();
-    h.run_steps(2);
-    h.get_by_label("Browser: EM-0600-4FL").click_secondary();
+    let mut h = tagged_fixture();
+    h.get_all_by_label("Browser: Block").next().expect("a Block row").click_secondary();
     h.run_steps(3);
-    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete").last().expect("the menu Delete").click();
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Stop using as fixture").last().expect("the menu row").click();
     h.run_steps(3);
-    for name in ["Cancel", "Confirm delete EM-0600-4FL"] {
+    for name in ["Cancel", "Confirm stop using Block as fixture"] {
         let node = h.get_by_role_and_label(egui::accesskit::Role::Button, name);
         assert!(!node.accesskit_node().is_disabled(), "{name} is live");
     }

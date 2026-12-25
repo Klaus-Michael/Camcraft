@@ -93,9 +93,9 @@ pub(crate) fn tool_kind(tool: &SdfTool) -> Result<ToolKind, StockError> {
             radius(r)?;
             length("corner radius", corner)?;
             length("flank length", flank)?;
-            if corner > r || flank < corner {
+            if flank < corner {
                 return Err(StockError::Invalid(format!(
-                    "field subtract: bull-nose corner {corner} must not exceed the radius {r} or the flank {flank}"
+                    "field subtract: rounded corner {corner} must not exceed the flank {flank}"
                 )));
             }
             ToolKind::Bull { r: *r, corner: *corner, flank: *flank }

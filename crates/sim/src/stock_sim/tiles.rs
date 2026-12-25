@@ -257,6 +257,11 @@ impl Dexel {
                     *cx += dx;
                     *cy += dy;
                 }
+                if let Some(c) = &mut h_mut.laid {
+                    c.origin.x += dx;
+                    c.origin.y += dy;
+                    c.origin.z += dz;
+                }
                 self.history = Some(std::sync::Arc::new(h_mut));
             } else {
                 self.history = None;

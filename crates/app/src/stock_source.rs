@@ -180,7 +180,7 @@ pub fn judged(world: &World, entity: &Entity, skip: Option<Entity>) -> bool {
 
 /// Does the model `entity` give the verdict anything to judge - a body
 /// with facets? An empty model is no part (#1094 review).
-fn has_body(world: &World, entity: &Entity) -> bool {
+pub(crate) fn has_body(world: &World, entity: &Entity) -> bool {
     model::facets_of(world, entity).is_some_and(|f| !f.is_empty())
 }
 

@@ -1,0 +1,438 @@
+{
+  "continuation": "$",
+  "control": "okuma-osp5000l-g",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.71): G04 takes_word: F; G04 is_a: dwell command.",
+      "id": "OKUMA-OSP5000L-G-01",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 71
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "The dwell time of G04 is its F word; a G04 without it has no time. Only a warning: no claim says that the word must be there."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.164): L conflicts_with: I; L conflicts_with: K; G02 takes_word: L; G03 takes_word: L.",
+      "first": [
+        "L"
+      ],
+      "id": "OKUMA-OSP5000L-G-02",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "K"
+      ],
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 164
+      },
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "why": "An arc is given by its radius L or by its centre I and K, not by both."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "G74 needs the word X (verified ncfacts claim, okuma-osp5000l-g p.196).",
+      "id": "OKUMA-OSP5000L-G-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 196
+      },
+      "triggers": [
+        "G74"
+      ],
+      "why": "The end face grooving cycle G74 needs both X and Z, also for drilling; this block has no X."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "G74 needs the word Z (verified ncfacts claim, okuma-osp5000l-g p.196).",
+      "id": "OKUMA-OSP5000L-G-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 196
+      },
+      "triggers": [
+        "G74"
+      ],
+      "why": "The end face grooving cycle G74 needs both X and Z, also for drilling; this block has no Z."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.166): G75 requires_word: L.",
+      "id": "OKUMA-OSP5000L-G-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 166
+      },
+      "triggers": [
+        "G75"
+      ],
+      "why": "The automatic chamfer G75 needs its size in an L word."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.169): G76 requires_word: L.",
+      "id": "OKUMA-OSP5000L-G-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 169
+      },
+      "triggers": [
+        "G76"
+      ],
+      "why": "The automatic corner rounding G76 needs its radius in an L word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.167): G75 same_block: only one dimension word, X or Z; G76 same_block: only one dimension word, X or Z.",
+      "first": [
+        "X"
+      ],
+      "id": "OKUMA-OSP5000L-G-07",
+      "kind": "words_together",
+      "second": [
+        "Z"
+      ],
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 167
+      },
+      "triggers": [
+        "G75",
+        "G76"
+      ],
+      "why": "The automatic chamfer G75 and the corner rounding G76 take X or Z, not both."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.248): G85 requires_word: D; G86 requires_word: D; G88 requires_word: D.",
+      "id": "OKUMA-OSP5000L-G-08",
+      "kind": "requires_word",
+      "positive": true,
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 248
+      },
+      "triggers": [
+        "G85",
+        "G86",
+        "G88"
+      ],
+      "why": "The LAP cycles G85, G86 and G88 need a positive depth of cut in a D word."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.252): G88 requires_word: H.",
+      "id": "OKUMA-OSP5000L-G-09",
+      "kind": "requires_word",
+      "positive": true,
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 252
+      },
+      "triggers": [
+        "G88"
+      ],
+      "why": "The continuous thread cycle G88 needs the thread height in a positive H word."
+    },
+    {
+      "any_of": [
+        "N"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.248): G85 requires_word: N; G86 requires_word: N; G87 requires_word: N; G88 requires_word: N.",
+      "id": "OKUMA-OSP5000L-G-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 248
+      },
+      "triggers": [
+        "G85",
+        "G86",
+        "G87",
+        "G88"
+      ],
+      "why": "The LAP cycles G85 to G88 need the sequence name of the contour. Not found by this check: a block that has its own N number but no name of the contour."
+    },
+    {
+      "any_of": [
+        "N"
+      ],
+      "fact": "G81/G82 needs the word N (verified ncfacts claim, okuma-osp5000l-g p.285).",
+      "id": "OKUMA-OSP5000L-G-11",
+      "kind": "requires_word",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 285
+      },
+      "triggers": [
+        "G81",
+        "G82"
+      ],
+      "why": "The contour definition G81 or G82 must have a sequence name, because the LAP cycle calls it by this name."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.252): G88 conflicts_with: S; G88 conflicts_with: T.",
+      "first": [
+        "S",
+        "T"
+      ],
+      "id": "OKUMA-OSP5000L-G-12",
+      "kind": "words_together",
+      "second": [
+        "H",
+        "D"
+      ],
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 252
+      },
+      "triggers": [
+        "G88"
+      ],
+      "why": "The continuous thread cycle G88 takes no S word and no T word: command them before the cycle."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.173): G71 takes_word: A; G71 takes_word: I.",
+      "first": [
+        "A"
+      ],
+      "id": "OKUMA-OSP5000L-G-13",
+      "kind": "words_together",
+      "second": [
+        "I"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 173
+      },
+      "triggers": [
+        "G71"
+      ],
+      "why": "The taper of the thread cycle G71 is the angle A or the distance I: one replaces the other. Only a warning: no claim says what the control does with both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.176): G72 takes_word: A; G72 takes_word: K.",
+      "first": [
+        "A"
+      ],
+      "id": "OKUMA-OSP5000L-G-14",
+      "kind": "words_together",
+      "second": [
+        "K"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 176
+      },
+      "triggers": [
+        "G72"
+      ],
+      "why": "The taper of the thread cycle G72 is the angle A or the distance K: one replaces the other. Only a warning: no claim says what the control does with both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.115): G50 requires_word: S; G50 same_block: cannot contain any other commands in the block.",
+      "first": [
+        "S"
+      ],
+      "id": "OKUMA-OSP5000L-G-15",
+      "kind": "words_together",
+      "second": [
+        "X",
+        "Z",
+        "F",
+        "T",
+        "M"
+      ],
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 115
+      },
+      "triggers": [
+        "G50"
+      ],
+      "why": "A G50 block that limits the spindle speed (S) must have no other command."
+    },
+    {
+      "codes": [
+        "G13",
+        "G14"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.200): G13 same_block: must be commanded alone in a block; G13 same_block: must be commanded alone in its block; G14 same_block: must be commanded alone in a block; G14 same_block: must be commanded alone in its block.",
+      "id": "OKUMA-OSP5000L-G-16",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 200
+      },
+      "why": "The turret selection G13 or G14 must be alone in its block: the control ignores the other words. This check finds only another G code."
+    },
+    {
+      "codes": [
+        "G13",
+        "G14"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.305): G13 conflicts_with: G41; G13 conflicts_with: G42; G14 conflicts_with: G41; G14 conflicts_with: G42.",
+      "id": "OKUMA-OSP5000L-G-17",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 305
+      },
+      "state": "cutter_comp",
+      "why": "Cancel tool nose radius compensation with G40 before the change of the turret. Only a warning: the claim is for the models with a rear turret."
+    },
+    {
+      "codes": [
+        "G31",
+        "G32",
+        "G33",
+        "G34",
+        "G35"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.115): G96 conflicts_with: thread-cutting; G31 is_a: fixed longitudinal thread cutting cycle; G32 is_a: fixed transverse (end face) thread cutting cycle; G33 is_a: fixed longitudinal thread cutting cycle; G34 is_a: increasing-lead variable thread cutting cycle; G35 is_a: decreasing-lead variable thread cutting cycle.",
+      "id": "OKUMA-OSP5000L-G-18",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "severity": "warning",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 115
+      },
+      "state": "constant_surface_speed",
+      "why": "A thread needs a constant spindle speed: G31 to G35 cannot be programmed while G96 is active. Change to G97 first. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "codes": [
+        "M100"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.144): M100 conflicts_with: nose-r-comp.",
+      "id": "OKUMA-OSP5000L-G-19",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 144
+      },
+      "state": "cutter_comp",
+      "why": "The wait code M100 stops the look-ahead that tool nose radius compensation needs. Cancel with G40 first. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "fact": "G codes of one modal group (groups nose-r-comp) must not share a block (verified ncfacts claims, okuma-osp5000l-g p.294).",
+      "groups": [
+        [
+          "G40",
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "OKUMA-OSP5000L-G-20",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 294
+      },
+      "why": "G40, G41 and G42 contradict each other: only one of them can act in a block. Only a warning: no claim says that the control raises an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.58): S limit: 4 digits.",
+      "id": "OKUMA-OSP5000L-G-21",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 58
+      },
+      "why": "An S word has at most four digits.",
+      "word": "S"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.58): T limit: 4 digits without tool nose radius compensation; T limit: 6 digits with tool nose radius compensation.",
+      "id": "OKUMA-OSP5000L-G-22",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999999,
+      "min": 0,
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 58
+      },
+      "why": "A T word has four digits, or six with tool nose radius compensation.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.69): O limit: 1 leading letter plus up to 3 alphanumerics; O limit: up to 4 numeric digits; O limit: 4 characters.",
+      "id": "OKUMA-OSP5000L-G-23",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 69
+      },
+      "why": "A program number has at most four digits. A name with letters is not read.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.70): N limit: 1 leading letter plus up to 3 alphanumerics; N limit: up to 4 numeric digits; N limit: 4 characters.",
+      "id": "OKUMA-OSP5000L-G-24",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 70
+      },
+      "why": "A sequence number has at most four digits. A name with letters is not read.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5000l-g p.58): P limit: +/-4 digits; P limit: up to 4 digits.",
+      "id": "OKUMA-OSP5000L-G-25",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": -9999,
+      "source": {
+        "doc": "2452-E-R5",
+        "page": 58
+      },
+      "why": "A P word (synchronization of the two turrets) has at most four digits.",
+      "word": "P"
+    }
+  ],
+  "title": "Okuma OSP5000L-G (lathe, generated from ncfacts)"
+}

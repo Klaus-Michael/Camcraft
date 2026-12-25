@@ -36,7 +36,7 @@ impl State {
     }
 
     /// Append deduplicated non-blocking post warnings to `self.status` (#6132).
-    pub(super) fn append_post_warnings<'a>(&mut self, warnings: impl IntoIterator<Item = &'a str>) {
+    pub(crate) fn append_post_warnings<'a>(&mut self, warnings: impl IntoIterator<Item = &'a str>) {
         let mut unique: Vec<&'a str> = Vec::new();
         for w in warnings {
             if !unique.contains(&w) {

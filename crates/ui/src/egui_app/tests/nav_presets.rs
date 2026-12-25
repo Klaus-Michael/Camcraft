@@ -102,7 +102,9 @@ fn preset_camcraft() {
 
 #[test]
 fn preset_fusion() {
-    check("fusion", &[(Middle, NONE, Some(Pan)), (Middle, SHIFT, Some(Orbit)), (Middle, shift_ctrl(), Some(Zoom)), (Secondary, NONE, Some(Orbit))]);
+    // #7559: no operation is open here, so a plain left drag draws no box
+    // and, in a mapping shared with SolidCraft, moves no camera.
+    check("fusion", &[(Middle, NONE, Some(Pan)), (Middle, SHIFT, Some(Orbit)), (Middle, shift_ctrl(), Some(Zoom)), (Secondary, NONE, Some(Orbit)), (Primary, NONE, None)]);
 }
 
 #[test]
@@ -198,7 +200,10 @@ fn preset_freecad() {
 
 #[test]
 fn preset_hfss() {
-    check("hfss", &[(Primary, ALT, Some(Pan)), (Primary, shift_alt(), Some(Zoom)), (Primary, NONE, Some(Orbit))]);
+    // #7559: a plain left drag moves no camera in a mapping shared with
+    // SolidCraft ("A plain left drag still selects" in SolidCraft's own
+    // HFSS test). Before #7559 it orbited by CamCraft's old fallback.
+    check("hfss", &[(Primary, ALT, Some(Pan)), (Primary, shift_alt(), Some(Zoom)), (Primary, NONE, None)]);
 }
 
 /// A middle drag, then `other` held too, then `other` let go with the
@@ -255,9 +260,12 @@ fn the_hint_line_reads_the_mapping() {
     use crate::egui_app::viewport_layout::LEGEND;
     for (id, want) in [
         ("camcraft", LEGEND),
-        ("fusion", "Mouse: left pick/orbit · middle pan · right orbit · wheel zoom · F fit"),
-        ("blender", "Mouse: left pick/orbit · middle orbit · wheel zoom · F fit"),
-        ("hfss", "Mouse: left pick/orbit · wheel zoom · F fit"),
+        // #7559: in a mapping shared with SolidCraft a plain left drag draws
+        // the pick box, so the line says "box" there.
+        ("fusion", "Mouse: left pick/box · middle pan · right orbit · wheel zoom · F fit"),
+        ("blender", "Mouse: left pick/box · middle orbit · wheel zoom · F fit"),
+        ("hfss", "Mouse: left pick/box · wheel zoom · F fit"),
+        ("openscad", "Mouse: left pick/orbit · middle pan · right pan · wheel zoom · F fit"),
     ] {
         let h = harness_with(id);
         let texts = painted(&h);

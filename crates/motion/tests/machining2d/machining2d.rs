@@ -32,6 +32,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 fn params() -> FaceParams {
     FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 5.0,
         clearance_z: 5.0,
         cut_z: 2.0,
@@ -67,6 +68,66 @@ fn face_of_a_square_is_three_exact_rows() {
     assert_eq!(rs[2], (15.0, -5.0, 25.0));
     assert!(t.is_chained());
     assert!(t.all_finite());
+}
+
+#[test]
+fn a_bull_nose_face_puts_its_flat_on_the_stock_edge() {
+    // #7115: a 38 mm bull nose (corner radius 0.762 mm) faces a
+    // 101.6 x 76.2 mm footprint at a 25 mm stepover. The flat radius
+    // is 19 - 0.762, so the first and last row centers sit that far
+    // in from the Y edges. The X runs still overrun by the full radius.
+    let region = rect(0.0, 0.0, 101.6, 76.2);
+    let mut p = params();
+    p.tool_diameter = 38.0;
+    p.stepover = 25.0;
+    p.edge_over = [0.762; 2];
+    let rs = rows(&face(&region, &p).expect("valid params"));
+    let flat = 38.0 * 0.5 - 0.762;
+    let first = rs.iter().map(|r| r.0).fold(f64::INFINITY, f64::min);
+    let last = rs.iter().map(|r| r.0).fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        (first - flat).abs() < 1e-9,
+        "first row {first} leaves a corner-radius ridge; the flat inset is {flat}: {rs:?}"
+    );
+    assert!(
+        (last - (76.2 - flat)).abs() < 1e-9,
+        "last row {last} leaves a corner-radius ridge; the flat inset is {flat}: {rs:?}"
+    );
+    assert_full_x(&rs);
+    // Each edge keeps its own overrun: 0 is the tangent row at that edge.
+    for (over, want) in [([0.0; 2], (19.0, 57.2)), ([0.0, 0.762], (19.0, 57.962)), ([0.762, 0.0], (18.238, 57.2))] {
+        p.edge_over = over;
+        let kept = rows(&face(&region, &p).expect("valid params"));
+        let a = kept.iter().map(|r| r.0).fold(f64::INFINITY, f64::min);
+        let b = kept.iter().map(|r| r.0).fold(f64::NEG_INFINITY, f64::max);
+        assert!((a - want.0).abs() < 1e-9 && (b - want.1).abs() < 1e-9, "{over:?} wants {want:?}: {kept:?}");
+        assert_full_x(&kept);
+    }
+    // A strip that one centred pass covers keeps the centre row, also when
+    // only one edge is free: the pass never leans toward that edge.
+    for over in [[0.762; 2], [0.0, 0.762]] {
+        p.edge_over = over;
+        let one = rows(&face(&rect(0.0, 0.0, 101.6, 36.0), &p).expect("valid params"));
+        assert!(one.len() == 1 && (one[0].0 - 18.0).abs() < 1e-9, "{over:?}: {one:?}");
+    }
+}
+
+fn assert_full_x(rs: &[(f64, f64, f64)]) {
+    for (_, a, b) in rs {
+        let (lo, hi) = if a < b { (*a, *b) } else { (*b, *a) };
+        assert_eq!(lo, -19.0, "X overrun stays one full radius: {rs:?}");
+        assert_eq!(hi, 101.6 + 19.0, "X overrun stays one full radius: {rs:?}");
+    }
+}
+
+#[test]
+fn a_face_refuses_an_edge_overrun_it_cannot_cut() {
+    for bad in [[6.0, 0.0], [0.0, -0.5], [f64::NAN, 0.0]] {
+        let mut p = params();
+        p.edge_over = bad;
+        let why = face(&rect(0.0, 0.0, 20.0, 20.0), &p).expect_err("no such overrun");
+        assert!(matches!(why, GenError::Invalid(_)), "{bad:?}: {why:?}");
+    }
 }
 
 #[test]
@@ -310,7 +371,10 @@ fn degenerate_parameters_are_refused_before_any_geometry() {
         },
     ];
     for p in cases {
-        assert!(matches!(face(&r, &p), Err(GenError::Invalid(_))), "{p:?}");
+        assert!(
+            matches!(face(&r, &p), Err(GenError::Invalid(_) | GenError::Field { .. })),
+            "{p:?}"
+        );
     }
     assert!(matches!(
         face(&Region::empty(), &params()),
@@ -362,6 +426,7 @@ fn cp() -> ContourParams {
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -802,7 +867,7 @@ fn contour_refuses_bad_input() {
     let cases = [
         {
             let mut p = cp();
-            p.stock_to_leave = -0.1;
+            p.stock_to_leave = -p.tool_diameter * 0.5; // #7434: -r is the first refused
             p
         },
         {
@@ -2727,4 +2792,76 @@ fn the_plunge_entry_posts_the_plain_ladder() {
         }),
         "a Plunge pocket has no diagonal feeds"
     );
+}
+
+/// A Face refusal's text, or `Ok` with the row count.
+fn faced(d: f64, stepover: f64, corner_r: f64, region: &Region) -> Result<usize, String> {
+    let p = FaceParams { tool_diameter: d, stepover, edge_over: [corner_r; 2], ..params() };
+    camcraft_motion::machining2d::face_stepover_clears(region, &p, d - 2.0 * corner_r).map_err(|e| e.to_string())?;
+    face(region, &p).map(|t| rows(&t).len()).map_err(|e| e.to_string())
+}
+
+#[test]
+fn a_face_refuses_a_stepover_its_tool_does_not_clear() {
+    // #8127: the issue's 40 x 30 mm face.
+    let part = rect(0.0, 0.0, 40.0, 30.0);
+    for (d, step, most) in [(2.0, 3.0, "2.000"), (6.0, 7.0, "6.000"), (6.0, 6.001, "6.000")] {
+        let want = format!("stepover {step:.3} mm leaves bands the tool cannot reach (at most {most} mm for this tool)");
+        // The kernel refuses it alone too, with no caller's check ahead.
+        let p = FaceParams { tool_diameter: d, stepover: step, ..params() };
+        for why in [faced(d, step, 0.0, &part).expect_err("ribs"), face(&part, &p).expect_err("ribs").to_string()] {
+            assert!(why.contains(&want), "{d} mm at {step}: {why}");
+        }
+    }
+    // At the limit, and the issue's controls.
+    for (d, step) in [(2.0, 2.0), (3.0, 3.0), (6.0, 3.0), (6.0, 6.0)] {
+        assert!(faced(d, step, 0.0, &part).expect("clears") > 1, "{d} mm at {step}");
+    }
+}
+
+#[test]
+fn a_bull_nose_face_steps_no_wider_than_its_flat() {
+    // #8127: 10 mm with a 1 mm corner radius: the flat is 8 mm.
+    let part = rect(0.0, 0.0, 40.0, 30.0);
+    assert!(faced(10.0, 8.0, 1.0, &part).expect("the flats meet") > 1);
+    let why = faced(10.0, 8.5, 1.0, &part).expect_err("ridges of the corner radius");
+    assert!(why.contains("stepover 8.500 mm") && why.contains("at most 8.000 mm") && why.contains("only the flat at the tip"), "{why}");
+    // No flat at all: the refusal names the way out, not a limit of 0.
+    let why = faced(6.0, 1.0, 3.0, &part).expect_err("no flat");
+    assert!(why.contains("no flat to face with") && why.contains("smaller corner radius"), "{why}");
+}
+
+#[test]
+fn the_limit_a_face_refusal_names_is_accepted() {
+    // A 4.7625 mm (3/16 in) tool: the text rounds its limit down.
+    let part = rect(0.0, 0.0, 40.0, 30.0);
+    let why = faced(4.7625, 5.0, 0.0, &part).expect_err("ribs");
+    assert!(why.contains("at most 4.762 mm"), "{why}");
+    assert!(faced(4.7625, 4.762, 0.0, &part).is_ok());
+}
+
+#[test]
+fn a_face_of_one_centred_row_reads_no_stepover() {
+    // #8127: a band no wider than the tool has no second row to leave a rib.
+    for width in [1.5, 2.0] {
+        assert_eq!(faced(2.0, 3.0, 0.0, &rect(0.0, 0.0, 40.0, width)), Ok(1), "{width} mm wide");
+    }
+    assert!(faced(2.0, 3.0, 0.0, &rect(0.0, 0.0, 40.0, 2.1)).is_err(), "two rows");
+}
+
+#[test]
+fn one_row_puts_its_flat_on_the_one_free_edge() {
+    // #8127: DC 50 under a 45 degree lead angle sweeps 60 at the top of its
+    // cut: the flat is 50 wide, each free edge takes 5 mm of overrun. A 53 mm
+    // band fits one row; centred, its flat would leave 1.5 mm at the free edge.
+    let band = rect(0.0, 0.0, 80.0, 53.0);
+    for (over, at) in [([5.0, 0.0], 25.0), ([0.0, 5.0], 28.0), ([0.0, 0.0], 26.5)] {
+        let p = FaceParams { tool_diameter: 60.0, stepover: 40.0, edge_over: over, ..params() };
+        let rs = rows(&face(&band, &p).expect("one row"));
+        assert!(rs.len() == 1 && (rs[0].0 - at).abs() < 1e-9, "{over:?} wants {at}: {rs:?}");
+    }
+    // Both edges free: two rows, a flat on each edge.
+    let p = FaceParams { tool_diameter: 60.0, stepover: 40.0, edge_over: [5.0; 2], ..params() };
+    let ys: Vec<f64> = rows(&face(&band, &p).expect("two rows")).iter().map(|r| r.0).collect();
+    assert!(ys.len() == 2 && (ys[0] - 25.0).abs() < 1e-9 && (ys[1] - 28.0).abs() < 1e-9, "{ys:?}");
 }

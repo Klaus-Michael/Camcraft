@@ -2,10 +2,13 @@
 //! clear of each protected item, an impossible cut is refused by name, and
 //! the post is blocked. #3527: the swept whole tool is read by hand through
 //! blended turns, in a rotated setup and under a 3+2 frame.
+//! #6549: `staged` faces by a stepdown beside real 3D items.
 //! Gate map (M4.4): covers app::operation, app::commands::operation::do_not_touch,
 //! app::mcp, app::posting, motion::machining2d::face, sim::verify::avoid.
 
 mod do_not_touch_support;
+#[path = "do_not_touch_face/staged.rs"]
+mod staged;
 
 use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::world::new_world;

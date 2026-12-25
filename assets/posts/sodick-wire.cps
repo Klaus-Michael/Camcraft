@@ -80,6 +80,7 @@ var condition = "", conditionId = "", side = "", afterOp = "";
 var inSection = false;     // between onSection and onSectionEnd
 var sectionOk = false;     // the section is one this post can write
 var threaded = false;      // the wire is threaded through the work
+var threadOutside = false;  // the section starts outside the stock (PARAM WireThreadOutside)
 var compOff = false;       // the section's first cut has been written
 var cutZ = null;           // the section's one programmed plane (2-axis)
 var awt = false;
@@ -323,6 +324,7 @@ function onParameter(name, value) {
     if (inSection && threaded) skimPending = true;
   }
   else if (name === "WireSide") side = clean(value);
+  else if (name === "WireThreadOutside") threadOutside = value === true || value === "true";
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = clean(value);
@@ -437,7 +439,7 @@ function startCut(p) {
   block(["G40", "G00", wo("X", p.StartX, orgX), wo("Y", p.StartY, orgY)]);
   if (awt) block(["T91"]);
   else {
-    note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : "THREAD THE WIRE AT THE START HOLE");
+    note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : (threadOutside ? "THREAD THE WIRE OUTSIDE THE STOCK AT " + wo("X", p.StartX, orgX) + " " + wo("Y", p.StartY, orgY) : "THREAD THE WIRE AT THE START HOLE"));
     block(["M00"]);
   }
   // #1499: flushing, then the tank, then the condition - the manual's
@@ -605,6 +607,7 @@ function onSectionEnd() {
   condition = "";
   conditionId = "";
   side = "";
+  threadOutside = false;
   afterOp = "";
   taper = 0;
   angleWord = false;

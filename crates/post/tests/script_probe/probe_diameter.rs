@@ -8,12 +8,14 @@
 //! `(DEBUG, PROBE <axis> DIA ERROR #19n <unit>)` line in the program run.
 //! A part of the nominal size reads zero for a bore and for a boss: a ball
 //! applied with the wrong sign would read 8 mm (two ball diameters) off.
+//! #6669: the generic LinuxCNC post writes and reports the same values; its
+//! program runs in the same controller model.
 //!
 //! Provenance: LinuxCNC G-code reference (`G38.2`, `#5061-#5063`, DEBUG
 //! comments, `#<_task>`); touch-probe practice (the size is the span of two
 //! opposite trips, corrected by the ball); our own fixtures.
 //!
-//! Gate map (M4.4): covers `assets/posts/tormach.cps`,
+//! Gate map (M4.4): covers `assets/posts/tormach.cps`, `assets/posts/linuxcnc.cps`,
 //! `camcraft_post::post::probe_rec`, `camcraft_post::post::cnc`,
 //! `camcraft_post::post::invert` (the size of a mirrored axis).
 
@@ -25,6 +27,10 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 const TORMACH: &str = include_str!("../../../../assets/posts/tormach.cps");
+const LINUXCNC: &str = include_str!("../../../../assets/posts/linuxcnc.cps");
+/// The two posts that write the LinuxCNC dialect. The generic LinuxCNC post
+/// needs a retract mode without a machine (G28 here, as `probe_measure_flow`).
+const POSTS: [&str; 2] = ["tormach", "linuxcnc"];
 
 const G54: Pt = [100.0, 50.0, -405.0];
 const G55: Pt = [250.0, -80.0, -350.0];
@@ -64,7 +70,15 @@ fn config() -> Config {
 }
 
 fn post(input: &str, units: &str) -> String {
-    let out = engine::run_with(TORMACH, &Value::Null, &recorded::input(input), &json!({ "Units": units })).expect("post");
+    post_to("tormach", input, units)
+}
+
+fn post_to(name: &str, input: &str, units: &str) -> String {
+    let (cps, opts) = match name {
+        "linuxcnc" => (LINUXCNC, json!({ "Units": units, "retractMode": "g28" })),
+        _ => (TORMACH, json!({ "Units": units })),
+    };
+    let out = engine::run_with(cps, &Value::Null, &recorded::input(input), &opts).expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     out.program
 }
@@ -92,12 +106,12 @@ const CASES: [Case; 3] = [
 
 #[test]
 fn bore_and_boss_report_the_x_and_y_diameter_error_in_the_program_unit() {
-    for c in &CASES {
+    for (name, c) in POSTS.iter().flat_map(|n| CASES.iter().map(move |c| (*n, c))) {
         for (units, scale, unit) in [("mm", 1.0, "MM"), ("inch", 25.4, "IN")] {
             // X 0.08 mm wide, Y 0.06 mm narrow; then a part of the nominal size.
             for (half, want) in [([NOMINAL_R + 0.04, NOMINAL_R - 0.03], [0.08, -0.06]), ([NOMINAL_R; 2], [0.0, 0.0])] {
-                let label = format!("{} {units} half widths {half:?}", c.input);
-                let prog = post(c.input, units);
+                let label = format!("{name} {} {units} half widths {half:?}", c.input);
+                let prog = post_to(name, c.input, units);
                 let r = run(&prog, c.inside, half);
                 assert!((c.stop)(&r.stop), "{label}: stop {:?}\n{prog}", r.stop);
                 for (a, n) in [(0usize, 192u32), (1, 193)] {
@@ -121,23 +135,25 @@ fn the_diameter_error_is_written_from_the_opposite_trips_and_the_nominal_span() 
     // The bore's nominal trips stand 2 mm (the ball radius) inside each wall: 16 mm
     // apart. The boss's stand outside: 24 mm apart. Trip k is kept in #(100+3k)..: #100 is
     // the +X wall's X, #103 the -X wall's; #107 the +Y wall's Y, #110 the -Y wall's.
-    for (input, span) in [("probe_t99_bore_g55.cnc", "16"), ("probe_t99_boss_g55.cnc", "24")] {
-        let prog = post(input, "mm");
-        assert!(prog.contains(&format!("\n#192=[[#100-#103]-{span}]\n")), "{input}:\n{prog}");
-        assert!(prog.contains(&format!("\n#193=[[#107-#110]-{span}]\n")), "{input}:\n{prog}");
+    for name in POSTS {
+        for (input, span) in [("probe_t99_bore_g55.cnc", "16"), ("probe_t99_boss_g55.cnc", "24")] {
+            let prog = post_to(name, input, "mm");
+            assert!(prog.contains(&format!("\n#192=[[#100-#103]-{span}]\n")), "{name} {input}:\n{prog}");
+            assert!(prog.contains(&format!("\n#193=[[#107-#110]-{span}]\n")), "{name} {input}:\n{prog}");
+        }
     }
 }
 
 #[test]
 fn preview_shows_no_diameter_report() {
-    for c in &CASES {
-        let prog = post(c.input, "mm");
+    for (name, c) in POSTS.iter().flat_map(|n| CASES.iter().map(move |c| (*n, c))) {
+        let prog = post_to(name, c.input, "mm");
         let mut cfg = config();
         cfg.task = false;
         let r = linuxcnc_probe::run(&prog, cfg, &material(c.inside, [NOMINAL_R; 2])).unwrap_or_else(|e| panic!("{e}\n{prog}"));
         assert!(
             r.debug_lines.iter().all(|l| !l.contains("DIA ERROR")),
-            "{}: a DIA report in preview: {:?}",
+            "{name} {}: a DIA report in preview: {:?}",
             c.input,
             r.debug_lines
         );

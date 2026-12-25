@@ -157,7 +157,7 @@ pub(crate) fn visit_region_outlines(
     mut visit: impl FnMut(f64, Option<&RegionPlane>, &[Point2], bool),
 ) {
     for (name, entity) in model::named_entities(&state.world) {
-        if state.hidden_paths.contains(&name)
+        if state.hidden_paths.contains(&name) || crate::play_setup::elsewhere(state, &name)
             || !model::is_operation(&state.world, &entity)
             || !state.selection.is_selected(&state.world, &entity)
         {
@@ -210,7 +210,7 @@ pub(crate) type Shown = (f64, Option<Region>, Option<u64>, Option<RegionPlane>);
 pub(crate) fn shown_regions(state: &State) -> Vec<Shown> {
     let mut out = Vec::new();
     for (name, entity) in model::named_entities(&state.world) {
-        if state.hidden_paths.contains(&name)
+        if state.hidden_paths.contains(&name) || crate::play_setup::elsewhere(state, &name)
             || !model::is_operation(&state.world, &entity)
             || !state.selection.is_selected(&state.world, &entity)
         {

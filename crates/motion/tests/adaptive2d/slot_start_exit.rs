@@ -43,7 +43,7 @@ fn params(width: f64, stepover: f64, climb: bool) -> SlotParams {
 
 fn picks(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> PathPicks {
     let one = |p: Option<(f64, f64)>| p.map(|(x, y)| PathPick::xy(Point2::new(x, y))).into_iter().collect();
-    PathPicks { start: one(start), exit: one(exit) }
+    PathPicks { start: one(start), exit: one(exit), tabs: Vec::new() }
 }
 
 fn picked(p: &SlotParams, k: &PathPicks) -> Result<Toolpath, String> {
@@ -173,7 +173,7 @@ fn a_pick_that_names_no_end_is_refused_by_name() {
     // A pick no planner can read.
     let nan = picked(&p, &picks(Some((f64::NAN, 0.0)), None)).expect_err("not finite");
     assert!(nan.contains("start point") && nan.contains("finite"), "{nan}");
-    let two = PathPicks { start: vec![PathPick::xy(A), PathPick::xy(B)], exit: Vec::new() };
+    let two = PathPicks { start: vec![PathPick::xy(A), PathPick::xy(B)], exit: Vec::new(), tabs: Vec::new() };
     assert!(picked(&p, &two).expect_err("two start picks").contains("one start point"));
 }
 

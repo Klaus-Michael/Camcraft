@@ -29,9 +29,16 @@ use crate::viewport::ProjectionMode;
 /// (Start/Exit, boundary, the setup drafts) collecting, since none of them
 /// takes the box (#5866; `pick_collectors::Collector::accepts`).
 pub(crate) fn armed(state: &State, mods: Mods) -> bool {
+    (mods.command || mods.shift) && armed_plain(state)
+}
+
+/// #7559: whether a box could add operation geometry now, with no key
+/// held: every condition of [`armed`] but the add keys. A mouse mapping
+/// shared with SolidCraft draws the box on a plain left drag when this
+/// holds (`nav_input::left_drag`).
+pub(crate) fn armed_plain(state: &State) -> bool {
     use crate::pick_collectors::{Gesture, owner_accepts};
-    (mods.command || mods.shift)
-        && matches!(state.geo_pick, GeoPick::Edge | GeoPick::Face)
+    matches!(state.geo_pick, GeoPick::Edge | GeoPick::Face)
         && !state.op_ui.name.is_empty()
         && !crate::interact::op_pick_locked(state)
         && owner_accepts(state, Gesture::BoxDrag).unwrap_or(true)

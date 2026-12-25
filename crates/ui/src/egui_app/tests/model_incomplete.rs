@@ -34,9 +34,9 @@ fn incomplete_model_page_and_import_status_name_the_hole_and_post_refusal() {
         .filter(|t| !(t.a.z == 1.0 && t.b.z == 1.0 && t.c.z == 1.0))
         .collect();
     assert_eq!(walls.len(), 10, "one wall of two facets is left out");
-    let mut cmd = ImportModel::from_mesh(&name, Mesh::from_facets(walls))
-        .with_fidelity(Some(camcraft_app::model_fidelity::UNKNOWN_MM));
-    cmd.hole = Some(HOLE.to_string());
+    let cmd = ImportModel::from_mesh(&name, Mesh::from_facets(walls))
+        .with_fidelity(Some(camcraft_app::model_fidelity::UNKNOWN_MM))
+        .with_hole(Some(HOLE.to_string()));
     let mut h = shell_harness();
     {
         let st = &mut h.state_mut().state;

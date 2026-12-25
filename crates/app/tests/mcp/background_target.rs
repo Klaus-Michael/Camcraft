@@ -24,3 +24,18 @@ fn a_refusal_for_an_undone_delete_is_not_recorded() {
     assert_eq!(job["operations"][0]["status"], json!("never"), "{job}");
     s.finish();
 }
+
+/// #6876: a refusal is recorded only for the inputs that its run read.
+/// An edit while the worker ran leaves the new inputs untried.
+#[test]
+fn a_refusal_for_inputs_edited_meanwhile_is_not_recorded() {
+    let s = Session::start();
+    wide_pocket(&s);
+    s.call(10, "generate", json!({ "name": "Wide" }));
+    s.ok(11, "edit_operation", json!({ "name": "Wide", "params": { "stepover": 2.0 } }));
+    s.release();
+    error_text(&s.next());
+    let job = s.ok(12, "get_job", json!({}));
+    assert_eq!(job["operations"][0]["status"], json!("never"), "{job}");
+    s.finish();
+}

@@ -47,14 +47,21 @@ fn turned_bar(n: usize, r: f64) -> Vec<Triangle> {
 /// and one RotaryParallel sourced from the bar - opened in the pane the
 /// way a tree click opens it. Clearance reads the stock OD, Bottom an
 /// absolute radius; Retract and Top stay the Z planes.
-fn opened() -> State {
+pub(crate) fn opened() -> State {
+    opened_with_stock(true)
+}
+
+/// [`opened`], with or without the stock cylinder.
+fn opened_with_stock(stock: bool) -> State {
     let mut state = State::new();
-    state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Cylinder { diameter: 6.4, height: 16.0 },
-        pos: [0.0, 0.0, 0.0],
-        yaw_deg: 0.0,
-    });
-    state.drain_actions();
+    if stock {
+        state.pending.push_back(CommandKind::SetStock {
+            shape: StockShape::Cylinder { diameter: 6.4, height: 16.0 },
+            pos: [0.0, 0.0, 0.0],
+            yaw_deg: 0.0,
+        });
+        state.drain_actions();
+    }
     let bn = catalog()
         .into_iter()
         .find(|(n, _)| *n == "BN-0600")
@@ -63,6 +70,7 @@ fn opened() -> State {
     state.history.execute(&state.world, AddTool::new(&state.world, "BN-0600", bn).expect("tool"));
     state.history.execute(&state.world, ImportModel::from_mesh("bar", Mesh::from_facets(turned_bar(16, 3.0))));
     let params = OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         chord_tolerance: None,
         tolerance: 0.02,
         stepover: Some(0.5),
@@ -70,7 +78,12 @@ fn opened() -> State {
         retract_z: None,
         top_z: Height::fixed(3.0),
         bottom_z: Height::fixed(-3.0),
-        clearance_r: Some(RadialHeight::of(RadialSource::StockOd, 0.0)),
+        // No stock: an absolute radius, the stock OD has nothing to read.
+        clearance_r: Some(if stock {
+            RadialHeight::of(RadialSource::StockOd, 0.0)
+        } else {
+            RadialHeight::of(RadialSource::Absolute, 8.0)
+        }),
         retract_r: None,
         top_r: None,
         bottom_r: Some(RadialHeight::of(RadialSource::Absolute, 4.0)),
@@ -83,6 +96,8 @@ fn opened() -> State {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     state.history.execute(
         &state.world,
@@ -202,4 +217,157 @@ fn the_default_bottom_radius_echoes_its_valid_zero() {
         !label_drawn(&h, "(unresolved: the radius is not positive)"),
         "a valid zero is never reported unresolved"
     );
+}
+
+// ---- #8034: the Z rows beside a radius, and the letter of a radius row ----
+
+use camcraft_app::operation::OpType;
+use camcraft_app::units::Unit;
+
+/// `opened()`, its draft swapped for the stock params of `kind`, the stored
+/// Clearance Z a distinct 31.2 and the Clearance radius on or off.
+fn kind_tab(kind: OpType, clearance_radius: bool) -> Harness<'static, State> {
+    let mut state = opened();
+    let mut params = crate::operations::quick_params(kind as usize);
+    match &mut params {
+        OpParams::RotaryContour { clearance_z, clearance_r, .. }
+        | OpParams::RotaryParallel { clearance_z, clearance_r, .. }
+        | OpParams::RotaryOffset { clearance_z, clearance_r, .. } => {
+            *clearance_z = Height::fixed(31.2);
+            *clearance_r = clearance_radius.then(|| RadialHeight::of(RadialSource::StockOd, 0.0));
+        }
+        other => panic!("not a Z-plane rotary kind: {other:?}"),
+    }
+    state.op_ui.params = params;
+    let mut h = heights_tab(state);
+    h.run();
+    h
+}
+
+/// Whether any painted text of the frame contains `part` (hints are painted).
+fn painted_has(h: &Harness<'static, State>, part: &str) -> bool {
+    fn walk(shape: &egui::Shape, part: &str) -> bool {
+        match shape {
+            egui::Shape::Text(t) => t.galley.text().contains(part),
+            egui::Shape::Vec(v) => v.iter().any(|s| walk(s, part)),
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|c| walk(&c.shape, part))
+}
+
+fn note_drawn(h: &Harness<'static, State>) -> bool {
+    painted_has(h, "Keep this height above the work: a value below it can change the program")
+}
+
+#[test]
+fn a_clearance_radius_hides_the_clearance_z_row_only_where_the_generator_never_reads_it() {
+    // Rotary Offset never reads Clearance Z: the row gives way to the radius.
+    let on = kind_tab(OpType::RotaryOffset, true);
+    assert!(on.query_by_label("Clearance Z").is_none(), "Offset: the radius is on, so no Clearance Z row");
+    assert!(on.query_by_label("Top Z").is_some(), "Offset: Top Z stays beside its radius");
+    assert!(kind_tab(OpType::RotaryOffset, false).query_by_label("Clearance Z").is_some(), "Offset: the row is back with the radius off");
+    // Rotary Contour and Parallel still read a Clearance Z that does not
+    // clear the work: the row stays, with a note, never hidden.
+    for kind in [OpType::RotaryContour, OpType::RotaryParallel] {
+        let on = kind_tab(kind, true);
+        assert!(on.query_by_label("Clearance Z").is_some(), "{kind:?}: the row stays beside the radius");
+        assert!(note_drawn(&on), "{kind:?}: and says the radius is on");
+        assert!(row_caption_drawn(&on, "Clearance radius") && checkbox_on(&on, "Clearance radius"), "{kind:?}");
+        for title in ["Top Z", "Bottom Z"] {
+            assert!(on.query_by_label(title).is_some(), "{kind:?}: {title} stays beside its radius");
+        }
+        let off = kind_tab(kind, false);
+        assert!(off.query_by_label("Clearance Z").is_some() && !note_drawn(&off), "{kind:?}: no note with the radius off");
+        assert!(label_drawn(&off, "(= Z 31.200)"), "{kind:?}: the row holds the stored 31.2");
+    }
+}
+
+#[test]
+fn the_retract_note_does_not_compare_the_hop_with_a_clearance_z_the_radius_replaced() {
+    for (radius, note) in [(false, true), (true, false)] {
+        let mut state = opened();
+        let mut params = crate::operations::quick_params(OpType::RotaryParallel as usize);
+        if let OpParams::RotaryParallel { clearance_z, retract_z, clearance_r, .. } = &mut params {
+            *clearance_z = Height::fixed(31.2);
+            *retract_z = Some(Height::fixed(40.0));
+            *clearance_r = radius.then(|| RadialHeight::of(RadialSource::StockOd, 5.0));
+        }
+        state.op_ui.params = params;
+        let mut h = heights_tab(state);
+        h.run();
+        let said = painted_has(&h, "the hop travels at");
+        assert_eq!(said, note, "radius {radius}: the above-clearance note is drawn only without the radius");
+    }
+}
+
+#[test]
+fn the_stored_clearance_z_of_rotary_offset_survives_a_radius_switched_on_and_off() {
+    let mut h = kind_tab(OpType::RotaryOffset, false);
+    on_row(&h, "Clearance radius", Role::CheckBox).click();
+    h.run();
+    assert!(h.query_by_label("Clearance Z").is_none(), "the click turns the radius on and hides the row");
+    let z = |h: &Harness<'static, State>| match &h.state().op_ui.params {
+        OpParams::RotaryOffset { clearance_z, .. } => *clearance_z,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(z(&h), Height::fixed(31.2), "the hidden row's value is kept in the draft");
+    on_row(&h, "Clearance radius", Role::CheckBox).click();
+    h.run();
+    assert!(label_drawn(&h, "(= Z 31.200)"), "the row comes back with the number it had");
+    assert_eq!(z(&h), Height::fixed(31.2));
+}
+
+#[test]
+fn the_radius_rows_of_flow_and_guided_echo_r_in_mm_and_inch_and_a_plane_still_says_z() {
+    for (kind, unit, want) in [
+        (OpType::RotaryFlow, Unit::Millimeters, "(= R 25.000)"),
+        (OpType::RotaryGuided, Unit::Millimeters, "(= R 25.000)"),
+        (OpType::RotaryFlow, Unit::Inches, "(= R 0.98425)"),
+        (OpType::RotaryGuided, Unit::Inches, "(= R 0.98425)"),
+    ] {
+        let mut state = opened();
+        state.run(CommandKind::SetUnits(unit));
+        let mut params = crate::operations::quick_params(kind as usize);
+        match &mut params {
+            OpParams::RotaryFlow { clearance_z, retract_z, .. } | OpParams::RotaryGuided { clearance_z, retract_z, .. } => {
+                *clearance_z = Height::fixed(25.0);
+                *retract_z = Some(Height::fixed(25.0));
+            }
+            other => panic!("{other:?}"),
+        }
+        state.op_ui.params = params;
+        let mut h = heights_tab(state);
+        h.run();
+        let n = h.query_all_by(|n| n.role() == Role::Label && n.value().as_deref() == Some(want)).count();
+        let echoes: Vec<_> = h.query_all_by(|n| n.value().is_some_and(|v| v.starts_with("(="))).filter_map(|n| n.value()).collect();
+        assert_eq!(n, 2, "{kind:?} {unit:?}: Clearance and Retract radius both say {want}; the echoes read {echoes:?}");
+        assert!(!label_drawn(&h, &want.replace("R ", "Z ")), "{kind:?} {unit:?}: no radius row says Z");
+    }
+    // A height that is a plane keeps its letter.
+    let h = kind_tab(OpType::RotaryParallel, false);
+    assert!(label_drawn(&h, "(= Z 31.200)") && !label_drawn(&h, "(= R 31.200)"));
+}
+
+#[test]
+fn rotary_offset_keeps_a_clearance_z_row_the_generation_refusal_names() {
+    // Offset, Clearance radius on, no stock, Clearance Z = Top of stock + 5:
+    // the generation refuses on Clearance Z, so the page shows that row.
+    let mut state = opened_with_stock(false);
+    let mut params = crate::operations::quick_params(OpType::RotaryOffset as usize);
+    if let OpParams::RotaryOffset { clearance_z, clearance_r, .. } = &mut params {
+        *clearance_z = Height::of(camcraft_app::operation::HeightReference::TopOfStock, 5.0);
+        *clearance_r = Some(RadialHeight::of(RadialSource::Absolute, 8.0));
+    }
+    let src = SrcRef::Entity("bar".into());
+    let why = camcraft_app::operation::resolve_params(&state.world, None, Some(&src), &params)
+        .expect_err("no stock: Clearance Z does not resolve");
+    assert!(why.starts_with("Clearance Z"), "the refusal names Clearance Z: {why}");
+    state.op_ui.params = params;
+    let mut h = heights_tab(state);
+    h.run();
+    assert!(h.query_by_label("Clearance Z").is_some(), "the row the refusal names is on the page");
+    // Once it resolves, the row gives way to the radius again.
+    let on = kind_tab(OpType::RotaryOffset, true);
+    assert!(on.query_by_label("Clearance Z").is_none());
 }

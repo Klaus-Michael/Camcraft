@@ -127,8 +127,9 @@ pub fn record(t: &Trial, planned: usize, steps: &[StepResult], wall_min: f64, vo
         s.push_str(&format!("  {NO_LANE}\n"));
     }
     for (name, ok, secs, note) in steps {
+        let row = crate::exec::gpu_report::report_row(*ok, false, note);
         let note = if note.is_empty() { String::new() } else { format!("  {note}") };
-        s.push_str(&format!("  {:<4} {secs:>5}s  {name}{note}\n", if *ok { "ok" } else { "FAIL" }));
+        s.push_str(&format!("  {row:<4} {secs:>5}s  {name}{note}\n"));
     }
     let bad = steps.iter().filter(|s| !s.1).count();
     let ok = steps.len() - bad;

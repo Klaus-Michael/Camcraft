@@ -34,10 +34,10 @@ impl State {
                 self.import.failure = None;
                 self.clear_reason("Open");
                 self.clear_reason("Drop");
-                let changed = if command.notes.is_empty() {
+                let changed = if command.notes().is_empty() {
                     String::new()
                 } else {
-                    format!(" - {}", command.notes.join("; "))
+                    format!(" - {}", command.notes().join("; "))
                 };
                 if let Some(binding) = self.import_as_fixture.take() {
                     let target = match file.as_deref() {
@@ -50,13 +50,14 @@ impl State {
                     };
                     match target {
                         Ok(Some((linked, link))) => {
-                            if linked != command.name {
+                            if linked != command.name() {
                                 command = command.renamed(&linked);
                             }
-                            if let Some(source) = command.source.as_mut() {
+                            if let Some(mut source) = command.source().cloned() {
                                 // #3691: the folder the text is read against rides too.
                                 source.path = link.path;
                                 source.base = link.base;
+                                command = command.with_source(Some(source));
                             }
                         }
                         Ok(None) => {}
@@ -195,7 +196,7 @@ impl State {
         rx: std::sync::mpsc::Receiver<Result<ImportModel, CommandError>>,
     ) -> (Arc<AtomicBool>, Arc<AtomicBool>) {
         self.import.file = Some(path);
-        self.import.started = Some(std::time::Instant::now());
+        self.import.started = Some(camcraft_app::clock::Instant::now());
         self.import.rx = Some(rx);
         let worker = ImportWorker::new();
         let flags = (worker.stop.clone(), worker.ended.clone());
@@ -211,7 +212,7 @@ impl State {
         secs: f64,
         changed: &str,
     ) {
-        let name = command.name.clone();
+        let name = command.name().to_string();
         match ImportFixture::new(&self.world, command, binding.as_deref()) {
             Ok(command) => {
                 let verb = match command.update_summary() {
@@ -245,21 +246,22 @@ impl State {
         secs: f64,
         changed: &str,
     ) {
-        let name = command.name.clone();
+        let name = command.name().to_string();
         if model::find_by_name(&self.world, &name).is_some() {
-            let (coarse, budget, hole) = (command.coarse_mm, command.facet_budget, command.hole);
-            match UpdateModel::new(&self.world, &name, command.mesh).map(|update| {
+            let (coarse, budget, hole) =
+                (command.coarse_mm(), command.facet_budget(), command.hole().map(str::to_string));
+            match UpdateModel::new(&self.world, &name, command.mesh().clone()).map(|update| {
                 update
                     .with_fidelity(coarse)
-                    .with_file_tolerance(command.file_tolerance)
-                    .with_coarse_cause(command.coarse_cause)
+                    .with_file_tolerance(command.file_tolerance())
+                    .with_coarse_cause(command.coarse_cause())
                     .with_hole(hole)
                     .with_budget(budget)
-                    .with_step_source(command.step_source)
-                    .with_source(command.source)
-                    .with_source_faces(command.source_faces)
-                    .with_brep_faces(command.brep_faces)
-                    .with_threads(command.threads)
+                    .with_step_source(command.step_source().map(str::to_string))
+                    .with_source(command.source().cloned())
+                    .with_source_faces(command.source_faces())
+                    .with_brep_faces(command.brep_faces())
+                    .with_threads(command.threads())
             }) {
                 Ok(update) => {
                     let summary = update.summary();

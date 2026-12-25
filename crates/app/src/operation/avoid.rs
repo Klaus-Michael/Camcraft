@@ -108,7 +108,7 @@ pub(super) fn collect_items(
                 }
             }
             FeatureSel::Chain(cid) => {
-                let chain = feature::resolve_chain(features, cid).ok_or_else(|| {
+                let chain = model::find_by_name(world, &g.entity).and_then(|e| crate::pick::resolve_chain_of(world, &e, features, cid)).ok_or_else(|| {
                     GenError::Invalid(format!("'Do not touch' {desc} is no longer in '{}' - re-pick it", g.entity))
                 })?;
                 let pts: Vec<Point3> = feature::chain_points(features, &chain)
@@ -166,19 +166,11 @@ pub fn overlap_issue(
         return None;
     }
     let patch_faces = |g: &GeoSel| -> HashSet<u64> {
-        let mut out = HashSet::new();
-        if let FeatureSel::Face(fid) = g.feature {
-            out.insert(fid);
-            return out;
-        }
-        if let FeatureSel::Patch(pid) = g.feature
-            && let Some(e) = model::find_by_name(world, &g.entity)
-            && let Some(f) = model::features_of(world, &e)
-            && let Some(p) = feature::patches(&f).into_iter().find(|p| p.id == pid)
-        {
-            out.extend(p.faces);
-        }
-        out
+        let features = match g.feature {
+            FeatureSel::Patch(_) => avoid_overlap::features_named(world, &g.entity),
+            _ => None,
+        };
+        avoid_overlap::faces_of(features.as_ref(), &g.feature)
     };
     for p in picks {
         let pf = patch_faces(p);
@@ -398,3 +390,7 @@ fn avoid_problems(world: &World, script: Option<&ScriptOf<'_>>) -> Vec<String> {
     }
     problems
 }
+
+#[cfg(test)]
+#[path = "avoid_order_tests.rs"]
+mod order_tests;

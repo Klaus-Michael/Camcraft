@@ -182,9 +182,21 @@ fn one_file_per_setup_writes_two_whole_programs() {
 #[test]
 fn a_post_that_cannot_stop_is_refused_by_name_at_the_setup_change() {
     let (world, mut h) = doc();
-    let why = post_as(&world, "Makera Carvera", "carvera").expect_err("refused");
+    let why = post_as(&world, "RichAuto DSP A11", "richauto").expect_err("refused");
     assert!(why.contains("changes to setup 'Setup2'") && why.contains("Between setups"), "{why}");
     assert_eq!(why.matches("afterModes").count(), 1, "one refusal, not a second for the stop itself: {why}");
+    choose(&world, &mut h, BetweenSetups::Continue);
+    post_as(&world, "RichAuto DSP A11", "richauto-on").expect("runs on when asked");
+}
+
+#[test]
+fn a_setup_change_stop_on_carvera_is_refused_by_name() {
+    let (world, mut h) = doc();
+    let why = post_as(&world, "Makera Carvera", "carvera-pause").expect_err("refused");
+    assert!(why.contains("Setup2") && why.contains("afterModes"), "{why}");
+    choose(&world, &mut h, BetweenSetups::OptionalStop);
+    let why = post_as(&world, "Makera Carvera", "carvera-m1").expect_err("refused");
+    assert!(why.contains("Setup2") && why.contains("afterModes"), "{why}");
     choose(&world, &mut h, BetweenSetups::Continue);
     post_as(&world, "Makera Carvera", "carvera-on").expect("runs on when asked");
 }
@@ -298,11 +310,7 @@ fn mcp_post_with_per_op_writes_standalone_files_and_never_drops_setup_stop() {
     assert!(!refused, "{body}");
 
     let out_nc = dir.join("perop.nc");
-    let (refused, body) = mcp(
-        &mut server,
-        "post",
-        json!({ "output": out_nc.to_string_lossy(), "post": "Fanuc" }),
-    );
+    let (refused, body) = mcp(&mut server, "post", json!({ "output": out_nc.to_string_lossy(), "post": "Fanuc" }));
     assert!(!refused, "{body}");
     assert!(!out_nc.exists(), "must never write one combined program when per_op is enabled");
     let files: Vec<String> = body["files"]

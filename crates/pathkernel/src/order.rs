@@ -7,10 +7,12 @@
 //! "Stage 4: Order"; climb and conventional milling as in any machining
 //! handbook.
 
+mod branch;
 mod chain;
 mod side;
 mod stage;
 
+pub use branch::{BranchOrder, CUT_END_UNPAIRED, CutEnd, EMPTY_BRANCH, FrontOrder, RankedBranch, TIE_TOL, branch_order};
 pub use stage::{HELIX_HAND_SETS_DIRECTION, NOT_REVERSIBLE, ORDER_NOT_PLANAR, OrderStage};
 
 use crate::guide::{Curve, GuideSet, Mark};

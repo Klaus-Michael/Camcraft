@@ -1,0 +1,263 @@
+{
+  "control": "fagor-8065",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8065 p.132): G00 conflicts_with: G01, G02, G03, G33, G63; G01 conflicts_with: G00, G02, G03, G33, G63; G02 conflicts_with: G00, G01, G03, G33, G63; G03 conflicts_with: G00, G01, G02, G33, G63; G33 conflicts_with: G00, G01, G02, G03, G63, G100; G63 conflicts_with: G00, G01, G02, G03, G33.",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G33",
+          "G63"
+        ]
+      ],
+      "id": "FAGOR-8065-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor 8065 programming manual",
+        "page": 132
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other mode has to be set in a block of its own if you need it."
+        }
+      ],
+      "why": "Rapid, linear, arc and thread moves (G00, G01, G02, G03, G33, G63) are alternatives: one block holds one of them. With two the control cannot tell which move is meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8065 p.179): G10 conflicts_with: G11, G12, G13, G14; G14 conflicts_with: G10, G11, G12, G13.",
+      "groups": [
+        [
+          "G10",
+          "G11"
+        ],
+        [
+          "G10",
+          "G12"
+        ],
+        [
+          "G10",
+          "G13"
+        ],
+        [
+          "G10",
+          "G14"
+        ],
+        [
+          "G14",
+          "G11"
+        ],
+        [
+          "G14",
+          "G12"
+        ],
+        [
+          "G14",
+          "G13"
+        ]
+      ],
+      "id": "FAGOR-8065-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor 8065 programming manual",
+        "page": 179
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other mode has to be set in a block of its own if you need it."
+        }
+      ],
+      "why": "G10 conflicts with G11, G12, G13 and G14 (the mirror image and the scaling modes of the manual): they must not be in one block."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8065 p.100): G130 conflicts_with: G131; G131 conflicts_with: G130; G132 conflicts_with: G133; G133 conflicts_with: G132; G170 conflicts_with: G171; G196 conflicts_with: G197; G261 conflicts_with: G262; G264 conflicts_with: G265; G70 conflicts_with: G71; G90 conflicts_with: G91; G93 conflicts_with: G94, G95; G94 conflicts_with: G93, G95; G95 conflicts_with: G93, G94; G96 conflicts_with: G97; G200 conflicts_with: G201, G202; G201 conflicts_with: G200, G202; G202 conflicts_with: G200, G201; G20 conflicts_with: G17, G18, G19.",
+      "groups": [
+        [
+          "G130",
+          "G131"
+        ],
+        [
+          "G132",
+          "G133"
+        ],
+        [
+          "G170",
+          "G171"
+        ],
+        [
+          "G196",
+          "G197"
+        ],
+        [
+          "G261",
+          "G262"
+        ],
+        [
+          "G264",
+          "G265"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G200",
+          "G201",
+          "G202"
+        ],
+        [
+          "G20",
+          "G17"
+        ],
+        [
+          "G20",
+          "G18"
+        ],
+        [
+          "G20",
+          "G19"
+        ]
+      ],
+      "id": "FAGOR-8065-03",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor 8065 programming manual",
+        "page": 100
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other mode has to be set in a block of its own if you need it."
+        }
+      ],
+      "why": "Each of these codes switches a mode that the code beside it switches the other way, so they must not share a block. With both the control cannot tell which mode is meant."
+    },
+    {
+      "codes": [
+        "G30",
+        "G37",
+        "G38"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8065 p.88): G30 same_block: Must be programmed alone in block; G37 same_block: alone in its own block; G38 same_block: alone in its own block.",
+      "id": "FAGOR-8065-04",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Fagor 8065 programming manual",
+        "page": 88
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G code to its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "These codes must be programmed in a block of their own. A second G code in the block is not run as the program means it, and the control may alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8065 p.105): T limit: T0 to T4294967294.",
+      "id": "FAGOR-8065-06",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 4294967294,
+      "min": 0,
+      "source": {
+        "doc": "Fagor 8065 programming manual",
+        "page": 105
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole T number from 0 to 4294967294 that the machine has.",
+          "sure": false,
+          "trade_off": "The machine builder defines what each number does."
+        }
+      ],
+      "why": "The word T is a whole number from 0 to 4294967294. Another value is not valid and the control raises an alarm.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8065 p.32): N limit: Range 0 to 4294967295, order unconstrained.",
+      "id": "FAGOR-8065-07",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 4294967295,
+      "min": 0,
+      "source": {
+        "doc": "Fagor 8065 programming manual",
+        "page": 32
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole N number from 0 to 4294967295 that the machine has.",
+          "sure": false,
+          "trade_off": "The machine builder defines what each number does."
+        }
+      ],
+      "why": "The word N is a whole number from 0 to 4294967295. Another value is not valid and the control raises an alarm.",
+      "word": "N"
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8065 p.149): G09 requires_word: I, J, or K intermediate point coordinates.",
+      "id": "FAGOR-8065-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing gives the intermediate point, so no fix can be suggested safely; add the I, J or K word.",
+      "source": {
+        "doc": "Fagor 8065 programming manual",
+        "page": 149
+      },
+      "triggers": [
+        "G09"
+      ],
+      "why": "The arc through three points G09 needs the intermediate point as an I, J or K word. Without one the control has no second point and alarms."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8065 p.144): G31 requires_word: at least one arc center coordinate I, J, or K.",
+      "id": "FAGOR-8065-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing gives the arc centre, so no fix can be suggested safely; add the I, J or K word.",
+      "source": {
+        "doc": "Fagor 8065 programming manual",
+        "page": 144
+      },
+      "triggers": [
+        "G31"
+      ],
+      "why": "The arc G31 needs at least one centre coordinate (I, J or K). Without one the control has no arc centre and alarms."
+    }
+  ],
+  "title": "Fagor CNC 8065 (mill and lathe) (generated from ncfacts)"
+}

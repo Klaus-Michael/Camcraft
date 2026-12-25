@@ -55,8 +55,9 @@ fn params(pick: Point2, comp: Compensation) -> ContourParams {
             approach: Approach { compensation: comp, ..Approach::DEFAULT },
             ..Links::PLANAR
         },
-        picks: PathPicks { start: vec![PathPick::xy(pick)], exit: Vec::new() },
+        picks: PathPicks { start: vec![PathPick::xy(pick)], exit: Vec::new(), tabs: Vec::new() },
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

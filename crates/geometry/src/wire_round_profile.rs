@@ -1,7 +1,7 @@
 //! A selected DXF circle, tangent racetrack or convex tangent loop for a wire punch, and its
 //! circumscribed preview polygon. Provenance: classical circle and tangent-line geometry (#2022,
 //! #2983).
-use crate::dxf::Primitive;
+use crate::drawing::Entity2D as Primitive;
 use crate::geo2d::{Loop, Point2};
 use crate::sketch_chains::ClosedChain;
 use std::f64::consts::PI;

@@ -37,6 +37,13 @@ fn a_cut_in_progress_never_skips_the_post_merge_gate() {
     assert!(!read(".github/scripts/post-merge-skip.sh").contains("cut.yml"));
 }
 
+// #8196. Linux only: the script uses `flock`, which macOS does not supply.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_green_report_closes_only_the_red_issue_that_it_contains() {
+    passes(".github/scripts/test-post-merge-report.sh");
+}
+
 #[test]
 fn the_tag_stage_refuses_a_tip_without_a_counted_clean_review() {
     passes(".github/scripts/test-cut-review-check.sh");

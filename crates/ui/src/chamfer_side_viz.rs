@@ -205,7 +205,7 @@ pub(crate) fn for_each_mark(state: &State, aspect: f64, mut f: impl FnMut([f32; 
 
 #[cfg(test)]
 #[path = "chamfer_side_viz_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "chamfer_side_viz_pick_tests.rs"]

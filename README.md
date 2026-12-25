@@ -89,7 +89,7 @@ Intel Macs have no ready-made download yet; ask on [Discord](https://discord.gg/
 
 ## For developers
 
-To build from source, you need Rust 1.90 or newer (edition 2024).
+To build from source, you need Rust 1.95 or newer (edition 2024).
 
 ```sh
 cargo build --release -p camcraft-ui        # the desktop app
@@ -162,6 +162,9 @@ Actions runs only on a pushed release tag (`release.yml`).
   its notes.
 - [SolidCraft and CamCraft over MCP](docs/user-guide/solidcraft-camcraft-mcp.md):
   one external agent, a local CAD-to-CAM walkthrough, and cross-app safety limits.
+- [Testing in Milling Machine Simulator 2](docs/user-guide/milling-machine-simulator-2.md):
+  the horizontal A/B five-axis machine file, the post option, an air-cut kit and
+  what to check in the game.
 - `AGENTS.md`: engineering rules (clean-room protocol, the never-crash /
   never-gouge directive, layering, testing).
 - `RELEASE_NOTES.md`, `TESTING.md`: the current release.
@@ -393,7 +396,7 @@ take it through the process described under [Contributing](#contributing).
 Every fixed issue and every reviewed PR moves the project forward.
 
 If you'd rather support it another way, you can
-[chip in here](https://buy.stripe.com/8x2dR93Up10S6eP0FO4c800) or use the
+[chip in here](https://ko-fi.com/camcraft) or use the
 **Sponsor** button at the top of the repository page. Contributions go
 toward more agent subscriptions, which means more agents working through the
 issue list.

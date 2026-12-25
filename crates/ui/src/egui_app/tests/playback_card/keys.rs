@@ -36,7 +36,7 @@ fn a_keyboard_seek_stays_inside_the_program_and_is_held_with_the_stock_removal()
             let pal = crate::egui_app::theme::current();
             let bar = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(560.0, 6.0));
             let names = egui::Rect::from_min_size(egui::pos2(20.0, 32.0), Vec2::new(560.0, 16.0));
-            timeline::draw(ui, Rows { bar, names, show_names: true }, &mut l.sim, &l.sc, &l.starts, true, &pal);
+            timeline::draw(ui, Rows { bar, names, show_names: true, tools: &crate::egui_app::playback_card::tools::NO_TOOLS }, &mut l.sim, &l.sc, &l.starts, true, &pal);
         },
         Line { sim: Sim { t: 10.0, playing: false, speed: 1.0 }, sc, starts },
     );
@@ -82,7 +82,7 @@ fn an_assistive_request_is_pure_and_ignored_while_held() {
             let pal = crate::egui_app::theme::current();
             let bar = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(560.0, 6.0));
             let names = egui::Rect::from_min_size(egui::pos2(20.0, 32.0), Vec2::new(560.0, 16.0));
-            timeline::draw(ui, Rows { bar, names, show_names: true }, &mut l.sim, &l.sc, &l.starts, true, &pal);
+            timeline::draw(ui, Rows { bar, names, show_names: true, tools: &crate::egui_app::playback_card::tools::NO_TOOLS }, &mut l.sim, &l.sc, &l.starts, true, &pal);
         },
         Line { sim: Sim { t: 10.0, playing: false, speed: 1.0 }, sc, starts },
     );

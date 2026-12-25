@@ -31,8 +31,8 @@ fn schema() -> Value {
 fn rename_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let from = req_str(a, "name")?;
     let to = req_str(a, "new_name")?;
-    let cmd = RenameTool::new(&env.world, from, to).map_err(cmd_err)?;
+    let cmd = RenameTool::new(env.session.world(), from, to).map_err(cmd_err)?;
     let reply = json!({ "from": cmd.from(), "tool": cmd.to(), "operations": cmd.operations() });
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(reply)
 }

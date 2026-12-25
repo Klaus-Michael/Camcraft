@@ -115,7 +115,9 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     // #5229 (revD): the view is no card and has no tab title.
     assert!(!shows("Viewport"), "no \"Viewport\" tab title over the view");
     // #343: each setup owns its WCS, Stock, Machine, Post, Fixtures and Tool list rows; the kit row (#5952) paints its name, then its value.
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "Project tools"] {
+    // #7697: no "Project tools" row - the Browser lists no tool; the tool
+    // library window does.
+    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block"] {
         assert!(shows(row), "the browser paints the {row:?} row");
     }
     assert!(shows_prefix("Operations", ""), "the setup's Operations row must show in the browser");
@@ -232,6 +234,29 @@ fn shell_structure_light() {
     if let Err(e) = skeleton {
         std::panic::resume_unwind(e);
     }
+}
+
+/// The release-lane goldens `settings_appearance_en.png` /
+/// `settings_appearance_zh.png`'s intent (cut lane, #255): the Settings window
+/// opens on Appearance with the language row, reading `English` in the source
+/// language and `简体中文` (the CJK face's glyphs) once the language is
+/// switched - a text swap, not a second window.
+#[test]
+fn settings_appearance_language_structure() {
+    let _g = snapshot_guard();
+    let mut harness = shell_harness();
+    harness.run();
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::settings_drop::SETTINGS).click();
+    harness.run_steps(4);
+    harness.run_steps(2);
+    let texts = painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t == "English"), "the row reads English: {texts:?}");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::ZhCn);
+    harness.run_steps(2);
+    let texts = painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t == "简体中文"), "the row reads 简体中文: {texts:?}");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    harness.run_steps(1);
 }
 
 /// #2397: `egui_tool_editor.png`'s intent, split in two. Properties keeps
@@ -368,9 +393,6 @@ fn setup_page_alignment_rows_structure() {
     // and Place origin, with the box readout beside it.
     assert!(point_combo.max.y < h.get_by_label("Place origin").rect().min.y, "the origin controls expand under the dropdown");
     assert!(h.query_by_label_contains("there is no model to read a box from").is_some(), "the box readout says when there is no model yet");
-    let corner = h
-        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner"))
-        .rect();
     // #330 (reopened), #606: short lines, so every option lies inside the
     // narrow properties pane - not merely on screen: one long row ran
     // Flip, the level box and the pick buttons past the pane's right edge,
@@ -383,9 +405,12 @@ fn setup_page_alignment_rows_structure() {
         .expect("the properties leaf");
     assert!(pane.width() > 100.0 && pane.width() < 640.0, "the pane is the narrow right leaf: {pane:?}");
     for label in ["+Y by Two points", "Pick +Y edge", "Flip +Y", "+X by Two points", "Pick +X edge", "Flip +X", "Place origin"] {
+        h.get_by_label(label).scroll_to_me(); h.run_steps(4); // #6570: kit rows are taller, the page scrolls
         let r = h.get_by_label(label).rect();
         assert!(pane.contains_rect(r), "{label:?} lies inside the properties pane {pane:?}: {r:?}");
     }
+    h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner")).scroll_to_me(); h.run_steps(4);
+    let corner = h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner")).rect();
     assert!(pane.contains_rect(corner), "the box point combo lies inside the pane: {corner:?}");
     assert!(h.state().state.points_pick.is_none(), "nothing is armed by drawing the page");
     assert!(h.state().state.cylinder_pick.is_none() && h.state().state.origin_pick.is_none(), "no #771 draft is armed by drawing the page");

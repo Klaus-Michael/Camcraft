@@ -49,7 +49,7 @@ use crate::setup_align;
 
 /// The write a locate of the part lands as.
 enum PartWrite {
-    Move(MoveModel),
+    Move(Box<MoveModel>),
     Align(Box<AlignPartToSetup>),
 }
 
@@ -83,7 +83,7 @@ impl LocatePart {
             None => {
                 let e = model::find_by_name(world, &spec.part).ok_or_else(|| CommandError::NotFound(spec.part.clone()))?;
                 let loc = model::transform_of(world, &e).unwrap_or_default();
-                PartWrite::Move(MoveModel::locating(world, &spec.part, setup_align::compose(plan.delta, loc))?)
+                PartWrite::Move(Box::new(MoveModel::locating(world, &spec.part, setup_align::compose(plan.delta, loc))?))
             }
         };
         let stocks = match &write {

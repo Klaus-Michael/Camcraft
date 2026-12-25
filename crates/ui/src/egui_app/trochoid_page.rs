@@ -16,6 +16,7 @@ const RETURNS: [&str; 2] = ["Microlift", "Retract"];
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
+    let kind = params.kind();
     let OpParams::TrochoidalSlot {
         a,
         b,
@@ -46,7 +47,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "B X", |ui| num(ui, u, &mut b.x));
         prop_row(ui, "B Y", |ui| num(ui, u, &mut b.y));
         prop_row(ui, "Slot width", |ui| num(ui, u, width));
-        let seed = (*width * 0.5).max(0.1);
+        // #6888: half the slot, from the app's one seed.
+        let seed = auto_seed(kind, AutoField::SlotLoopWidth, SeedInputs::new().width(*width));
         auto_opt(ui, "Loop width", "All the room", loop_width, "width less the tool", seed, |ui, v| num(ui, u, v));
     }
     if tab == SEC_HEIGHTS {

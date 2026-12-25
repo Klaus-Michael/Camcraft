@@ -146,3 +146,29 @@ fn a_non_orthogonal_chain_with_a_limited_turn_axis_is_refused_in_a_move() {
     let err = sv.solve_move(&st, &mv(u0, u1, 10.0, 500.0), &limits(3600.0));
     assert!(matches!(err, Err(KinematicsError::ChainShape { .. })), "{err:?}");
 }
+
+/// The arc of the test above (clearance 1 deg, C turns −(180 − 2ε)) as a pure reorientation (no
+/// tip length) and as a rapid that also moves the tip 10 mm. Neither has a tip time (no tip length,
+/// or no feed): the block time is the rotary bound alone
+/// (decision record 3.10), so the post slows the block to the C ceiling and the turn is not
+/// refused for rate; the move gives its turn for that bound. With no C ceiling stated, both are
+/// refused, as every pass beside the pole is.
+#[test]
+fn a_move_with_no_tip_time_beside_the_pole_is_timed_by_the_rotary_ceiling() {
+    let (s10, c10) = (10f64.to_radians().sin(), 10f64.to_radians().cos());
+    let y = c10 * 1f64.to_radians().tan();
+    let (u0, u1) = (unit([s10, y, c10]), unit([-s10, y, c10]));
+    let want_turn = -(180.0 - 2.0 * y.atan2(s10).to_degrees());
+    let reorient = mv(u0, u1, 0.0, 1000.0);
+    let rapid = MoveInput { feed: None, tip_length: 10.0, to_tip: [10.0, 0.0, 0.0], ..reorient };
+
+    let mut sv = ChainSolver::new(chain(&bc_table()));
+    let s = start(&mut sv, u0);
+    for m in [reorient, rapid] {
+        let sol = sv.solve_move(&s, &m, &limits(3600.0)).expect("timed by the C ceiling");
+        assert!((sol.turn_delta - want_turn).abs() < 1e-7, "{m:?}: {sol:?}");
+        let unstated = MoveLimits { rate_deg_min: [Some(3600.0), None], ..limits(3600.0) };
+        let err = sv.solve_move(&s, &m, &unstated);
+        assert!(matches!(err, Err(KinematicsError::PoleRate { .. })), "{m:?}: {err:?}");
+    }
+}

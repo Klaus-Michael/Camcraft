@@ -38,6 +38,9 @@ use crate::viewport::GpuPart;
 
 use super::world_verts::model_src;
 
+#[path = "scene_fills.rs"]
+mod scene_fills;
+
 /// The shell's whole scene for one frame: what `View3D::set_document` and
 /// `set_overlay` take.
 pub struct Scene {
@@ -151,21 +154,18 @@ fn contour_params() -> OpParams {
     }
 }
 
-/// Rebuild the frame's scene from the world. Mirrors `App::sync_gpu`'s
-/// per-frame work: parts from the document, overlay from selection and
-/// draft. Returns BOTH and lets the caller's digest gate decide what to
-/// upload.
+/// Collect parts and overlays together. The caller's gate decides what to upload.
 #[must_use]
 pub fn collect(state: &State) -> Scene {
-    // #2235: one region build per operation for the whole scene.
-    crate::frame_memo::scene_scope(|| {
+    // #2235: one region build per operation for the whole scene. #8304: of the setup that plays.
+    crate::play_setup::seen(state, || crate::frame_memo::scene_scope(|| {
         let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || collect_parts(state));
         let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
         let (mut arrows, mut marks) = Default::default();
         let overlay =
             crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks));
         Scene { parts, shade, overlay, arrows, marks, sources }
-    })
+    }))
 }
 
 // ---------------------------------------------------------------- parts
@@ -192,6 +192,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     let work_view = crate::work_turn::play_view(state);
     let mut bodies = Vec::new();
     let mut sources = Vec::new();
+    let mut preparing = false;
     let mut parts: Vec<GpuPart> = model::model_entities(&state.world)
         .into_iter()
         .filter(|(name, _)| !state.hidden_in_view(name))
@@ -205,26 +206,27 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                 Some(s) => {
                     let turned = turned_cached(state, &s.verts, view);
                     sources.push((at, Arc::clone(&turned)));
-                    // The shadow and the occlusion read the body's
-                    // source: the shadow mesh is built from the TURNED
-                    // vertices (one display frame), the occlusion from
-                    // the facets (turn-invariant, same vertex order).
+                    // Shadows read turned vertices, occlusion the original facets.
                     (turned.as_ref().clone(), Some(ModelSrc { view: view_bits(view), verts: turned, ..s }))
                 }
                 None => (Vec::new(), None),
             };
-            bodies.extend(body);
             let classes =
                 if struck.contains(&name) { vec![crate::viewport::STRUCK_CLASS; verts.len()] } else { Vec::new() };
             let source = camcraft_app::pick::source_partition(&state.world, &entity); // #6582: the wire's source faces
+            if let Some(body) = body {
+                preparing |= state.gen_jobs.background && camcraft_app::pick::prepare_picks(&body.facets, source.as_ref());
+                bodies.push(body);
+            }
             GpuPart { source, verts, selected: state.selection.is_selected(&state.world, &entity), stock: false, fill: false, classes }
         })
         .collect();
+    state.frame_cache.preparing_picks.store(preparing, std::sync::atomic::Ordering::Relaxed);
     drop(models);
     parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_body_part(state)));
     let stock = crate::frame_cost::span("scene/parts.stock");
     if !state.active_stock_hidden() {
-        match (&state.program_sim, crate::machined::mesh(state)) {
+        match (crate::play_setup::verdict(state), crate::machined::mesh(state)) {
             // The machined stock's extracted mesh (M13.1 owed) takes the
             // slot when the whole-program field view has one: the closed
             // shell the program leaves, through the stock pipeline like the
@@ -302,31 +304,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         let classes = vec![crate::incoming_view::INCOMING_CLASS; verts.len()];
         parts.push(GpuPart { source: None, verts, selected: false, stock: true, fill: false, classes });
     }
-    let fills = crate::frame_cost::span("scene/parts.region_fills");
-    for (z, region, fill_id, plane) in crate::interact::shown_regions(state) {
-        let Some(region) = region else { continue };
-        let Ok(tris) = crate::frame_cost::time("scene/parts.region_fills.triangulate", || region.triangles()) else { continue };
-        if tris.is_empty() {
-            continue;
-        }
-        // #4266: the fill rides the work turn, cached under its kept
-        // region's own id (frame_memo's, the input itself - a still
-        // frame computes nothing again). An unkept region (its stamp
-        // cannot resolve) is rebuilt every frame like the region itself.
-        let id = fill_id.map(|i| (i, tris.len()));
-        let verts = crate::region_plane::turned_flat(state, &tris, z, plane.as_ref(), id, work_view.as_ref());
-        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
-    }
-    drop(fills);
-    // The Boundary group's preview of the area the draft machines (M11.5
-    // UX), filled like the committed region while the group is open.
-    let _preview = crate::frame_cost::span("scene/parts.boundary_preview");
-    // #2246: the triangles were made with the preview; a frame reads them.
-    if let Some((z, tris, plane)) = crate::boundary_viz::preview_fill(state) {
-        let id = (tris.as_ptr() as u64, tris.len());
-        let verts = crate::region_plane::turned_flat(state, tris, z, plane.as_ref(), Some(id), work_view.as_ref());
-        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
-    }
+    scene_fills::push(state, work_view.as_ref(), &mut parts, &mut sources);
     (parts, bodies, sources)
 }
 

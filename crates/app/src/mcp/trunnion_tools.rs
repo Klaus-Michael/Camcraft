@@ -31,8 +31,8 @@ fn datum_view(d: WorkDatum) -> Value {
 }
 
 fn view(env: &Env, setup: Option<&str>) -> Value {
-    let (pivot, datum) = setup_trunnion::stated(&env.world, setup);
-    let machine_pivot = crate::machine::of_setup(&env.world, setup)
+    let (pivot, datum) = setup_trunnion::stated(env.session.world(), setup);
+    let machine_pivot = crate::machine::of_setup(env.session.world(), setup)
         .1
         .and_then(|m| m.axes.iter().find(|a| a.rotary && a.name == "A").and_then(|a| a.pivot));
     let mut out = json!({
@@ -42,7 +42,7 @@ fn view(env: &Env, setup: Option<&str>) -> Value {
         "machine_pivot": machine_pivot.map(vec3),
         "effective": null, "refused": null,
     });
-    match setup_trunnion::effective(&env.world, setup) {
+    match setup_trunnion::effective(env.session.world(), setup) {
         Ok(None) => {}
         Ok(Some(m)) => {
             out["effective"] = json!({
@@ -80,8 +80,8 @@ fn datum_arg(a: &Map<String, Value>) -> Result<Option<WorkDatum>, String> {
 fn set_setup_trunnion(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let setup = req_str(a, "setup")?.to_owned();
     let (pivot, datum) = (pivot_arg(a)?, datum_arg(a)?);
-    let cmd = SetSetupTrunnion::new(&env.world, &setup, pivot, datum).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetSetupTrunnion::new(env.session.world(), &setup, pivot, datum).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(view(env, Some(&setup)))
 }
 

@@ -106,7 +106,10 @@ fn generated_from(world: &World, h: &mut History, source: SrcRef, params: OpPara
     h.execute(world, CreateOperation::new(world, "V1", VBIT, source, params).expect("create"));
     h.execute(world, GenerateOperation::new(world, "V1").expect("generate"));
     let e = model::find_by_name(world, "V1").expect("op");
-    model::toolpath_of(world, &e).expect("cached path").clone()
+    let cached = model::toolpath_of(world, &e).expect("cached path").clone();
+    let op = model::operation_of(world, &e).expect("op");
+    assert_eq!(camcraft_app::chip_pair::feeds::unlisted(&op.params, &cached.path), Vec::<f64>::new(), "#8143: the chip check reads each feed");
+    cached
 }
 
 fn nc(tag: &str) -> std::path::PathBuf {

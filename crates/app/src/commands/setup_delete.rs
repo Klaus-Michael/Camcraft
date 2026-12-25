@@ -4,10 +4,10 @@
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use super::setup::StockSnap;
+use super::DeleteEntity;
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::schema::{Location, STOCK_NAME, SetupDef, StockDef, LEGACY_WCS_NAMES, Wcs};
+use crate::schema::{STOCK_NAME, SetupDef, LEGACY_WCS_NAMES};
 use crate::setup;
 
 /// Delete a setup, its private furniture, and its claim on the program.
@@ -18,9 +18,9 @@ pub struct DeleteSetup {
     /// Furniture that goes with the setup: entities this setup alone
     /// names. Shared legacy names (`Stock`, `G54`..) and anything
     /// another setup points at are NOT deleted.
-    stock: Option<StockSnap>,
+    stock: Option<Box<DeleteEntity>>,
     /// The owned WCS: its name, placement and (#1720) flipped axes.
-    wcs: Option<(String, Location, [bool; 3])>,
+    wcs: Option<Box<DeleteEntity>>,
     prev_active: Option<String>,
 }
 
@@ -62,30 +62,15 @@ impl DeleteSetup {
                 && !LEGACY_WCS_NAMES.contains(&n)
                 && !setup::is_furniture_of_other(world, n, name)
         };
-        let stock = if owned(&def.stock) {
-            model::find_by_name(world, &def.stock).and_then(|e| {
-                model::stock_def_of(world, &e).map(|shape| StockSnap {
-                    name: def.stock.clone(),
-                    shape,
-                    location: model::transform_of(world, &e).unwrap_or_default(),
-                    facets: model::facets_of(world, &e).unwrap_or_default(),
-                    coarse_mm: crate::model_fidelity::chord_of(world, &e),
-                    file_tolerance: crate::model_fidelity::file_tolerance_of(world, &e),
-                    coarse_cause: crate::model_fidelity::cause_of(world, &e),
-                    hole: crate::mesh_open::hole_of(world, &e),
-                    material: crate::stock_material::of_entity(world, &e),
-                })
-            })
+        // Reuse the full entity snapshots. A second stock snapshot missed
+        // the datum-copy marker, raw stock marks and exact geometry revision.
+        let stock = if owned(&def.stock) && model::find_by_name(world, &def.stock).is_some_and(|e| model::is_stock(world, &e)) {
+            Some(Box::new(DeleteEntity::new(world, &def.stock)?))
         } else {
             None
         };
-        let wcs = if owned(&def.wcs) {
-            model::find_by_name(world, &def.wcs)
-                .filter(|e| model::is_wcs(world, e))
-                .and_then(|e| {
-                    let flip = crate::setup_wcs_flip::of_entity(world, &e);
-                    model::transform_of(world, &e).map(|loc| (def.wcs.clone(), loc, flip))
-                })
+        let wcs = if owned(&def.wcs) && model::find_by_name(world, &def.wcs).is_some_and(|e| model::is_wcs(world, &e)) {
+            Some(Box::new(DeleteEntity::new(world, &def.wcs)?))
         } else {
             None
         };
@@ -101,15 +86,8 @@ impl DeleteSetup {
 
 impl Command for DeleteSetup {
     fn apply(&self, world: &World) {
-        if let Some(s) = &self.stock
-            && let Some(e) = model::find_by_name(world, &s.name)
-        {
-            model::remove(world, &e);
-        }
-        if let Some((wname, _, _)) = &self.wcs
-            && let Some(e) = model::find_by_name(world, wname)
-        {
-            model::remove(world, &e);
+        for furniture in [&self.stock, &self.wcs].into_iter().flatten() {
+            furniture.apply(world);
         }
         if let Some(e) = model::find_by_name(world, &self.name) {
             model::remove(world, &e);
@@ -122,22 +100,8 @@ impl Command for DeleteSetup {
     fn invert(&self, world: &World) {
         let entity = model::spawn(world, &self.name);
         entity.entity_view(world).set(self.def.clone());
-        if let Some(s) = &self.stock {
-            let e = model::spawn(world, &s.name);
-            model::set_transform(world, &e, s.location);
-            model::set_facets(world, &e, s.facets.clone());
-            crate::model_fidelity::set_with_reason(world, &e, s.coarse_mm, s.file_tolerance, s.coarse_cause);
-            crate::mesh_open::set(world, &e, s.hole.as_deref());
-            e.entity_view(world).set(StockDef {
-                shape: s.shape.clone(),
-            });
-            crate::stock_material::land_entity(world, &e, s.material);
-        }
-        if let Some((wname, loc, flip)) = &self.wcs {
-            let e = model::spawn(world, wname);
-            e.entity_view(world).add(Wcs);
-            model::set_transform(world, &e, *loc);
-            crate::setup_wcs_flip::set(world, &e, *flip);
+        for furniture in [&self.wcs, &self.stock].into_iter().flatten() {
+            furniture.invert(world);
         }
         setup::set_active(world, self.prev_active.clone());
     }

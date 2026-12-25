@@ -118,7 +118,7 @@ fn judged_feed(tool: &Tool, params: &OpParams, path: Option<&Toolpath>) -> Optio
 fn taps(tool: &Tool, params: &OpParams) -> bool {
     match params {
         OpParams::Drill { cycle, .. } => {
-            matches!(cycle, CycleChoice::Tap | CycleChoice::FloatingTap)
+            matches!(cycle, CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap)
                 || (matches!(cycle, CycleChoice::Auto) && tool.kind == ToolKind::Tap)
         }
         _ => false,

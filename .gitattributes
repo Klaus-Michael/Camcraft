@@ -62,6 +62,8 @@ crates/post/tests/klartext/contour.cnc text eol=lf
 *.ico binary
 *.woff binary
 *.woff2 binary
+# #853 Part 2: bundled CJK subset font; Git must never alter its bytes.
+*.ttf binary
 
 # Agie controller files have byte-exact CRLF record terminators.
 crates/app/tests/golden/nc/agie-native/* -text whitespace=trailing-space,space-before-tab,cr-at-eol

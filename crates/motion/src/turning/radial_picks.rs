@@ -306,7 +306,7 @@ mod tests {
             };
             let picks = PathPicks {
                 start: vec![p],
-                exit: Vec::new(),
+                exit: Vec::new(), tabs: Vec::new(),
             };
             let result = with_radial_picks(path.clone(), &model, None, &picks, RadialCut::Part, 3.0, 0.05);
             if safe {

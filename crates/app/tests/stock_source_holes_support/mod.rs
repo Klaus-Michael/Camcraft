@@ -166,7 +166,7 @@ fn drill(cut: Cut, cycle: CycleChoice) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![cut.hole()],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -209,6 +209,7 @@ fn thread(cut: Cut) -> OpParams {
         hand: camcraft_app::cl::ThreadHand::Right,
         external: false,
         passes: camcraft_app::machining2d::ThreadPasses::default(),
+        insert: None,
         picks: Default::default(),
     }
 }

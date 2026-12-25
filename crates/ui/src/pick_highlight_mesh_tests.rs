@@ -6,6 +6,7 @@
 //! Provenance: our own unit tests; no vendor material consulted.
 
 use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::testkit;
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use egui::{Color32, Pos2, Rect, Shape, pos2};
@@ -32,8 +33,8 @@ const SMALL_PANE: Rect = Rect { min: Pos2 { x: 100.0, y: 50.0 }, max: Pos2 { x: 
 /// A state with one cube model "Part" and its first face in `slot`.
 fn picked_cube(slot: Slot) -> State {
     let mut st = State::new();
-    let part = model::spawn(&st.world, "Part");
-    model::set_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets);
+    let part = testkit::model(&st.world, "Part");
+    testkit::land_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets);
     let features = model::features_of(&st.world, &part).expect("cube features");
     let fid = features.faces.first().expect("a face").id;
     let sel = GeoSel { entity: "Part".into(), feature: FeatureSel::Face(fid) };

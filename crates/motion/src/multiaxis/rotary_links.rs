@@ -75,6 +75,40 @@ pub(super) struct Ramp<'a> {
     pub span: (f64, f64),
 }
 
+/// The cut runs of a laid plan: its moves between the raster's links
+/// (a rapid, a plunge, or the lift off a pass - straight up the frame's
+/// z into a rapid).
+pub(super) fn cut_runs(ms: &[Move]) -> Vec<&[Move]> {
+    let link = |i: usize| -> bool {
+        let m = &ms[i];
+        match m.kind {
+            MoveKind::Rapid | MoveKind::Plunge => true,
+            // The lift off a pass: straight up the frame's z, into air.
+            MoveKind::Feed => {
+                m.arc.is_none()
+                    && m.from.x == m.to.x
+                    && m.from.y == m.to.y
+                    && m.to.z > m.from.z
+                    && ms.get(i + 1).is_some_and(|n| n.kind == MoveKind::Rapid)
+            }
+        }
+    };
+    let mut runs: Vec<&[Move]> = Vec::new();
+    let mut i = 0usize;
+    while i < ms.len() {
+        if link(i) {
+            i += 1;
+            continue;
+        }
+        let s = i;
+        while i < ms.len() && !link(i) {
+            i += 1;
+        }
+        runs.push(&ms[s..i]);
+    }
+    runs
+}
+
 /// Rotary Parallel's links, rebuilt radial. `base` is the laid-frame
 /// plan in its vertical-ball tip convention (ball center `r` up local
 /// z); `clear`/`hop` are TIP radii about the local x axis - the
@@ -104,33 +138,7 @@ pub(super) fn radial_relink(
         }
     }
     let ms = &base.moves;
-    let link = |i: usize| -> bool {
-        let m = &ms[i];
-        match m.kind {
-            MoveKind::Rapid | MoveKind::Plunge => true,
-            // The lift off a pass: straight up the frame's z, into air.
-            MoveKind::Feed => {
-                m.arc.is_none()
-                    && m.from.x == m.to.x
-                    && m.from.y == m.to.y
-                    && m.to.z > m.from.z
-                    && ms.get(i + 1).is_some_and(|n| n.kind == MoveKind::Rapid)
-            }
-        }
-    };
-    let mut runs: Vec<&[Move]> = Vec::new();
-    let mut i = 0usize;
-    while i < ms.len() {
-        if link(i) {
-            i += 1;
-            continue;
-        }
-        let s = i;
-        while i < ms.len() && !link(i) {
-            i += 1;
-        }
-        runs.push(&ms[s..i]);
-    }
+    let mut runs = cut_runs(ms);
     if ramp.is_some() {
         // #15: a run that opens with the raster's own steep drop onto its
         // line (a Feed the lift test keeps, within the plunge law's cone
@@ -184,7 +192,7 @@ pub(super) fn radial_relink(
     let exit = lift(end, r, clear).map_err(|e| e.with_ghost_moves(&out))?;
     out.push(Move::new(MoveKind::Rapid, end, exit, None));
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     if ramp.is_some() {
         path.notes.push(format!(
             "Rotary Parallel: {ramped} infeed(s) ramp in along the pass from the retract cylinder; {kept} with no proved room plunge radially"

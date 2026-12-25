@@ -12,7 +12,7 @@
 
 use camcraft_gpu::{
     cut_cpu, cut_cpu_onto, cut_onto_or_cpu, cut_onto_or_cpu_on, gpu_required, shared_device, spot_check_onto, spot_probes, CutGrid,
-    CutInput, CutItem, CutKernel, CutPath, COMPUTE_ENV, KIND_BALL, KIND_FLAT, SPOT_MARGIN_FRACTION,
+    CutInput, CutItem, CutKernel, CutPath, COMPUTE_ENV, CUT_UP, KIND_BALL, KIND_FLAT, SPOT_MARGIN_FRACTION,
 };
 
 /// The child-process mode of the switch and device-loss pins.
@@ -43,6 +43,9 @@ fn chord(a: [f32; 3], b: [f32; 3], r: f32, flank: f32) -> Vec<CutItem> {
                     cot: 0.0,
                     corner: 0.0,
                     shank: 0.0,
+                    axis: CUT_UP,
+                    hull: [[0.0; 2]; 10],
+                    hull_n: 0,
                     base,
                     lo: [0; 3],
                     hi: [7; 3],

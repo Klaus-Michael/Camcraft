@@ -54,6 +54,14 @@ fn a_real_stdio_server_answers_handshake_list_and_call() {
     );
     let job = client.call_tool("solidcraft__get_job", &json!({}), &LOCAL, true, &GO).expect("tools/call");
     assert_eq!(job["isError"], false, "{job}");
+    // Built-in posts live beside `camcraft-cli`, so running from the original path finds them (#8343).
+    let posts = client.call_tool("solidcraft__list_posts", &json!({}), &LOCAL, true, &GO).expect("list_posts");
+    assert_eq!(posts["isError"], false, "{posts}");
+    let builtins = posts["structuredContent"]["builtin"].as_array().expect("builtin posts");
+    assert!(!builtins.is_empty(), "expected built-in posts: {posts}");
+    for row in builtins {
+        assert!(row.get("problem").is_none(), "post problem when run via ExternalClient: {row}");
+    }
     // A refusal of the tool is an answer, not an error of the session.
     let refused = client.call_tool("solidcraft__generate", &json!({"name":"no such"}), &LOCAL, true, &GO).expect("an answer");
     assert_eq!(refused["isError"], true, "{refused}");

@@ -18,13 +18,13 @@ use camcraft_motion::multiaxis::{rotary_flow_ladder, rotary_flow_levels, AxisCon
 
 use crate::fixture::*;
 
-const R: f64 = 1.25;
+pub(crate) const R: f64 = 1.25;
 const STEP: f64 = 1.0;
-const BLANK_R: f64 = 11.0;
+pub(crate) const BLANK_R: f64 = 11.0;
 const FLOOR_R: f64 = 6.0;
 
 /// A body of revolution about world Z from its (R, v) profile.
-fn revolve(profile: &[(f64, f64)], nth: usize) -> Vec<Triangle> {
+pub(crate) fn revolve(profile: &[(f64, f64)], nth: usize) -> Vec<Triangle> {
     let mut f = Vec::new();
     for i in 0..nth {
         let (th, thn) = (TAU * i as f64 / nth as f64, TAU * (i + 1) as f64 / nth as f64);
@@ -39,7 +39,7 @@ fn revolve(profile: &[(f64, f64)], nth: usize) -> Vec<Triangle> {
 }
 
 /// R 10, with the groove 3 mm wide (|v| < 1.5) down to R 6.
-fn grooved() -> Vec<Triangle> {
+pub(crate) fn grooved() -> Vec<Triangle> {
     let prof = [
         (10.0, -6.0), (10.0, -5.0), (10.0, -4.0), (10.0, -3.0), (10.0, -2.0), (10.0, -1.5),
         (8.0, -1.5), (FLOOR_R, -1.5), (FLOOR_R, -0.75), (FLOOR_R, 0.0), (FLOOR_R, 0.75), (FLOOR_R, 1.5), (8.0, 1.5),

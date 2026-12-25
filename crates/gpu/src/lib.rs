@@ -38,7 +38,8 @@ pub use binning::{bin_twin, pad_boxes, plan, CellLists, GridSpec, PaddedBoxes, P
 #[cfg(not(target_arch = "wasm32"))]
 pub use binning_gpu::{bin_facets, bin_on};
 pub use cut::{
-    cut_cpu, cut_cpu_onto, CutGrid, CutInput, CutItem, CUT_BRICK, KIND_BALL, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_SHANKED,
+    cut_cpu, cut_cpu_onto, CutGrid, CutInput, CutItem, CUT_BRICK, CUT_HULL_MAX, CUT_UP, KIND_BALL, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT, KIND_LATHE,
+    KIND_SHANKED,
     KIND_TAPER, MAX_CUT_TEXELS,
 };
 #[cfg(not(target_arch = "wasm32"))]

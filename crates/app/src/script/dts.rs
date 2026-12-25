@@ -106,11 +106,30 @@ interface PostOptions {
   options?: Record<string, boolean | number | string>;
 }
 
+/** One finding of verify, of a refused post or of a written one. A refused
+ *  post throws an Error whose `findings` lists them (absent when the
+ *  refusal has only its text). */
+interface PostFinding {
+  /** The operation's label; null for the whole program or a script's own text. */
+  op: string | null;
+  move: number | null;
+  /** The stable kind name; null for a text with no known kind. */
+  kind: string | null;
+  message: string;
+  blocks_post: boolean;
+  /** With kind "post_gate": the gate clause that found it. */
+  gate_kind?: string | null;
+  /** The operations that a gate problem names. */
+  ops?: string[];
+}
+
 interface PostResult {
   path: string;
   ops: number;
   lines: number;
   warning?: string;
+  /** The warnings in `warning`, one each; they block nothing. */
+  findings: PostFinding[];
   program?: string;
   /** Setups on different machines or posts, or per-op output: every file written. */
   files?: string[];

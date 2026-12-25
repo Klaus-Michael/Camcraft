@@ -83,6 +83,7 @@ fn world(stock_diameter: f64) -> World {
         ImportModel::from_mesh("bar", Mesh::from_facets(cylinder())),
     );
     let params = OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         clearance_z: Height::fixed(40.0),

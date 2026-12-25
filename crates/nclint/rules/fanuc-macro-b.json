@@ -1,0 +1,84 @@
+{
+  "control": "fanuc-macro-b",
+  "rule": [
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G65 needs the word P (verified ncfacts claim, fanuc-macro-b p.465).",
+      "id": "FANUC-MACRO-B-01",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which macro is meant, so no fix can be suggested safely; add the P word with the macro program number.",
+      "source": {
+        "doc": "FANUC-B-63944EN-02",
+        "page": 465
+      },
+      "triggers": [
+        "G65"
+      ],
+      "why": "A macro call G65 names the macro program to run with its P word. Without P the control does not know which program to call and alarms."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G66/G66.1 needs the word P (verified ncfacts claim, fanuc-macro-b p.476).",
+      "id": "FANUC-MACRO-B-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which macro is meant, so no fix can be suggested safely; add the P word with the macro program number.",
+      "source": {
+        "doc": "FANUC-B-63944EN-02",
+        "page": 476
+      },
+      "triggers": [
+        "G66",
+        "G66.1"
+      ],
+      "why": "A modal macro call G66 or G66.1 names the macro program that runs after each later block with its P word. Without P the control has no program to call and alarms."
+    },
+    {
+      "fact": "G codes of one modal group (groups 12) must not share a block (verified ncfacts claims, fanuc-macro-b p.18).",
+      "groups": [
+        [
+          "G66",
+          "G67"
+        ]
+      ],
+      "id": "FANUC-MACRO-B-03",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "HughesArmstrong-MacroB",
+        "page": 18
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block: G66 to start the modal call, G67 to end it.",
+          "trade_off": "Starting and ending the call take two blocks."
+        }
+      ],
+      "why": "G66 (modal macro call on) and G67 (modal macro call off) are one modal group; a block can hold only one of them. With both the control alarms or keeps only one, so the macro may run after every later move or not at all."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M96 needs the word P (verified ncfacts claim, fanuc-macro-b p.511).",
+      "id": "FANUC-MACRO-B-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which interrupt program is meant, so no fix can be suggested safely; add the P word with the program number.",
+      "source": {
+        "doc": "FANUC-B-63944EN-02",
+        "page": 511
+      },
+      "triggers": [
+        "M96"
+      ],
+      "why": "M96 turns on the macro interrupt and names, with P, the program that runs when the interrupt signal comes. Without P the control has no program to run on the signal and alarms."
+    }
+  ],
+  "title": "Fanuc Custom Macro B (generated from ncfacts)"
+}

@@ -30,14 +30,14 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 fn set_model_link(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
     let cmd = match a.get("path") {
-        Some(Value::String(p)) => SetModelSource::link(&env.world, name, Path::new(p)),
-        Some(Value::Null) => SetModelSource::unlink(&env.world, name),
+        Some(Value::String(p)) => SetModelSource::link(env.session.world(), name, Path::new(p)),
+        Some(Value::Null) => SetModelSource::unlink(env.session.world(), name),
         None => return Err("give \"path\": a file to link to, or null to unlink".into()),
         Some(other) => return Err(format!("\"path\" must be a string or null, got {other}")),
     }
     .map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let source = model::find_by_name(&env.world, name).and_then(|e| crate::model_source::of(&env.world, &e));
+    env.session.execute(cmd);
+    let source = model::find_by_name(env.session.world(), name).and_then(|e| crate::model_source::of(env.session.world(), &e));
     Ok(json!({
         "model": name,
         "source": source.map(|s| json!({ "path": s.path, "sha256": s.sha256 })),

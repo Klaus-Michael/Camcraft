@@ -6,8 +6,12 @@ use super::field_lathe::LatheAxis;
 use super::scan_hidden::{hidden_rest, HiddenRest, ScanBudget};
 use super::scan_turned::TurnedBand;
 
-use crate::cl::{Move, MoveKind};
-use crate::geo2d::Point2;
+#[path = "scan_path.rs"]
+mod path;
+pub(super) use path::{center_segments_tagged, dist_pt_seg3};
+
+use crate::cl::Move;
+use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 
 /// The centre path: segments, the XY arc piece each one stands for
@@ -80,37 +84,43 @@ pub struct EnvelopeReport {
     /// the ridge law alone - "not judged", never a zero that reads
     /// like "no rest".
     pub hidden: HiddenRest,
+    /// Worst depth of material hidden under the part's own roof where no
+    /// upright pose of the ball can touch it (`envelope_scan_upright`,
+    /// `scan_reach`), read by the hidden half's law and kept OUT of
+    /// `rest_mm`: what stands there is not this pass's rest. 0.0 for every
+    /// other scan.
+    pub beyond_reach_mm: f64,
+    /// XY of the worst `beyond_reach_mm` point.
+    pub beyond_reach_at: Point2,
 }
 
 /// The envelope verdict for a ball-mill path: the moves carry TIP
 /// positions (the whole codebase's convention) and a ball's tip sits
 /// `r` under its center, so the centers are the tips lifted by `r`.
-pub fn envelope_scan(
-    facets: &[Triangle],
-    moves: &[Move],
-    r: f64,
-    tol: f64,
-) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), None)
+pub fn envelope_scan(facets: &[Triangle], moves: &[Move], r: f64, tol: f64) -> Result<EnvelopeReport, StockError> {
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), None, None, None)
 }
 
 /// `envelope_scan` with the setup stock solid (#5617): hidden tops under an
 /// overhang only count rest up to the stock thickness standing in their recess.
 pub fn envelope_scan_with_stock(facets: &[Triangle], stock: Option<&[Triangle]>, moves: &[Move], r: f64, tol: f64) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock)
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock, None, None)
+}
+
+/// `envelope_scan_with_stock` scoped to a target XY region (`picks` / `area` /
+/// `do_not_touch`): gouge verification still checks the full model while
+/// hidden-rest checks only columns inside `scope`.
+pub fn envelope_scan_with_stock_scope(
+    facets: &[Triangle], stock: Option<&[Triangle]>, scope: Option<&Region>, moves: &[Move], r: f64, tol: f64,
+) -> Result<EnvelopeReport, StockError> {
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock, None, scope)
 }
 
 /// `envelope_scan` under a stated hidden-rest budget (M13.1): the
 /// same verdict, with the budget a caller can name - and a test can
 /// shrink to watch the scan say "not judged".
-pub fn envelope_scan_within(
-    facets: &[Triangle],
-    moves: &[Move],
-    r: f64,
-    tol: f64,
-    budget: ScanBudget,
-) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, budget, (None, 0.0, 0.0), None)
+pub fn envelope_scan_within(facets: &[Triangle], moves: &[Move], r: f64, tol: f64, budget: ScanBudget) -> Result<EnvelopeReport, StockError> {
+    envelope_scan_lift(facets, moves, r, tol, r, budget, (None, 0.0, 0.0), None, None, None)
 }
 
 /// The same law for a path whose positions ARE the envelope centers
@@ -121,12 +131,7 @@ pub fn envelope_scan_within(
 /// depth OUT of every face tilting the other way (a blindness no
 /// passing test showed, because a vacuous clean passes). One
 /// convention per kind, chosen by the caller that knows the kind.
-pub fn envelope_scan_centers(
-    facets: &[Triangle],
-    moves: &[Move],
-    r: f64,
-    tol: f64,
-) -> Result<EnvelopeReport, StockError> {
+pub fn envelope_scan_centers(facets: &[Triangle], moves: &[Move], r: f64, tol: f64) -> Result<EnvelopeReport, StockError> {
     envelope_scan_turned(facets, moves, r, tol, (None, 0.0))
 }
 
@@ -137,15 +142,13 @@ pub fn envelope_scan_centers(
 /// cannot touch, and lets `leave` stand. `(None, _)` is
 /// `envelope_scan_centers`, bit for bit.
 pub fn envelope_scan_turned(
-    facets: &[Triangle],
-    moves: &[Move],
-    r: f64,
-    tol: f64,
-    (axis, leave): (Option<LatheAxis>, f64),
+    facets: &[Triangle], moves: &[Move], r: f64, tol: f64, (axis, leave): (Option<LatheAxis>, f64),
 ) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, 0.0, ScanBudget::SHIPPED, (axis, leave, 0.0), None)
+    envelope_scan_lift(facets, moves, r, tol, 0.0, ScanBudget::SHIPPED, (axis, leave, 0.0), None, None, None)
 }
 
+/// The one body every scan above runs; `reach` is an upright ball's
+/// body length (`scan_reach`), `None` for every law before it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn envelope_scan_lift(
     facets: &[Triangle],
@@ -156,6 +159,8 @@ pub(super) fn envelope_scan_lift(
     budget: ScanBudget,
     (axis, leave, skin): (Option<LatheAxis>, f64, f64),
     stock: Option<&[Triangle]>,
+    reach: Option<f64>,
+    scope: Option<&Region>,
 ) -> Result<EnvelopeReport, StockError> {
     if !(r.is_finite() && r > 0.0) {
         return Err(StockError::Invalid(format!(
@@ -273,125 +278,33 @@ pub(super) fn envelope_scan_lift(
     // #1408: a turning path's hidden tops read as the turning work
     // sees them (`scan_turned`); a mill's band is `None`.
     let band = axis.and_then(|a| TurnedBand::of(a, &segs, facets, (r, leave, tol)));
-    match hidden_rest(facets, &segs, &arcs, &part, (x0, y0, cell), nx, ny, r, (floor, skin), budget, band.as_ref(), stock) {
-        Ok((hidden, hidden_at)) => {
+    match hidden_rest(
+        facets,
+        &segs,
+        &arcs,
+        &part,
+        (x0, y0, cell),
+        nx,
+        ny,
+        r,
+        (floor, skin),
+        budget,
+        band.as_ref(),
+        stock,
+        reach,
+        scope,
+    ) {
+        Ok(split) => {
+            let (hidden, hidden_at) = split.rest;
             if hidden > rep.rest_mm {
                 rep.rest_mm = hidden;
                 rep.at = hidden_at;
             }
+            (rep.beyond_reach_mm, rep.beyond_reach_at) = split.beyond;
         }
         Err(unjudged) => rep.hidden = unjudged, // said by name, never a zero
     }
     Ok(rep)
-}
-
-/// The ball-center polyline the path sweeps: rapids excluded, arcs
-/// reduced to their sagitta chords with Z interpolated - an XY arc's
-/// chords each carrying the true arc piece every distance is read
-/// off (#413, `scan_arc`) - everything
-/// lifted by `center_lift` - `r` for a tip-stored ball-mill path (the
-/// exact discretization `subtract_ball` cuts with), 0.0 for a turning
-/// path whose positions are already nose centers (M5.2 E).
-///
-/// A POSED move lifts along its pose, not along Z (M13 rotary): the
-/// stream locates the tool tip, and a leaning ball's center stands
-/// `r` up the tool axis from it - the probe frame's own reading. The
-/// move's start rides the pose the previous move held (the post keeps
-/// the tilt modal), its end the pose it states. A prismatic move - no
-/// axis, or the exact Z column - lifts by `+center_lift` in Z, bit for
-/// bit the law every 3-axis verdict and golden was measured with.
-/// Each segment comes with the closed iso-Z ring its move rides
-/// (`ridge::closed_ring_ids`; 0 for none) - the flank law's "two
-/// distinct passes" (M13.9).
-pub(super) fn center_segments_tagged(
-    moves: &[Move],
-    center_lift: f64,
-    chord_tol: f64,
-) -> CenterPath {
-    let ring_of = super::ridge::closed_ring_ids(moves);
-    let mut rings: Vec<u32> = Vec::new();
-    let lift = |p: Point3, axis: Option<[f64; 3]>| -> Point3 {
-        match axis {
-            Some(a) if !crate::cl::is_vertical(&a) && center_lift != 0.0 => Point3::new(
-                p.x + a[0] * center_lift,
-                p.y + a[1] * center_lift,
-                p.z + a[2] * center_lift,
-            ),
-            _ => Point3::new(p.x, p.y, p.z + center_lift),
-        }
-    };
-    let mut segs = Vec::new();
-    let mut arcs: Vec<Option<ScanArc>> = Vec::new();
-    let mut held: Option<[f64; 3]> = None;
-    let mut last_ring = 0u32;
-    for (i, m) in moves.iter().enumerate() {
-        // The segments the previous move added carry ITS ring; this
-        // move's are tagged by the next iteration (or the tail below).
-        rings.resize(segs.len(), last_ring);
-        last_ring = ring_of.get(i).copied().unwrap_or(0);
-        let was = held;
-        if m.axis.is_some() {
-            held = m.axis;
-        }
-        if m.kind == MoveKind::Rapid || !m.is_finite() {
-            continue;
-        }
-        let tilted = |a: Option<[f64; 3]>| a.is_some_and(|a| !crate::cl::is_vertical(&a));
-        if tilted(held) || tilted(was) {
-            // Posed: its own 3-D pieces, each end lifted along the pose
-            // it stands in - the move's start on the one held coming
-            // in, everything after on the one it holds (a move stating
-            // nothing keeps the modal tilt, as the post does).
-            for (j, (a, b)) in super::arc_true::arc_chords3(m, chord_tol).into_iter().enumerate() {
-                let pa = if j == 0 { was } else { held };
-                segs.push((lift(a, pa), lift(b, held)));
-            }
-            continue;
-        }
-        match m.arc {
-            None => segs.push((
-                Point3::new(m.from.x, m.from.y, m.from.z + center_lift),
-                Point3::new(m.to.x, m.to.y, m.to.z + center_lift),
-            )),
-            // XZ / YZ arcs (M11.2 A): their own 3-D chords, lifted.
-            Some(arc) if !arc.plane.is_xy() => {
-                for (a, b) in super::arc_true::arc_chords3(m, chord_tol) {
-                    segs.push((
-                        Point3::new(a.x, a.y, a.z + center_lift),
-                        Point3::new(b.x, b.y, b.z + center_lift),
-                    ));
-                }
-            }
-            // XY arcs measure on the true circle (#413, `scan_arc`);
-            // each piece keeps `arc_chords`' chord for indexing.
-            Some(arc) => {
-                for (seg, piece) in super::scan_arc::xy_arc_pieces(m, arc, center_lift, chord_tol) {
-                    arcs.resize(segs.len(), None);
-                    segs.push(seg);
-                    arcs.push(piece);
-                }
-            }
-        }
-    }
-    rings.resize(segs.len(), last_ring);
-    arcs.resize(segs.len(), None);
-    (segs, arcs, rings)
-}
-
-/// 3D point-to-segment distance - the honest "did any ball of the
-/// sweep reach this surface point" test a per-column floor cannot
-/// answer on tilted walls.
-pub(super) fn dist_pt_seg3(px: f64, py: f64, pz: f64, a: Point3, b: Point3) -> f64 {
-    let (ex, ey, ez) = (b.x - a.x, b.y - a.y, b.z - a.z);
-    let len2 = ex * ex + ey * ey + ez * ez;
-    let t = if len2 > 0.0 {
-        ((px - a.x) * ex + (py - a.y) * ey + (pz - a.z) * ez) / len2
-    } else {
-        0.0
-    }
-    .clamp(0.0, 1.0);
-    let (dx, dy, dz) = (px - a.x - ex * t, py - a.y - ey * t, pz - a.z - ez * t);
-    dx.hypot(dy).hypot(dz)
 }
 
 // ---- M2.3 stage A: the program-level sim ------------------------------

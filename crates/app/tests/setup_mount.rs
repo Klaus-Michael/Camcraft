@@ -16,6 +16,9 @@
 //! app::project (SetupDto v55).
 //! Lane shape (M4.4): all tests here run in seconds.
 
+#[path = "setup_mount/default_machine.rs"]
+mod default_machine;
+
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
@@ -275,4 +278,44 @@ fn the_machines_in_use_hold_until_one_of_them_changes() {
         assert_eq!((used.mounted.as_str(), used.paths.len()), (mounted, paths), "{what}");
         assert_eq!(used.mounted, machine::of(&world).0, "{what}");
     }
+}
+
+/// The setup's own machine record (`path` and `machine`), never the document's.
+fn setup_machine_record(v: &mut Value) -> &mut serde_json::Map<String, Value> {
+    fn find(v: &Value, at: String, root: bool) -> Option<String> {
+        match v {
+            Value::Object(o) if !root && o.contains_key("path") && o.get("machine").is_some_and(Value::is_object) => Some(at),
+            Value::Object(o) => o
+                .iter()
+                .filter(|(k, _)| !(root && k.as_str() == "machine"))
+                .find_map(|(k, x)| find(x, format!("{at}/{}", k.replace('~', "~0").replace('/', "~1")), false)),
+            Value::Array(a) => a.iter().enumerate().find_map(|(i, x)| find(x, format!("{at}/{i}"), false)),
+            _ => None,
+        }
+    }
+    let at = find(v, String::new(), true).expect("the setup states its own machine");
+    v.pointer_mut(&at).and_then(Value::as_object_mut).expect("the record")
+}
+
+/// #8342: a misspelled key in a setup's own machine record refuses the file by
+/// name; it never opens as a setup that mounts no machine. The two known keys
+/// still open as before.
+#[test]
+fn a_misspelled_key_in_a_setups_machine_record_refuses_the_file() {
+    let (world, mut h) = doc(1);
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup1", "Tormach 770M").expect("own machine"));
+    let text = saved(&world, "misspelled");
+    let w = new_world();
+    project::open(&w, &text).expect("the file as saved opens");
+    let mut v: Value = serde_json::from_str(&text).expect("json");
+    let record = setup_machine_record(&mut v);
+    let machine = record.remove("machine").expect("machine key");
+    record.insert("machien".into(), machine);
+    let bad = serde_json::to_string_pretty(&v).expect("text");
+    let err = project::open(&new_world(), &bad).expect_err("a misspelled key must refuse");
+    assert!(err.to_string().contains("machien"), "{err}");
+    // `machine` absent (a setup that mounts no machine on purpose) still opens.
+    let mut v: Value = serde_json::from_str(&text).expect("json");
+    setup_machine_record(&mut v).remove("machine");
+    project::open(&new_world(), &serde_json::to_string_pretty(&v).expect("text")).expect("no machine key opens");
 }

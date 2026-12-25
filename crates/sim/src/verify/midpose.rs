@@ -90,7 +90,13 @@ pub(super) fn change(from: Pose, to: Pose) -> Option<([f64; 3], [f64; 3])> {
 /// Empty when the move is nowhere (non-finite) - a caller that must
 /// fail closed reads the move's endpoints itself.
 pub(super) fn intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
-    walk(m, a, b, reach, chord_tol, true)
+    walk(m, a, b, reach, chord_tol, true, false)
+}
+
+/// [`intervals`] on the [`short_letters`]: only for a move whose turn
+/// the machine posts about X the short way (the caller proves it).
+pub(super) fn intervals_short_way(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
+    walk(m, a, b, reach, chord_tol, true, true)
 }
 
 /// [`intervals`] cut by the pose's turn alone - [`STEP`] of travel at
@@ -99,15 +105,14 @@ pub(super) fn intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_to
 /// #339 slice 3) and needs the intervals only to bound the swing. A
 /// constant pose is one interval per chord piece.
 pub(super) fn turn_intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
-    walk(m, a, b, reach, chord_tol, false)
+    walk(m, a, b, reach, chord_tol, false, false)
 }
 
-fn walk(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64, by_travel: bool) -> Vec<Interval> {
+fn walk(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64, by_travel: bool, short: bool) -> Vec<Interval> {
     if !(m.from.is_finite() && m.to.is_finite()) {
         return Vec::new();
     }
-    let la = axis_to_angles(a);
-    let lb = axis_to_angles(b);
+    let (la, lb) = if short { short_letters(a, b) } else { (axis_to_angles(a), axis_to_angles(b)) };
     // The letters' whole sweep in radians: the axis turns at most this
     // much over the move, whatever path it traces on the sphere. The
     // axis is Rz(C) (cos A sin B, -sin A, cos A cos B): A and C turn it
@@ -151,11 +156,40 @@ fn walk(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64, by_trave
     out
 }
 
+/// The canonical letters of the unit poses `a` and `b` with `b`'s B
+/// taken by whole turns to the value nearest `a`'s when they are more
+/// than 180 apart: the same poses, the short way round (#8085). B is
+/// `atan2(ax, az)`, so a pose under the axis reads B -180 or B 180 by
+/// the sign of a zero x alone; the canonical lerp from one to the other
+/// runs through B 0, the tool end over end. That is the true motion
+/// where a post writes B as it comes, so only a caller whose machine
+/// posts the turn about X the short way asks for these letters. A and
+/// C need no rule: the canonical A is an asin in [-90, 90] and C is
+/// always 0. Letters exactly 180 apart (a half turn, B 0 to B 180) keep
+/// the canonical side: neither way is shorter, and either lerp passes
+/// B +-90, out of the A plane.
+pub(super) fn short_letters(a: [f64; 3], b: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let (la, mut lb) = (axis_to_angles(a), axis_to_angles(b));
+    let d = lb[1] - la[1];
+    if d.abs() > 180.0 {
+        lb[1] -= 360.0 * (d / 360.0).round();
+    }
+    (la, lb)
+}
+
 /// The axis the letters hold `s` of the way from `a` to `b` (each
 /// letter on its own straight line); upright when no vector holds them.
 pub(super) fn pose(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
     let l = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
     angles_to_axis(l).unwrap_or([0.0, 0.0, 1.0])
+}
+
+/// The letters' whole sweep between poses `a` and `b`, radians (the
+/// bound `walk` uses): the axis turns at most this much over the move,
+/// whatever path the letters trace on the sphere.
+pub(super) fn letter_rate(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let (la, lb) = (axis_to_angles(a), axis_to_angles(b));
+    ((lb[0] - la[0]).abs() + max_abs_cos(la[0], lb[0]) * (lb[1] - la[1]).abs() + (lb[2] - la[2]).abs()).to_radians()
 }
 
 /// The largest |cos| over the letter span `a0..a1` (degrees; A lerps
@@ -194,6 +228,12 @@ mod tests {
         pose(axis_to_angles(a), axis_to_angles(b), s)
     }
 
+    /// [`along`] on the short-way letters.
+    fn along_short(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
+        let (la, lb) = short_letters(a, b);
+        pose(la, lb, s)
+    }
+
     /// Every pose INSIDE an interval - not only its ends - stays within
     /// `swing` of the midpoint pose, on a lean that turns A and B at
     /// once (the sphere path is no geodesic there, so the end poses
@@ -227,15 +267,18 @@ mod tests {
             ([-86.25, 180.0, 0.0], [-86.25, 0.0, 0.0]),
             ([95.0, 10.0, 5.0], [80.0, 175.0, -5.0]),
         ];
-        for (la, lb) in cases {
+        type Walk = fn(&Move, [f64; 3], [f64; 3], f64, f64) -> Vec<Interval>;
+        type Along = fn([f64; 3], [f64; 3], f64) -> [f64; 3];
+        let walks: [(Walk, Along); 2] = [(intervals, along), (intervals_short_way, along_short)];
+        for ((la, lb), (walk, at)) in cases.into_iter().flat_map(|c| walks.map(|w| (c, w))) {
             let (a, b) = (angles_to_axis(la).unwrap(), angles_to_axis(lb).unwrap());
             let m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(0.3, 0.0, 0.0), Some(100.0));
-            let ivs = intervals(&m, a, b, 300.0, 0.01);
+            let ivs = walk(&m, a, b, 300.0, 0.01);
             let n = ivs.len() as f64;
             for (j, iv) in ivs.iter().enumerate() {
                 for k in 0..=64 {
                     let s = (j as f64 + k as f64 / 64.0) / n;
-                    let inside = along(a, b, s);
+                    let inside = at(a, b, s);
                     assert!(angle(iv.am, inside) <= iv.swing + 1e-12, "{la:?}->{lb:?} interval {j}, sample {k}");
                 }
             }
@@ -243,6 +286,43 @@ mod tests {
         let m = Move::new(MoveKind::Feed, Point3::new(0.0, 10.0, 0.0), Point3::new(0.1, 10.0, 0.0), Some(100.0));
         let ivs = intervals(&m, [0.0, 1.0, -1e-9], [0.0, 1.0, 1e-9], 320.0, 0.01);
         assert!(ivs.iter().all(|iv| iv.swing < 1e-8), "{:?}", ivs.iter().map(|iv| iv.swing).collect::<Vec<_>>());
+    }
+
+    /// #8085: a pose under the axis whose x is -0 reads B -180, the same
+    /// pose with +0 reads B 180. The short-way walk turns the 0.1 deg
+    /// between them; the default walk keeps the canonical letters, the
+    /// long way through B 0 that a post writing B as it comes makes.
+    #[test]
+    fn a_b_seam_under_the_axis_walks_the_short_way_only_when_asked() {
+        let under = |deg: f64, x: f64| [x, deg.to_radians().sin(), -deg.to_radians().cos()];
+        let m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(0.2, 0.0, 0.0), Some(100.0));
+        // B -180 to 180, the reverse, and a dust x (the plane's 1e-6
+        // admits it) that puts the two Bs 359.9999999 apart, not 360.
+        for (xa, xb) in [(-0.0, 0.0), (0.0, -0.0), (-1e-9, 1e-9), (1e-9, -1e-9)] {
+            let (a, b) = (under(12.0, xa), under(12.1, xb));
+            assert!((axis_to_angles(a)[1] - axis_to_angles(b)[1]).abs() > 359.0, "a seam: {xa} {xb}");
+            let ivs = intervals_short_way(&m, a, b, 160.0, 0.01);
+            let turn = angle(a, b);
+            assert!(!ivs.is_empty());
+            for iv in &ivs {
+                assert!(iv.swing <= turn + 1e-9, "{xa} {xb}: swing {} over a {turn} rad turn", iv.swing);
+                assert!(angle(iv.am, a).max(angle(iv.am, b)) <= turn + 1e-9, "mid pose {:?}", iv.am);
+            }
+            let long = intervals(&m, a, b, 160.0, 0.01);
+            assert!(long.iter().any(|iv| iv.swing > 1.0), "{xa} {xb}: the default walk lost the long way");
+        }
+    }
+
+    /// A half turn (B 0 to B 180, both in the A plane) has no shorter
+    /// way: the letters keep the canonical side, and the lerp passes
+    /// B 90, out of the A plane, as the canonical walk does.
+    #[test]
+    fn a_half_turn_keeps_the_canonical_letters() {
+        let (a, b) = ([0.0, 0.6, 0.8], [0.0, 0.6, -0.8]);
+        let (la, lb) = short_letters(a, b);
+        assert_eq!((la, lb), (axis_to_angles(a), axis_to_angles(b)));
+        assert_eq!((la[1], lb[1]), (0.0, 180.0));
+        assert!(pose(la, lb, 0.5)[0] > 0.5, "the half-way pose leans along +X");
     }
 
     /// A constant pose walks the move with no turn: one interval per

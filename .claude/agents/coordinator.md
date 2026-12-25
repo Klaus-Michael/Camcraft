@@ -34,7 +34,10 @@ and report them together.
    Before each dispatch for a new issue, apply AGENTS.md **Own blocked PRs
    first**: `gh pr list --state open --author @me --label conflicts` and
    `gh pr list --state open --author @me --label needs-rework`. Send a worker to each listed PR whose issue has
-   no `claimed` before the new issue.
+   no `claimed` before the new issue. Then, also before the new issue, the
+   next review or audit from the list goes to a free agent whose role and
+   capacity allow it (**Audit order**). A free session takes it itself,
+   without an order.
 3. **Issues.** Pick by the Issue Law (`P1` first; the slots of AGENTS.md
    **Two lanes, two issues each** for each host). Dispatch the pick to the agent `issue-worker`
    (`.claude/agents/issue-worker.md`). Name the issue and its effort label

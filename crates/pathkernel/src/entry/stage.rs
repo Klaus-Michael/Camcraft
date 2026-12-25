@@ -197,11 +197,42 @@ fn attempt(k: EntryKind, ctx: &mut Ctx<'_>) -> Result<Option<Entry>, Refusal> {
 
 impl EntryPlanner for EntryStage {
     fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
+        self.plan(first, r, cleared, e, Vec::new())
+    }
+
+    fn entry_in_level(
+        &self,
+        first: &Cut,
+        r: &KernelRegion,
+        cleared: &Region,
+        e: &EntryChoice,
+        level: crate::link::Level<'_>,
+    ) -> Result<Verdict<Entry>, Refusal> {
+        self.plan(first, r, cleared, e, super::level::moves(level))
+    }
+
+    fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
+        exit::plan(self, last, r, cleared, &[])
+    }
+
+    /// The exit in its level (#4629): each lead-out arc tried crosses no
+    /// move of the level; where none fits, the tool goes straight up.
+    fn exit_in_level(&self, last: &Cut, r: &KernelRegion, cleared: &Region, level: crate::link::Level<'_>) -> Result<Exit, Refusal> {
+        exit::plan(self, last, r, cleared, &super::level::moves(level))
+    }
+}
+
+impl EntryStage {
+    /// The entry at the start of `first`, every feed at the depth of the
+    /// level clear of `avoid` (#4629).
+    fn plan(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, avoid: Vec<super::level::Move>) -> Result<Verdict<Entry>, Refusal> {
         let mut ctx = Ctx::new(self, first, r, cleared, e)?;
+        ctx.avoid = avoid;
         if ctx.depth() >= self.heights.top() - KERNEL_TOL {
             let at = ctx.start.at();
             let proof = super::Proof::InAir(super::room::disc(at, super::ROOM_TOL)?);
-            let entry = Entry::new(EntryKind::Air, vec![ctx.above(at)?], vec![ctx.start], proof, e, ctx.tool())?;
+            let entry = Entry::new(EntryKind::Air, vec![ctx.above(at)?], vec![ctx.start], proof, e, ctx.tool())
+                .and_then(|en| ctx.feeds_in_level(en))?;
             return named(entry, e, ABOVE, above_notes(e.asked())?);
         }
         for k in order(e.asked()) {
@@ -222,9 +253,5 @@ impl EntryPlanner for EntryStage {
             Refusal::new(Stage::Entry, NO_SAFE_ENTRY).at(at).fix("pre-drill a hole at the start of the cut, or select a helix or ramp entry")
         }
         .after(&tried))
-    }
-
-    fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
-        exit::plan(self, last, r, cleared)
     }
 }

@@ -117,7 +117,7 @@ pub(super) fn radial_relink_z(
     let exit = lift(end, r, clear).map_err(|e| e.with_ghost_moves(&out))?;
     out.push(Move::new(MoveKind::Rapid, end, exit, None));
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     Ok(path)
 }
 

@@ -12,8 +12,6 @@
 //!
 //! A hole seats the plan only when
 //! - the pass start is Auto (Inside and Outside keep their own start);
-//! - the tool is centre-cutting (the plunge law cannot yet read a hole
-//!   the tool did not cut);
 //! - its centre stands inside the cutter-centre area, off the wall;
 //! - it is proved open to the LAST cut level: a shallower hole would
 //!   leave the lower levels with an entry the plan did not count on.
@@ -35,8 +33,8 @@ use super::equal_steps::cut_levels_for;
 use super::face::GenError;
 use super::pass_start::{PassStart, StartSide};
 use super::pocket::{PocketParams, PocketStrategy};
-use super::pocket_hsm::{EntryRoom, HELIX_SHARE, Planned, adaptive_ordered, triangle_about};
-use super::pocket_hsm_start::adaptive_passes_from;
+use super::pocket_hsm::{EntryRoom, FeedScales, HELIX_SHARE, Planned, adaptive_ordered_with_feeds, triangle_about};
+use super::pocket_hsm_start::adaptive_passes_from_with_feeds;
 use super::predrilled::PreHole;
 
 /// The least distance (mm) from the hole centre to the wall of the
@@ -51,9 +49,6 @@ const Z_EPS: f64 = 1e-6;
 pub(super) fn seat(center: &Region, p: &PocketParams, holes: &[PreHole], start: PassStart) -> Result<Result<EntryRoom, String>, GenError> {
     if start != PassStart::Auto {
         return Ok(Err(format!("Pass starts at {} keeps its own start", start.label())));
-    }
-    if !p.links.approach.center_cutting {
-        return Ok(Err("the tool is not centre-cutting, and the plunge law cannot yet read a hole it did not cut".to_owned()));
     }
     let last = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?.into_iter().fold(f64::INFINITY, f64::min);
     if !last.is_finite() {
@@ -92,25 +87,26 @@ pub(super) fn passes_from<'h>(
     side: &StartSide,
     holes: &'h [PreHole],
     start_pick: Option<Point2>,
-) -> Result<(Planned, &'h [PreHole]), GenError> {
+) -> Result<(Planned, FeedScales, &'h [PreHole]), GenError> {
     // #3327: a start point seats the entry itself; the plan reads no proved hole.
     if let Some(at) = start_pick {
         let mut planned = super::adaptive_pick::passes_at(center, p, what, side, at)?;
         if p.links.approach.predrilled && holes.iter().any(PreHole::usable) {
             planned.1.insert(0, "entry: pre-drilled entry not used here - a start point keeps its own start; the asked entry stands".to_owned());
         }
-        return Ok((planned, &[]));
+        return Ok((planned, Vec::new(), &[]));
     }
     if !(p.links.approach.predrilled && holes.iter().any(PreHole::usable)) {
-        return Ok((adaptive_passes_from(region, center, p, what, side)?, &[]));
+        let (pl, fs) = adaptive_passes_from_with_feeds(region, center, p, what, side)?;
+        return Ok((pl, fs, &[]));
     }
     let why = match seat(center, p, holes, side.start)? {
         Ok(room) => {
             let at = room.seed;
             // No trochoid or ring fallback is taken from the hole: a plan
             // that cannot grow from it gives way to the asked plan below.
-            let (passes, notes, s, room, joins) =
-                adaptive_ordered(None, center, p, what, false, None, side.start, side.around_part, Some(room))?;
+            let ((passes, notes, s, room, joins), feed_scales) =
+                adaptive_ordered_with_feeds(None, center, p, what, false, None, None, side.start, side.around_part, Some(room), None)?;
             match room {
                 Some(r) if s == PocketStrategy::Adaptive && r.seed == at => {
                     // The ladder's own entries elsewhere (a separate
@@ -120,16 +116,16 @@ pub(super) fn passes_from<'h>(
                     } else {
                         0.0
                     };
-                    return Ok(((passes, notes, s, Some(EntryRoom { helix_r, ..r }), joins), holes));
+                    return Ok(((passes, notes, s, Some(EntryRoom { helix_r, ..r }), joins), feed_scales, holes));
                 }
                 _ => "the adaptive plan cannot grow from the proved hole".to_owned(),
             }
         }
         Err(why) => why,
     };
-    let (passes, mut notes, s, room, joins) = adaptive_passes_from(region, center, p, what, side)?;
+    let ((passes, mut notes, s, room, joins), feed_scales) = adaptive_passes_from_with_feeds(region, center, p, what, side)?;
     notes.insert(0, format!("entry: pre-drilled entry not used here - {why}; the asked entry stands"));
-    Ok(((passes, notes, s, room, joins), &[]))
+    Ok(((passes, notes, s, room, joins), feed_scales, &[]))
 }
 
 #[cfg(test)]

@@ -85,7 +85,7 @@
           "finish3d": {
             "pattern": "parallel",
             "stepover": 2.0,
-            "tolerance": 0.08,
+            "tolerance": 0.01,
             "clearance_z": {
               "reference": "top_of_stock",
               "offset": 10.0

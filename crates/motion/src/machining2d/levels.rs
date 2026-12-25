@@ -165,6 +165,8 @@ pub(super) struct Motion {
     /// Per pass: reached from the last by a microlift return (the HSM
     /// plan's, `microlift`) instead of the pass link; empty: none is.
     pub(super) micro: Vec<Option<super::adaptive::Return>>,
+    /// Per pass: cutting feed scale (`1.0` nominal, `< 1.0` near thin walls).
+    pub(super) feed_scales: Vec<f64>,
     /// The pocket's horizontal arc entry (M11.3, `descent_xy`): only a
     /// ladder that opts in reads `Approach::arc_xy`.
     pub(super) xy_arc: bool,
@@ -217,6 +219,7 @@ impl Motion {
             links: Links::PLANAR,
             top_z: clearance_z,
             micro: Vec::new(),
+            feed_scales: Vec::new(),
             xy_arc: false,
             holes: Vec::new(),
             ring_zig: false,
@@ -263,6 +266,12 @@ impl Motion {
     /// The HSM plan's microlift returns, per pass (M11.4 C round 4).
     pub(super) fn with_microlift(mut self, joins: Vec<Option<super::adaptive::Return>>) -> Self {
         self.micro = joins;
+        self
+    }
+
+    /// Per-pass cutting feed scales (`1.0` nominal, `< 1.0` near thin walls).
+    pub(super) fn with_feed_scales(mut self, scales: Vec<f64>) -> Self {
+        self.feed_scales = scales;
         self
     }
 
@@ -447,19 +456,21 @@ pub(super) fn walk_one_level(
         }
         let entered = ws.last_cut_z != Some(z);
         let scale = m.links.approach.engagement_scale();
+        let pass_scale = m.feed_scales.get(pi).copied().unwrap_or(1.0).clamp(0.1, 1.0);
+        let pass_feed = m.feed * pass_scale;
         ws.first = false;
         if entered && scale < 1.0 && m.arc_radius > 0.0 {
             let segs = match walk {
                 Some(w) => w.to_vec(),
                 None => vec![Seg::Line(rest.to_vec())],
             };
-            push_settling(b, &segs, z, m.feed, m.feed * scale, m.arc_radius);
+            push_settling(b, &segs, z, pass_feed, pass_feed * scale, m.arc_radius);
         } else {
             match walk {
-                Some(w) => push_segs(b, w, z, m.feed),
+                Some(w) => push_segs(b, w, z, pass_feed),
                 None => {
                     for q in rest {
-                        b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(m.feed));
+                        b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(pass_feed));
                     }
                 }
             }

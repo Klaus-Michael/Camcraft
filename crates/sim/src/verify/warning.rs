@@ -162,6 +162,11 @@ pub enum Warning {
     /// measured, so it never reads as one; reported at the first cutting
     /// move, which locates nothing. Holds the post.
     EnvelopeUnjudged { at: usize, why: EnvelopeUnjudgedWhy },
+    /// #7677: a model section at cut plane `z_mm` failed to slice when
+    /// move `at` asked for it (for example an open or unreadable mesh).
+    /// Laws that rely on the section stand down for the path rather than
+    /// reading a failed plane as empty or as air. Holds the post.
+    SectionUnjudged { at: usize, z_mm: f64 },
     /// A flat or bull-nose Waterline leaves `mm` (worst) where its cutter
     /// cannot form the model - a corner tighter than the cutter (#1531):
     /// posed to touch the point, the cutter would enter the model. Measured
@@ -176,6 +181,14 @@ pub enum Warning {
     /// "M13.8 B" (3)): shown and named everywhere a warning is, and
     /// the one kind that never blocks the post.
     Scallop { at: usize, mm: f64, gate_mm: f64 },
+    /// A 3-D finish's upright ball leaves `mm` (worst) of material hidden
+    /// under the part's own roof at `(x, y)` - a closed cross bore, an
+    /// undercut - where no upright pose of the ball can touch it
+    /// (`stock_sim::envelope_scan_upright`): the body would cut the part
+    /// above first. Not this pass's rest; another setup, an undercut
+    /// cutter or a lean must cut it. Reported at the cutting move nearest
+    /// it; advisory, it does not hold the post.
+    BeyondReach { at: usize, mm: f64, x: f64, y: f64 },
     /// A probe op's search limit (#570): the seek at move `at` may run
     /// `mm` past the expected contact before the control alarms, more
     /// than the `limit_mm` a touch probe's stylus is trusted to take. A
@@ -254,6 +267,14 @@ pub enum Warning {
     /// is shown and named everywhere a warning is and the post is not
     /// held.
     PlungeTooDeep { at: usize, mm: f64, limit_mm: f64 },
+    /// #5447: the feed move `at` goes down at `deg` degrees, steeper
+    /// than the tool's maximum ramp angle `limit_deg`, while stock
+    /// stands `mm` above the cutter's flat - a ramp, a helix or a
+    /// plunge into stock past what the tool is made for. Always
+    /// advisory (the #3525 pattern): nothing gouges and nothing
+    /// collides, the risk is the tool, so the finding is shown and
+    /// named everywhere a warning is and the post is not held.
+    RampTooSteep { at: usize, deg: f64, limit_deg: f64, mm: f64 },
     /// #3748: a start-side pass ("Pass starts at" Inside, or Outside when
     /// `inside` is false) round a part that the user set to the `entry`
     /// lead-in, where Arc from the air is the recommended one. The entry
@@ -278,12 +299,26 @@ pub enum Warning {
     /// standing (law (d4), [`super::thin_stock`]). It holds the post: the
     /// tool has no edge at its centre to cut that metal.
     CenterCutPlunge { at: usize },
+    /// #7967: the straight feed plunge at move `at` of an NC program takes
+    /// stock only in the rim band of the tool, where the stock probe cannot
+    /// tell a thin rim from the edge of a wall that a tool already cut
+    /// (`nc_plunge`). This is not a conviction that the tool cannot make the
+    /// plunge. It holds the post: an unjudged plunge is never clean.
+    /// Also: the feed down at move `at` is not straight, is steeper than a
+    /// ramp (`PlungeChain::RAMP_LIMIT_DEG`) and takes stock, by a tool that
+    /// is not centre-cutting.
+    PlungeNotJudged { at: usize },
     /// #3849: a trochoidal clean-up pass measured `measured_deg` of radial
     /// engagement, above the operation's `limit_deg` ceiling, even after
     /// reducing the clean-up peel step. Advisory (tool load risk, not a
     /// gouge): shown on the operation and status line; does not hold the
     /// post.
     EngagementExceeded { at: usize, measured_deg: f64, limit_deg: f64 },
+    /// #5566: a Lathe Threading operation uses a Groove tool (e.g. for
+    /// helical oil grooves) instead of a V-form threading insert. Advisory:
+    /// gouge and collision checks stay in force using the real groove tool
+    /// shape, so the post is not held by this notice alone.
+    GrooveThreadPattern { at: usize },
     /// #3696: a 2D Adaptive rest pass held back `area_mm2` of rest
     /// material near move `at` where no pass held the optimal load.
     /// Advisory: a finishing pass takes it; does not hold the post.
@@ -294,22 +329,26 @@ impl Warning {
     /// Whether this warning holds the post: every kind but the advisory
     /// readings - the scallop (M13.9), the probe search, the sinker
     /// order, the undersize drill, the strategy fallback, the flute
-    /// reach (#3525) and the plunge depth (#3679) - which name a risk
+    /// reach (#3525), the plunge depth (#3679) and the ramp limit
+    /// (#5447) - which name a risk
     /// the collision laws alone decide.
     #[must_use]
     pub fn blocks_post(&self) -> bool {
         !matches!(self, Warning::Scallop { .. }
+                | Warning::BeyondReach { .. }
                 | Warning::ProbeSearch { .. }
                 | Warning::SinkerFinishOrder { .. }
                 | Warning::DrillUndersize { .. }
                 | Warning::StrategyFallback { .. }
                 | Warning::FluteShort { .. }
                 | Warning::PlungeTooDeep { .. }
+                | Warning::RampTooSteep { .. }
                 | Warning::EntryNotRecommended { .. }
                 | Warning::EntryStandIn { .. }
                 | Warning::PlungeIntoStock { .. }
                 | Warning::StandInDive { .. }
                 | Warning::EngagementExceeded { .. }
+                | Warning::GrooveThreadPattern { .. }
                 | Warning::RestMaterialLeft { .. })
     }
 

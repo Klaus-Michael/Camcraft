@@ -79,9 +79,9 @@ fn user_job(params: OpParams) -> (World, Toolpath, Vec<String>) {
     // Issue #3886: the solidcore bump of PR #3802 (df899f029) meshes this
     // fixture to 5232 facets (6228 at its parent 940cc5d0e).
     if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        assert_eq!(imp.mesh.facets.len(), 5232, "the mesh behind the Linux path pin");
+        assert_eq!(imp.mesh().facets.len(), 5232, "the mesh behind the Linux path pin");
     }
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc).expect("stock"));
@@ -171,7 +171,7 @@ fn the_users_whole_model_bore_roughs_adaptive_on_each_level() {
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
     let imp = ImportModel::new(&path).expect("the user's STEP imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc).expect("stock"));

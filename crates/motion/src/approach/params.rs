@@ -27,6 +27,7 @@ impl Approach {
         feed_start: crate::feed_start::FeedStart::Auto,
         approach_distance: DEFAULT_APPROACH_DISTANCE,
         stock_top: None,
+        rapid_at_stock_cap: false,
         equal_steps: false,
         typed_hole: None,
         ramp_feed: 0.0,
@@ -39,6 +40,7 @@ impl Approach {
         ext_out: 0.0,
         lead_height: 0.0,
         overlap: 0.0,
+        level_exit_arc: false,
         axis_start: false,
         axis_tol: DEFAULT_AXIS_TOL,
         compensation: Compensation::Computer,
@@ -58,13 +60,6 @@ impl Approach {
             Some(m) if m.is_finite() && m > top_z => m,
             _ => top_z,
         }
-    }
-
-    /// Does the first descent feed through stock above the top of the
-    /// cut (#1559)?
-    #[must_use]
-    pub fn carries_stock(&self, top_z: f64) -> bool {
-        self.entry_top(top_z) > top_z
     }
 
     #[must_use]

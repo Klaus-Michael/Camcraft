@@ -269,8 +269,7 @@ fn fileless_imports_do_not_resolve_linked_file_identity() {
     let dir = Dir::new("duplicate-fileless-import");
     let (world, _history) = imported(&dir);
     let before = camcraft_app::project::save_text(&world).expect("save before planning");
-    let mut parsed = ImportModel::new(&dir.part()).expect("parse");
-    parsed.source = None;
+    let parsed = ImportModel::new(&dir.part()).expect("parse").with_source(None);
     let missing = dir.0.join("missing.step");
 
     let plan = LinkedModelUpdate::new(&world, &parsed, &missing, None)
@@ -294,9 +293,9 @@ fn linked_updates_keep_every_followed_pick_and_review_line_through_undo_redo() {
         base: None,
     };
     for name in ["part", "part (2)"] {
-        let mut command = ImportModel::from_mesh(name, old.clone());
-        command.source = Some(linked.clone());
-        command.source_faces = Some(plain(&old));
+        let command = ImportModel::from_mesh(name, old.clone())
+            .with_source(Some(linked.clone()))
+            .with_source_faces(Some(plain(&old)));
         history.execute(&world, command);
     }
     let before = [
@@ -311,12 +310,12 @@ fn linked_updates_keep_every_followed_pick_and_review_line_through_undo_redo() {
     super::source_names::land_op(&world, "both", operation);
 
     let wide = block(50.0);
-    let mut imported = ImportModel::from_mesh("part", wide.clone());
-    imported.source = Some(ModelSource {
-        sha256: "b".repeat(64),
-        ..linked
-    });
-    imported.source_faces = Some(reversed(&wide, None));
+    let imported = ImportModel::from_mesh("part", wide.clone())
+        .with_source(Some(ModelSource {
+            sha256: "b".repeat(64),
+            ..linked
+        }))
+        .with_source_faces(Some(reversed(&wide, None)));
     let plan = LinkedModelUpdate::new(&world, &imported, &dir.part(), None)
         .expect("composed plan")
         .expect("two targets");
@@ -356,8 +355,7 @@ fn a_refused_target_rejects_the_complete_linked_batch_before_any_write() {
         &world,
         DuplicateModel::new(&world, "part", None).expect("duplicate"),
     );
-    let mut parsed = ImportModel::from_mesh("part", Mesh::from_facets(Vec::new()));
-    parsed.source = source_of(&world, "part");
+    let parsed = ImportModel::from_mesh("part", Mesh::from_facets(Vec::new())).with_source(source_of(&world, "part"));
     let error = LinkedModelUpdate::new(&world, &parsed, &dir.part(), None)
         .err()
         .expect("empty mesh is refused");

@@ -3,7 +3,8 @@
 //! break a closed selection, vague visualization): an open chain picked
 //! into an Include is caught at the pick (and refused at Apply) and one
 //! role change routes it to the open boundary; a plain edge click takes
-//! one edge, Shift closes the loop, Ctrl takes an edge back out (opening
+//! one edge, a double-click closes the loop (#7559, Shift+click was the
+//! gesture before), Ctrl or Shift takes an edge back out (opening
 //! a picked loop or face); the one list greys roles with the reason; the
 //! viewport marks carry role-coloured edges, chain ends and arrows into
 //! the machined side; the commit is one undoable edit.
@@ -111,6 +112,8 @@ fn top_face(state: &State) -> GeoSel {
 const PLAIN: Mods = Mods { command: false, shift: false, alt: false, double: false };
 const CMD: Mods = Mods { command: true, shift: false, alt: false, double: false };
 const SHIFT: Mods = Mods { command: false, shift: true, alt: false, double: false };
+/// #7559: the second click of a double-click.
+const DOUBLE: Mods = Mods { command: false, shift: false, alt: false, double: true };
 
 fn live_area(state: &State) -> AreaControls {
     let e = model::find_by_name(&state.world, "Face1").expect("op");
@@ -154,7 +157,7 @@ fn an_open_chain_picked_into_an_include_is_caught_at_the_pick_and_routed_to_open
 }
 
 #[test]
-fn a_plain_click_takes_one_edge_shift_closes_the_loop_ctrl_opens_it() {
+fn a_plain_click_takes_one_edge_a_double_click_closes_the_loop_ctrl_opens_it() {
     let mut state = block_state();
     state.boundary_pick = Some(BoundaryPick::Open);
     let n = north(&state);
@@ -169,8 +172,13 @@ fn a_plain_click_takes_one_edge_shift_closes_the_loop_ctrl_opens_it() {
     queue_boundary_pick(&mut state, n.clone(), CMD);
     assert_eq!(picks(&state), vec![e.clone(), n.clone()]);
     assert!(matches!(boundary_draft::shape_of(&state, &picks(&state)), PickShape::Open { picks: 2, .. }));
-    // Shift closes it around the top face's loop.
+    // #7559: Shift adds and removes as Ctrl does, as in SolidCraft.
     queue_boundary_pick(&mut state, n.clone(), SHIFT);
+    assert_eq!(picks(&state), vec![e.clone()], "Shift takes the picked edge back out");
+    queue_boundary_pick(&mut state, n.clone(), SHIFT);
+    assert_eq!(picks(&state), vec![e.clone(), n.clone()], "and Shift adds it again");
+    // #7559: a double-click on it closes it around the top face's loop.
+    queue_boundary_pick(&mut state, n.clone(), DOUBLE);
     assert_eq!(picks(&state).len(), 4);
     assert!(boundary_draft::shape_of(&state, &picks(&state)).is_closed());
     // Ctrl on a picked edge takes it out: the loop is open again.

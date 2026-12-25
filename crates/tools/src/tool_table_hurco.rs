@@ -123,7 +123,7 @@ pub(crate) fn parse_tool_node(
         && abs_gauge > 0.0
     {
         tool.holder_len = to_mm(abs_gauge, unit);
-        tool.holder_d = (tool.shank_d * 2.0).max(20.0);
+        tool.holder_d = inferred_holder_d(tool.shank_d);
     } else {
         tool.holder_len = 0.0;
         tool.holder_d = 0.0;
@@ -183,6 +183,12 @@ pub(crate) fn parse_tool_node(
         return Err(format!("tool '{name}' (T{number}): {why}"));
     }
     Ok(ToolTableEntry { number, name, tool })
+}
+
+/// The holder diameter (mm) an import gives a tool with a gauge length:
+/// the file states none, so twice the shank and at least 20 mm.
+pub(crate) fn inferred_holder_d(shank_d: f64) -> f64 {
+    (shank_d * 2.0).max(20.0)
 }
 
 fn req_f64(node: &XmlNode, field: &str, name: &str, number: u32) -> Result<f64, String> {

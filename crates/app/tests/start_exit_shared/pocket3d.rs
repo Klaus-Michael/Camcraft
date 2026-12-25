@@ -36,7 +36,7 @@ fn pocket(start: Pick, exit: Pick, strategy: camcraft_app::machining2d::PocketSt
         *top_z = Height::fixed(10.0);
         *bottom_z = Height::fixed(2.0);
         *clearance_z = Height::fixed(25.0);
-        *picks = camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() };
+        *picks = camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect(), tabs: Vec::new() };
     }
     camcraft_app::schema::Operation {
         tool: MILL.into(),
@@ -134,5 +134,5 @@ fn pocket3d_picks_ride_edit_operation_and_undo_restores_them() {
         .and_then(|t| t.iter().find(|t| t["name"] == "edit_operation"))
         .map(|t| t["inputSchema"]["properties"]["params"]["description"].as_str().unwrap_or_default().to_owned())
         .unwrap_or_default();
-    assert!(doc.contains("Region picks, taken by 2D Offset, 3D Pocket"), "the schema names the region kind: {doc}");
+    assert!(doc.contains("Region picks, taken by 2D Offset, Circular, 3D Pocket"), "the schema names the region kind: {doc}");
 }

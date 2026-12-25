@@ -21,7 +21,7 @@ wrappers `scripts/gate.ps1` (`-Tier quick`, `-Test <name>`) and
 
 | Tier | Command | Runs |
 |---|---|---|
-| quick | `cargo xtask gate quick [--base main]` | Only the test binaries that the diff touches, from the gate maps and the touched crates. One build for each crate, then one step for each binary. Debug. No heavy lanes. The site tests step when the diff touches a path of `site_step::INPUTS` (`site/`, `assets/ui/`, and the source files that the site tests open, #4133). Target: 5 minutes. |
+| quick | `cargo xtask gate quick [--base main]` | Only the test binaries that the diff touches, from the gate maps and the touched crates. One build for each crate, then one step for each binary. Debug. No heavy lanes. Then `clippy` with `-D warnings` for the crates the diff touches. The site tests step when the diff touches a path of `site_step::INPUTS` (`site/`, `assets/ui/`, and the source files that the site tests open, #4133). Target: 5 minutes. |
 | batch | `cargo xtask gate batch` | One debug build (`--no-run`) for each crate, then one step for each test target (`<crate> suites: lib`, `<crate> suites: <binary>`) that is not in `SLOW_BINARIES`, the `camcraft-kernel` suites (#1702), the ui suites from `crates/ui`, clippy, and the site tests step (#4133). The steps run in the parallel lanes of `lanes.rs` (#2727). No release-mode heavy lanes. Target: 20 minutes. |
 | heavy | `cargo xtask gate heavy [--base main]` | The release `--ignored` heavy lanes that the diff reaches, also through the crate dependencies (#2568). One release build of the reached crates, then one step for each reached target. A tool, not a merge condition (#3556): a PR never runs the full reach. Only a `P1` PR under the safety floor runs one targeted step with `--only "<crate> heavy: <target>"`. The wave form `--covers <PR>:<head sha>` (#3460) stays as an option. |
 | release | `cargo xtask gate release` | One step for each debug test target (`lib`, `bins`, each binary, `doc`) and the `--ignored` heavy lanes in release, and the site tests step (#4133). Only at a cut. On the cut runner: `cargo xtask gate release --no-snapshots`. |
@@ -68,8 +68,12 @@ A fix for one red step then costs one step, not a full run.
   the build ready. A step has its own log, its own time and its own pass or fail line.
 - Run one binary again: `cargo xtask gate batch --only "app suites: cmds"`. `--only "app suites"` selects
   each app step. `--failed gate-logs/<run>` runs only the red steps.
-- Quick runs the steps one after the other. If a build step (`debug build (--no-run)` or
-  `<crate> build (--no-run)`) fails, quick stops there (#3601). The summary lists each later step as
+- Quick (#7764) runs its build steps first, alone. Then the whole-file steps of one test root run as one
+  process (one `f0_<stem>::` filter for each step; the line `quick grouping: ...` gives the counts), in
+  at most four lanes that share the job budget, and then the alone steps (`lanes::alone`) one at a time.
+  Each step keeps its own row and log; a grouped step's log has its own tests and names the group log.
+  `CAMCRAFT_GATE_QUICK_SERIAL=1` runs the steps one after the other, as before. If a build step
+  (`debug build (--no-run)` or `<crate> build (--no-run)`) fails, the steps after it in the plan do not run (#3601). The summary lists each later step as
   `SKIP ... not run (build failed: <step>)`, and the gate exits red. Each such step gets a log with that one
   line, so `cargo xtask gate quick --failed gate-logs/<run>` runs the build step and each step that it
   stopped. If the build log of a `--no-run` step has a rustc metadata
@@ -142,6 +146,14 @@ Quick prints its selection before it runs:
   `crates/post/src/` or `crates/motion/src/` runs the app suites that post
   the shipped examples: `example_catalog*`, `first_part_programs` and the
   others in `xtask/src/example_suites.rs` (#3521).
+- A change in `crates/app/src/` runs the UI lib tests that show the state that
+  app computes. A change of a `.cps` file in `assets/posts/`, or of
+  `crates/app/src/posting*`, runs the UI lib tests that read the built-in
+  posts. They run in the one step `ui lib (named readers)`; the list is in
+  `xtask/src/ui_readers.rs` (#8427). When `crates/ui/src/` changes, the step
+  `ui suites: lib` runs them all.
+- A change below `crates/app/tests/` runs the step `xtask gate map pin`: a
+  suite without a `Gate map` line is red there (#8427).
 - A change in geometry, cl or a `Cargo.toml` falls back to batch.
 - A change in `xtask/` runs the unit tests of xtask.
 - `camcraft-kernel` runs in quick only when kernel is touched.

@@ -16,7 +16,34 @@ use crate::geometry::Point3;
 use crate::path_picks::{PathPicks, PickRole};
 
 use super::blend::Turn;
+use super::face_rows::band;
 use super::gen_error::GenError;
+
+/// The start and exit of the automatic raster (no picks): low Y first, the
+/// first row running the climb direction, the exit on the high Y edge at
+/// the side that row count reaches. The band is the facer's own. `None`
+/// when the numbers cannot build that band. A square tool passes
+/// `edge_over` of zeros; a bull nose passes its own overrun, because that
+/// changes the row count.
+pub(super) fn automatic_corners(
+    (lo, hi): (Point2, Point2),
+    tool_diameter: f64,
+    stepover: f64,
+    edge_over: [f64; 2],
+    climb: bool,
+) -> Option<(Point2, Point2)> {
+    let nums = [lo.x, lo.y, hi.x, hi.y, tool_diameter, stepover, edge_over[0], edge_over[1]];
+    if !nums.into_iter().all(f64::is_finite) || tool_diameter <= 0.0 || hi.x < lo.x || hi.y < lo.y {
+        return None;
+    }
+    let r = tool_diameter * 0.5;
+    let over = if hi.y - lo.y + edge_over[0] + edge_over[1] > tool_diameter { edge_over } else { [0.0; 2] };
+    let rows = band(lo.y - over[0], hi.y + over[1], r, stepover).ok()?.len();
+    let odd = rows % 2 == 1;
+    let start = Point2::new(if climb { lo.x } else { hi.x }, lo.y);
+    let exit = Point2::new(if climb != odd { lo.x } else { hi.x }, hi.y);
+    Some((start, exit))
+}
 
 /// The order of the rows: the facer's automatic raster is `up` with the
 /// first row running the climb direction.

@@ -14,7 +14,9 @@
 //!   and a quaternion that normalizes (`check_location`), a live setup,
 //!   a change from what is stored. `apply`/`invert` are pure writes.
 //! - **Identity is absence.** An alignment that does nothing is stored
-//!   as `None`, so "As modelled" restores the pre-#326 bytes.
+//!   as `None`, float dust of a turn and its way back included
+//!   (`setup_relative::is_still`), so "As modelled" restores the pre-#326
+//!   bytes.
 //! - **The stock follows like it follows `MoveModel`.** A stock made
 //!   from a part, or the stock of a one-part document, is re-placed by
 //!   the change and rebuilt square to the setup frame (a box or a
@@ -43,7 +45,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::fixture::check_location;
 use crate::commands::{Command, CommandError};
-use crate::geometry::{Point3, Triangle, transform_point};
+use crate::geometry::{Triangle, transform_point};
 use crate::model;
 use crate::schema::{Location, SetupDef, StockDef};
 use crate::setup_align::{self, AlignPreset};
@@ -69,8 +71,8 @@ fn change_of(
         None => None,
         Some(a) => {
             let a = check_location(a, "the part alignment")?;
-            let still = a.pos == Point3::ZERO && setup_align::is_identity_rot(a.rot);
-            (!still).then_some(a)
+            // A turn and its way back leaves float dust, not a zero.
+            crate::setup_relative::normalised(a)
         }
     };
     if next == prev {
@@ -84,8 +86,15 @@ struct Step {
     setup: String,
     prev: Option<Location>,
     next: Option<Location>,
+    places: super::turn_places::Changes,
     /// The following stock: entity name, before, after.
     stock: Option<(String, StockState, StockState)>,
+}
+
+/// What the change does to a DXF profile on the setup's stock (#8412).
+fn ride_of(stock: &Option<(String, StockState, StockState)>, prev: Option<Location>, next: Option<Location>) -> Option<super::turn_places::Ride> {
+    let (_, (s0, at0, m0), (s1, at1, m1)) = stock.as_ref()?;
+    Some(super::turn_places::ride(crate::sketch::face_of(s0, *at0, m0, prev), crate::sketch::face_of(s1, *at1, m1, next)))
 }
 
 /// Write (or clear) a setup's part alignment.
@@ -125,9 +134,11 @@ impl AlignPartToSetup {
             };
             let c_next = c_next.map(|a| check_location(a, "the carried part alignment")).transpose().map_err(follow)?;
             let stock = following_stock(world, &child, c_prev, c_next, false).map_err(follow)?;
-            carried.push(Step { setup: child, prev: c_prev, next: c_next, stock });
+            let places = super::turn_places::Changes::setup(world, &child, c_prev, c_next, ride_of(&stock, c_prev, c_next)).map_err(follow)?;
+            carried.push(Step { places, setup: child, prev: c_prev, next: c_next, stock });
         }
-        Ok(AlignPartToSetup { main: Step { setup: setup.to_string(), prev, next, stock }, carried })
+        let places = super::turn_places::Changes::setup(world, setup, prev, next, ride_of(&stock, prev, next))?;
+        Ok(AlignPartToSetup { main: Step { places, setup: setup.to_string(), prev, next, stock }, carried })
     }
 
     /// The main setup's following stock where the change leaves it
@@ -338,12 +349,14 @@ impl Step {
 impl Command for AlignPartToSetup {
     fn apply(&self, world: &World) {
         for step in std::iter::once(&self.main).chain(&self.carried) {
+            step.places.write(world, true);
             step.write(world, step.next, step.stock.as_ref().map(|(_, _, after)| after));
         }
     }
 
     fn invert(&self, world: &World) {
         for step in self.carried.iter().rev().chain(std::iter::once(&self.main)) {
+            step.places.write(world, false);
             step.write(world, step.prev, step.stock.as_ref().map(|(_, before, _)| before));
         }
     }

@@ -150,7 +150,7 @@ fn a_manual_tab_and_a_hole_override_hold_their_contours() {
 
 #[test]
 fn the_path_rules_find_each_corner_once_on_a_tabbed_outline() {
-    let corner = CornerRule { angle: 100.0, feed: 0.5, before: 1.0, after: 1.0, thc_lock: true };
+    let corner = CornerRule { angle: 100.0, feed: 0.5, before: 1.0, after: 1.0, thc_lock: true, dwell: None };
     let rules = PathRules { corner: Some(corner), ..PathRules::default() };
     let plain = PlasmaParams { tabs: None, rules: rules.clone(), ..params(auto(4)) };
     let tabbed = PlasmaParams { rules, ..params(auto(4)) };
@@ -178,7 +178,7 @@ fn tabs_the_cut_cannot_hold_are_refused_by_name() {
     let w = cut(&params(t)).unwrap_err();
     assert!(w.contains("plasma profile: contour C1 is a small hole and carries tab 1"), "{w}");
     // A start pick on the tabbed outline.
-    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(20.0, 0.0))], exit: Vec::new() };
+    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(20.0, 0.0))], exit: Vec::new(), tabs: Vec::new() };
     let w = cut_with(&params(auto(4)), &picks).unwrap_err();
     assert!(w.contains("start point (20.000, 0.000): contour C2 is held by tabs"), "{w}");
     // The door's words, in the plasma voice.

@@ -25,7 +25,7 @@ fn hole_params(cycle: CycleChoice) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![Hole { xy: Point2::new(30.0, 30.0), radius: 2.5, entry_z: 20.0, floor_z: 12.0, through: false, stepped: false }],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -157,4 +157,50 @@ fn the_post_refuses_a_document_with_an_override_on_a_tapping_operation() {
     let drill = CreateOperation::with_spindle_rpm(&world, "Drill1", "DR-0500", SrcRef::Stock, hole_params(CycleChoice::Auto), Some(1800.0), false);
     history.execute(&world, drill.expect("drill"));
     assert_eq!(clause(&world).len(), 1, "only the tap is named: {:?}", clause(&world));
+}
+
+/// #3482 with #5172: a chip-break tap is a rigid tap that pecks; it feeds
+/// at the tool's pitch x rpm like any tapping cycle, so an operation spindle
+/// speed on it is refused by the command, at project load and by the post
+/// clause, as it is on `Tap`.
+#[test]
+fn a_chip_break_tap_takes_no_spindle_override() {
+    let (world, mut history) = tap_world();
+    let chip_break = || hole_params(CycleChoice::ChipBreakTap);
+
+    // The command.
+    let err = CreateOperation::with_spindle_rpm(&world, "T", "TAP-M6", SrcRef::Stock, chip_break(), Some(1800.0), false)
+        .err()
+        .expect("a chip-break tap with an override must be refused");
+    assert!(err.to_string().contains(REFUSAL) && err.to_string().contains("TAP-M6"), "{err}");
+    let tap = CreateOperation::new(&world, "Tap1", "TAP-M6", SrcRef::Stock, chip_break());
+    history.execute(&world, tap.expect("a chip-break tap without an override is created"));
+    let err = EditOperationParams::with_spindle_rpm(&world, "Tap1", Some(1800.0)).err().expect("edit must refuse");
+    assert!(err.to_string().contains(REFUSAL), "{err}");
+
+    // The project load: the saved file with the key written in by hand.
+    let text = camcraft_app::project::save_text(&world).expect("save");
+    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let version = doc["version"].as_u64().unwrap_or(0).max(u64::from(camcraft_app::project::OP_SPINDLE_RPM_PROJECT_VERSION));
+    doc["version"] = version.into();
+    let mut patched = false;
+    for e in doc["entities"].as_array_mut().expect("entities") {
+        if e.get("kind").and_then(|k| k.as_str()) == Some("operation") && e["name"] == "Tap1" {
+            e["operation"]["spindle_rpm"] = 1800.0.into();
+            patched = true;
+        }
+    }
+    assert!(patched, "the chip-break tap must be in the saved json");
+    match camcraft_app::project::open(&new_world(), &doc.to_string()) {
+        Err(camcraft_app::project::ProjectError::Corrupt(why)) => {
+            assert!(why.contains("Tap1") && why.contains(REFUSAL), "{why}");
+        }
+        other => panic!("a chip-break tap with spindle_rpm must be refused as Corrupt, got {:?}", other.map(|_| ())),
+    }
+
+    // The post clause.
+    force_override(&world, "Tap1", 1800.0);
+    let said: Vec<String> = posting::verification_report(&world).problems.into_iter().filter(|p| p.contains(REFUSAL)).collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("Tap1:") && said[0].contains("1800 rpm") && said[0].contains("TAP-M6"), "{said:?}");
 }

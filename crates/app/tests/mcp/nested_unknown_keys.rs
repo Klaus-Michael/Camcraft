@@ -215,3 +215,23 @@ fn a_laser_profile_takes_an_empty_cut_sequence_and_empty_leads() {
     assert!(why.contains("unknown field cut_sequense"), "{why}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+// Moved from `mcp.rs` unchanged (#7479 review, the 400-line law).
+#[test]
+fn a_nested_patch_typo_is_refused_by_its_path() {
+    let mut c = Client::new();
+    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 10.0 } }));
+    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    c.ok("add_operation", json!({ "kind": "face", "tool": "EM-0400-2FL" }));
+    // One level down: `ofset` would have been dropped by serde and the
+    // edit reported done while clearance stayed at +25.
+    let msg = c.refused("edit_operation", json!({ "name": "Face1", "params": { "clearance_z": { "ofset": 50.0 } } }));
+    assert!(msg.contains("unknown field clearance_z.ofset"), "{msg}");
+    let job = c.ok("get_job", json!({}));
+    assert_eq!(job["operations"][0]["params"]["face"]["clearance_z"]["offset"], json!(25.0), "{job}");
+    // The same typo on add_operation, and the right spelling lands.
+    let msg = c.refused("add_operation", json!({ "kind": "face", "tool": "EM-0400-2FL", "params": { "cut_z": { "referense": "fixed" } } }));
+    assert!(msg.contains("unknown field cut_z.referense"), "{msg}");
+    let edit = c.ok("edit_operation", json!({ "name": "Face1", "params": { "clearance_z": { "offset": 50.0 } } }));
+    assert_eq!(edit["params"]["face"]["clearance_z"]["offset"], json!(50.0), "{edit}");
+}

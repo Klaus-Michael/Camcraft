@@ -58,6 +58,7 @@ fn non_cc_params(entry: Entry3D, lead: Lead, stock_footprint: Option<Region>) ->
         },
         picks: Default::default(),
         stock_footprint,
+        stock_solid: None,
     }
 }
 

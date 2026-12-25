@@ -1,17 +1,18 @@
 //! The application bar's own pieces (#5232): the quick actions Save, Undo
-//! and Redo in the slots that the kit leaves for them, and the one
-//! document tab. Split from `app_bar.rs` (the 400-line law).
+//! and Redo in the slots that the kit leaves for them, plus the document
+//! tabs. Split from `app_bar.rs` (the 400-line law).
 //!
 //! The quick actions draw CamCraft's glyphs from `assets/ui/` (the
 //! ribbon's Save, Undo and Redo PNGs) and run the ribbon's command path.
 //! Provenance: our own host code over SolidCraft's public kit API (used
 //! with the maintainers' permission, decision 655); no vendor material.
 
-use egui::{Button, Color32, CornerRadius, FontId, Image, Pos2, Rect, RichText, Sense, Ui, Vec2};
+use egui::{pos2, Button, Color32, CornerRadius, FontId, Image, Pos2, Rect, RichText, Sense, Ui, Vec2};
+use solidcraft_ui_kit::Menu as KitMenu;
 
 use crate::egui_app::icons::{Icon, IconSet};
 use crate::egui_app::theme::{self, Tokens};
-use crate::state::State;
+use crate::state::{DocumentId, DocumentSummary, State};
 
 use super::cmd::{Cmd, tip_of};
 use super::gates::{disabled_reason, enabled};
@@ -36,6 +37,9 @@ pub(in crate::egui_app) static QUICK: [Quick; 3] = [
 
 /// The document tab's widest box; a longer name is cut.
 const TAB_MAX: f32 = 220.0;
+const TAB_MIN: f32 = 80.0;
+const TAB_GAP: f32 = 4.0;
+const PLUS_WIDTH: f32 = 26.0;
 
 /// Draw each quick action at the centre that the kit gave it. A click runs
 /// `run_direct`, the path of the ribbon cell and the menu row.
@@ -70,18 +74,25 @@ pub(super) fn quick_actions(ui: &mut Ui, state: &mut State, bar: Rect, slots: &[
 }
 
 /// The document's name as its tab shows it: the project file's name, or
-/// "Untitled", with a leading `*` while it has unsaved changes.
+/// "Untitled", with a trailing `•` while it has unsaved changes.
+#[cfg(test)]
 pub(in crate::egui_app) fn document_name(state: &State) -> String {
     let file = state
         .project_path
         .as_ref()
         .and_then(|p| p.file_name())
         .map_or_else(|| "Untitled".to_owned(), |n| n.to_string_lossy().into_owned());
-    if state.history.is_dirty() { format!("*{file}") } else { file }
+    if state.history.is_dirty() {
+        format!("{file} •")
+    } else {
+        file
+    }
 }
 
 /// The tab's close ×: its AccessKit name and its hover text.
 pub(in crate::egui_app) const CLOSE_TAB: &str = "Close document";
+pub(in crate::egui_app) const NEW_TAB: &str = "Start page and new document";
+pub(in crate::egui_app) const MORE_TABS: &str = "More open documents";
 /// The × box, in points.
 const CLOSE_BOX: f32 = 18.0;
 
@@ -102,58 +113,248 @@ pub(super) fn divider(ui: &Ui, at: Pos2, ink: Color32) {
     ui.painter().line_segment([Pos2::new(at.x, at.y - half), Pos2::new(at.x, at.y + half)], egui::Stroke::new(1.0, ink.gamma_multiply(0.3)));
 }
 
-/// The Home button, drawn by the app after the quick actions: it toggles
-/// the Home view (the path of the kit's Home button that it replaces).
-pub(super) fn home_button(ui: &mut Ui, state: &mut State, bar: Rect, x: f32, skin: &theme::AppBar) {
-    let size = solidcraft_ui_kit::app_bar::ITEM_HEIGHT;
-    let rect = Rect::from_center_size(Pos2::new(x, bar.center().y), Vec2::new(size, super::menu_bar::bar_item_h(bar.height())));
-    let resp = ui.interact(rect, ui.scope_id().with("camcraft-app-bar-home"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, crate::egui_app::home::HOME));
-    if resp.hovered() || resp.is_pointer_button_down_on() {
-        ui.painter().rect_filled(rect, CornerRadius::same(solidcraft_ui_kit::app_bar::ITEM_RADIUS), skin.hover);
+/// The × of a tab closes that document through the lifecycle guard.
+pub(in crate::egui_app) fn close_document(state: &mut State, id: DocumentId) {
+    crate::actions::close_document(state, id);
+}
+
+fn tab_label(document: &DocumentSummary) -> String {
+    let mut label = document.name.clone();
+    if document.read_only {
+        label.push_str(" [read only]");
     }
-    let glyph = Rect::from_center_size(rect.center(), Vec2::splat(solidcraft_ui_kit::app_bar::ITEM_ICON_SIZE));
-    solidcraft_ui_kit::icons::paint_ink(ui.painter(), glyph, "home", skin.text);
-    if resp.on_hover_text(crate::egui_app::home::HOME).clicked() {
-        crate::egui_app::home::toggle(state);
+    if document.dirty {
+        label.push_str(" •");
+    }
+    label
+}
+
+fn tab_plan(widths: &[f32], active: usize, available: f32) -> (Vec<usize>, Vec<usize>) {
+    let with_gaps = |count: usize| count.saturating_sub(1) as f32 * TAB_GAP;
+    let all: f32 = widths.iter().sum::<f32>() + with_gaps(widths.len());
+    if all <= available {
+        return ((0..widths.len()).collect(), Vec::new());
+    }
+    let Some(&active_width) = widths.get(active) else {
+        return (Vec::new(), (0..widths.len()).collect());
+    };
+    // The active document always keeps its tab (#8630): it is planned
+    // first, and when even its box does not fit the room the strip draws
+    // it shortened. A neighbour with a shorter name never takes its
+    // place in the strip.
+    let mut shown = vec![active];
+    let mut used = active_width.min(available);
+    for distance in 1..widths.len() {
+        let before = active.checked_sub(distance).filter(|index| *index < widths.len());
+        let after = active
+            .checked_add(distance)
+            .filter(|index| *index < widths.len());
+        for index in [after, before].into_iter().flatten() {
+            if shown.contains(&index) {
+                continue;
+            }
+            let needed = widths[index] + TAB_GAP;
+            if used + needed > available {
+                continue;
+            }
+            shown.push(index);
+            used += needed;
+        }
+    }
+    shown.sort_unstable();
+    let hidden = (0..widths.len()).filter(|index| !shown.contains(index)).collect();
+    (shown, hidden)
+}
+
+fn overflow_tabs(
+    ui: &mut Ui,
+    state: &mut State,
+    documents: &[DocumentSummary],
+    hidden: &[usize],
+    rect: Rect,
+    skin: &theme::AppBar,
+) {
+    let response = ui.interact(rect, ui.scope_id().with("camcraft-document-tab-more"), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, MORE_TABS)
+    });
+    if response.hovered() {
+        ui.painter().rect_filled(rect, CornerRadius::same(4), skin.hover);
+    }
+    let glyph = Rect::from_center_size(
+        rect.center(),
+        Vec2::splat(solidcraft_ui_kit::app_bar::ITEM_ICON_SIZE),
+    );
+    solidcraft_ui_kit::icons::paint_ink(ui.painter(), glyph, "chevron", skin.text);
+    if !response.clicked() && !KitMenu::response_is_open(&response) {
+        return;
+    }
+    let items: Vec<_> = hidden
+        .iter()
+        .filter_map(|index| documents.get(*index).map(|document| (*index, document)))
+        .map(|(index, document)| {
+            solidcraft_ui_kit::Item::action(
+                &index.to_string(),
+                &tab_label(document),
+                "",
+            )
+        })
+        .collect();
+    let out = KitMenu::button_items_output(&response, &items);
+    if let Some(picked) = out.picked
+        && let Ok(index) = picked.id.parse::<usize>()
+        && let Some(document) = documents.get(index)
+    {
+        crate::actions::activate_document(state, document.id);
     }
 }
 
-/// The × of the one tab. With one document per window, closing it is the
-/// New command: a clean document becomes a new empty one, and a document
-/// with unsaved changes first gets the Discard prompt (`hold_if_unsaved`).
-pub(in crate::egui_app) fn close_document(state: &mut State) {
-    run_direct(Cmd::New, state);
-}
-
-/// The one document tab (one project is open at a time) and its ×. The
-/// tab shows the document; the × runs `close_document`.
+/// All open documents and their × controls, plus the `+` that opens Home.
 pub(super) fn doc_tab(ui: &mut Ui, state: &mut State, pal: &Tokens) {
-    let name = document_name(state);
     let skin = theme::app_bar(pal);
-    let galley = ui.painter().layout_no_wrap(name.clone(), FontId::proportional(pal.font_label), skin.text);
-    // The tab takes the room that the menus leave, up to its widest box:
-    // 12 points, the name, 8 points, the ×, 6 points.
-    let width = (galley.size().x + 12.0 + 8.0 + CLOSE_BOX + 6.0).min(TAB_MAX).min(ui.available_width().max(24.0));
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, super::menu_bar::bar_item_h(ui.max_rect().height())), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::same(5), tab_fill(&skin));
-    let cross = Rect::from_center_size(Pos2::new(rect.right() - 6.0 - CLOSE_BOX / 2.0, rect.center().y), Vec2::splat(CLOSE_BOX));
-    let text = Rect::from_min_max(rect.min + Vec2::new(12.0, 0.0), Pos2::new(cross.left() - 8.0, rect.bottom()));
-    let at = Pos2::new(text.left(), rect.center().y - galley.size().y / 2.0);
-    ui.painter().with_clip_rect(text.intersect(ui.clip_rect())).galley(at, galley, skin.text);
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::accesskit::Role::Tab, true, true, &name));
-    let path = state.project_path.as_ref().map_or_else(|| "Not saved yet".to_owned(), |p| p.display().to_string());
-    resp.on_hover_text(path);
-    if rect.width() >= CLOSE_BOX + 18.0 {
-        let x = ui.interact(cross, ui.scope_id().with("camcraft-app-bar-tab-close"), Sense::click());
-        x.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, CLOSE_TAB));
-        if x.hovered() {
+    let bar = ui.max_rect();
+    let documents = state.document_summaries();
+    let font = FontId::proportional(pal.font_label);
+    let widths: Vec<_> = documents
+        .iter()
+        .map(|document| {
+            let text = ui
+                .painter()
+                .layout_no_wrap(tab_label(document), font.clone(), skin.text)
+                .size()
+                .x;
+            (text + 12.0 + 8.0 + CLOSE_BOX + 6.0)
+                .clamp(TAB_MIN, TAB_MAX)
+                .min((bar.width() - PLUS_WIDTH).max(TAB_MIN))
+        })
+        .collect();
+    let active = documents
+        .iter()
+        .position(|document| document.active)
+        .unwrap_or(0);
+    let all = widths.iter().sum::<f32>()
+        + widths.len().saturating_sub(1) as f32 * TAB_GAP;
+    let needs_overflow = all > (bar.width() - PLUS_WIDTH).max(0.0);
+    let overflow_width = if needs_overflow { PLUS_WIDTH } else { 0.0 };
+    let tab_room = (bar.width() - PLUS_WIDTH - overflow_width).max(0.0);
+    let (shown, hidden) = tab_plan(&widths, active, tab_room);
+    let mut left = bar.left();
+    let shown_count = shown.len();
+    for (position, index) in shown.into_iter().enumerate() {
+        let Some(document) = documents.get(index) else {
+            continue;
+        };
+        let width = if shown_count == 1 {
+            widths[index].min(tab_room)
+        } else {
+            widths[index]
+        };
+        let rect = Rect::from_min_size(
+            pos2(left, bar.top()),
+            Vec2::new(width, bar.height()),
+        );
+        left += width;
+        if position + 1 < shown_count {
+            left += TAB_GAP;
+        }
+        let cross = Rect::from_center_size(
+            Pos2::new(rect.right() - 6.0 - CLOSE_BOX / 2.0, rect.center().y),
+            Vec2::splat(CLOSE_BOX),
+        );
+        let body = rect;
+        let response = ui.interact(
+            body,
+            ui.scope_id().with(("camcraft-document-tab", document.id.value())),
+            Sense::click(),
+        );
+        let name = tab_label(document);
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::accesskit::Role::Tab,
+                document.active,
+                true,
+                &name,
+            )
+        });
+        let fill = if document.active {
+            tab_fill(&skin)
+        } else if response.hovered() {
+            skin.hover
+        } else {
+            Color32::TRANSPARENT
+        };
+        ui.painter().rect_filled(rect, CornerRadius::same(5), fill);
+        if width >= 12.0 + 6.0 + CLOSE_BOX + 4.0 {
+            let text = Rect::from_min_max(
+                rect.min + Vec2::new(12.0, 0.0),
+                pos2(cross.left() - 4.0, body.bottom()),
+            );
+            let galley = ui.painter().layout_no_wrap(name, font.clone(), skin.text);
+            let at = Pos2::new(text.left(), rect.center().y - galley.size().y / 2.0);
+            ui.painter()
+                .with_clip_rect(text.intersect(ui.clip_rect()))
+                .galley(at, galley, skin.text);
+        }
+        let path = document.path.as_ref().map_or_else(
+            || "Not saved yet".to_owned(),
+            |path| path.display().to_string(),
+        );
+        let response = response.on_hover_text(path);
+        let close = ui.interact(
+            cross,
+            ui.scope_id().with(("camcraft-document-close", document.id.value())),
+            Sense::click(),
+        );
+        if response.middle_clicked() {
+            close_document(state, document.id);
+        } else if response.clicked() && !close.clicked() {
+            crate::actions::activate_document(state, document.id);
+        }
+        close.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::accesskit::Role::Button,
+                true,
+                CLOSE_TAB,
+            )
+        });
+        if close.hovered() {
             ui.painter().rect_filled(cross, CornerRadius::same(4), skin.hover);
         }
         let glyph = Rect::from_center_size(cross.center(), Vec2::splat(12.0));
         solidcraft_ui_kit::icons::paint_ink(ui.painter(), glyph, "close", skin.text);
-        if x.on_hover_text(CLOSE_TAB).clicked() {
-            close_document(state);
+        if close.on_hover_text(CLOSE_TAB).clicked() {
+            close_document(state, document.id);
         }
+    }
+    if needs_overflow {
+        let rect = Rect::from_min_size(
+            pos2(left, bar.top()),
+            Vec2::new(overflow_width, bar.height()),
+        );
+        overflow_tabs(ui, state, &documents, &hidden, rect, &skin);
+        left += overflow_width;
+    }
+    let plus = Rect::from_min_size(
+        pos2(left, bar.top()),
+        Vec2::new(PLUS_WIDTH, bar.height()),
+    );
+    let response = ui.interact(
+        plus,
+        ui.scope_id().with("camcraft-document-tab-new"),
+        Sense::click(),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, NEW_TAB)
+    });
+    if response.hovered() {
+        ui.painter().rect_filled(plus, CornerRadius::same(4), skin.hover);
+    }
+    let glyph = Rect::from_center_size(plus.center(), Vec2::splat(14.0));
+    solidcraft_ui_kit::icons::paint_ink(ui.painter(), glyph, "plus", skin.text);
+    if response
+        .on_hover_text("Open the Start page to create or open a document")
+        .clicked()
+    {
+        crate::egui_app::home::open(state);
     }
 }

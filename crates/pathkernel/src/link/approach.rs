@@ -62,11 +62,6 @@ pub(super) fn from_air(proof: &mut Proof<'_>, from: &Cut, to: &Cut, a: Point2, b
     None
 }
 
-/// The points that the tool centre walks along `cut`.
-fn path_of(cut: &Cut) -> Vec<Point2> {
-    cut.curve().pts().iter().map(|q| q.at()).collect()
-}
-
 /// True when the straight stretch from `door` (in the air) to `b` (the
 /// start of `to`) is a proved approach:
 /// - each sample is in the air or the edge band (clear of the part zone),
@@ -76,7 +71,8 @@ fn path_of(cut: &Cut) -> Vec<Point2> {
 /// - it crosses no cut made and no link, and touches no planned cut away
 ///   from the ends of the link;
 /// - the disc swept along it, less the swath of `to`, lies outside the
-///   stock (within a tool radius of the air).
+///   stock (within a tool radius of the air). Only the runs of `to` at
+///   the depth of the hop or deeper count as its swath (#4556).
 pub(super) fn approach(proof: &Proof<'_>, to: &Cut, door: Point2, b: Point2) -> bool {
     let (p, r) = (proof.region(), proof.radius());
     let keep = p.keep_out();
@@ -93,11 +89,17 @@ pub(super) fn approach(proof: &Proof<'_>, to: &Cut, door: Point2, b: Point2) -> 
     if proof.crossing(door, b, None).is_err() {
         return false;
     }
+    // Only the runs of `to` at the depth of the hop or deeper take the
+    // stock that the stretch sweeps (#4556).
+    let on = to.runs_at(proof.depth());
+    if on.is_empty() {
+        return false;
+    }
     let Some(outside) = proof.outside.get_or_init(|| p.air().offset(r + AREA_TOL).ok()) else {
         return false;
     };
     let off_curve = Region::sweep(&[vec![door, b]], r)
-        .and_then(|swept| Region::sweep(&[path_of(to)], r + AREA_TOL).and_then(|on| swept.difference(&on)))
+        .and_then(|swept| Region::sweep(&on, r + AREA_TOL).and_then(|on| swept.difference(&on)))
         .and_then(|rest| rest.difference(outside));
     matches!(off_curve, Ok(rest) if rest.is_empty())
 }

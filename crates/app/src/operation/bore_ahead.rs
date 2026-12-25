@@ -1,14 +1,15 @@
-//! A bore that must already be there (#5180, #4990): a tap and a
-//! counterbore's pilot cut nothing in the centre of the hole, so each
+//! A bore that must already be there (#5180, #4990, #7547): a tap, a
+//! boring bar and a counterbore's pilot cut nothing in the centre of the hole, so each
 //! hole they enter is read open down to their lowest point - the raw
 //! stock first (a hole the stock already has is open), then, only where
 //! it stands in the way, the stock the program ahead leaves (the prior
 //! grid #992 reads for a thread mill). The tap's law is [`super::tap_entry`];
-//! the pilot's is [`pilot`] here.
+//! the bar's ([`bar`]) and the pilot's ([`pilot`]) are here.
 //!
 //! Provenance: public handbook practice (the tap-drill hole is made
 //! first; a counterbore's pilot guides in the drilled hole and does not
-//! cut); the prior-grid reading is #992's. Our own code, no vendor
+//! cut; a boring bar is a single-point tool that enlarges a hole made
+//! before it); the prior-grid reading is #992's. Our own code, no vendor
 //! material consulted.
 
 use super::drill_prior::{PriorCell, PriorRead};
@@ -152,7 +153,8 @@ fn lowest(stock: &[Triangle]) -> Option<f64> {
 }
 
 /// The bore laws of a hole cycle's tool: a tap's ([`super::tap_entry`],
-/// when the path `taps`) and a counterbore's pilot ([`pilot`]).
+/// when the path `taps`), a boring bar's ([`bar`], #7547) and a
+/// counterbore's pilot ([`pilot`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn judge(
     holes: &[Hole],
@@ -167,7 +169,63 @@ pub(super) fn judge(
     if taps {
         super::tap_entry::judge(holes, path, tool, stock, prior, revolved, drills)?;
     }
+    bar(holes, path, tool, stock, prior, revolved, drills)?;
     pilot(holes, path, tool, stock, prior, revolved, drills)
+}
+
+/// The radius about the hole's axis that must be air ahead of a boring
+/// bar, mm (#7547). A Bore tool states no smallest bore and no edge
+/// length, so the law reads only what each bar has: no edge on the axis.
+/// [`open_to`] reads the stock's facets over this less [`RIM`] and the
+/// grid over the columns at the axis.
+const BAR_CENTRE: f64 = 2.0 * RIM;
+
+/// Why a boring bar on a hole cycle would enter a hole that is not there,
+/// by name, or `Ok` when the centre of each hole the path enters is air
+/// down to the bar's lowest point (#7547). The bar cuts with the edge at
+/// its wall and has no edge on the hole's axis: a bar into solid stock
+/// would be credited to the rest of the program as a hole no tool cut.
+/// `stock`, `prior` and the `drills` ahead (#7454) are read as [`pilot`]
+/// reads them; an absent stock
+/// is never air. Any tool that is not a boring bar passes.
+#[allow(clippy::too_many_arguments)]
+fn bar(
+    holes: &[Hole],
+    path: &Toolpath,
+    tool: &crate::tools::Tool,
+    stock: Option<&[Triangle]>,
+    prior: &mut PriorCell,
+    revolved: bool,
+    drills: &[DrillAhead],
+) -> Result<(), GenError> {
+    if tool.kind != crate::tools::ToolKind::Bore {
+        return Ok(());
+    }
+    let advice = "a boring bar cuts at its wall and has no edge on the hole's axis - add a drilling operation, \
+                  as deep as the bar's lowest point, before the boring bar";
+    for hole in holes {
+        let Some(low) = lowest_in(path, hole) else { continue };
+        let (x, y) = (hole.xy.x, hole.xy.y);
+        let why = match open_to(hole, BAR_CENTRE, low, stock, prior, revolved, drills) {
+            Ok(()) => continue,
+            Err(Shut::NothingAhead(Some(z))) => format!(
+                "the stock stands at z {z:.3} on its axis, above the bar's lowest point at z {low:.3}, and nothing \
+                 ahead of the boring bar in this setup's program opens it, or the program ahead cannot be read"
+            ),
+            Err(Shut::NothingAhead(None)) => "the setup has no stock to read it from, and nothing ahead of the boring \
+                                              bar in this setup's program opens it, or the program ahead cannot be read"
+                .to_owned(),
+            Err(Shut::Unreadable) => "the stock the program ahead leaves is unreadable there".to_owned(),
+            Err(Shut::Stands(z)) => format!(
+                "the stock the program ahead leaves stands at z {z:.3} on its axis, above the bar's lowest point at z {low:.3}"
+            ),
+        };
+        return Err(GenError::invalid_at(
+            format!("the hole at ({x:.3}, {y:.3}) has no hole ahead of the boring bar: {why} - {advice}"),
+            crate::geometry::Point3::new(x, y, hole.entry_z),
+        ));
+    }
+    Ok(())
 }
 
 /// Why a piloted counterbore's pilot would enter solid stock, by name, or

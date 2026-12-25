@@ -38,8 +38,8 @@ fn the_twisted_flank_imports_at_full_fidelity_and_its_volume() {
         Ok(c) => c,
         Err(e) => panic!("twisted_flank.step must import: {e}"),
     };
-    assert_eq!(cmd.coarse_mm, None, "the model meets the importer's promise");
-    let v = volume(&cmd.mesh);
+    assert_eq!(cmd.coarse_mm(), None, "the model meets the importer's promise");
+    let v = volume(cmd.mesh());
     // The kernel twin's tolerance: 0.8 mm3 in 8000.
     assert!((v - 8000.0).abs() <= 0.8, "volume {v} mm3, want 8000");
     let world = new_world();
@@ -52,7 +52,7 @@ fn the_twisted_flank_imports_at_full_fidelity_and_its_volume() {
 #[test]
 fn the_twisted_flank_with_a_vertex_off_its_curves_is_refused_by_name() {
     match ImportModel::new(&fixture("twisted_flank_off.step")) {
-        Ok(c) => panic!("twisted_flank_off.step must be refused, read {} facets", c.mesh.facets.len()),
+        Ok(c) => panic!("twisted_flank_off.step must be refused, read {} facets", c.mesh().facets.len()),
         Err(e) => {
             let s = format!("{e}");
             // #3767: solidcore fa67b3f5 refuses at its vertex check, which

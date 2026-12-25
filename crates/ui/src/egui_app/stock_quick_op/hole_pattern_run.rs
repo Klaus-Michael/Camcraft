@@ -213,8 +213,12 @@ pub(in crate::egui_app) fn fill_from_sketch(ctx: &egui::Context, state: &mut Sta
 pub(super) fn run(state: &mut State, draft: &HoleDraft, points: Vec<Point2>) {
     let refuse = |state: &mut State, why: String| state.refuse(ErrorScope::Setup, format!("Hole pattern not added: {why}"));
     let kind = HoleKind::ALL.get(draft.kind).copied().unwrap_or(HoleKind::Drill);
-    let Some(top) = hole_pattern_op::default_top(&state.world) else {
-        return refuse(state, "the active setup has no stock to start the holes on - set the stock first".into());
+    let top = match hole_pattern_op::default_top(&state.world) {
+        Ok(z) => z,
+        Err(hole_pattern_op::TopError::NoStock) => {
+            return refuse(state, "the active setup has no stock to start the holes on - set the stock first".into());
+        }
+        Err(hole_pattern_op::TopError::Other(why)) => return refuse(state, why),
     };
     // #6882: the one free-name rule; refused by name when no serial is
     // free, instead of reusing a taken name.

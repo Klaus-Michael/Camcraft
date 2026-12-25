@@ -15,6 +15,8 @@
 //! app::commands::{fixture_plate, accessory, setup_nose},
 //! app::posting (index_swing), app::project (setup nose_to_axis key).
 
+#[path = "common/moved_fixture.rs"]
+mod moved_fixture;
 use camcraft_app::accessory::{Accessory, subplate};
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, GenerateOperation, History, InsertAccessory, InsertPlate, LoadMachine,
@@ -193,6 +195,7 @@ fn the_same_program_clears_on_the_table_and_is_refused_on_the_stack() {
     assert!(swing_lines(&world).is_empty(), "a plate alone raises nothing: {:?}", verification_gate(&world));
     let s = add_subplate(&world, &mut h, SUB_T);
     h.execute(&world, ok(PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0), "place"));
+    moved_fixture::confirm(&world, &mut h, "FLAT");
     // The 39.05 mm stack eats the 20 mm: refused, naming the stack.
     let lines = swing_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
@@ -207,7 +210,8 @@ fn the_same_program_clears_on_the_table_and_is_refused_on_the_stack() {
     assert!(!out.exists());
     // Undo the placement: the subplate stands alone on the T-slots - its
     // own 19.05 mm leaves 5.95 mm over the bar, inside the margin's 5.
-    assert!(h.undo(&world));
+    assert!(h.undo(&world) && h.undo(&world), "the review, then the placement");
+    assert!(verification_gate(&world).iter().all(|p| !p.contains("needs review")), "no review waits, so the swing is judged");
     assert!(swing_lines(&world).is_empty(), "{:?}", verification_gate(&world));
     assert_eq!(rotary_stack::rise(&world, None), Rise::Stack(rotary_stack::Stack { thickness: SUB_T, layers: vec![(s, SUB_T)] }));
 }
@@ -218,6 +222,7 @@ fn a_stack_of_unknown_thickness_is_refused_by_name() {
     let p = plate(&world, &mut h);
     let s = add_subplate(&world, &mut h, SUB_T);
     h.execute(&world, ok(PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0), "place"));
+    moved_fixture::confirm(&world, &mut h, "FLAT");
     assert!(swing_lines(&world).is_empty(), "the short tool clears the stack: {:?}", verification_gate(&world));
     // The plate as an imported plate reads it: its grid, no figures.
     let e = model::find_by_name(&world, &p).expect("plate");

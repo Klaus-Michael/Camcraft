@@ -3,7 +3,8 @@
 //! #3897 (U6): the tool categories stand on the left of the rows
 //! (`categories`), and each Document row starts with a small drawing of
 //! the tool (`thumbs`, cached) and has a Gauge column: the holder's gauge
-//! length plus the stick-out, for a tool in a library holder.
+//! length plus the stick-out, for a tool in a library holder. #7024: the
+//! Holder and Gauge texts and their hovers are in `list_holder`.
 //! #3898 (U7): a third source, "My library", shows the component library
 //! (`components`).
 //! #4335 (U9): one header row (`list_header`) with the source tabs, the
@@ -32,6 +33,8 @@ use super::super::kit_table::revealed;
 
 #[path = "list_sort.rs"]
 mod sort;
+#[path = "list_holder.rs"]
+pub(crate) mod holder;
 
 /// The text when no row matches the search and the category.
 pub(crate) const NO_MATCH: &str = "No tools match the filters.";
@@ -264,7 +267,7 @@ fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
         }
     });
     if let Some(name) = picked.edit {
-        state.open_tool_in_library(&name);
+        super::leave_prompt::open_tool(state, &name);
     }
     if let Some((name, tool)) = picked.add {
         state.pending.push_back(CommandKind::AddCatalogTool { name, tool });
@@ -304,16 +307,24 @@ fn cells(row: &mut TableRow<'_>, r: &ToolRow, source: ToolSource, u: Unit, picke
     row.cell(|ui| text(ui, &compact(t.diameter, u)));
     row.cell(|ui| text(ui, &compact(t.flute_len, u)));
     row.cell(|ui| text(ui, &t.flutes.map_or_else(|| "-".to_owned(), |z| z.to_string())));
-    // #4456: "BT40 ER32 x 70", as the mock-up shows the holder.
-    let holder = match (r.holder.as_deref(), r.gauge) {
-        (Some(h), Some(g)) => format!("{h} x {}", compact(g, u)),
-        (Some(h), None) => h.to_owned(),
-        (None, _) => "-".to_owned(),
-    };
-    row.cell(|ui| text(ui, &holder));
-    row.cell(|ui| {
-        text(ui, &r.gauge.map_or_else(|| "-".to_owned(), |g| compact(g, u)))
-            .on_hover_text("the holder's gauge length plus the stick-out (a tool in a library holder only)")
+    // #7024: a catalog tool states no holder; a document tool says which
+    // holder it has, or that it has none.
+    let held = r.holder.as_ref();
+    row.cell(|ui| match source {
+        ToolSource::Document => {
+            text(ui, &holder::cell(held, u)).on_hover_text(holder::cell_hint(held, t, u));
+        }
+        _ => {
+            text(ui, "-");
+        }
+    });
+    row.cell(|ui| match source {
+        ToolSource::Document => {
+            text(ui, &holder::gauge(held, u)).on_hover_text(holder::gauge_hint(held));
+        }
+        _ => {
+            text(ui, "-").on_hover_text("a catalog tool states no holder");
+        }
     });
     row.cell(|ui| text(ui, &t.cutting.len().to_string()).on_hover_text("the cutting data rows: one for each workpiece material"));
     row.cell(|ui| match source {

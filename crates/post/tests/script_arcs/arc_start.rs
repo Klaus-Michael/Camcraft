@@ -155,7 +155,7 @@ fn standalone_post_blocks_an_omitted_arc_before_writing_nc() {
     assert!(!run().status.success());
     assert_eq!(std::fs::read_to_string(&output).expect("existing output"), "previous output\n");
 
-    let warned = cnc::serialize(&[Record::Warn { text: "ordinary warning".into() }]);
+    let warned = cnc::serialize(&[Record::warn("ordinary warning")]);
     std::fs::write(&input, warned).expect("stream with an ordinary warning");
     let result = run();
     assert!(result.status.success(), "{result:?}");

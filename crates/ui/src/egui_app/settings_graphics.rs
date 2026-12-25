@@ -141,7 +141,10 @@ fn switch_row(ui: &mut Ui, label: &str, value: &mut bool, help: &str) -> bool {
     checkbox(ui, label, value).on_hover_text(help).on_disabled_hover_text(NOT_IN_WIREFRAME).changed()
 }
 
-/// The kit's segments; true when a segment was picked.
+/// The kit's segments; true when a segment was picked. #7695 (review): the
+/// graphics choice rows take the same guarded flag as every other choice
+/// row - the field listed after `..config` wins, so no caller overrides it.
 fn segments(ui: &mut Ui, at: &mut usize, names: &[&str], config: Segments<'_>) -> bool {
-    segments_kit(ui, at, names, Segments { intrinsic: true, compact: true, ..config })
+    let primary = layout::choice_primary(ui, config.enabled.get(*at).copied().unwrap_or(true));
+    segments_kit(ui, at, names, Segments { intrinsic: true, compact: true, primary, ..config })
 }

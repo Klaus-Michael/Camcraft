@@ -150,6 +150,7 @@ fn a_contour_whose_stepdown_spans_the_depth_cuts_one_level() {
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     one_level("2D contour", &contour(&square(0.0, 0.0, 30.0), &p).expect("contour"));
 }
@@ -263,6 +264,7 @@ fn a_staged_face_cuts_no_level_at_top_z_and_a_plain_face_stays_one_pass() {
     let p = FaceParams {
         holes: Default::default(),
         tool_diameter: 6.0,
+        edge_over: [0.0; 2],
         stepover: 4.0,
         clearance_z: 20.0,
         cut_z: BOTTOM,

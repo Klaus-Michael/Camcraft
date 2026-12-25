@@ -34,6 +34,9 @@
 //! Gate map (#3325, `start_exit_shared/offset2d.rs`): covers
 //! app::operation (generate: the 2D Offset arm, pick_kinds), app::mcp
 //! (edit_operation, undo), motion::machining2d (offset_picks).
+//! Gate map (#3325, `start_exit_shared/circular.rs`): covers
+//! app::operation (generate: the Circular arm, pick_kinds), app::mcp
+//! (edit_operation, undo), motion::machining2d (circular_picks).
 //! Gate map (#3327, `start_exit_shared/adaptive2d.rs`): covers
 //! app::operation (generate: the 2D Adaptive arm, pick_kinds),
 //! motion::machining2d (adaptive_pick, adaptive_predrilled, pocket).
@@ -115,8 +118,8 @@ fn chamfer_edit_takes_picks_and_undo_restores_them() {
 #[test]
 fn a_pick_on_a_kind_that_does_not_take_it_names_the_kind_and_the_reason() {
     let mut s = job();
-    // #3325: the Trace takes its picks now (`start_exit_shared/trace.rs`).
-    for (kind, label) in [("2D Pocket", "2D Pocket"), ("Circular", "Circular")] {
+    // #3325: the Trace and the Circular take their picks now (`trace.rs`, `circular.rs`).
+    for (kind, label) in [("2D Pocket", "2D Pocket")] {
         let (err, r) = call(&mut s, "add_operation", json!({ "kind": kind, "tool": "EM-1000-4FL", "name": "Op" }));
         assert!(!err, "{kind}: {r}");
         for (role, what) in [("start", "start point"), ("exit", "exit point")] {
@@ -151,7 +154,7 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
                 assert_eq!(cap, PickCapability::Chain, "{} takes a pick on one of its loops", k.label);
             }
             // #3329, #3325: the descent place and the end of the last pass.
-            OpType::Pocket3D | OpType::Offset2D => assert_eq!(cap, PickCapability::Region, "{} takes a region pick", k.label),
+            OpType::Pocket3D | OpType::Offset2D | OpType::Circular => assert_eq!(cap, PickCapability::Region, "{} takes a region pick", k.label),
             // #3327: the 2D Adaptive takes a start point; its exit is the next slice.
             OpType::Adaptive2D => assert_eq!(cap, PickCapability::RegionStart, "the 2D Adaptive takes a start point only"),
             OpType::WireContour => assert_eq!(cap, PickCapability::Threading, "the wire takes its threading point"),
@@ -309,6 +312,8 @@ mod pocket3d;
 // #3325: the 2D Offset takes a start and an exit pick.
 #[path = "start_exit_shared/offset2d.rs"]
 mod offset2d;
+#[path = "start_exit_shared/circular.rs"]
+mod circular;
 
 // #3327: the 2D Adaptive takes a start pick.
 #[path = "start_exit_shared/adaptive2d.rs"]

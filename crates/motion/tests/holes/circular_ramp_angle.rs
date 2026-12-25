@@ -106,8 +106,12 @@ fn a_ramp_entry_circular_never_descends_steeper_than_its_ramp_angle() {
 }
 
 /// The ramp along the ring is the descent at every level of both rings:
-/// no level is entered by an axial move at all on this hole, which has
-/// room for the ramp on each ring.
+/// unless the ring law lifts the level link, no level is entered by an
+/// axial move at all on this hole. The return between its levels crosses
+/// the inner ring - from the ring's far point, over the centre, to the
+/// next level's outer ring home - so the ring law (#7576) lifts it by
+/// name, and each re-descent then substitutes by #1609's law: axial, at
+/// the plunge feed, named by the entry note.
 #[test]
 fn every_ring_level_of_the_ramp_entry_is_entered_by_the_ramp() {
     for climb in [true, false] {
@@ -117,7 +121,15 @@ fn every_ring_level_of_the_ramp_entry_is_entered_by_the_ramp() {
             .iter()
             .filter(|m| m.kind != MoveKind::Rapid && m.from.z > m.to.z && xy_len(m) <= 1e-9)
             .collect();
-        assert!(axial.is_empty(), "climb {climb}: axial descents {:?}; notes {:?}", axial.iter().map(|m| m.to).collect::<Vec<_>>(), t.notes);
+        if t.notes.iter().any(|n| n.contains("crossed the rings of the hole")) {
+            assert!(!axial.is_empty(), "climb {climb}: the lifted level link re-enters the hole: notes {:?}", t.notes);
+            for m in &axial {
+                assert_eq!(m.feed, Some(PLUNGE), "climb {climb}: the axial re-descent at {:?} is not at the plunge feed", m.to);
+            }
+            assert!(t.notes.iter().any(|n| n.starts_with("entry:")), "climb {climb}: the substitution is named: {:?}", t.notes);
+        } else {
+            assert!(axial.is_empty(), "climb {climb}: axial descents {:?}; notes {:?}", axial.iter().map(|m| m.to).collect::<Vec<_>>(), t.notes);
+        }
     }
 }
 

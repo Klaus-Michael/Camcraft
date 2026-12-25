@@ -112,7 +112,7 @@ fn under_a_traversing_index_the_fixed_clamp_meets_the_tool_and_the_turning_one_d
     // Fixed (a tailstock, the table): judged in the machine frame, where
     // the tool stands upright and slides through it - a hit at the
     // index, with the holder.
-    let fixed = Workholding { turning: &[], fixed: &b, axis: Some(bar_axis()) };
+    let fixed = Workholding { a_turn_short: false, turning: &[], fixed: &b, axis: Some(bar_axis()) , chain: None};
     let w = bands_vs_workholding(&path, &tool(), &fixed, None, 0.01);
     assert_eq!(
         w,
@@ -121,7 +121,7 @@ fn under_a_traversing_index_the_fixed_clamp_meets_the_tool_and_the_turning_one_d
     );
     // Turning with the part (a chuck): judged in the part frame, where
     // the leaning stack points outward past it - clean.
-    let turning = Workholding { turning: &b, fixed: &[], axis: Some(bar_axis()) };
+    let turning = Workholding { a_turn_short: false, turning: &b, fixed: &[], axis: Some(bar_axis()) , chain: None};
     let w = bands_vs_workholding(&path, &tool(), &turning, None, 0.01);
     assert!(w.is_empty(), "a clamp that turns with the part never meets the tool: {w:?}");
     assert!(bands_vs_fixtures(&path, &tool(), &b, None, 0.01).is_empty());

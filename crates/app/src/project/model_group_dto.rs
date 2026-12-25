@@ -64,6 +64,7 @@ fn has_foreign_payload(dto: &EntityDto) -> bool {
         || dto.brep_faces.is_some()
         || dto.modeled_threads.is_some()
         || dto.stock.is_some()
+        || dto.copied_stock
         || dto.raw_stock_only
         || dto.raw_stock_print.is_some()
         || dto.stock_material.is_some()

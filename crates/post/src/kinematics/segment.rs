@@ -366,6 +366,10 @@ impl ChainSolver {
         let clearance = sol.pole_clearance_deg;
         if clearance < lim.pole_cone_deg && sol.turn_delta.abs() > 1e-9 {
             let allows = lim.rate_deg_min[turn];
+            // A feed move with a tip length has the tip time: the turn must fit in it. A move
+            // with no tip length (a pure reorientation) and a rapid have no tip time: their block
+            // time is the rotary bound alone (decision record 3.10), so the post slows them to the
+            // ceiling and they need no more than it. Only an unstated ceiling refuses them.
             let needs = match mv.feed {
                 Some(f) if f > 0.0 && mv.tip_length > 0.0 => sol.turn_delta.abs() / (mv.tip_length / f),
                 _ => 0.0,

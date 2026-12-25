@@ -29,6 +29,14 @@ threadHands = true;  // reads PARAM SpindleDirection (#629): the engine refuses 
 // for the one-spindle-rotation signal) and its taper rule (G32 cuts
 // tapers; at a taper angle up to 45 degrees the lead F is the Z lead).
 continuousThreading = true;
+// Tapered threads (issue #5565, PARAM TaperThread): the same G32 taper
+// rule (section 3.2 above) writes each half-turn of a tapered pass as
+// G32 X(end dia) Z F(lead); the G76 option writes the cycle's taper as
+// the R word of its second block (the radius at the start minus the
+// radius at the end, as public Fanuc-compatible lathe programming
+// references state the G76 and G92 taper word). The engine refuses a
+// tapered thread for a post without this flag.
+taperThreading = true;
 workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (#931)
 workOffsetMax = 6;      // G54..G59; extended offsets not verified for this control (#931)
 // Explain G-code (#1399): what this control's words mean where the mill
@@ -154,13 +162,15 @@ explainBlockMax = 80;
 //  - G76 (user option postOptions.Threading = "G76"; G32 is the
 //    default): the stream's THREAD record becomes the two-block cycle
 //      G76 P(m)(r)(a) Q(dmin) R(d)
-//      G76 X(root dia) Z(end) P(k) Q(first depth) F(lead)
+//      G76 X(root dia) Z(end) [R(taper)] P(k) Q(first depth) F(lead)
 //    m = finishing passes (1 + the record's spring passes), r = pull-out
 //    in tenths of the lead, a = infeed angle (0 radial, 29 30 55 60 80),
 //    dmin / k / first depth radius values in whole microns (0.0001 in
 //    under G20), d the finish allowance in the program's unit; the
 //    explicit passes inside the record are skipped.
-//    A straight external thread only; a record out of range, or thread
+//    An external thread only, straight or tapered (#5565: the second
+//    block then carries R, start radius minus end radius); a record out
+//    of range, or thread
 //    passes with no record, is refused by name - never posted as G32.
 //    The words state the passes the kernel laid and the verdict judged
 //    (issue #417), read as the GSK988TA (Fanuc-compatible) G76 section
@@ -250,6 +260,7 @@ var inThread = false;      // a G76 cycle stands for the passes being skipped
 var threadSeen = false;    // inside a THREAD record's span (cycle or not)
 var chainOn = false;       // the last block written was a G32 of an open chain (#419)
 var chainTip = 0;          // |radius| the chain's plunge stood at
+var threadTaper = 0;       // the open THREAD record's taper, diameter per length (#5565); 0 straight
 var modalR = 0;            // the signed radius the last X word put the tool at
 var spinRev = false;       // PARAM SpindleDirection reverse (#629): this section's spindle runs M04
 var refused = {};          // each refusal counted once per program, by name
@@ -549,7 +560,17 @@ function onParameter(name, value) {
   else if (name === "OriginZ" && has(value)) orgZ = Number(value);
   else if (name === "SurfaceSpeed" && has(value)) sCss = Number(value);
   else if (name === "MaxSpindleSpeed" && has(value)) sMax = Number(value);
-  else if (name === "SpindleDirection") spinRev = String(value || "") === "reverse";
+  else if (name === "SpindleDirection") setDirection(String(value || "") === "reverse");
+}
+
+// #8549: M03 / M04 is written once, as the section opens. A change after
+// that would be lost, so it is refused and the running direction stands.
+function setDirection(rev) {
+  if (sectionOpen && rev !== spinRev) {
+    refuse("spindle direction change to " + (rev ? "M04" : "M03") + " inside an open section - the section's spindle runs " + (spinRev ? "M04" : "M03") + "; state the direction before the section");
+    return;
+  }
+  spinRev = rev;
 }
 
 function onSpindleSpeed() {
@@ -959,6 +980,25 @@ function threadHalfTurn(p) {
     return;
   }
   if (!chainOn) chainTip = Math.abs(modalR);
+  // #5565: a tapered thread's half-turn rides the taper line - its
+  // radius changes by the record's taper over its Z travel, and it is
+  // written G32 X Z F every time (also the first of a pass: like a
+  // straight pass's first G32, it waits for the index). A change that
+  // is not the record's taper is refused by name, never posted.
+  if (threadTaper !== 0) {
+    if (!(Math.abs((rho1 - rho0) - threadTaper / 2 * dz) <= 0.002)) {
+      refuse("thread half-turn whose radius change is not the thread's taper - regenerate the thread");
+      return;
+    }
+    if (!(2 * Math.abs(rho1 - rho0) < dz)) {
+      refuse("tapered thread steeper than 45 degrees - past 45 the control reads F as the X lead and the helix moves");
+      return;
+    }
+    chainOn = true;
+    modalR = modalR < 0 ? -rho1 : rho1;
+    block(["G32", xWord(modalR), zWord(p.Z), "F" + fl(lead)]);
+    return;
+  }
   if (Math.abs(rho0 - rho1) <= EPS) {
     chainOn = true;
     block(["G32", zWord(p.Z), "F" + fl(lead)]);
@@ -1019,8 +1059,10 @@ function g76Why(p, r0, r1) {
   if (!(p.MinorDiameter < p.MajorDiameter)) return "not an external thread (minor diameter at or over the major)";
   if (incr(p.MinimumDepth) < 1 || incr(p.ThreadHeight) < 1 || incr(p.FirstDepth) < 1) return "a depth under the program's least increment";
   if (!(r0 * r1 > 0)) return "start and end stand on different sides of the axis";
-  if (Math.abs(2 * Math.abs(r1) - p.MinorDiameter) > 2 * EPS) return "the end point does not stand on the minor diameter";
-  if (!(Math.abs(r0) > p.MajorDiameter / 2)) return "the start point stands inside the crest";
+  if (Math.abs(2 * Math.abs(r1) - p.MinorDiameter) > 3 * EPS) return "the end point does not stand on the minor diameter"; // #5565: EY, MINOR round apart by 1 um
+  var ti = g76Taper(p);
+  if (ti !== 0 && incr(Math.abs(ti)) < 1) return "a taper of " + p.Taper + " changes the radius by less than the program's least increment over the thread - the R word would state a straight thread; cut it straight, or choose G32 passes";
+  if (!(Math.abs(r0) > p.MajorDiameter / 2 + Math.max(0, ti))) return "the start point stands inside the crest";
   if (!(Math.abs(p.EndZ - p.Z) > EPS)) return "no thread length";
   // The hand (#629): right-hand toward the chuck (-Z) and left-hand away
   // from it turn clockwise seen from +Z - M03; the other two need M04.
@@ -1037,6 +1079,14 @@ function g76Why(p, r0, r1) {
     return "the start point is above material (G76 moves the insert to pass depth at rapid traverse) - start the thread in free air in front of the end face or in a relief groove wider than the insert, regenerate the operation, or choose G32 passes";
   }
   return null;
+}
+
+// The G76 taper word (#5565): the radius at the cycle's start Z minus
+// the radius at its end Z, on the thread line the record states (its
+// diameters stand at the end); 0 for a straight thread (no R written).
+function g76Taper(p) {
+  if (!has(p.Taper) || p.Taper === 0) return 0;
+  return -p.Taper / 2 * Math.abs(p.EndZ - p.Z);
 }
 
 // R from the ROUNDED words (PR #517 review). The control works on the
@@ -1086,6 +1136,7 @@ function g76Allowance(p) {
 // is written here and the passes post as G32.
 function onThreadCycle() {
   threadSeen = true;
+  threadTaper = has(properties.Taper) ? Number(properties.Taper) : 0;
   if (!g76Wanted()) return;
   startPreamble();
   var p = properties;
@@ -1103,10 +1154,11 @@ function onThreadCycle() {
   modalR = r1;
   block(["G00", xWord(r0), zWord(p.Z)]);
   block(["G76", "P" + pad2(m) + pad2(r) + pad2(Math.round(p.InfeedAngle)), "Q" + um(p.MinimumDepth), "R" + incrLen(d)]);
-  block(["G76", xWord(r1), zWord(p.EndZ), "P" + um(p.ThreadHeight), "Q" + um(p.FirstDepth), "F" + fl(p.Lead)]);
+  var ti = g76Taper(p);
+  block(["G76", xWord(r1), zWord(p.EndZ), ti !== 0 ? "R" + fu(ti) : "", "P" + um(p.ThreadHeight), "Q" + um(p.FirstDepth), "F" + fl(p.Lead)]);
   inThread = true;
 }
-function onThreadCycleEnd() { inThread = false; threadSeen = false; }
+function onThreadCycleEnd() { inThread = false; threadSeen = false; threadTaper = 0; }
 
 // ------------------------------------------------------- canned cycles
 // The face cycle is read with the tool seated on its R level on centre

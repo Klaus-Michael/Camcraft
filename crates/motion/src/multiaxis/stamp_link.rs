@@ -192,7 +192,7 @@ pub fn link_swings(
         held = m.axis.or(held);
     }
     let mut linked = Toolpath::new(out);
-    linked.notes = path.notes.clone();
+    path.copy_notes_to(&mut linked);
     if !linked.all_finite() {
         return Err(GenError::Invalid("the swarf link law left the finite horizon".into()));
     }

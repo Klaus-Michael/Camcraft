@@ -43,8 +43,10 @@ tests that behavior. A declaration does not implement controller support.
 | `workOffsetMax` | Highest supported offset number; default 6. A valid declaration is a whole number from 1 to 1000. |
 | `failOnWarning` | `true` refuses the complete program if the engine or the script reports a warning. |
 | `continuousThreading` | Implements chip-break dips as one synchronized chain. The controller manual must support synchronization across consecutive blocks. |
+| `taperThreading` | Reads `TaperThread` and the thread's `Taper` (diameter change per length along the thread) and writes a tapered thread with the control's taper words (`G32 X Z F` passes, or the `R` word of `G76`, on the Fanuc lathe post). Without it, a tapered thread is refused, never posted straight. |
 | `rotariesBeforeTraverse` | `true` says the script turns the rotary axes to each section's pose at the safe Z before the first X/Y traverse. The first-traverse check then reads the work at the operation's own pose. Without it, the check reads every pose that the previous program can leave. A user's own script that declares it gets a note on the path. |
 | `uprightReturn` | `true` says the script retracts to a safe height and turns the rotary axes to zero at the start of each section that follows a tilted section, before its first X/Y traverse. Without it, the engine refuses by name a section that starts with no stated angle after a section that left a rotary axis off zero. |
+| `uprightReturnModel` | The machine model name for which `uprightReturn` holds, for a script that writes a rotary axis on one machine model only, for example `"FluidNC 4-axis"`. On any other machine the engine reads the script as one that does not declare `uprightReturn`. Without it, the declaration holds on every machine. |
 | `traverseAtAxisTop` | `true` says the script, in each section, retracts the tool axis to the top of its travel, stops for the operator's check of the tip height and the X/Y path, makes the first X/Y traverse at that top, and then descends to the programmed start in the column of the start point. At post time the first-traverse check then reads the clearance height against the stock top and against the fixtures in that column only. Without it, the check reads the clearance height against each fixture of the setup. Only a shipped post is taken at this declaration: a user's own script is read without it. The Heidenhain Klartext post sets it. |
 | `manualToolChange` | A list of the manual tool change modes for which the script writes a stop, so that the operator can check each tool change, for example `["manual-retract-top"]`. The modes are those of the machine's `tooling.tool_change`: `manual` and `manual-retract-top`. If the machine states a manual mode that the script does not list, the engine refuses by name, with the post and the machine, before a hook runs. A script that lists a mode can also refuse each machine that its stop sequence was not checked on, because the retract and the stop depend on machine parameters. |
 | `trunnionInverseKinematics` | `true` says the script posts a simultaneous 5-axis section on an AC table-table machine without RTCP (`controller.rtcp: false`). The engine solves each block into machine `X Y Z A C` (B is 0) and gives each feed block its inverse-time feed as `InverseTimeFeed` (min^-1, for G93; null on a rapid and on the first positioning block). `FeedRate` keeps mm/min. The engine refuses by name an arc, a canned cycle, cutter compensation, a probing, threading, torch or jet record, incomplete trunnion geometry, and a solved pose outside the stated linear travel. Without it, the script gets the stream unchanged. |
@@ -58,6 +60,7 @@ tests that behavior. A declaration does not implement controller support.
 | `declaredOptions` | Typed options shown by the host and accepted through CLI, MCP, and scripts. See below. |
 | `wireEdm` | Implements wire sections, including their EDM condition. |
 | `floatingTapping` | Implements explicitly requested floating-holder tapping. It does not change rigid tapping into floating tapping. |
+| `tapChipBreak` | Writes the peck of a chip-break tap (a tap cycle with `Q` above zero) in a cycle that keeps the spindle and the feed synchronized, or refuses it by name. Without it, a chip-break tap is refused. Only the Fanuc post sets it: `Q` on `G84` after `M29 S`, with its **Rigid tap M29 before G84** option on. |
 | `fineBoring` | Implements a fine-boring cycle with its measured lateral shift. |
 | `millSpindleReverse` | Implements M04 for a left-hand-cut milling tool. |
 | `leftHandTapping` | Reads `TapHand left` and writes a left-hand tapping cycle (G74 under M04 on the Haas post). Without it, a left-hand tap is refused. |
@@ -118,12 +121,19 @@ The table describes events, rather than a requirement to call every row.
 | Plasma header and torch | `onPlasma()`, `onTorchOn()`, `onTorchOff()`. |
 | Mark | `onMark()`: one mark at the point where the last motion record ended, under a `PLASMA` header that states `MARK<ms>`. `properties.MarkDwell` is the time in seconds. `properties.MarkHead` is `torch` or `marker`; for `marker`, `machine.markingHead` gives `dx`, `dy` (mm), `on` and `off`, or is `null` when the machine file states no marking head. The engine refuses a `MARK` when the script has no `onMark`, when no header states the dwell, or when the torch is lit. |
 | Plasma THC lock | `onThcOff()` starts the height-control lock before its first motion. `onThcOn()` ends the lock after its last motion. Both hooks take no arguments. |
+| Plasma torch dwell | `onTorchDwell(seconds)`: the lit torch stands still for `seconds` (0.001 to 60) at the point where the last motion record ended - the corner rule's dwell at a sharp corner. The engine refuses a `DWELL` when the script has no `onTorchDwell` or when no torch is lit. |
 | Plasma named signal | `onSignalOn()` starts the signal before its first motion. `onSignalOff()` ends it after its last motion. Both hooks take no arguments; the name is in `properties.Signal`. |
 | Waterjet jet | `onJetOn()` and `onJetOff()`: the jet opens before the next motion record and closes after the previous one, under the section's `WATERJET` header. |
 | Program end | `onClose()` |
 
 Only literal `false` from `onCommand` filters that motion or cycle.
 The engine counts filtered records and shows them in the trace.
+A filtered move does not move the engine position: the next record
+starts at the last point that the program wrote. A filtered cycle
+still starts the next chain at the hole (X, Y, R). A program with a
+filtered record is incomplete. The app refuses it and writes no file;
+the refusal gives the count and each `message()` of the post. The
+`post` tool refuses it also, unless you give `--allow-swallowed`.
 Lifecycle hooks, including probing and torch events, bypass `onCommand`.
 Most hooks can be absent, but the engine refuses missing hooks for
 compensation, protected probing, or torch control when those records occur.
@@ -285,8 +295,9 @@ the text in this table. Read those names to locate the affected setting.
 | `Explain G-code is on` | Disable Explain or implement a supported comment form. Correct an invalid commentMax or explanation table. |
 | `does not declare coolantModes` | Use Flood or a post that reads the requested coolant. A missing machine coolant code also needs correction. |
 | `does not declare afterModes` | Use Continue, select a suitable Between setups mode, or use a post that writes the required stop/home. |
-| `does not declare liveTooling`, `threadHands`, `continuousThreading`, or `millSpindleReverse` | The post cannot express the requested spindle/thread behavior. Select a tested supporting post; do not add a flag alone. |
-| `floatingTapping is not declared` / fine-boring shift or capability | Use a post that implements that cycle. For fine boring, verify the generated lateral shift. |
+| `does not declare liveTooling`, `threadHands`, `continuousThreading`, `taperThreading`, or `millSpindleReverse` | The post cannot express the requested spindle/thread behavior. Select a tested supporting post; do not add a flag alone. |
+| `floatingTapping is not declared` / fine-boring shift or capability | Use a post that implements that cycle. For fine boring, verify the generated lateral shift. The Fanuc post writes `G76` with `Q` only when the machine file states `spindle.orientation: true` and `spindle.fine_bore_shift` (`+X`, `-X`, `+Y` or `-Y`, as the control's parameter No. 5101 sets it) and the operation's shift lies along that direction. |
+| `does not declare tapChipBreak` | Use the Fanuc post with its **Rigid tap M29 before G84** option on, or choose the plain tap cycle. Do not add the flag alone: the control must keep the spindle and the feed synchronized while the tap backs out. |
 | `work offset … is not a work offset number` | Set an integer offset from 1 to 1000, subject to the post's limit. |
 | `does not declare workOffsetIndex` / `expresses work offsets 1-… only` | Select an offset the control/post supports or use a supporting post. |
 | `axisInversion` / `probeAxisInversion` / inverted-axis refusal | Use a post tested for the actual axis configuration. Correct an unsupported machine axis definition. |
@@ -330,7 +341,12 @@ JavaScript diagnostics identify `user.cps` with 1-based source positions.
 
 **This tool does not run the document verification gate.** It writes
 output and returns success even when the engine reports warnings.
-Warnings go to stderr, or to `--log` when supplied. A log is written only
+There is one exception: when `onCommand` filtered a record, the tool
+writes no program and returns failure. `--allow-swallowed` writes the
+incomplete program; a swallowed move still stays at the last written
+point, and a swallowed cycle still starts at the hole.
+Warnings go to stderr, or to `--log` when supplied, also on that
+failure, and the trace is written also. A log is written only
 when warnings exist, so an old log can be stale; use fresh paths for each
 run. Parse, script, option, and file errors return failure.
 The tool writes the program, the log and the trace to a temporary file

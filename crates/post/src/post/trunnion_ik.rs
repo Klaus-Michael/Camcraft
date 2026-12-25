@@ -84,6 +84,17 @@ pub const TIMED_TURNS: &str = "trunnionTimedTurns";
 /// Extra script properties for each returned record (same index).
 pub type Extra = Vec<Option<BTreeMap<String, Value>>>;
 
+/// Whether `script` declares the pass (`trunnionInverseKinematics =
+/// true`): the script's condition of [`apply`], the one the checks read
+/// too (`dialect::runs_trunnion_pass`), so they never disagree with it.
+///
+/// # Errors
+/// A script that cannot evaluate its manifest.
+pub(crate) fn declared(script: &mut Script) -> Result<bool, PostError> {
+    let src = format!("typeof {MANIFEST} !== 'undefined' && {MANIFEST} === true");
+    Ok(is_true(&script.eval_src(&src)?))
+}
+
 /// Run the pass. Returns the records, their extra properties and, for each, the index of the record of `records` it
 /// came from; the last two are empty when the pass does not run.
 pub fn apply(records: Vec<Record>, mch: &Value, script: &mut Script) -> Result<(Vec<Record>, Extra, Vec<usize>), PostError> {
@@ -99,8 +110,7 @@ pub fn apply(records: Vec<Record>, mch: &Value, script: &mut Script) -> Result<(
     if !simultaneous.iter().any(|s| *s) {
         return Ok((records, Vec::new(), Vec::new()));
     }
-    let src = format!("typeof {MANIFEST} !== 'undefined' && {MANIFEST} === true");
-    if !is_true(&script.eval_src(&src)?) {
+    if !declared(script)? {
         return Ok((records, Vec::new(), Vec::new()));
     }
     let machine = machine_of(mch).map_err(PostError::Refused)?;
@@ -127,6 +137,13 @@ pub fn apply(records: Vec<Record>, mch: &Value, script: &mut Script) -> Result<(
         start = end.or(start);
     }
     Ok((out, extra, came))
+}
+
+/// The solver options of the pass. A rapid that turns A or C is
+/// subdivided as a feed is: else the tip leaves the stated line during
+/// the block. The fixture track solves with them too (`kinematics::turning_chain`).
+pub(crate) fn pass_options() -> PathOptions {
+    PathOptions { subdivide_rapids: true, ..PathOptions::default() }
 }
 
 /// Where the machine is when a section starts.
@@ -244,7 +261,10 @@ fn stated_platter(cfg: &AcTrunnionConfig, axis: [f64; 3], abc: [f64; 3]) -> Opti
     Some(cfg.c.zero_offset_deg + cfg.c.sign.unwrap_or(cfg.sign).factor() * phi)
 }
 
-fn same(a: Pose, b: Pose) -> bool {
+/// Whether two part poses (tip, unit axis) are one for the pass: a move
+/// from one to the other is not posted. The fixture track reads it too
+/// (`kinematics::turning_chain`).
+pub(crate) fn same_pose(a: ([f64; 3], [f64; 3]), b: ([f64; 3], [f64; 3])) -> bool {
     let near = |p: [f64; 3], q: [f64; 3], tol: f64| p.iter().zip(q).all(|(x, y)| (x - y).abs() <= tol);
     near(a.0, b.0, 1e-9) && near(a.1, b.1, 1e-12)
 }
@@ -331,7 +351,7 @@ fn section(
         }
         let from = match prev {
             // The first move is kept: it positions the machine for the section.
-            Some(p) if same(p, now) && turn == prev_turn && !path.is_empty() => continue,
+            Some(p) if same_pose(p, now) && turn == prev_turn && !path.is_empty() => continue,
             Some(p) => p,
             None => now,
         };
@@ -352,9 +372,10 @@ fn section(
         prev_turn = turn;
     }
     // A rapid that turns A or C is subdivided as a feed is: else the tip
-    // leaves the stated line during the block.
-    let opts = PathOptions { subdivide_rapids: true, ..PathOptions::default() };
+    // leaves the stated line during the block (`pass_options`, which the
+    // fixture track solves with too).
     // Indexed by the post, a section after a solved one keeps only its winding.
+    let opts = pass_options();
     let solved = match seed {
         Some(w) if index_at_start => solve_path_wound(&cfg, w, &path, &platter, &opts),
         _ => solve_path_platter(&cfg, seed, &path, &platter, &opts),

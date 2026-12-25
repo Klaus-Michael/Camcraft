@@ -51,11 +51,12 @@ pub fn hole_feeds_mut(p: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
     }
 }
 
-/// The cutting feed of a Drill operation, read by reference (the Feeds page asks it every frame).
+/// The feed that a Drill operation posts, read by reference (the Feeds page asks it every frame):
+/// each cycle feeds down at the plunge feed (`camcraft_motion::drilling`); no cycle reads `feed` (#8143).
 #[must_use]
 pub fn hole_feed(p: &OpParams) -> Option<f64> {
     match p {
-        OpParams::Drill { feed, .. } => Some(*feed),
+        OpParams::Drill { plunge_feed, .. } => Some(*plunge_feed),
         _ => None,
     }
 }

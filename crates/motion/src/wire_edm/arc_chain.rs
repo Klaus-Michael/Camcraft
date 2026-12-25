@@ -8,7 +8,7 @@
 
 use std::f64::consts::TAU;
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::sketch_chains::ClosedChain;
 
 use crate::geo2d::{Loop, Point2, Region};

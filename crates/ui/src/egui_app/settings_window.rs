@@ -44,6 +44,8 @@ const DROP_W: f32 = 160.0;
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
+/// #853 Part 2: the interface language row on Appearance.
+pub(crate) const LANGUAGE: &str = "Language";
 /// #4563: the zoom of the whole UI.
 pub(crate) const UI_SCALE: &str = "UI scale";
 /// The Graphics rows (#2958; they were in the Display menu, #2818).
@@ -55,6 +57,8 @@ pub(crate) const BACKEND: &str = "Backend";
 pub(crate) const SAMPLES: &str = "Sample counts";
 /// The Updates row (#2428; it was the Settings dropdown's one row).
 pub(crate) const CHECK_FOR_UPDATES: &str = "Check for updates";
+/// #7552: reopen the project that was open at the last clean quit.
+pub(crate) const REOPEN_LAST_PROJECT: &str = "Reopen the last project at start";
 
 /// One section of the window, in list order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -235,6 +239,7 @@ const PAGES: &[Page<State>] = &[
         s.set_import_tool_holders(true);
         super::settings_moved::set_regenerate_linked(s, false);
         super::settings_planner::set_debug_v2_paths(s, false);
+        super::settings_planner::set_debug_op_graph(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);
@@ -292,7 +297,9 @@ fn appearance(ui: &mut Ui, state: &mut State) {
             layout::name_by_row(ui, r);
         });
     });
+    language_row(ui, state);
     ui_scale_row(ui, state);
+    reopen_last_project_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.settings_pick(cmd);
     }
@@ -301,8 +308,29 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     }
 }
 
+/// #853 Part 2: the interface language, generated from `Lang::ALL`. The
+/// current value is `camcraft_i18n::lang()` (the language in force), so a
+/// `CAMCRAFT_LANG` override is visible here and a pick is a deliberate
+/// pin that wins over the system locale from then on.
+fn language_row(ui: &mut Ui, state: &mut State) {
+    let help = "The language of the interface. Follow the system locale when no language is pinned; CAMCRAFT_LANG overrides it for one run.";
+    row(ui, LANGUAGE, Some(help), |ui| {
+        layout::prop_row_hint(ui, LANGUAGE, help, |ui| {
+            let current = camcraft_i18n::lang();
+            let rows: Vec<(camcraft_i18n::Lang, String, Option<&str>)> =
+                camcraft_i18n::Lang::ALL.into_iter().map(|l| (l, l.native_name().to_owned(), None)).collect();
+            let mut pick = current;
+            let r = layout::kit_choice(ui, "settings-language", &mut pick, &rows, DROP_W);
+            if pick != current {
+                state.settings_pick(CommandKind::SelectLanguage(pick));
+            }
+            layout::name_by_row(ui, r);
+        });
+    });
+}
+
 /// Restore page defaults on Appearance: the Dark theme, no colour-vision
-/// remap and a 100 % UI scale.
+/// remap, a 100 % UI scale and "follow the system locale" for the language.
 fn appearance_defaults(state: &mut State) {
     let d = camcraft_app::prefs::ViewPrefs::default();
     if theme_of(&state.session_prefs) != d.theme {
@@ -313,6 +341,25 @@ fn appearance_defaults(state: &mut State) {
     }
     if state.ui_scale != UiScale::default() {
         state.select_ui_scale(UiScale::default());
+    }
+    // #853 Part 2: the default is "follow the system locale", not English.
+    if state.language.is_some() || state.language_pinned {
+        state.follow_system_language();
+    }
+    if !state.reopen_last_project {
+        state.reopen_last_project = true;
+        state.persist_prefs();
+    }
+}
+
+fn reopen_last_project_row(ui: &mut Ui, state: &mut State) {
+    let mut on = state.reopen_last_project;
+    let changed = solidcraft_ui_kit::checkbox(ui, REOPEN_LAST_PROJECT, &mut on)
+        .on_hover_text("Reopen the project that was open at the last clean quit when starting without a file")
+        .changed();
+    if changed {
+        state.reopen_last_project = on;
+        state.persist_prefs();
     }
 }
 

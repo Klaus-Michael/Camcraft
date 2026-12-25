@@ -1,0 +1,462 @@
+{
+  "control": "mazak-eia-iso",
+  "cycles": [
+    "G71.1",
+    "G72.1",
+    "G75",
+    "G78",
+    "G79"
+  ],
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 16, 19) must not share a block (verified ncfacts claims, mazak-eia-iso p.32).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G02.1",
+          "G03",
+          "G03.1",
+          "G06.1",
+          "G06.2",
+          "G33",
+          "G34"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G22",
+          "G23"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G41.2",
+          "G42",
+          "G42.2"
+        ],
+        [
+          "G43",
+          "G43.4",
+          "G43.5",
+          "G44",
+          "G49"
+        ],
+        [
+          "G71.1",
+          "G72.1",
+          "G73",
+          "G74",
+          "G75",
+          "G76",
+          "G77",
+          "G78",
+          "G79",
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G84.2",
+          "G84.3",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G61.1",
+          "G62",
+          "G63",
+          "G64"
+        ],
+        [
+          "G66",
+          "G66.1",
+          "G67"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G50.1",
+          "G51.1"
+        ]
+      ],
+      "id": "MAZAK-EIA-ISO-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 32
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G17 and G18, or G41 and G42). The control alarms or keeps only one, so the program may run in the wrong mode."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.117): M limit: 3 digits; up to 4 M-codes per block; M limit: M3 x 4 (3 digits, up to 4 per block).",
+      "id": "MAZAK-EIA-ISO-02",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 4,
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 117
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M codes to their own blocks.",
+          "trade_off": "One more block; the commands run one after the other, not together."
+        }
+      ],
+      "why": "The control takes up to four M codes in a block. A fifth one is not accepted."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.121): T limit: only 1 T-code per block.",
+      "id": "MAZAK-EIA-ISO-03",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 121
+      },
+      "suggest": [
+        {
+          "fix": "Keep one T word in the block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The control takes one T word in a block. With two, only one tool is selected, and the wrong tool can be loaded."
+    },
+    {
+      "codes": [
+        "G05",
+        "G07.1",
+        "G40"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.135): G40 same_block: Program G40 alone without other G-codes in the block; G07.1 same_block: must be commanded alone in a single-command block; G05 same_block: must be commanded in a single-command block.",
+      "id": "MAZAK-EIA-ISO-04",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 135
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own before or after it.",
+          "trade_off": "One more block; for G40 the departure move goes in its own block."
+        }
+      ],
+      "why": "Cancelling cutter compensation (G40), cylindrical interpolation (G07.1) and the high-speed mode (G05) are written in a block without other G codes. With another G code in the block the control alarms, or the mode changes at a point you did not mean."
+    },
+    {
+      "codes": [
+        "G31",
+        "G33"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.111): G93 conflicts_with: G31; G93 conflicts_with: G32, G33; G31 in_modal_group: 00; G33 in_modal_group: 01.",
+      "id": "MAZAK-EIA-ISO-05",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 111
+      },
+      "state": "inverse_time",
+      "suggest": [
+        {
+          "fix": "Switch to feed per minute (G94) or per revolution (G95) before the block.",
+          "trade_off": "The feed of the move must be given again in the new mode."
+        }
+      ],
+      "why": "A skip (probing) move G31 or a threading move G33 is not allowed in inverse time feed (G93). The control alarms, or the move runs at a feed that has no meaning for it."
+    },
+    {
+      "codes": [
+        "G31"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.351): G31 conflicts_with: G41, G42.",
+      "id": "MAZAK-EIA-ISO-06",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 351
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the skip move.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A skip (probing) move G31 is not allowed while cutter compensation G41/G42 is on. The control alarms, or the probe moves on an offset path and measures in the wrong place."
+    },
+    {
+      "codes": [
+        "G10",
+        "G45",
+        "G46",
+        "G47",
+        "G48"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.130): G45 conflicts_with: canned-cycle; G46 conflicts_with: canned-cycle; G47 conflicts_with: canned-cycle; G48 conflicts_with: canned-cycle; G10 conflicts_with: canned-cycle.",
+      "id": "MAZAK-EIA-ISO-07",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 130
+      },
+      "state": "canned_cycle",
+      "suggest": [
+        {
+          "fix": "Cancel the cycle with G80 before the block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "Data setting G10 and the tool position offsets G45 to G48 are not allowed while a drilling cycle is active. The control alarms, or the offset is set or applied in the middle of the hole pattern."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G05 needs the word P (verified ncfacts claim, mazak-eia-iso p.378).",
+      "id": "MAZAK-EIA-ISO-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which mode is meant (on or off), so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 378
+      },
+      "triggers": [
+        "G05"
+      ],
+      "why": "G05 switches the high-speed or smoothing mode on or off, and P says which mode. Without P the control does not know the mode and alarms."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "G06.2 needs the word K (verified ncfacts claim, mazak-eia-iso p.76).",
+      "id": "MAZAK-EIA-ISO-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the CAM system that wrote the curve knows its knots, so no fix can be suggested safely; output the curve again with its K words.",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 76
+      },
+      "triggers": [
+        "G06.2"
+      ],
+      "why": "A NURBS block G06.2 needs its knot K. Without K the control cannot build the curve and alarms."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G54.2 needs the word P (verified ncfacts claim, mazak-eia-iso p.393).",
+      "id": "MAZAK-EIA-ISO-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the setup says which dynamic offset is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 393
+      },
+      "triggers": [
+        "G54.2"
+      ],
+      "why": "G54.2 selects a dynamic offset, and P says which one (P0 cancels). Without P the control does not know which origin to use, and the part is cut in the wrong place."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "G35/G37.1 needs the word K (verified ncfacts claim, mazak-eia-iso p.197).",
+      "id": "MAZAK-EIA-ISO-11",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says how many holes the pattern has, so no fix can be suggested safely; add the K word.",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 197
+      },
+      "triggers": [
+        "G35",
+        "G37.1"
+      ],
+      "why": "The hole pattern codes G35 (holes on an angled line) and G37.1 (holes on a grid) take the number of holes from K. Without K the control does not know how many holes to make and alarms."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "G71.1/G72.1 needs the word Q (verified ncfacts claim, mazak-eia-iso p.205).",
+      "id": "MAZAK-EIA-ISO-12",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says how deep the chamfer is, so no fix can be suggested safely; add the Q word.",
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 205
+      },
+      "triggers": [
+        "G71.1",
+        "G72.1"
+      ],
+      "why": "The chamfering cycles G71.1 and G72.1 take their cut depth from Q. Without Q the control alarms."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.27): N limit: N5 (5 unsigned integer digits); N needs_decimal_point: no (decimal invalid; fractional digits ignored).",
+      "id": "MAZAK-EIA-ISO-13",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 0,
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 27
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 99999, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers of at most five digits, without a decimal point. A longer or broken number is not accepted.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.119): S limit: 5 digits (0-99999 rpm) with S5-digit option; otherwise 2 digits; S needs_decimal_point: no (decimal invalid; fractional digits ignored).",
+      "id": "MAZAK-EIA-ISO-14",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 0,
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 119
+      },
+      "suggest": [
+        {
+          "fix": "Write the spindle speed as a whole number without a decimal point (S1200).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The spindle speed is a whole number of at most five digits, without a decimal point. A decimal point is not valid on S, and its fraction is dropped; a longer number is not accepted.",
+      "word": "S"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.121): T limit: 8 digits (0 to 99999999); T needs_decimal_point: no (decimal invalid; fractional digits ignored).",
+      "id": "MAZAK-EIA-ISO-15",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 121
+      },
+      "suggest": [
+        {
+          "fix": "Write the tool number as a whole number without a decimal point.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The tool number is a whole number of at most eight digits, without a decimal point. A decimal point is not valid on T, and its fraction is dropped, so a different tool may be called.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.117): M limit: 3 digits; up to 4 M-codes per block; M needs_decimal_point: no (decimal invalid; fractional digits ignored).",
+      "id": "MAZAK-EIA-ISO-16",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999,
+      "min": 0,
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 117
+      },
+      "suggest": [
+        {
+          "fix": "Use the M code of this machine for the function, with at most three digits.",
+          "sure": false,
+          "trade_off": "The machine's own list of M codes must be checked."
+        }
+      ],
+      "why": "An M code is a whole number of at most three digits, without a decimal point. A longer number is not accepted.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso p.27): D limit: D3 (3 digits); D needs_decimal_point: no (decimal invalid; fractional digits ignored).",
+      "id": "MAZAK-EIA-ISO-17",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999,
+      "min": 0,
+      "source": {
+        "doc": "Mazak-H740PB0041E",
+        "page": 27
+      },
+      "suggest": [
+        {
+          "fix": "Write the offset number as a whole number (D1).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The tool offset number D is a whole number of at most three digits, without a decimal point. A decimal point is not valid on D and its fraction is dropped, so the offset of a different number may be used.",
+      "word": "D"
+    }
+  ],
+  "title": "Mazak MAZATROL MATRIX machining centre, EIA/ISO programs (generated from ncfacts)"
+}

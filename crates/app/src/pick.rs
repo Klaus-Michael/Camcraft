@@ -29,7 +29,10 @@ pub mod names;
 pub mod plane;
 pub mod points;
 pub mod roles;
+mod ray_index;
+pub use ray_index::prepare::prepare_picks;
 pub mod sketch_pick;
+pub mod sided_chain;
 pub mod tilt_face;
 // #6582: each facet's source face, from the STEP or SolidCraft record.
 pub mod source_partition;
@@ -54,6 +57,7 @@ pub use feature_graph::{
     feature_graph_in, feature_graph_shared, feature_graph_shared_in,
 };
 pub use source_partition::{SourcePartition, source_partition};
+pub use sided_chain::{chain_sides, resolve_chain_of};
 pub use feature_pick::{
     FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, Projection, pick_bodies, pick_bodies_of,
     pick_feature,
@@ -64,7 +68,8 @@ pub use feature_sel::{
 };
 pub use mate::{MateDatum, mate_datum};
 pub use names::{
-    feature_name, feature_name_or_kind, feature_names_of, geo_label, label_in_table, name_builds,
+    feature_name, feature_name_on, feature_name_or_kind, feature_name_or_kind_on, feature_names_of,
+    geo_label, geo_label_on, label_in_table, name_builds,
 };
 
 use flecs_ecs::prelude::World;
@@ -133,7 +138,7 @@ pub fn first_hit_f(
         } else {
             &mut best_model
         };
-        for (idx, t) in tris.iter().enumerate() {
+        for (idx, t) in ray_index::facets(&tris, o_local, d_local) {
             let Some(hit_t) = ray_triangle(*t, o_local, d_local) else {
                 continue;
             };

@@ -44,11 +44,13 @@ fn post_tap(post: &Post, feed_um: u64, rpm: &str, units: &str) -> Result<Posted,
     )
     .expect("machine JSON");
     let cycle = post.cycle;
+    // #3482: a tap states no peck here; a peck on a tap is the chip-break tap.
+    let q = if cycle.ends_with("TAP") { 0 } else { 2000 };
     let stream = format!(
         "PARAM WorkOffset G54\nPARAM ClearancePlane 25\nPARAM RetractPlane 5\n\
          TOOL 1 \"6MM TAP\"\nPARAM SpindleSpeed {rpm}\nPARAM OperationName TapPrecision\nSECTION TapPrecision\n\
          Rapid X 0 Y 0 Z 5000\n\
-         CYCLE {cycle} X 0 Y 0 R 2000 Z -10000 Q 2000 P 0 F {feed_um}\n\
+         CYCLE {cycle} X 0 Y 0 R 2000 Z -10000 Q {q} P 0 F {feed_um}\n\
          Rapid X 0 Y 0 Z 2000\nPlunge X 0 Y 0 Z -10000 F {feed_um}\n\
          Rapid X 0 Y 0 Z 2000\nENDSECTION\n"
     );

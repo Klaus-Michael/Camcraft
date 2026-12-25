@@ -35,7 +35,11 @@ fn a_link_the_retract_cylinder_barely_clears_is_refused_by_the_final_proof() {
     let e = refusal(std::slice::from_ref(&g), &fine_cylinder(), &p);
     assert!(e.contains("Rotary Guided: move"), "{e}");
     assert!(e.contains("(a rapid) sweeps the ball"), "{e}");
-    assert!(e.contains("inside its 2.000 mm radius"), "{e}");
+    // The sweep stands about one ball radius off; the drift lifts the
+    // demand past it, and the refusal states both (#7169).
+    assert!(e.contains("the proof demands 2.00"), "{e}");
+    assert!(e.contains("(ball 2.000, axis turn +0.00"), "{e}");
+    assert!(!e.contains("inside its"), "{e}");
     // A retract cylinder past the drift as well: the program plans.
     p.retract = Some(12.03);
     let path = plan(&[g], &fine_cylinder(), &p).expect("a retract past the drift plans");

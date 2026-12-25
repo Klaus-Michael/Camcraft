@@ -8,7 +8,7 @@ use super::super::cut::SimOp;
 use super::*;
 use crate::cl::{Move, MoveKind};
 
-fn side() -> SideTurn {
+pub(super) fn side() -> SideTurn {
     SideTurn::from_matrix(
         [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]],
         [0.0; 3],
@@ -16,7 +16,7 @@ fn side() -> SideTurn {
     .expect("side turn")
 }
 
-fn feed(a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
+pub(super) fn feed(a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
     Move::new(
         MoveKind::Feed,
         Point3::new(a.0, a.1, a.2),
@@ -233,7 +233,7 @@ fn the_broad_phase_reads_what_every_cut_reads() {
                     x < b[0] || x > b[1] || y < b[2] || y > b[3]
                 })
                 .count();
-            let all = h.spans(x, y).expect("every cut");
+            let all = h.spans_among(x, y, None).expect("every cut");
             let k = ix + iy * d.nx;
             match (all.first(), all.last()) {
                 (Some(f), Some(t)) => {

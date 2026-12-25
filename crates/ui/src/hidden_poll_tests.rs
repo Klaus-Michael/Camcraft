@@ -29,17 +29,25 @@ const TOOL: &str = "EM-0400-2FL";
 
 /// Wake as the hidden loop does until the timer stops (at most a minute).
 /// Returns the number of wakes that asked for a next wake.
+///
+/// #8292: `seen` samples the state before each wake, not after it. One
+/// wake polls the workers, lands a finished round and stages the next
+/// round in one call, so a sample after the wake misses every round that
+/// finished before it. The first round is staged before the first wake
+/// exists; on a loaded machine it can land inside that first wake, and a
+/// after-wake sample then sees only the later rounds. A sample before
+/// the poll observes every staged round, finished or not.
 fn run_hidden(state: &mut State, mut seen: impl FnMut(&State)) -> usize {
     let end = Instant::now() + Duration::from_secs(60);
     let mut timed = 0;
     loop {
+        seen(state);
         let now = Instant::now();
         assert!(now < end, "the hidden loop did not end: {}", state.status);
         match wake(state, now) {
             Some(next) => {
                 assert_eq!(next, now + INTERVAL, "the next wake is one interval on");
                 timed += 1;
-                seen(state);
                 std::thread::sleep(Duration::from_millis(5));
             }
             None => return timed,
@@ -94,14 +102,23 @@ fn no_timer_runs_when_no_worker_is_busy() {
 #[test]
 fn a_hidden_import_ends_without_a_frame() {
     let dir = temp_dir("import");
-    let path = dir.join("part.stl");
-    std::fs::write(&path, box_stl(10.0, 10.0, 5.0)).expect("write part");
+    let (part, bracket) = (dir.join("part.stl"), dir.join("bracket.stl"));
+    std::fs::write(&part, box_stl(10.0, 10.0, 5.0)).expect("write part");
+    std::fs::write(&bracket, box_stl(20.0, 8.0, 3.0)).expect("write bracket");
     let mut state = State::new();
-    state.run(CommandKind::ImportFile(path));
-    assert!(state.import_in_progress(), "the import runs on its worker");
+    state.run(CommandKind::ImportFile(part));
+    // #7432's premise, made deterministic: a file this small can land
+    // between `run` and the first wake, which would leave the pin below
+    // with nothing to poll and no timer to count. A second import queued
+    // behind the first keeps a worker busy for the first wake either way,
+    // and pins that a hidden wake starts the queue as well.
+    state.run(CommandKind::ImportFile(bracket));
+    assert!(state.import_in_progress(), "the imports run on their worker");
     let timed = run_hidden(&mut state, |_| {});
-    assert!(timed >= 1, "the timer ran while the import was busy");
-    assert!(model::find_by_name(&state.world, "part").is_some(), "imported: {}", state.status);
+    assert!(timed >= 1, "the timer ran while an import was busy");
+    for name in ["part", "bracket"] {
+        assert!(model::find_by_name(&state.world, name).is_some(), "{name} imported: {}", state.status);
+    }
     assert!(!busy(&state));
     assert_eq!(wake(&mut state, Instant::now()), None, "the timer stopped with the work");
     let _ = std::fs::remove_dir_all(&dir);

@@ -66,6 +66,7 @@ fn params(asks: bool) -> ContourParams {
         },
         picks: PathPicks::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

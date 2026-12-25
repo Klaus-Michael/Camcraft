@@ -6,8 +6,18 @@ use super::drill_prior::PriorCell;
 use super::{GenError, Loop, Point2, Region, Triangle, Z_TOL};
 use crate::cl::Toolpath;
 use crate::stock_sim::Columns;
+mod level_stock;
+pub(super) use level_stock::LevelStock;
+pub use level_stock::AIR_PASS_NOTE;
 #[cfg(test)]
 use crate::stock_sim::Dexel;
+
+// #6549: the stock top of a staged Face, read over its final path.
+mod face_top;
+pub(super) use face_top::{face_seed, settle as settle_face_top};
+// #8152: the floors the cuts ahead cleared, read when the grid refuses a staged Face.
+mod face_floor;
+pub(super) use face_floor::Floors;
 
 /// Stored in existing path notes, not a new persisted verifier variant. This is
 /// advisory: the move-level collision laws still decide whether posting is safe.
@@ -164,29 +174,6 @@ pub(super) fn contour_reach(region: &Region, inside: bool, tool_d: f64) -> Regio
         .ok()
         .filter(|band| !band.is_empty())
         .unwrap_or_else(|| region.clone())
-}
-
-/// #7276: where a Contour that rides chains travels (open runs, sketch
-/// chains, an open boundary's tool-centre run), for [`remaining`]: each
-/// chain swept by `reach` on both sides, so a sided pass reads no less
-/// than its own band (a higher reading, never a lower one). A closed chain
-/// is walked back to its start. `None` when no sweep can be built: the
-/// generator then keeps the declared top.
-pub(super) fn chains_reach<'a>(chains: impl IntoIterator<Item = (&'a [Point2], bool)>, reach: f64) -> Option<Region> {
-    let paths: Vec<Vec<Point2>> = chains
-        .into_iter()
-        .filter_map(|(pts, closed)| {
-            let mut path = pts.to_vec();
-            if closed {
-                path.push(*pts.first()?);
-            }
-            (!path.is_empty()).then_some(path)
-        })
-        .collect();
-    if paths.is_empty() {
-        return None;
-    }
-    Region::sweep(&paths, reach).ok().filter(|r| !r.is_empty())
 }
 
 /// The note a 2D ladder carries when its first descent fed through the

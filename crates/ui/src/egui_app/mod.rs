@@ -39,11 +39,9 @@ mod pick_button;
 mod gcode_highlight;
 mod gcode_view;
 mod debug_info;
-// #1696: the Report door - the window that fills GitHub's new-issue form
-// in, and the screenshot it puts on the clipboard.
-mod report;
-// #2744: the shared report names each path by its last component only.
-mod report_scrub;
+pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
+mod report; // #1696: the Report door - the new-issue form window and its screenshot.
+mod report_scrub; // #2744: the shared report names each path by its last component only.
 mod status_alert;
 mod stock_info;
 mod browser_open;
@@ -80,11 +78,11 @@ mod op_source;
 mod stock_axis_rows;
 // pub: M13.4's ColorVision layer - the viewport, the traced stock and
 // the overlay lines read the palette; `cvd` is its maths.
-pub mod colorvision;
+pub mod colorvision; mod colorvision_ground;
 pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;
-mod post_dialog_tabs;
+pub(crate) mod post_dialog_tabs;
 pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_options;
 mod post_pick;
@@ -99,9 +97,9 @@ mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
+pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
 mod finish3d_boundary_row;
-// #1531: the 3D Finish Waterline's stepdown row.
-mod finish3d_stepdown_row;
+mod finish3d_stepdown_row; // #1531: the 3D Finish Waterline's stepdown row.
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
 // pub(crate): `State::machine_editor` names its draft type (M3.3 C).
@@ -132,16 +130,15 @@ mod spindle_row;
 pub(crate) mod approach_page;
 mod lead_page;
 mod offset_pick_rows;
-mod start_exit_rows;
-// #6098: the Geometry tab's Pick holes row.
-mod hole_pick_row;
+mod start_exit_rows; mod face_start_rows;
+mod hole_pick_row; // #6098: the Geometry tab's Pick holes row.
 mod turning_start_exit_rows;
 mod predrilled_page;
 pub(crate) mod op_tabs;
 mod painted;
 mod sim_steps;
 // #5506: the Simulate playback card at the bottom of the view.
-mod playback_card;
+pub(crate) mod playback_card;
 pub(crate) mod tree_state;
 mod pages;
 // #739: the WCS page, split out of pages.rs.
@@ -222,8 +219,7 @@ mod setup_align_pick;
 pub(crate) use setup_align_pick::align_text;
 // #330: the Setups page's lay-on-a-plane row.
 mod model_align_row;
-// #6918: the Tilted plane group's Pick a face row.
-mod tilt_pick_row;
+mod tilt_pick_row; // #6918: the Tilted plane group's Pick a face row.
 mod setup_plane_pick;
 mod setup_axis_pick;
 mod setup_orient_pick;
@@ -284,6 +280,8 @@ mod mill2d_page;
 mod contour_finish_rows;
 // #1815: 2D Pocket's "Rest machining" group on the Passes tab.
 mod rest_pocket_page;
+// #2884: 2D Adaptive's "Rest machining" group on the Passes tab.
+mod rest_adaptive_page;
 mod mill3d_page;
 mod multiaxis_page;
 mod multiaxis_deburr_page;
@@ -295,8 +293,8 @@ mod params_page;
 mod rotary_page;
 // #6463: Rotary Guided's fields (multiaxis_page.rs is at the line law).
 mod rotary_guided_page;
-// #7342: Rotary Flow's lean or shift, one or the other.
-mod rotary_flow_lean;
+// #8249: the rotary ball kinds' one "keep the cut off the tool's tip" choice.
+mod off_tip;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
@@ -392,145 +390,29 @@ mod world_verts;
 mod tests;
 #[cfg(test)]
 pub(crate) mod test_harness;
+// #6203: the egui_app test suites' registry, split out of this file.
 #[cfg(test)]
-mod heights_tests;
-#[cfg(test)]
-mod radial_rows_tests;
-#[cfg(test)]
-mod fixture_tests;
-#[cfg(test)]
-mod fixture_ux_tests;
-#[cfg(test)]
-mod locate_tests;
-#[cfg(test)]
-mod fixture_library_tests;
-#[cfg(test)]
-mod escape_tests;
-#[cfg(test)]
-mod fixture_vise_tests;
-#[cfg(test)]
-mod fixture_vise_stock_tests;
-#[cfg(test)]
-mod fixture_self_centering_tests;
-#[cfg(test)]
-mod fixture_plate_tests;
-#[cfg(test)]
-mod fixture_modvise_tests;
-#[cfg(test)]
-mod fixture_accessory_tests;
-#[cfg(test)]
-mod fixture_profile_tests;
-#[cfg(test)]
-mod footer_tests;
+mod suites;
+// #6203: suites whose helpers other suites name as egui_app::<suite> stay here.
 #[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
-mod boundary_offset_tests;
-#[cfg(test)]
-mod field_focus_tests;
-#[cfg(test)]
-mod coolant_tests;
-#[cfg(test)]
-mod thread_hand_tests;
-#[cfg(test)]
-mod part_kerf_tests;
-#[cfg(test)]
-mod thread_mill_page_tests;
-#[cfg(test)]
-mod slot_pick_page_tests;
-#[cfg(test)]
-mod slot_manual_tests;
-#[cfg(test)]
-mod after_op_tests;
-#[cfg(test)]
-mod program_info_tests;
-#[cfg(test)]
-mod post_dialog_tests;
+mod fixture_plate_tests;
 #[cfg(test)]
 mod post_dialog_keys_tests;
 #[cfg(test)]
-mod post_dialog_overflow_tests;
-#[cfg(test)]
-mod setup_post_gap_tests;
-#[cfg(test)]
-mod colorvision_tests;
-#[cfg(test)]
-mod viewport_ground_tests;
-#[cfg(test)]
-mod tree_ink_tests;
-#[cfg(test)]
-mod pin_tests;
-#[cfg(test)]
-mod ribbon_icon_tests;
-#[cfg(test)]
-mod plasma_ribbon_tests;
-#[cfg(test)]
-mod waterjet_ribbon_tests;
-#[cfg(test)]
-mod sheet_leads_page_tests;
-#[cfg(test)]
-mod sheet_leads_jet_tests;
-#[cfg(test)]
-mod sheet_tabs_page_tests;
-#[cfg(test)]
-mod sheet_tabs_offset_tests;
-#[cfg(test)]
-mod plasma_rules_page_tests;
-#[cfg(test)]
-mod machine_mode_tests;
-#[cfg(test)]
-mod debug_info_tests;
-#[cfg(test)]
-mod report_tests;
-#[cfg(test)]
-mod gpu_test_lock;
-#[cfg(test)]
-mod fresh_op_tests;
-#[cfg(test)]
-mod tool_number_tests;
-#[cfg(test)]
-mod setup_wcs_tests;
-#[cfg(test)]
-mod wcs_page_tests;
-#[cfg(test)]
-mod wcs_circle_tests;
-#[cfg(test)]
-mod wcs_flip_tests;
-#[cfg(test)]
-mod wcs_part_point_tests;
-#[cfg(test)]
-mod wcs_align_guard_tests;
-#[cfg(test)]
-mod setup_align_tests;
-#[cfg(test)]
-mod setup_relative_tests;
-mod setup_stock_pick;
-#[cfg(test)]
-mod setup_stock_tests;
-#[cfg(test)]
-mod incoming_view_tests;
-#[cfg(test)]
-mod setup_plane_tests;
-#[cfg(test)]
-mod setup_axis_tests;
-#[cfg(test)]
-mod setup_points_tests;
-#[cfg(test)]
-mod wcs_pick_tests;
-#[cfg(test)]
-mod wcs_pick_click_tests;
-#[cfg(test)]
-mod ball_corner_tests;
-#[cfg(test)]
-mod gate_route_tests;
-#[cfg(test)]
-mod sinker_pass_tests;
-#[cfg(test)]
 mod sinker_machine_tests;
 #[cfg(test)]
-mod rest_pocket_tests;
+mod heights_tests;
 #[cfg(test)]
-mod predrilled_page_tests;
+mod field_focus_tests;
+#[cfg(test)]
+mod thread_hand_tests;
+#[cfg(test)]
+mod gpu_test_lock;
+mod setup_stock_pick;
+#[cfg(test)]
+mod rest_pocket_tests;
 
 mod entry;
 pub use entry::run;

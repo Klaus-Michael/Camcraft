@@ -93,8 +93,8 @@ fn setting_another_offset_stops_when_either_is_rotated() {
         let want = guard(903, "[[#5230 NE 0] OR [#5250 NE 0]]", "G54 OR G55", DEBUG_XY_MM, "G10 L20 P2 X[#5420-#190] Y[#5421-#191]");
         assert!(prog.contains(&want), "{name}:\n{prog}");
         let prog = post(cps, &options, "probe_t7_bore_g59.cnc");
-        // #6143: the Tormach post also reports a bore's diameter errors in the same guard.
-        let debug = if name == "tormach" { format!("{DEBUG_XY_MM}{DEBUG_DIA_XY_MM}") } else { DEBUG_XY_MM.to_string() };
+        // #6143, #6669: both posts also report a bore's diameter errors in the same guard.
+        let debug = format!("{DEBUG_XY_MM}{DEBUG_DIA_XY_MM}");
         let want = guard(903, "[[#5230 NE 0] OR [#5330 NE 0]]", "G54 OR G59", &debug, "G10 L20 P6 X[#5420-#190] Y[#5421-#191]");
         assert!(prog.contains(&want), "{name}:\n{prog}");
     }

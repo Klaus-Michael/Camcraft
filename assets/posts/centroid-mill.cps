@@ -37,16 +37,12 @@ declaredOptions = {
     title: "Sequence numbers",
     group: "Format",
     description: "Where to emit optional N-word line numbers",
-    choices: [
-      { id: "off", title: "Off" },
-      { id: "every-block", title: "Every block" },
-      { id: "tool-change", title: "On tool change" },
-      { id: "op-start", title: "On operation start" },
-    ],
+    choices: [{ id: "off", title: "Off" }, { id: "every-block", title: "Every block" }, { id: "tool-change", title: "On tool change" }, { id: "op-start", title: "On operation start" }],
     default: "off",
   },
   sequenceNumberStart: { type: "integer", title: "First sequence number", group: "Format", description: "Starting N number", min: 1, max: 999999, default: 10 },
   sequenceNumberIncrement: { type: "integer", title: "Sequence number increment", group: "Format", description: "Step between sequence numbers", min: 1, max: 10000, default: 10 },
+  trailingZeroes: { type: "boolean", title: "Trailing zeroes", group: "Format", description: "Write every decimal place (X8.000 in G21, X1.0000 in G20; F 1/2 and dwell 2 places) instead of X8.", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R instead of I/J/K on non-full-circle arcs (full circles with R are refused)", default: false },
   cycleRetract: {
     type: "enum",
@@ -75,7 +71,7 @@ declaredOptions = {
 
 // ---------------------------------------------------------------- state
 var EPS = 1e-6;
-var inch = false;
+var inch = false, padZeroes = false;
 var seqNo = 10;
 var seqStep = 10;
 var seqMode = "off";
@@ -113,6 +109,7 @@ var orgX = 0, orgY = 0, orgZ = 0;
 var smoothTol = 0;
 var smoothMode = "";
 var smoothNoted = false;
+var smoothActive = false;  // #8273: this section wrote G64 ON
 var wcsFlip = "";
 var homedAt = -1;
 var tiltRefused = false;
@@ -139,9 +136,12 @@ function writeComment(s) {
 function onComment(s) { writeComment(s); }
 
 // Decimal point rule (Mill-Operator p. 267): every length, cycle Q/P/L, and F word carries a decimal point.
+// Trailing zeroes (#8274, option off by default): the manual's own examples use both forms, X2 and
+// X2.0 (Mill-Operator v4.20 sec. 12.2 "G01 X2 Y3 Z4", sec. 12.3 "G02 X2.0 Y1.0 I-1.0 J0.0 Z0.0").
 function scale(v) { return inch ? Number(v) / 25.4 : Number(v); }
 function dec(v, dp) {
   var s = formatUnit(v, dp);
+  if (padZeroes) s = Number(s).toFixed(dp);
   if (s.indexOf(".") < 0) s += ".";
   return s;
 }
@@ -291,6 +291,7 @@ function onOpen() {
   seqMode = String(opt("showSequenceNumbers", "off"));
   seqNo = Number(opt("sequenceNumberStart", 10)) || 10;
   seqStep = Number(opt("sequenceNumberIncrement", 10)) || 10;
+  padZeroes = Boolean(opt("trailingZeroes", false));
 
   if (typeof program !== "undefined" && program && program.numbered) {
     var num = Math.round(Number(program.number));
@@ -368,10 +369,6 @@ function startPreamble() {
   if (coolantOp) writeComment(coolantOp);
   if (wcsFlip) writeComment("WCS FLIP " + wcsFlip);
   if (!checkWcs()) return;
-  if (smoothTol > 0 && !smoothNoted) {
-    smoothNoted = true;
-    writeComment("SMOOTHING " + (smoothMode ? smoothMode.toUpperCase() + " " : "") + flen(smoothTol) + (inch ? " IN" : " MM") + " (SET G64 PRESET AT CONTROL)");
-  }
   var probeStop = spindleWait && !(sRpm > 0);
   var needTool = toolWait && tNo > 0 && tNo !== loadedTool;
   if (needTool) {
@@ -425,6 +422,28 @@ function startPreamble() {
   }
 }
 
+// #8273: per-operation smoothing (#616), only when the stream asks
+// (PARAM Smoothing). CNC12 Mill Operator's Manual v4.20, section 12.23:
+// G64 ON and G64 OFF switch smoothing for the job and change no
+// parameter; G64 ON P1..P99 loads a preset into P220-P231, which stays
+// after the job - never written. The deviation is the control's own
+// setting, so the asked one is stated in a comment, not enforced.
+// Written before the section's first G01/G02/G03 with the spindle on, not
+// at its preamble: a section that turns into a canned cycle (drill, tap,
+// bore) or a spindle-stopped probe never gets G64 ON (Centroid smoothing
+// manual: no smoothing for drilling, tapping, thread milling).
+function smoothOn() {
+  if (!(smoothTol > 0) || smoothNoted) return;
+  smoothNoted = true;
+  writeComment("SMOOTHING " + (smoothMode ? smoothMode.toUpperCase() + " " : "") + flen(smoothTol) + (inch ? " IN" : " MM") + " ASKED - G64 ON USES THE CONTROL TOLERANCE");
+  block(["G64", "ON"]);
+  smoothActive = true;
+}
+function smoothOff() {
+  if (smoothActive) block(["G64", "OFF"]);
+  smoothActive = false;
+}
+
 function endPreamble() {
   if (inCycle) {
     block(["G80"]);
@@ -437,6 +456,7 @@ function endPreamble() {
     compG = "";
     compD = "";
   }
+  smoothOff();
   if (sectionOpen) {
     var ask = String(afterAsk || "").toLowerCase().replace(/[\s_]+/g, "-");
     if (ask === "optional-stop" || ask === "stop" || ask === "home") {
@@ -578,6 +598,7 @@ function onLinear() {
     refuse("linear move has no positive feed rate");
     return;
   }
+  smoothOn();
   var words = ["G01"];
   if (compG) { words.push(compG); if (compD) words.push(compD); compOn = (compG !== "G40"); compG = ""; compD = ""; }
   words.push(wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ));
@@ -605,6 +626,7 @@ function onCircular() {
     refuse("circular move has no positive feed rate");
     return;
   }
+  smoothOn();
   var plane = p.CircularPlane || "XY";
   var planeG = plane === "XZ" ? "G18" : (plane === "YZ" ? "G19" : "G17");
   restorePlane(planeG);
@@ -679,6 +701,8 @@ function onCycle() {
   var p = properties;
   if (checkRotary(p)) return;
   if (!checkSpindleRunning("canned cycle")) return;
+  smoothOff();          // #8273: no smoothing in a canned cycle section
+  smoothNoted = true;
 
   var type = String(p.CycleType || "");
   var dwell = has(p.P) && Number(p.P) > 0 ? Number(p.P) : 0;

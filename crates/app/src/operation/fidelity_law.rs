@@ -57,7 +57,8 @@
 //!   of a smooth face bends more between neighbours and can be read as
 //!   a crease the ride then breaks - a cut no verify law speaks to.
 //!   Judging them needs a stated ride accuracy, a new promise, not a
-//!   tightened one (#1053's decision file).
+//!   tightened one (#1053's decision file). The one exception is #6594's:
+//!   a 2D chamfer or a trace that `exact_ride` proves on the exact STEP edges.
 
 use super::material::GOUGE_TOL;
 use super::probe_op::STYLUS_SLACK;

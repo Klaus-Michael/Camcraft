@@ -104,6 +104,7 @@ fn read(v: &Value) -> (Option<UrdfSpec>, Refusals) {
     for id in bodies {
         out.push((BLOCK.to_owned(), format!("part {id} states body: a file states urdf or a body for each part, not the two")));
     }
+    // A bad unit is refused by `parse_mch` and `parse_mch_tree` (#8342); here it reads as mm.
     let f = mm_factor(v.pointer("/kinematics/default/units")).unwrap_or(1.0);
     let file = file(block.get("file"), &mut out);
     let joints = joints(block.get("joints"), &parts, f, &mut out);

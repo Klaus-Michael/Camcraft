@@ -4,7 +4,7 @@ use camcraft_app::commands::{AddTool, CommandError, HolderPick};
 use camcraft_app::holder_library::HolderRef;
 use camcraft_app::model::ToolAttachment;
 use camcraft_app::tools::{Tool, WorkMaterial};
-use camcraft_app::{cutting, cutting_rows, model};
+use camcraft_app::{cutting_rows, model};
 
 use super::{ErrorScope, State, ToolUi, UiTarget};
 
@@ -69,7 +69,7 @@ impl SourceSnapshot {
             attachment,
             || model::tool_of(world, &entity).as_ref() == Some(&self.tool),
             || crate::machine_modes::tool_kind_offered(world, self.tool.kind),
-            cutting::material_of(world),
+            camcraft_app::stock_material::in_force(world, camcraft_app::setup::active(world).as_deref()),
         )
     }
 
@@ -109,7 +109,7 @@ impl SourceSnapshot {
         }
         if cutting_rows::seeded_for(&self.tool, material).is_some() {
             return Some(
-                "The document material would change the copy’s running speeds or feeds. Use Duplicate to keep them.",
+                "The material in force would change the copy’s running speeds or feeds. Use Duplicate to keep them.",
             );
         }
         None
@@ -145,7 +145,7 @@ impl ReviewInput {
         )?;
         if self.copy_source.is_some() && command.definition() != &tool {
             return Err(CommandError::Needs(
-                "The document material would change the draft’s running speeds or feeds. Set them to match the active cutting data, or use Duplicate to keep the source.".into(),
+                "The material in force would change the draft’s running speeds or feeds. Set them to match the active cutting data, or use Duplicate to keep the source.".into(),
             ));
         }
         Ok(command)

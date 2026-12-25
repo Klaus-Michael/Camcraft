@@ -56,7 +56,7 @@ fn plate() -> (Vec<Loop>, Region) {
 
 fn picks(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> PathPicks {
     let one = |p: Option<(f64, f64)>| p.map(|(x, y)| PathPick::xy(Point2::new(x, y))).into_iter().collect();
-    PathPicks { start: one(start), exit: one(exit) }
+    PathPicks { start: one(start), exit: one(exit), tabs: Vec::new() }
 }
 
 fn cut(p: &PlasmaParams, k: &PathPicks) -> Result<Toolpath, String> {

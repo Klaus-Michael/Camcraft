@@ -70,6 +70,7 @@ mod route;
 mod slit;
 mod spiral;
 mod star;
+mod thin;
 mod tidy;
 mod troch_plan;
 mod trochoid;
@@ -89,6 +90,7 @@ pub(crate) use air_rings::plan_from_air;
 pub(crate) use lift_link::Return;
 pub(crate) use loops::boundary_dist;
 pub(crate) use medial::{Spine, spine as medial_spine};
+pub(crate) use thin::{THIN_PLAN_NOTE_PREFIX, ThinOutcome, ThinWallPolicy, plan_thin_aware};
 /// The plan's chord sagitta (`morph`): the finest tessellation the
 /// pocket family posts, which `quality` walks arcs at.
 pub(crate) use morph::SAG as PLAN_SAG;
@@ -165,6 +167,9 @@ pub(crate) struct AdaptivePlan {
     /// Per pass: reached from the last by a microlift return (`lift`)
     /// rather than the ladder's own pass link (empty: none is).
     pub joins: Vec<Option<Return>>,
+    /// Optional per-pass feed multiplier in `(0, 1]` (empty = 1.0 on all passes),
+    /// reduced near thin walls or compliant sections.
+    pub feed_scales: Vec<f64>,
     pub notes: Vec<String>,
     /// Stock the plan leaves standing in the reach (mm^2, planner grid).
     pub rest: f64,

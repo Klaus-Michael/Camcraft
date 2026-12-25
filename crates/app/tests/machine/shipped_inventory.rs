@@ -44,7 +44,9 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("LinuxCNC 4-axis", Kind::Mill),
         ("Mikron WF3 DCM (LinuxCNC)", Kind::Mill),
         ("Grbl 3-axis", Kind::Mill),
+        ("Grbl 4-axis", Kind::Mill),
         ("3040 router (FluidNC)", Kind::Mill),
+        ("FluidNC 4-axis", Kind::Mill),
         ("Tormach 24R", Kind::Mill),
         ("Tormach xsTECH Pro", Kind::Mill),
         ("Tormach xsTECH", Kind::Mill),
@@ -84,10 +86,14 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("Sodick AQ600L", Kind::WireEdm),
         ("AGIECUT Classic 2S (template)", Kind::WireEdm),
         ("G-EDM Wire EDM (template)", Kind::WireEdm),
+        // #7518: X Y U V, no strokes (no manual gives them).
+        ("Brother HS-70A", Kind::WireEdm),
         // #1970: the example XYZAC trunnion - A and C tilt and turn the work: a mill.
         ("AC trunnion 5-axis (Mach4, example)", Kind::Mill),
         // #4081: the Grbl laser template - X and Y only, declared laser.
         ("Grbl laser cutter (template)", Kind::Laser),
+        // #7522: a horizontal A swivel carrying a B table - both turn the work: a mill.
+        ("Horizontal 5-axis A/B (G550-style, MMS2)", Kind::Mill),
     ];
     assert_eq!(camcraft_app::posting::shipped_machines().expect("the shipped machines read").len(), expectations.len(), "the pane offers what the tests pin");
     for ((name, text), (want_name, want_kind)) in camcraft_app::posting::shipped_machines().expect("the shipped machines read").iter().zip(expectations) {

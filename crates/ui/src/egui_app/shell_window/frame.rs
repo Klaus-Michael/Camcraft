@@ -37,7 +37,7 @@ impl Shell {
         // Commands the panels queued last frame land before the scene is
         // collected, so this frame draws what the user's click did.
         self.take_eye();
-        self.state.drain_actions();
+        self.state.drain_frame_actions();
         let title = self.state.window_title();
         if title != self.window_title {
             if let Some(window) = &self.window {
@@ -154,6 +154,7 @@ impl Shell {
                 left_press,
             );
         });
+        let post_landed = state.finish_post_frame();
         let win_px = window.inner_size();
         *viewport_points =
             view_pass::viewport_after_layout(size_before_layout, *viewport_points, (win_px.width, win_px.height));
@@ -161,7 +162,7 @@ impl Shell {
             .viewport_output
             .get(&egui::ViewportId::ROOT)
             .map_or(std::time::Duration::MAX, |v| v.repaint_delay);
-        let delay = view_pass::state_redraw_delay(state, egui_delay, followup_redraw);
+        let delay = view_pass::state_redraw_delay(state, egui_delay, followup_redraw || post_landed);
         *next_repaint = delay.and_then(|d| now().checked_add(d));
         // #1696: the Report door asked egui for a window picture. Record
         // its callback; this same frame's egui pass is the subject, so the
@@ -302,6 +303,7 @@ impl Shell {
             window.request_redraw();
         }
         queue.present(st);
+        crate::reopen::note_presented_frame(state);
         frame_watch.mark("submit+present", now());
         if let Some(line) = frame_watch.end(now()) {
             diag_warn!("{line}");

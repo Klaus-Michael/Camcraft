@@ -130,6 +130,23 @@ pub(super) fn sweep(
     rapids: bool,
     frame: Option<&RotaryAxis>,
 ) -> Vec<Verdict> {
+    sweep_on(path, tool, holder, fixtures, spindle, chord_tol, rapids, frame, false)
+}
+
+/// [`sweep`]; `a_turn_short` ([`super::Workholding::a_turn_short`]) lets
+/// a move that [`a_rotary_turns`] cross the B seam the short way.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn sweep_on(
+    path: &Toolpath,
+    tool: &ToolGeom,
+    holder: &HolderStack,
+    fixtures: &[FixtureBox],
+    spindle: Option<(f64, f64)>,
+    chord_tol: f64,
+    rapids: bool,
+    frame: Option<&RotaryAxis>,
+    a_turn_short: bool,
+) -> Vec<Verdict> {
     let mut out = vec![Verdict::NotPosed; path.moves.len()];
     if fixtures.is_empty() {
         return out;
@@ -173,7 +190,12 @@ pub(super) fn sweep(
         // straight move, which keeps its reading).
         let bulge = if m.arc.is_some() { Bulge::of(m, m.segments3(tol).len()).deviation() } else { 0.0 };
         let mut struck = Verdict::Clear;
-        'walk: for iv in midpose::intervals(m, a, b, reach, tol) {
+        let ivs = if a_turn_short && frame.is_some_and(|ax| a_rotary_turns(ax, a, b)) {
+            midpose::intervals_short_way(m, a, b, reach, tol)
+        } else {
+            midpose::intervals(m, a, b, reach, tol)
+        };
+        'walk: for iv in ivs {
             let travel = dist(iv.pm, iv.p0).max(dist(iv.pm, iv.p1)) + bulge;
             // The machine frame: the turn standing `am` upright, and
             // the most the rotary turns off it within the interval -
@@ -311,6 +333,14 @@ pub(super) fn upright_turn(ax: &RotaryAxis, a: [f64; 3]) -> Option<f64> {
     let z = [0.0, 0.0, 1.0];
     let t = dot3(d, cross3(a, z)).atan2(dot3(a, z));
     t.is_finite().then_some(t)
+}
+
+/// #8085: is this move's turn one that a rotary along X (or -X) makes -
+/// both poses in its plane, so the rotary alone stands each upright?
+/// Only such a move may walk the [`midpose::short_letters`] (and only
+/// on a machine that posts the turn the short way, [`sweep_on`]).
+pub(super) fn a_rotary_turns(ax: &RotaryAxis, a: [f64; 3], b: [f64; 3]) -> bool {
+    unit3(ax.dir).is_some_and(|d| d[0].abs() >= 1.0 - PLANE_TOL) && upright_turn(ax, a).is_some() && upright_turn(ax, b).is_some()
 }
 
 /// `t` folded into (-pi, pi].

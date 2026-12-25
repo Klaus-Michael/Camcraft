@@ -1,0 +1,261 @@
+{
+  "control": "heidenhain-millplus",
+  "rule": [
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "G4 needs the word X (verified ncfacts claim, heidenhain-millplus p.61).",
+      "id": "HEIDENHAIN-MILLPLUS-01",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows how long the dwell should be, so no fix can be suggested safely; add the X word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 61
+      },
+      "triggers": [
+        "G4"
+      ],
+      "why": "The dwell G4 takes its time from the X word (N.. G4 X..); the manual gives the format with X required."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "G81/G83/G84/G85/G86/G87/G88/G89 needs the word Z (verified ncfacts claim, heidenhain-millplus p.264).",
+      "id": "HEIDENHAIN-MILLPLUS-02",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says how deep the hole or the pocket is, so no fix can be suggested safely; add the Z word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 264
+      },
+      "triggers": [
+        "G81",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G88",
+        "G89"
+      ],
+      "why": "A drilling, tapping, reaming, boring, pocket or groove cycle definition (G81, G83 to G89) needs Z, the total depth measured from the surface."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "G87/G88 needs the word X (verified ncfacts claim, heidenhain-millplus p.282).",
+      "id": "HEIDENHAIN-MILLPLUS-03",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says how large the pocket or the groove is, so no fix can be suggested safely; add the X word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 282
+      },
+      "triggers": [
+        "G87",
+        "G88"
+      ],
+      "why": "A rectangular pocket G87 or a groove G88 needs X, its size along the first axis of the main plane."
+    },
+    {
+      "any_of": [
+        "Y"
+      ],
+      "fact": "G87/G88 needs the word Y (verified ncfacts claim, heidenhain-millplus p.282).",
+      "id": "HEIDENHAIN-MILLPLUS-04",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says how large the pocket or the groove is, so no fix can be suggested safely; add the Y word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 282
+      },
+      "triggers": [
+        "G87",
+        "G88"
+      ],
+      "why": "A rectangular pocket G87 or a groove G88 needs Y, its size along the second axis of the main plane."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G61/G77/G89 needs the word R (verified ncfacts claim, heidenhain-millplus p.294).",
+      "id": "HEIDENHAIN-MILLPLUS-05",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says the radius, so no fix can be suggested safely; add the R word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 294
+      },
+      "triggers": [
+        "G61",
+        "G77",
+        "G89"
+      ],
+      "why": "A circular pocket G89, a bolt hole circle G77 and a tangential approach G61 need R: the pocket radius, the circle radius or the approach radius."
+    },
+    {
+      "any_of": [
+        "J"
+      ],
+      "fact": "G77/G83 needs the word J (verified ncfacts claim, heidenhain-millplus p.251).",
+      "id": "HEIDENHAIN-MILLPLUS-06",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the number of holes or the retract mode, so no fix can be suggested safely; add the J word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 251
+      },
+      "triggers": [
+        "G77",
+        "G83"
+      ],
+      "why": "A bolt hole circle G77 needs J, the number of holes; a deep hole cycle G83 needs J, the retract mode (J0 retracts to the clearance, J>0 breaks the chip in the hole)."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "G83 needs the word K (verified ncfacts claim, heidenhain-millplus p.267).",
+      "id": "HEIDENHAIN-MILLPLUS-07",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the step depth for the tool and the material, so no fix can be suggested safely; add the K word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 267
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "A deep hole cycle G83 needs K, the depth of the first drilling step."
+    },
+    {
+      "any_of": [
+        "Y"
+      ],
+      "fact": "G83 needs the word Y (verified ncfacts claim, heidenhain-millplus p.267).",
+      "id": "HEIDENHAIN-MILLPLUS-08",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the clearance above the part, so no fix can be suggested safely; add the Y word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 267
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "A deep hole cycle G83 needs Y, the clearance distance above the surface (in this cycle Y is not an axis move)."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G78 needs the word P (verified ncfacts claim, heidenhain-millplus p.256).",
+      "id": "HEIDENHAIN-MILLPLUS-09",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which point number the program uses, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 256
+      },
+      "triggers": [
+        "G78"
+      ],
+      "why": "G78 defines a point in the point memory; P gives the number under which it is stored."
+    },
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "M66/M67 needs the word T (verified ncfacts claim, heidenhain-millplus p.536).",
+      "id": "HEIDENHAIN-MILLPLUS-10",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which tool is meant, so no fix can be suggested safely; add the T word.",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 536
+      },
+      "triggers": [
+        "M66",
+        "M67"
+      ],
+      "why": "A manual tool change M66 and a change of the tool compensation values M67 need T, the tool number."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-millplus p.32): G0 in_modal_group: G0, G1, G2, G3, G6; G1 in_modal_group: G0, G1, G2, G3, G6; G2 in_modal_group: group A; G3 in_modal_group: group A; G40 in_modal_group: G40-G44; G41 is_a: tool radius compensation left function; G42 is_a: tool radius compensation right function; G43 is_a: tool radius compensation TO endpoint function; G70 conflicts_with: G71 in same program.",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G6"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42",
+          "G43",
+          "G44"
+        ],
+        [
+          "G70",
+          "G71"
+        ]
+      ],
+      "id": "HEIDENHAIN-MILLPLUS-11",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 32
+      },
+      "suggest": [
+        {
+          "fix": "Keep the one code of the group that the block needs.",
+          "trade_off": "None, when the other code was a slip; give it its own block if both modes are wanted one after the other."
+        }
+      ],
+      "why": "Two codes of one modal group in a block: the motion codes G0, G1, G2, G3 and G6, the radius compensation codes G40 to G44, or both unit systems G70 and G71 (a program has only one). The block does not say which one is meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-millplus p.154): G43 conflicts_with: G2/G3; G44 conflicts_with: G2/G3.",
+      "groups": [
+        [
+          "G43",
+          "G2"
+        ],
+        [
+          "G43",
+          "G3"
+        ],
+        [
+          "G44",
+          "G2"
+        ],
+        [
+          "G44",
+          "G3"
+        ]
+      ],
+      "id": "HEIDENHAIN-MILLPLUS-12",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "MillPlus Programming Manual V410-V420-V500 (ID 354 115-20)",
+        "page": 154
+      },
+      "suggest": [
+        {
+          "fix": "Give G43 or G44 on a straight axis-parallel move, and the arc with G40, G41 or G42.",
+          "trade_off": "The arc's path must then allow for the tool radius another way."
+        }
+      ],
+      "why": "Radius compensation to or past the end point (G43, G44) is for axis-parallel moves only; it cannot be used with circular interpolation G2 or G3."
+    }
+  ],
+  "title": "Heidenhain MillPlus V410-V500 (mill, generated from ncfacts)"
+}

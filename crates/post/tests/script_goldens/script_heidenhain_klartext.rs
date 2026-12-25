@@ -264,6 +264,9 @@ mod arc_tests;
 #[path = "../klartext/cycle_tests.rs"]
 mod cycle_tests;
 
+#[path = "../klartext/deep_chain_tests.rs"]
+mod deep_chain_tests;
+
 #[path = "../klartext/dialect_tests.rs"]
 mod dialect_tests;
 

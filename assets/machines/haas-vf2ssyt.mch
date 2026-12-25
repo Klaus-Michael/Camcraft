@@ -1,13 +1,14 @@
 {
-  "general": { "model": "HAAS VF-2SS YT", "vendor": "Camcraft", "kind": "mill" },
+  "general": { "model": "HAAS VF-2SS YT", "vendor": "Camcraft", "kind": "mill",
+    "description": "Haas VF-2SS YT vertical mill. Stroke: each linear slide is as long as its travel in the Haas VF Series Small brochure (V20181005 PL1), page 2, VF-2SSYT: X 30 in (762 mm), Y 20 in (508 mm), Z 20 in (508 mm), so a program may span no more than it in one set-up (#8057)." },
   "kinematics": { "default": {
     "units": { "length": "mm", "angle": "degrees" },
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
-        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -508.0, "max": 508.0 }, "parts": [
-          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -762.0, "max": 762.0 } }
+        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -508.0, "max": 508.0 }, "stroke": 508.0, "parts": [
+          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -762.0, "max": 762.0 }, "stroke": 762.0 }
         ] },
-        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -508.0, "max": 508.0 }, "safe_retract": 0.0, "parts": [
+        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -508.0, "max": 508.0 }, "stroke": 508.0, "safe_retract": 0.0, "parts": [
           { "id": "head", "name": "head", "type": "head",
             "spindle": { "max_speed": 12000.0, "power": 22.4, "rigid_tapping": true },
             "tool_station": { "coolants": [ { "name": "Flood", "mCode": "M8" } ] } }

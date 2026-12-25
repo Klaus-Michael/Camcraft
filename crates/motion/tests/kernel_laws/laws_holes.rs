@@ -69,12 +69,19 @@ fn circular_readings_of_the_old_planner() {
 #[test]
 fn bore_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
+        // #3756: the rings of a level link at depth by the ring law: the
+        // ring restart no longer lifts or plunges back down the column
+        // (lifts 1->0, re 1->0, col 1->0), and the unnamed link lift that
+        // broke the link law is gone ("link L6" -> "L6"). The standing L6
+        // is the law's own reading of a full-width cut outside a named
+        // slot - Bore has no planned step (see the spec line below), and
+        // Circular reads the same L6 above.
         ("disc Inside",
-         "lifts 1 named 0 re 1 | cross 0 leave 0 | entry air 0 hole 0 col 1 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 180 full 1 | fallback 0",
-         "link L6"),
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 180 full 1 | fallback 0",
+         "L6"),
         ("disc Outside",
-         "lifts 1 named 0 re 1 | cross 0 leave 0 | entry air 0 hole 0 col 1 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 180 full 1 | fallback 0",
-         "link L6"),
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 180 full 1 | fallback 0",
+         "L6"),
     ];
     let mut cases = Vec::new();
     for (sname, start) in SIDES {

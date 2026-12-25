@@ -51,6 +51,7 @@ fn params() -> OpParams {
         hand: crate::cl::ThreadHand::Right,
         external: false,
         passes: crate::machining2d::ThreadPasses::default(),
+        insert: None,
         picks: Default::default(),
     }
 }

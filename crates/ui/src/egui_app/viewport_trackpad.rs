@@ -69,9 +69,7 @@ pub(crate) fn update(
                 1.0 - (pointer.y - viewport.top()) / height * 2.0,
             ];
             let steps = 10.0 * (1.0 - 1.0 / zoom);
-            state
-                .cam
-                .dolly_cursor(ndc, f64::from(width / height), steps);
+            super::nav_input::wheel::zoom_at(state, ndc, f64::from(width / height), steps, false);
             consumed_scroll = true;
         }
     }

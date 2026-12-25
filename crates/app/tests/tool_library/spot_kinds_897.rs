@@ -112,7 +112,7 @@ fn spot_to_rides_the_project_file_and_the_older_cycle_words_still_read() {
         plunge_feed: 50.0,
         holes: vec![],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     let j = project::params_to_json(&p);
     assert_eq!(j["drill"]["cycle"], json!({ "spot_to": { "mouth": 6.35 } }), "{j}");

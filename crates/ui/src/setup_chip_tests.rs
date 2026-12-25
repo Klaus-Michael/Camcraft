@@ -1,5 +1,6 @@
 //! #329 in the viewport: a plane's Z and the Heights key value both
-//! use the shown operation's setup and its work offset.
+//! use the shown operation's setup and its work offset. #7909: the key's
+//! value is the program Z in that work offset, and its title names it.
 //!
 //! Provenance: our own test over RS-274 work-offset semantics.
 
@@ -91,6 +92,10 @@ fn clearance_value(state: &State) -> Option<String> {
     heights_key::rows(state).into_iter().find(|row| row.name == "Clearance").map(|row| row.value)
 }
 
+fn frame(state: &State) -> Option<String> {
+    heights_key::frame_name(state)
+}
+
 fn clearance_z(state: &State) -> Option<f64> {
     height_planes(state).into_iter().find(|p| p.name == "Clearance").map(|p| p.z)
 }
@@ -99,16 +104,19 @@ fn clearance_z(state: &State) -> Option<f64> {
 fn the_key_and_planes_read_the_shown_operations_setup() {
     let mut state = two_setups();
     show(&mut state, "F2");
-    assert_eq!(clearance_value(&state).as_deref(), Some("23.00 mm"));
+    assert_eq!(clearance_value(&state).as_deref(), Some("25.00 mm"), "25 above G55");
+    assert_eq!(frame(&state).as_deref(), Some("G55"));
     assert_eq!(clearance_z(&state), Some(23.0), "the plane stands on Setup2's G55");
 
     show(&mut state, "F1");
     assert_eq!(clearance_value(&state).as_deref(), Some("25.00 mm"));
+    assert_eq!(frame(&state).as_deref(), Some("G54"));
     assert_eq!(clearance_z(&state), Some(25.0), "the plane stands on Setup1's G54");
 
     // The shown operation still uses Setup1 when Setup2 becomes active.
     run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
-    assert_eq!(clearance_value(&state).as_deref(), Some("25.00 mm"), "F1 stays at G54");
+    assert_eq!(frame(&state).as_deref(), Some("G54"), "F1 stays at G54");
+    assert_eq!(clearance_z(&state), Some(25.0), "F1's plane stays on G54");
 }
 
 #[test]

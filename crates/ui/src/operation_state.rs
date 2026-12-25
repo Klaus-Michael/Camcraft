@@ -29,7 +29,8 @@ pub enum Word {
     /// as MCP's "unsafe" / "needs_review", `operation::post_hold`).
     PostRefused,
     /// Current, but the generator skipped edge stretches out of reach
-    /// (#5942; count in `skipped`). The cut is correct, not complete.
+    /// (#5942; count in `skipped`), or marked a note as lost coverage
+    /// (#7072; notes in `lost`). The cut is correct, not complete.
     Incomplete,
     /// Current, with advisory warnings only.
     Review,
@@ -49,6 +50,8 @@ pub struct OperationState {
     pub misfit: bool,
     /// Why the last generation failed, when `word` is `Failed`.
     pub failure: Option<String>,
+    /// The label of the page field that the failure names (#6442).
+    pub failure_field: Option<std::sync::Arc<str>>,
     /// Moves of the cached toolpath.
     pub moves: usize,
     /// All live warnings (the cached ones plus the first-traverse recheck,
@@ -62,6 +65,8 @@ pub struct OperationState {
     pub notes: usize,
     /// Edge stretches the path skipped as out of reach (#5942).
     pub skipped: u32,
+    /// The path notes that its generator marked as lost coverage (#7072).
+    pub lost: Vec<String>,
 }
 
 impl OperationState {
@@ -81,20 +86,22 @@ impl OperationState {
     }
 
     fn with_hold(w: &World, e: &Entity, hold: PostHold) -> Self {
-        let (moves, notes, skipped) = model::with_toolpath(w, e, |tp| {
+        let (moves, notes, skipped, lost) = model::with_toolpath(w, e, |tp| {
             (
                 tp.path.len(),
                 crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
                 tp.path.skipped,
+                tp.path.lost.clone(),
             )
         })
-        .unwrap_or((0, 0, 0));
+        .unwrap_or_default();
         // #6123: the live hold, the one predicate of MCP, verify and the post.
         let (warnings, refusing, review) = (hold.warnings, hold.blocking, hold.review);
         let misfit_why = posting_family::misfit(w, e);
         let misfit = misfit_why.is_some();
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
         let mut failure = None;
+        let mut failure_field = None;
         let word = if blocked.is_some() {
             Word::Blocked
         } else {
@@ -102,16 +109,19 @@ impl OperationState {
                 OpStatus::Never => Word::Never,
                 OpStatus::Stale => Word::Stale,
                 OpStatus::Failed => {
-                    failure = operation::failure_of(w, e).map(|f| f.message);
+                    if let Some(f) = operation::failure_of(w, e) {
+                        failure = Some(f.message);
+                        failure_field = f.field;
+                    }
                     Word::Failed
                 }
                 OpStatus::Ok if hold.holds() => Word::PostRefused,
-                OpStatus::Ok if skipped > 0 => Word::Incomplete,
+                OpStatus::Ok if skipped > 0 || !lost.is_empty() => Word::Incomplete,
                 OpStatus::Ok if warnings > 0 || notes > 0 => Word::Review,
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, misfit, failure, moves, warnings, refusing, review, notes, skipped }
+        Self { word, blocked, misfit, failure, failure_field, moves, warnings, refusing, review, notes, skipped, lost }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -161,16 +171,41 @@ impl OperationState {
         })
     }
 
-    /// The explanation of an incomplete path (#5942): how many edge
-    /// stretches the generator skipped.
+    /// The short line of an incomplete path for the op page band and status
+    /// line: how many edge stretches the generator skipped (#5942) and how
+    /// many lost-coverage notes it wrote (#7072). The note texts go to the
+    /// Issues card only (#6176), see [`Self::incomplete_detail`].
     #[must_use]
     pub fn incomplete_line(&self) -> Option<String> {
-        (self.word == Word::Incomplete).then(|| match self.skipped {
-            1 => "Incomplete: 1 edge stretch skipped".to_owned(),
-            n => format!("Incomplete: {n} edge stretches skipped"),
+        self.incomplete_parts(match self.lost.len() {
+            0 => Vec::new(),
+            1 => vec!["1 lost-coverage note - see Issues".to_owned()],
+            n => vec![format!("{n} lost-coverage notes - see Issues")],
+        })
+    }
+
+    /// The Issues card text of an incomplete path: the skipped count, then
+    /// each lost-coverage note, which says what was not cut and where.
+    #[must_use]
+    pub fn incomplete_detail(&self) -> Option<String> {
+        self.incomplete_parts(self.lost.clone())
+    }
+
+    fn incomplete_parts(&self, lost: Vec<String>) -> Option<String> {
+        (self.word == Word::Incomplete).then(|| {
+            let skipped = match self.skipped {
+                0 => None,
+                1 => Some("1 edge stretch skipped".to_owned()),
+                n => Some(format!("{n} edge stretches skipped")),
+            };
+            let parts: Vec<String> = skipped.into_iter().chain(lost).collect();
+            format!("Incomplete: {}", parts.join("; "))
         })
     }
 }
+
+/// One cached hold: its key, the hold and the chip-pair phrase (#8143).
+type HoldEntry = (HoldInputs, PostHold, Option<String>);
 
 /// The post hold of each operation, computed once per change, not per
 /// frame (#6123): `operation::post_hold` clones the path and runs the live
@@ -178,7 +213,7 @@ impl OperationState {
 /// the post gate never reads it.
 #[derive(Default)]
 pub(crate) struct PostHoldCache {
-    holds: RefCell<HashMap<Entity, (HoldInputs, PostHold)>>,
+    holds: RefCell<HashMap<Entity, HoldEntry>>,
     /// The edit revision the entries were computed at. A new revision
     /// clears them all (every entry is stale then), so deleted operations
     /// and earlier documents leave nothing behind.
@@ -196,15 +231,27 @@ impl PostHoldCache {
             self.at.set(Some(doc));
         }
         let inputs = operation::hold_inputs(w, e);
-        if let Some((i, hold)) = self.holds.borrow().get(e)
+        if let Some((i, hold, _)) = self.holds.borrow().get(e)
             && *i == inputs
         {
             return *hold;
         }
+        // #8143: the chip pair clones the operation and the tool, so it is judged here, on a miss
+        // only: the edit revision above is its key (every edit of its inputs is a command).
         let hold = operation::post_hold(w, e);
+        let mut phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
+        if camcraft_app::tool_body::drill_chuck::side_load(w, e) {
+            let warning = camcraft_app::tool_body::drill_chuck::SIDE_LOAD;
+            phrase = Some(phrase.map_or_else(|| warning.to_owned(), |chip| format!("{chip}. {warning}")));
+        }
         self.computed.set(self.computed.get() + 1);
-        self.holds.borrow_mut().insert(*e, (inputs, hold));
+        self.holds.borrow_mut().insert(*e, (inputs, hold, phrase));
         hold
+    }
+
+    /// #8143: the chip-pair phrase of `e` as of its last hold, with no new judgement.
+    pub(crate) fn chip_phrase(&self, e: &Entity) -> Option<String> {
+        self.holds.borrow().get(e).and_then(|(_, _, p)| p.clone())
     }
 
     /// How many holds were computed (the frame-cost test reads it).
@@ -218,6 +265,17 @@ impl PostHoldCache {
     pub(crate) fn entries(&self) -> usize {
         self.holds.borrow().len()
     }
+}
+
+/// #8143: " Chip load x1.50 of the Mild steel table for T3." for an operation whose feed and posted
+/// speed pair is over the cutting-data table, else empty. Read after the operation's state (which
+/// fills the cache): no judgement runs per frame (#2201). The Issues rows end with it.
+#[must_use]
+pub(crate) fn chip_tail(state: &crate::state::State, e: &Entity) -> String {
+    state.checks_cache.holds.chip_phrase(e).map_or_else(String::new, |mut phrase| {
+        phrase.get_mut(..1).map(str::make_ascii_uppercase);
+        format!(" {phrase}.")
+    })
 }
 
 /// #6108: the operation's estimated time, "est 0:48", by the tool list's

@@ -253,6 +253,7 @@ fn a_contour_cuts_the_levels_of_its_mode() {
             links: links(Links::PLANAR, equal),
             picks: Default::default(),
             stock_footprint: None,
+            stock_solid: None,
         };
         contour(&square(0.0, 0.0, 30.0), &p).expect("contour")
     });

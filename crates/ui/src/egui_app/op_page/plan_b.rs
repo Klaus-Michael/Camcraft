@@ -91,7 +91,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     if let Some(role) = state.op_ui.start_exit_pick.filter(|_| collecting) {
         list_row(ui, RichText::new(format!("Picking {} - click on the part or stock in the viewport", role.label())).strong());
     } else {
-        // Picking on or off: it reads whatever group is open.
+        // Picking on, or no line: a group with no pick control draws none (#7628).
         super::super::geo_page::pick_mode_line(ui, state);
     }
 
@@ -208,6 +208,7 @@ fn section_body(
             super::super::start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
             super::super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
+            super::super::offset_pick_rows::circular_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::not_taken_groups(ui, kind);
             super::super::turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
         }

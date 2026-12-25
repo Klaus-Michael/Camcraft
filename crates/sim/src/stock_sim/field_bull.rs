@@ -20,13 +20,14 @@
 //!
 //! ## The law here
 //!
-//! - **The profile.** Radius `r`, corner `c` (0 < c <= r), flank `h`
+//! - **The profile.** Radius `r`, corner `c` (c > 0), flank `h`
 //!   (h >= c): the set `0 <= rho <= r, 0 <= z <= h` with the corner
 //!   quadrant `rho > r - c, z < c` cut back to the quarter disc about
 //!   `(r - c, c)`. It is convex and symmetric about the axis, so (the
 //!   `field_solid` header's law) the half-plane distance IS the 3-D
 //!   distance - outside exact, inside exact (min over the four
-//!   boundary pieces: top, flank, floor, arc).
+//!   boundary pieces: top, flank, floor, arc). When `c > r`, the arc
+//!   ends at the axis and there is no flat floor.
 //! - **Level and along-axis moves are closed form.** At fixed height
 //!   the distance to a convex, axis-symmetric section grows with the
 //!   radial offset, so a move perpendicular to the axis is minimized
@@ -41,10 +42,19 @@ pub(crate) fn bull_dist(rho: f64, zl: f64, r: f64, c: f64, h: f64) -> f64 {
     let k = r - c; // where the floor ends and the arc begins
     let in_corner = rho > k && zl < c;
     let arc = (rho - k).hypot(zl - c); // distance from the arc's center
+    let axis_floor = (k < 0.0).then(|| super::dexel_bull::corner_floor(0.0, 0.0, r, c));
+    let arc_gap = || {
+        if let Some(axis_z) = axis_floor && (rho - k) / arc < -k / c {
+            // The radial projection lies past the axis. The clipped arc ends at the axis.
+            rho.hypot(zl - axis_z)
+        } else {
+            (arc - c).abs()
+        }
+    };
     let inside = (0.0..=h).contains(&zl) && rho <= r && !(in_corner && arc > c);
     if !inside {
         if in_corner {
-            return arc - c; // the quarter arc's radial projection
+            return arc_gap();
         }
         // Everywhere else the nearest point sits on the square part of
         // the box: the top, the flank above the arc, or the floor.
@@ -53,8 +63,8 @@ pub(crate) fn bull_dist(rho: f64, zl: f64, r: f64, c: f64, h: f64) -> f64 {
     // Inside: the nearest of the four boundary pieces.
     let top = h - zl;
     let flank = if zl >= c { r - rho } else { (r - rho).hypot(c - zl) };
-    let floor = if rho <= k { zl } else { (rho - k).hypot(zl) };
-    let curve = if rho >= k && zl <= c { c - arc } else { f64::INFINITY };
+    let floor = if k < 0.0 { f64::INFINITY } else if rho <= k { zl } else { (rho - k).hypot(zl) };
+    let curve = if rho >= k && zl <= c { arc_gap() } else { f64::INFINITY };
     -top.min(flank).min(floor).min(curve)
 }
 
@@ -106,6 +116,7 @@ mod tests {
     /// spacing, which the asserts allow for.
     fn reference(rho: f64, zl: f64, r: f64, c: f64, h: f64) -> f64 {
         let k = r - c;
+        let start = -(if k < 0.0 { -k / c } else { 0.0 }).acos();
         let n = 4000;
         let mut best = f64::INFINITY;
         let mut eat = |x: f64, y: f64| best = best.min((rho - x).hypot(zl - y));
@@ -113,8 +124,10 @@ mod tests {
             let s = i as f64 / n as f64;
             eat(s * r, h); // top
             eat(r, c + s * (h - c)); // flank
-            eat(s * k, 0.0); // floor
-            let th = -std::f64::consts::FRAC_PI_2 * (1.0 - s); // -90..0 degrees
+            if k >= 0.0 {
+                eat(s * k, 0.0); // floor
+            }
+            let th = start * (1.0 - s);
             eat(k + c * th.cos(), c + c * th.sin()); // arc
         }
         let member = (0.0..=h).contains(&zl)
@@ -125,10 +138,10 @@ mod tests {
 
     #[test]
     fn the_profile_distance_matches_a_dense_boundary_reference() {
-        // Three tools, a lattice of half-plane points around each,
+        // A lattice of half-plane points around each tool,
         // inside and out, corner zone included.
         let mut n = 0;
-        for (r, c, h) in [(5.0, 1.0, 12.0), (3.0, 2.5, 8.0), (4.0, 4.0, 10.0)] {
+        for (r, c, h) in [(5.0, 1.0, 12.0), (3.0, 2.5, 8.0), (4.0, 4.0, 10.0), (4.0, 6.0, 10.0)] {
             for i in 0..=60 {
                 for j in 0..=70 {
                     let rho = i as f64 * 0.13;

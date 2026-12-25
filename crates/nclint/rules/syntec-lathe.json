@@ -1,0 +1,55 @@
+{
+  "control": "syntec-lathe",
+  "rule": [
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "M06 needs the word T (verified ncfacts claim, syntec-lathe p.192).",
+      "id": "SYNTEC-LATHE-01",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "SYNTEC-LATHE-PROG",
+        "page": 192
+      },
+      "triggers": [
+        "M06"
+      ],
+      "why": "M06 changes the tool but does not select it: a T word must name the tool, in the M06 block or before it."
+    },
+    {
+      "codes": [
+        "G12.1",
+        "G13.1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (syntec-lathe p.32): G12.1 conflicts_with: G41 or G42 active; G13.1 conflicts_with: G41 or G42 active.",
+      "id": "SYNTEC-LATHE-02",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "SYNTEC-LATHE-PROG",
+        "page": 32
+      },
+      "state": "cutter_comp",
+      "why": "Polar coordinate interpolation G12.1 cannot be started, nor cancelled with G13.1, while tool nose radius compensation G41/G42 is on; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G33"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (syntec-lathe p.59): G33 conflicts_with: constant surface speed mode; G97 cancels: G96 constant surface speed.",
+      "id": "SYNTEC-LATHE-03",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "severity": "warning",
+      "source": {
+        "doc": "SYNTEC-LATHE-PROG",
+        "page": 59
+      },
+      "state": "constant_surface_speed",
+      "why": "Taper and spiral threads with G33 cannot be cut while constant surface speed G96 is on; switch to a fixed speed with G97 first."
+    }
+  ],
+  "title": "SYNTEC lathe (generated from ncfacts)"
+}

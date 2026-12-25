@@ -49,6 +49,7 @@ fn each_builtin_taper_holder_reads_back_as_its_shape() {
             continue;
         }
         let csw = match e.clamp {
+            Clamp::DrillChuck { min_shank, max_shank, .. } => Ok(ConnectionCode::DrillChuck { min_shank, max_shank }),
             Clamp::Er(er) => ConnectionCode::parse(er.name),
             Clamp::Weldon { bore, .. } => ConnectionCode::parse(&format!("WELDON {bore}")),
             Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => ConnectionCode::parse(&format!("CYL {bore}")),
@@ -72,7 +73,9 @@ fn each_builtin_taper_holder_reads_back_as_its_shape() {
         let (nose_d, largest_d) = match e.clamp {
             Clamp::Er(er) => (er.nut_d, er.nut_d),
             Clamp::Weldon { body_d, .. } => (body_d, body_d),
-            Clamp::Shrink { nose_d, body_d, .. } | Clamp::Hydraulic { nose_d, body_d, .. } => (nose_d, body_d),
+            Clamp::DrillChuck { nose_d, body_d, .. }
+            | Clamp::Shrink { nose_d, body_d, .. }
+            | Clamp::Hydraulic { nose_d, body_d, .. } => (nose_d, body_d),
         };
         assert!((s.nose_d - nose_d).abs() < 1e-9 && (s.largest_d - largest_d).abs() < 1e-9, "{}: the library's steel, not {s:?}", e.name());
         // An Apply of the values as read writes the outline the copy has.
@@ -92,6 +95,12 @@ fn an_edited_outline_is_never_smaller_than_the_steel() {
             for nose_d in [36.0, 50.0, 58.0, 72.0] {
                 shapes.push(er32(taper, gauge_len, nose_d));
                 shapes.push(HolderShape { clamp: ShapeClamp::Weldon, bore: 12.0, ..er32(taper, gauge_len, nose_d * 0.6) });
+                shapes.push(HolderShape {
+                    clamp: ShapeClamp::DrillChuck { min_shank: 1.0, max_shank: 13.0 },
+                    nose_d,
+                    largest_d: nose_d + 3.0,
+                    ..er32(taper, gauge_len, nose_d)
+                });
                 for largest_d in [nose_d * 0.5, nose_d * 0.8, nose_d] {
                     shapes.push(HolderShape {
                         clamp: ShapeClamp::Shrink,
@@ -114,7 +123,7 @@ fn an_edited_outline_is_never_smaller_than_the_steel() {
             let z = front * f64::from(i) / f64::from(steps);
             let steel = match s.clamp {
                 // An ER or Weldon body is its nose steel up to the flange.
-                ShapeClamp::Er(_) | ShapeClamp::Weldon => s.nose_d * 0.5,
+                ShapeClamp::Er(_) | ShapeClamp::Weldon | ShapeClamp::DrillChuck { .. } => s.nose_d * 0.5,
                 // A shrink nose widens at the outer taper to its body.
                 ShapeClamp::Shrink => (s.nose_d * 0.5 + z * SHRINK_TAPER).min(s.largest_d * 0.5),
             };
@@ -204,3 +213,27 @@ fn an_outline_from_elsewhere_is_not_a_form_shape() {
     assert!(tapers().iter().any(|t| t.name == "BT40"));
 }
 
+
+#[test]
+fn drill_chuck_refuses_an_invalid_range_or_steel_at_the_largest_shank() {
+    let shape = |min_shank, max_shank| HolderShape {
+        clamp: ShapeClamp::DrillChuck { min_shank, max_shank },
+        nose_d: 50.0,
+        largest_d: 52.0,
+        ..er32(BT40, 132.0, 50.0)
+    };
+    let valid = shape(1.0, 13.0);
+    assert_eq!(valid.clamps(), (1.0, 13.0));
+    assert!(valid.component(ADAPTIVE_PORT).is_ok());
+    for bad in [
+        shape(0.0, 13.0),
+        shape(1.0, 1.0),
+        shape(13.0, 1.0),
+        shape(f64::NAN, 13.0),
+        shape(1.0, f64::INFINITY),
+        HolderShape { nose_d: 13.0, ..valid },
+        HolderShape { largest_d: 49.0, ..valid },
+    ] {
+        assert!(bad.component(ADAPTIVE_PORT).is_err(), "{bad:?}");
+    }
+}

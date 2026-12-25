@@ -2,8 +2,9 @@
 //! operation's geometry only while its Geometry tab shows (or a pick row is
 //! armed); on every other tab the selection is locked - the click changes
 //! nothing and does not fall through to a model select that would swap the
-//! dialog - and the dialog says plainly "Picking on" / "Picking off". The
-//! change itself stays an undoable command; the lock is ephemeral.
+//! dialog. The Geometry tab, and a tab whose pick row is armed, says
+//! "Picking on". A tab with no pick control says nothing about picking
+//! (#7628). The change itself stays an undoable command; the lock is ephemeral.
 //! Provenance: our own pick-mode law test over our own shell; no vendor
 //! material consulted.
 
@@ -231,10 +232,32 @@ fn the_dialog_says_whether_picking_is_on_or_off() {
     let (mut h, _, _) = open_with_other_face();
     assert!(painted_has(&h, ON), "Geometry tab: picking on");
     assert!(!painted_has(&h, OFF));
-    show_only(&mut h, 1);
+    // #7628: Heights, Passes and Feeds have no pick control, so they draw
+    // no picking line. The selection stays locked.
+    for (sec, name) in [
+        (super::super::op_tabs::SEC_HEIGHTS, "Heights"),
+        (super::super::op_tabs::SEC_PASSES, "Passes"),
+        (super::super::op_tabs::SEC_FEEDS, "Feeds"),
+    ] {
+        show_only(&mut h, sec);
+        h.run_steps(2);
+        assert!(interact::op_pick_locked(&h.state().state), "{name} still locks the selection");
+        assert!(!painted_has(&h, OFF), "{name} has no pick control, so no picking line");
+        assert!(!painted_has(&h, ON), "{name} does not say picking is on");
+    }
+}
+
+#[test]
+fn an_armed_boundary_row_keeps_the_picking_on_line() {
+    let (mut h, _, _) = open_with_other_face();
+    show_only(&mut h, super::super::op_tabs::SEC_HEIGHTS);
     h.run_steps(2);
-    assert!(painted_has(&h, OFF), "Heights: picking off");
-    assert!(!painted_has(&h, ON));
+    assert!(!painted_has(&h, ON), "Heights starts with no picking line");
+    h.state_mut().state.boundary_pick = Some(crate::state::BoundaryPick::Open);
+    h.run_steps(2);
+    assert!(!interact::op_pick_locked(&h.state().state), "an armed pick row unlocks picking");
+    assert!(painted_has(&h, ON), "an armed pick row keeps the picking-on line");
+    assert!(!painted_has(&h, OFF));
 }
 
 /// The live viewport's inner box corners: a quarter in from each side.

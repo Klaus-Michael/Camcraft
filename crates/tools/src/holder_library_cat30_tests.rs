@@ -15,7 +15,7 @@ fn close(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
 }
 
 fn names() -> Vec<String> {
-    library().into_iter().filter(|e| e.taper.is_some_and(|t| t.name == "CAT30")).map(|e| e.name()).collect()
+    library().into_iter().filter(|e| e.taper == Some(CAT30) && !matches!(e.clamp, Clamp::DrillChuck { .. })).map(|e| e.name()).collect()
 }
 
 /// The dimension table, as recorded (mm): 1.250 in gauge, 1.812 in
@@ -48,7 +48,7 @@ fn the_cat30_entries_are_listed() {
         "CAT30 Weldon 16 mm",
     ];
     assert_eq!(names(), want.map(String::from));
-    assert!(library().iter().filter(|e| e.taper == Some(CAT30)).all(|e| (e.gauge_len - 60.0).abs() < 1e-9));
+    assert!(library().iter().filter(|e| e.taper == Some(CAT30) && !matches!(e.clamp, Clamp::DrillChuck { .. })).all(|e| (e.gauge_len - 60.0).abs() < 1e-9));
     assert!(library().iter().filter(|e| e.taper == Some(CAT30)).all(|e| !matches!(e.clamp, Clamp::Shrink { .. })));
     for gone in ["CAT30 ER11", "CAT30 ER40", "CAT30 ER50", "CAT30 Weldon 5/8 in", "CAT30 Weldon 20 mm"] {
         assert!(find(gone).is_err(), "{gone}");

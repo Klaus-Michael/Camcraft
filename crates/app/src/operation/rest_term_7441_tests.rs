@@ -40,7 +40,7 @@ fn hole(radius: f64, floor: f64, r_plane: f64, counterbore_face: Option<f64>) ->
             stepped: counterbore_face.is_some(),
         }],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

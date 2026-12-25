@@ -123,7 +123,7 @@ fn a_tilted_face_between_closed_vise_jaws_posts() {
     let (turning, fixed) = fixture::workholding_for(&world, None);
     assert_eq!((turning.len(), fixed.len()), (1, 0), "one vise, turning by default, no table");
     let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
-    let wh = camcraft_app::verify::Workholding { turning: &turning, fixed: &fixed, axis: None };
+    let wh = camcraft_app::verify::Workholding { a_turn_short: false, turning: &turning, fixed: &fixed, axis: None , chain: None};
     let p = path(&world);
     let boxed = camcraft_app::verify::bands_vs_workholding(&p, &t.geom(), &wh, None, 0.01);
     assert!(!boxed.is_empty(), "the world box convicts the tilted pass");

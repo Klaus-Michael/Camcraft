@@ -1,34 +1,36 @@
 //! The Edge-mode pick outside the boundary picker (user hand test
-//! 2026-11-06): Cmd/Ctrl+click (the platform command modifier, #1238)
-//! toggles one edge in/out of the operation's selection, Shift+click takes the whole face loop the edge lies on -
-//! one click closes a pocket rim. The loop finder is the boundary
+//! 2026-11-06): Cmd/Ctrl+click (the platform command modifier, #1238) or
+//! Shift+click toggles one edge in/out of the operation's selection, and a
+//! double-click takes the whole face loop the edge lies on (#7559, the
+//! gestures of SolidCraft) - one double-click closes a pocket rim. The loop finder is the boundary
 //! picker's (`operation::extend_to_loop`); every change is a command.
 //!
 //! Provenance: our own pick law, specced from public CAM conventions
 //! (chain/loop selection); no vendor material involved.
 
-use camcraft_app::geometry::feature;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, SrcRef};
 use camcraft_app::model;
 
 use crate::interact::{Mods, queue_feature_pick};
 use crate::state::{CommandKind, State};
 
-/// Route an edge pick by its modifiers: Shift = the whole loop, command
-/// (Cmd on macOS, Ctrl elsewhere) = toggle this edge, plain = replace the
-/// selection with it.
+/// Route an edge pick by its modifiers, as SolidCraft does (#7559): a
+/// double-click = the whole loop, command (Cmd on macOS, Ctrl elsewhere)
+/// or Shift = toggle this edge, plain = replace the selection with it. The
+/// loop of a double-click takes the place of its first click's step, so
+/// one undo takes it back (#5890).
 pub fn queue_edge_pick(state: &mut State, pick: GeoSel, mods: Mods) {
     if state.op_ui.name.is_empty() || state.boundary_pick.is_some() {
         queue_feature_pick(state, pick, mods.command || mods.shift);
         return;
     }
-    if mods.shift && !mods.command {
+    if mods.double {
         if matches!(pick.feature, FeatureSel::SketchChain(_)) {
             queue_feature_pick(state, pick, true);
         } else {
             take_loop(state, pick);
         }
-    } else if mods.command {
+    } else if mods.command || mods.shift {
         toggle(state, pick);
     } else {
         queue_feature_pick(state, pick, false);
@@ -49,8 +51,8 @@ fn applied(state: &State) -> Vec<GeoSel> {
 fn toggle(state: &mut State, pick: GeoSel) {
     let name = state.op_ui.name.clone();
     let mut items = applied(state);
-    // An exact repeat, else a stored pick (a loop or chain taken with
-    // Shift) that already covers this edge: Ctrl on it takes it back out,
+    // An exact repeat, else a stored pick (a loop or chain taken with a
+    // double-click) that already covers this edge: Ctrl or Shift on it takes it back out,
     // never stacks a second, overlapping pick (#1505).
     let mine = edges_of(state, &pick);
     let covers = |g: &GeoSel| {
@@ -78,8 +80,7 @@ fn toggle(state: &mut State, pick: GeoSel) {
 fn edges_of(state: &State, g: &GeoSel) -> Vec<u32> {
     let FeatureSel::Chain(id) = g.feature else { return Vec::new() };
     model::find_by_name(&state.world, &g.entity)
-        .and_then(|e| model::features_of(&state.world, &e))
-        .and_then(|f| feature::resolve_chain(&f, id))
+        .and_then(|e| camcraft_app::pick::resolve_chain_of(&state.world, &e, &model::features_of(&state.world, &e)?, id))
         .map_or(Vec::new(), |c| c.edges)
 }
 
@@ -122,5 +123,7 @@ fn take_loop(state: &mut State, pick: GeoSel) {
         }
     }
     *state.status = format!("{what} closed around its loop ({n} runs) in {name}");
-    state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
+    // #7559: the loop is the second click of a double-click, so it takes the
+    // place of the first click's step (`set_geometry`'s replace).
+    state.pending.push_back(CommandKind::ReplaceOperationGeometry { name, items });
 }

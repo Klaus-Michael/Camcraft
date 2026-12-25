@@ -8,11 +8,12 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{GenError, PassStart};
 
 use super::drape;
-use super::params::{Finish3DParams, FinishPattern, chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
+use super::params::{Finish3DParams, FinishPattern, march_chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
 use super::grid::SupSet;
 use super::support::{build_sups, plunge_support};
 use super::march::{emit_runs, march_curve};
-use super::raster::{placement_guard, rings_and_tail};
+use super::raster::rings_and_tail;
+use super::raster_guard::placement_guard;
 /// The center-shadow of the shallow terrain: the union of every
 /// shallow facet's XY triangle TRANSLATED by `r·m_xy` - the set of
 /// XY points where a ball can rest tangent to that facet AT SOME
@@ -208,16 +209,15 @@ pub(super) fn shadow_pass(
             } else {
                 stored.iter().rev().copied().collect()
             };
-            // The march reads the resolved chord budget, capped at the
-            // quarter-cusp envelope like the rings' fit: Auto is the old
-            // quarter, a stated finer chord reaches the bisection, and a
-            // coarse chord cannot bypass the envelope.
+            // The march reads the march's own budget: a stated finer chord
+            // reaches the bisection, and a coarse chord cannot bypass the
+            // quarter-cusp envelope or the simulator's cap.
             runs.extend(march_loop(
                 &poly,
                 &sup,
                 delta0,
                 p.tolerance,
-                chord_budget(p),
+                march_chord_budget(p),
                 refinement_floor(delta0, p.min_step),
             ));
         }
@@ -233,7 +233,7 @@ pub(super) fn shadow_pass(
         reg = reg.offset(-step)?;
     }
     if trimmed.get() > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "{family}: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
             trimmed.get()
         ));

@@ -20,6 +20,9 @@ pub(crate) const DEFAULT_PRESET: &str = CAMCRAFT;
 /// CamCraft's own mapping: middle drag orbits, right drag pans.
 pub(crate) const CAMCRAFT: &str = "camcraft";
 
+/// OpenSCAD's mapping: a plain left drag orbits (`orbits_unbound_left`).
+const OPENSCAD: &str = "openscad";
+
 /// A mouse button that can drag the camera.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NavButton {
@@ -73,6 +76,8 @@ pub(crate) struct NavPreset {
     pub(crate) help: &'static str,
     /// Dragging down zooms in instead of out.
     pub(crate) reverse_drag_zoom: bool,
+    /// #7558: choosing this mapping turns "Reverse zoom direction" on.
+    pub(crate) reverse_wheel: bool,
     bindings: &'static [NavBinding],
     /// While the middle button drags, holding one of these buttons too does
     /// its mode instead (NX: middle + right pans, middle + left zooms).
@@ -98,11 +103,26 @@ impl NavPreset {
         !self.chords.is_empty()
     }
 
+    /// #7559: whether a left drag that no binding takes orbits: CamCraft's
+    /// own mapping, as before, and OpenSCAD's, whose plain left drag orbits in
+    /// SolidCraft's table too. In each other mapping shared with SolidCraft
+    /// the left button moves no camera unless a binding says so, as in
+    /// SolidCraft: a plain left drag draws the pick box instead.
+    pub(crate) fn orbits_unbound_left(&self) -> bool {
+        self.id == CAMCRAFT || self.id == OPENSCAD
+    }
+
     /// The mouse controls in one line, for the viewport's hint line: what
     /// each button does with no key held. A button that this mapping leaves
-    /// alone is not named. A plain left drag orbits in every mapping.
+    /// alone is not named. A plain left drag orbits in CamCraft's own mapping
+    /// and in a mapping that binds it to orbit, else it draws the pick box.
     pub(crate) fn legend(&self) -> String {
-        let mut line = String::from("Mouse: left pick/orbit");
+        let left = if self.orbits_unbound_left() || self.mode(Left, egui::Modifiers::NONE) == Some(Orbit) {
+            "orbit"
+        } else {
+            "box"
+        };
+        let mut line = format!("Mouse: left pick/{left}");
         for (button, name) in [(Middle, "middle"), (Right, "right")] {
             let word = match self.mode(button, egui::Modifiers::NONE) {
                 Some(Orbit) => "orbit",
@@ -144,7 +164,7 @@ const fn row(
     help: &'static str,
     bindings: &'static [NavBinding],
 ) -> NavPreset {
-    NavPreset { id, label, help, reverse_drag_zoom: false, bindings, chords: &[], chord_release: None }
+    NavPreset { id, label, help, reverse_drag_zoom: false, reverse_wheel: false, bindings, chords: &[], chord_release: None }
 }
 
 /// CamCraft's own mapping, as it was before #7549.
@@ -156,7 +176,9 @@ const OWN: NavPreset = row(
 );
 
 /// The mouse mappings, in SolidCraft's order, CamCraft's own first. In
-/// every mapping a left drag that no binding takes orbits, as before.
+/// CamCraft's own mapping a left drag that no binding takes orbits, as
+/// before. In each other mapping it draws the pick box where a box can add
+/// operation geometry, and moves no camera elsewhere (#7559).
 pub(crate) const NAV_PRESETS: &[NavPreset] = &[
     OWN,
     row(
@@ -176,17 +198,20 @@ pub(crate) const NAV_PRESETS: &[NavPreset] = &[
         "Right drag orbits; middle drag or Ctrl/Cmd+right drag pans; wheel zooms",
         &[bind(Right, NavKeys::CTRL, Pan), bind(Right, NavKeys::NONE, Orbit), bind(Middle, NavKeys::NONE, Pan)],
     ),
-    row(
-        "solidworks",
-        "SolidWorks (Middle orbit, Shift zoom)",
-        "Middle drag orbits, Ctrl+middle pans, Shift+middle zooms, right drag orbits",
-        &[
-            bind(Middle, NavKeys::CTRL, Pan),
-            bind(Middle, NavKeys::SHIFT, Zoom),
-            bind(Middle, NavKeys::NONE, Orbit),
-            bind(Right, NavKeys::NONE, Orbit),
-        ],
-    ),
+    NavPreset {
+        reverse_wheel: true,
+        ..row(
+            "solidworks",
+            "SolidWorks (Middle orbit, Shift zoom)",
+            "Middle drag orbits, Ctrl+middle pans, Shift+middle zooms, right drag orbits",
+            &[
+                bind(Middle, NavKeys::CTRL, Pan),
+                bind(Middle, NavKeys::SHIFT, Zoom),
+                bind(Middle, NavKeys::NONE, Orbit),
+                bind(Right, NavKeys::NONE, Orbit),
+            ],
+        )
+    },
     NavPreset {
         reverse_drag_zoom: true,
         ..row(
@@ -263,11 +288,13 @@ pub(crate) const NAV_PRESETS: &[NavPreset] = &[
         &[bind(Right, NavKeys::SHIFT, Pan), bind(Right, NavKeys::NONE, Orbit), bind(Middle, NavKeys::NONE, Pan)],
     ),
     row(
-        "openscad",
+        OPENSCAD,
         "OpenSCAD (Left-drag orbit)",
         "Left drag orbits; right or middle drag pans, Shift+right or Shift+middle drag zooms",
-        // SolidCraft's plain left binding is left out: CamCraft's left drag
-        // already orbits, and a Ctrl/Shift left drag keeps the pick box (#979).
+        // SolidCraft's plain left binding is left out: a binding with no keys
+        // also matches a Ctrl/Shift drag (`NavKeys::held`), which keeps the
+        // pick box (#979). The left drag orbits through
+        // `orbits_unbound_left` instead.
         &[
             bind(Right, NavKeys::SHIFT, Zoom),
             bind(Middle, NavKeys::SHIFT, Zoom),

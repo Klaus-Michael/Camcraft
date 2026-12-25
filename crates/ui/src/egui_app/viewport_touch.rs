@@ -68,9 +68,7 @@ pub(crate) fn update(
             // Camera::zoom's factor is `1 - steps * 0.1`. Map the pinch
             // ratio `zoom` to the matching distance factor `1 / zoom`.
             let steps = 10.0 * (1.0 - 1.0 / zoom);
-            state
-                .cam
-                .dolly_cursor(ndc, f64::from(width / height), steps);
+            super::nav_input::wheel::zoom_at(state, ndc, f64::from(width / height), steps, false);
         }
     }
 

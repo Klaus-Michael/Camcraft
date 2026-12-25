@@ -1,23 +1,14 @@
-//! Contour level engagement: the bore-side entry arms (moved here from
-//! `contour.rs` unchanged), the wall-side arc entry, and the closed-ring
+//! Contour level engagement: `Engage` context and the closed-ring
 //! seam law that keeps a lead-in and its lead-out from crossing.
+//! Vertical-plane arc entry planning lives in `contour_entry_arc`.
 //!
-//! Provenance: the vertical-plane arc lead-in of general machining
-//! practice (RS-274 / ISO 6983 circular interpolation in a vertical
-//! plane, posted as one G18/G19 arc or, oblique, as chords - see
-//! `entry_arc`) and the standard
-//! multi-depth profile transition of published CAM practice: lead out,
-//! retract to the retract plane, traverse, feed back in - or stay down
-//! and link at feed where the link runs in air. Legality is
+//! Provenance: standard multi-depth profile transition and closed-ring
+//! seam lead-in/lead-out geometry of published CAM practice; legality is
 //! `lead_fit`'s sampled room law. No vendor material consulted.
 
 use std::f64::consts::TAU;
 
-use crate::cl::{MoveKind, PathBuilder};
-use crate::entry::Entry3D;
-use crate::entry_arc::{arc_lead_swept, push_vertical_arc, seg_dir};
 use crate::geo2d::{Point2, Region};
-use crate::geometry::Point3;
 
 use super::arcs::{Seg, walk_tangent};
 use super::contour::{ContourParams, Lead, air_side};
@@ -25,6 +16,8 @@ use super::fillet::Legal;
 use super::lead_fit::{plan_leads, segs_hold, slack};
 use super::levels::{Cert, Motion};
 use super::ring::dist;
+
+pub(super) use super::contour_entry_arc::{OpenedArc, bore_arc_entry, seg_dist, wall_arc_to, wall_arc_top};
 
 /// Everything a level's engagement reads, borrowed from `contour`.
 pub(super) struct Engage<'a> {
@@ -37,87 +30,6 @@ pub(super) struct Engage<'a> {
     /// #7158: the moves of the radial bands cut before this one; a later
     /// band's helix keeps off their feeds (`contour_bore::helix_onto`).
     pub prior: &'a [crate::cl::Move],
-}
-
-/// The plane the wall-side arc descends from on level `zi`: the level
-/// above (its floor), or - on the first level - one stepdown over it,
-/// air by the generator's contract (nothing is engaged above `top_z`),
-/// held under the hop plane (clearance where the hop plane IS the top).
-pub(super) fn wall_arc_top(p: &ContourParams, zs: &[f64], zi: usize, hop_z: f64) -> f64 {
-    match zi.checked_sub(1).and_then(|i| zs.get(i)) {
-        Some(&above) => above,
-        None => {
-            let z = zs.first().copied().unwrap_or(p.top_z);
-            let cap = if hop_z > z { hop_z } else { p.clearance_z };
-            (z + p.stepdown).min(cap)
-        }
-    }
-}
-
-/// The wall-side arc entry (an outside wall, or the ring of a hole in
-/// the section): a circular ramp in the vertical plane of the lead-in's
-/// first move, tangent to it at `(e2, z)`, descending from `z_top`. Its
-/// XY footprint is the straight chord from its start to `e2` (see
-/// `entry_arc`), and that chord is proved on the legal side of the grown
-/// region by `lead_fit`'s room law - the cutter center never enters the
-/// part's tool-radius offset; uncut stock outside the part is fair to
-/// cut.
-///
-/// The approach is the retract-and-re-enter sequence: the tool lifts to
-/// the hop (retract) plane, traverses, drops at rapid only to the top of
-/// the cut, and feeds the rest of the way at the plunge feed (staying
-/// down is the user's keep-down level link, `contour_link`). Nothing is pushed on `Err`: the
-/// caller substitutes and says why.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn wall_arc(
-    b: &mut PathBuilder,
-    eng: &Engage,
-    e2: Point2,
-    z: f64,
-    z_top: f64,
-    hop_z: f64,
-    first: Option<&Seg>,
-) -> Result<(), &'static str> {
-    let p = eng.p;
-    let tol = slack(p);
-    let holds = |a: Point2, q: Point2| segs_hold(eng.legal, a, &[Seg::Line(vec![q])], tol);
-    let dir = first
-        .and_then(|s| seg_dir(e2, s))
-        .ok_or("the first cut has no direction to be tangent to")?;
-    let a = &p.links.approach;
-    let r = a.arc_nominal(p.tool_diameter);
-    let arc = arc_lead_swept(e2, dir, z_top, z, r, a.arc_sweep_rad(), p.tolerance, holds)?;
-    let s = arc.start;
-    let cur = b.at();
-    let lift = cur.z.max(hop_z);
-    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, lift), None);
-    b.push(MoveKind::Rapid, Point3::new(s.x, s.y, lift), None);
-    // #1559: over carried stock the rapid stops at the plunge height
-    // above it; the plunge below feeds the rest.
-    let over = if a.carries_stock(p.top_z) { p.entry_top() + a.plunge_height } else { p.top_z };
-    let air = z_top.max(over).min(lift);
-    b.push(MoveKind::Rapid, Point3::new(s.x, s.y, air), None);
-    // The axial part of the drop (to the arc's top, under a sweep cap
-    // lower still) answers the one plunge law (`plunge_law`).
-    super::contour_link::guard(b, p, s, arc.top.min(z_top), p.entry_top(), "the arc entry's axial drop");
-    if z_top < air {
-        // #6262: this plunge is the wall arc's own drop, at the new arc
-        // start, from the rapid's stop down to the arc. A centre-cutting
-        // tool may take it; when that column is uncut it is a named
-        // stand-in, the same note the ring link writes (#6254). The guard
-        // above already refused a tool that may not plunge, and that
-        // refusal is not also a stand-in.
-        let tool_r = p.tool_diameter * 0.5;
-        if a.center_cutting
-            && p.over_stock(s)
-            && crate::plunge_law::into_solid(b, s, z_top, p.entry_top(), tool_r)
-        {
-            super::entry_warn::contour_stand_in_dive(b, Entry3D::Arc, s, z_top);
-        }
-        b.push(MoveKind::Plunge, Point3::new(s.x, s.y, z_top), Some(p.plunge_feed));
-    }
-    push_vertical_arc(b, &arc, a.descent_feed(p.feed), a.plunge(p.plunge_feed));
-    Ok(())
 }
 
 /// One window's leads, `plan_leads`' answer - unless the window is a

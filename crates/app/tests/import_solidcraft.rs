@@ -51,7 +51,7 @@ fn the_sample_design_imports_at_its_design_box() {
     assert!(graded.open.is_none(), "the machining mesh is watertight");
     assert!(graded.coarse_mm.is_none(), "meshed at the importer's chord cap");
     let cmd = ImportModel::new(&sample()).expect("the import command takes the sample");
-    assert_eq!(cmd.name, "solidcraft_for_beginners");
+    assert_eq!(cmd.name(), "solidcraft_for_beginners");
 }
 
 #[test]

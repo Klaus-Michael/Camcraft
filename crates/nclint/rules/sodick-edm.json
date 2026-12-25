@@ -1,0 +1,106 @@
+{
+  "control": "sodick-edm",
+  "rule": [
+    {
+      "any_of": [
+        "A"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sodick-edm p.80): G51 requires_word: A; G52 requires_word: A; G51 requires_word: A; G52 requires_word: A.",
+      "id": "SODICK-EDM-01",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Sodick Mark 21/25 Machine Operation",
+        "page": 80
+      },
+      "triggers": [
+        "G51",
+        "G52"
+      ],
+      "why": "Taper cutting G51 (left) and G52 (right) needs the taper angle per side in an A word."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sodick-edm p.95): M98 requires_word: P; M98 requires_word: P.",
+      "id": "SODICK-EDM-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Sodick Mark 21/25 Machine Operation",
+        "page": 95
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "A subroutine call M98 names the first block of the subroutine in a P word."
+    },
+    {
+      "codes": [
+        "G40"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sodick-edm p.71): G40 conflicts_with: G02, G03; G40 same_block: must cancel during a straight line (G01) move.",
+      "id": "SODICK-EDM-03",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Sodick Mark 21/25 Machine Operation",
+        "page": 71
+      },
+      "state": "arc_motion",
+      "why": "Wire radius compensation must be cancelled in a straight move G01, never on an arc."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sodick-edm p.71): G41 takes_word: H; G42 takes_word: H; G41 takes_word: H; G42 takes_word: H.",
+      "id": "SODICK-EDM-04",
+      "kind": "requires_word",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "Sodick Mark 21/25 Machine Operation",
+        "page": 71
+      },
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "Wire radius compensation G41 or G42 takes its offset from an H register, in its block or an earlier one. Inferred, so only a warning: the claims say that the codes take H, not that they need it."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sodick-edm p.62): G04 takes_word: X; G104 takes_word: X.",
+      "id": "SODICK-EDM-05",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "Sodick Mark 21/25 Machine Operation",
+        "page": 62
+      },
+      "triggers": [
+        "G04",
+        "G104"
+      ],
+      "why": "The corner dwells G04 and G104 take their time in seconds from the X word. Inferred, so only a warning: the claims say that the codes take X, not that they need it."
+    },
+    {
+      "codes": [
+        "M02",
+        "M99",
+        "M199"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sodick-edm p.64): M02 is_a: end of program; M02 is_a: end of program; M99 is_a: subroutine return; M199 is_a: end of Q-routine.",
+      "id": "SODICK-EDM-06",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "Sodick Mark 21/25 Machine Operation",
+        "page": 64
+      },
+      "why": "A main program ends with M02, a subroutine with M99 and a Q-routine with M199. Only a warning: the claims name these codes but do not say what a program with none of them does."
+    }
+  ],
+  "title": "Sodick wire EDM, Mark 21/25 and LN1W/LN2W (generated from ncfacts)"
+}

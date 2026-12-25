@@ -260,3 +260,42 @@ fn a_contact_off_the_flank_leaves_the_pose_to_the_lean_law() {
     let got = read(f64::INFINITY, p(0.8, 0.0, 0.6), [0.0, 0.0, 1.0]).unwrap();
     assert!(got.is_none(), "an edge contact was posed on the ruling: {got:?}");
 }
+
+/// The stamp's own path over the plane wall, its ruling stated 10 degrees
+/// off upright in the wall's plane: a rapid to the wall, a plunge beside
+/// it, a level cut. `twisted` states that ruling as a twisted region's.
+/// Returns where the ball's centre stands as the plunge starts.
+fn centre_as_the_plunge_starts(twisted: bool) -> Point3 {
+    let facets = wall(f64::INFINITY);
+    let (sn, cs) = 10f64.to_radians().sin_cos();
+    let twist = vec![Some([0.0, sn, cs]); facets.len()];
+    let mut b = crate::cl::PathBuilder::new(p(R, -2.0, 40.0));
+    b.push(MoveKind::Rapid, p(R, -2.0, 20.0), None);
+    b.push(MoveKind::Plunge, p(R, -2.0, 2.0), Some(200.0));
+    b.push(MoveKind::Feed, p(R, 2.0, 2.0), Some(800.0));
+    let axis = super::tilt::AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None };
+    let dir = p(0.0, sn, cs);
+    let ruled = vec![true; facets.len()];
+    let twist: &[_] = if twisted { &twist } else { &[] };
+    let out = super::stamp::stamp_axes_twisted(&b.finish(), &facets, R, &axis, dir, &ruled, twist, TOL).expect("a plane wall poses");
+    let dive = out.moves.iter().find(|m| m.kind == MoveKind::Plunge).expect("the plunge");
+    let a = dive.axis.expect("the plunge states its pose");
+    assert!(a[2] < 0.999, "the plunge does not lean: {a:?}");
+    super::retip::along(dive.from, a, R)
+}
+
+/// #5793, in the emit loop of [`super::stamp_emit`]: the standstill swing
+/// turns the tool about its tip, so it carries the ball off the plan's
+/// centre; on a twisted region the ball goes back there in air before the
+/// plunge, for the way law proved the plunge down the plan's own line.
+#[test]
+fn on_a_twisted_region_the_ball_is_back_on_the_plans_centre_before_the_plunge() {
+    let plan = p(R, -2.0, 20.0 + R);
+    let off = |c: Point3| (c - plan).dot(c - plan).sqrt();
+    let back = centre_as_the_plunge_starts(true);
+    assert!(off(back) < 1e-9, "the plunge starts {} mm off the plan's centre", off(back));
+    // A developable region keeps the swing about the tip (#3414): the
+    // centre stands a chord of the 10 degree turn away.
+    let swung = centre_as_the_plunge_starts(false);
+    assert!(off(swung) > 0.1, "the swing about the tip left the centre in place: {swung:?}");
+}

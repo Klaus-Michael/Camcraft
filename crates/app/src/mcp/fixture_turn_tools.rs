@@ -31,10 +31,10 @@ fn turn_fixture(env: &mut crate::script::Env, a: &Map<String, Value>) -> Result<
         .get("degrees")
         .and_then(Value::as_f64)
         .ok_or("\"degrees\" is required: the turn angle in degrees")?;
-    let cmd = TurnFixture::new(&env.world, name, axis, degrees).map_err(cmd_err)?;
+    let cmd = TurnFixture::new(env.session.world(), name, axis, degrees).map_err(cmd_err)?;
     let warning = cmd.warning().map(str::to_owned);
-    env.history.execute(&env.world, cmd);
-    let placed = model::find_by_name(&env.world, name).and_then(|e| model::transform_of(&env.world, &e));
+    env.session.execute(cmd);
+    let placed = model::find_by_name(env.session.world(), name).and_then(|e| model::transform_of(env.session.world(), &e));
     let mut out = loc_view(&placed.unwrap_or_default());
     out["fixture"] = json!(name);
     out["warning"] = json!(warning);

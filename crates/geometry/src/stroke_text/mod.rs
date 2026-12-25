@@ -13,7 +13,9 @@
 
 mod glyphs;
 
-use crate::dxf::{ImportSummary, LayeredPrimitive, Primitive, Unit, Units};
+use crate::drawing::{
+    Entity2D as Primitive, ImportSummary, LayeredEntity as LayeredPrimitive, Unit, Units,
+};
 use crate::geo2d::Point2;
 use crate::sketch_data::{SketchData, SketchError, SourceUnits};
 use glyphs::{CAP, GAP, GLYPHS, Glyph};

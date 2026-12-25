@@ -77,6 +77,11 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     if let Some(w) = what {
         ui.colored_label(note_ink(), w);
     }
+    // A chuck holds a drill along its axis; a tool that cuts sideways needs another holder.
+    let jaws = holder_library::resolve(&n, shank).is_ok_and(|e| matches!(e.clamp, Clamp::DrillChuck { .. }));
+    if jaws && !camcraft_app::tool_body::drill_chuck::axial(state.tool_ui.tool_kind()) {
+        super::layout::note(ui, camcraft_app::tool_body::drill_chuck::SIDE_LOAD);
+    }
 }
 
 /// #4336: the row labels of the picker.
@@ -127,6 +132,10 @@ fn describe_row(r: &PickerRow, u: Unit) -> String {
 fn describe(e: &HolderEntry, u: Unit) -> String {
     let l = |v: f64| units::len(v, u, 2);
     let nose = match e.clamp {
+        Clamp::DrillChuck { min_shank, max_shank, nose_d, body_d } => format!(
+            "Keyless drill chuck Ø{}–{}, nose Ø{}, sleeve Ø{}",
+            l(min_shank), l(max_shank), l(nose_d), l(body_d)
+        ),
         Clamp::Er(er) => format!(
             "{} nut Ø{} × {}, collets Ø{}-{}",
             er.name,

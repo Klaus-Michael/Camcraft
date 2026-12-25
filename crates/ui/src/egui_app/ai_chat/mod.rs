@@ -13,6 +13,7 @@ pub(crate) mod settings_native;
 mod settings_panel;
 pub(crate) mod settings_text;
 mod state;
+mod state_undo;
 mod transport;
 #[cfg(not(target_arch = "wasm32"))]
 mod transport_http;

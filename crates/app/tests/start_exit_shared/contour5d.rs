@@ -63,7 +63,7 @@ fn contour5d(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> camcraft_ap
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         shank_avoid: false,
-        picks: camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() },
+        picks: camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect(), tabs: Vec::new() },
     };
     camcraft_app::schema::Operation {
         tool: "BN-0600".into(),

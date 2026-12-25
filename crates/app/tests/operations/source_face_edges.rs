@@ -33,7 +33,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
-const TOOL: &str = "EM-0600-4FL";
+pub(super) const TOOL: &str = "EM-0600-4FL";
 
 fn testdata(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
@@ -175,7 +175,7 @@ fn assert_click_picks_tangent_chain(world: &World, seams: &[u32], seam: u32) {
     let Some(FeatureSel::Chain(id)) = sel else { panic!("the edge pick stores a chain, got {sel:?}") };
     let pick = GeoSel { entity: "part".into(), feature: FeatureSel::Chain(id) };
     assert_eq!(check_pickable(world, &pick), Ok(()), "the picked chain is pickable by id too");
-    let chain = model::resolve_chain(&g.features, id).expect("the chain resolves");
+    let chain = model::resolve_chain_in(&g.features, g.sides.as_ref(), id).expect("the chain resolves");
     assert!(chain.edges.iter().all(|e| seams.contains(e)), "the chain runs along the tangent boundary only");
 }
 
@@ -200,7 +200,7 @@ fn an_sc_fillet_meets_its_wall_on_a_pickable_tangent_chain() {
 #[test]
 fn the_same_facets_with_no_record_have_no_tangent_edge() {
     let step = import("filleted_block.step");
-    let mesh = step.mesh.clone();
+    let mesh = step.mesh().clone();
     let (with, _h) = world_with(step);
     let seams = seams_of(&with);
     let (bare, _h2) = world_with(ImportModel::from_mesh("part", mesh));
@@ -229,9 +229,7 @@ pub(super) fn cylinder_with(split_wall: bool, split_cap: bool) -> ImportModel {
     let tri_face: Vec<u32> = mesh.facets.iter().map(face).collect();
     let names = (0..5).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
     let record = SourceFaces::from_tri_face(&tri_face, names).expect("every face is named");
-    let mut cmd = ImportModel::from_mesh("part", mesh);
-    cmd.source_faces = Some(Arc::new(record));
-    cmd
+    ImportModel::from_mesh("part", mesh).with_source_faces(Some(Arc::new(record)))
 }
 
 /// Pin 4: one curved source face shows no tessellation edge - only its two
@@ -292,14 +290,14 @@ fn contoured() -> (World, History) {
     (world, h)
 }
 
-fn z_span(world: &World) -> (f64, f64) {
+pub(super) fn z_span(world: &World) -> (f64, f64) {
     let tris = facets(world);
     let zs = tris.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]);
     zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
 }
 
 /// A plain open-chain Contour from `hi` down to `lo`, cut on the chain's auto side.
-fn contour_params(lo: f64, hi: f64) -> OpParams {
+pub(super) fn contour_params(lo: f64, hi: f64) -> OpParams {
     OpParams::Contour {
         floor_stock: 0.0,
         tilt: None,
@@ -337,8 +335,8 @@ fn contour_params(lo: f64, hi: f64) -> OpParams {
 #[test]
 fn the_same_facets_with_and_without_a_record_never_share_a_graph() {
     let cmd = cylinder_with(true, false);
-    let tris: Arc<[Triangle]> = Arc::clone(&cmd.mesh.facets);
-    let part = SourcePartition::of_names(cmd.source_faces.clone().expect("record"));
+    let tris: Arc<[Triangle]> = cmd.mesh().facets.clone();
+    let part = SourcePartition::of_names(cmd.source_faces().expect("record"));
     let with = pick::feature_graph_shared_in(&tris, Some(&part));
     let bare = pick::feature_graph_shared_in(&tris, None);
     assert_eq!(bare.edges.len(), 96, "no record: the two rims");

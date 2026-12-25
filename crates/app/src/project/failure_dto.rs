@@ -23,12 +23,26 @@ pub struct FailureDto {
     /// The refusal was about the program ahead (see `GenFailure::ahead`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ahead: bool,
+    /// The field of the operation page that the refusal names (#6442).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+}
+
+/// The longest field label that a failure record keeps, in bytes (#6442).
+pub const FIELD_MAX: usize = 64;
+
+/// Whether `field` can name a row of the operation page (#6442): not empty
+/// and at most [`FIELD_MAX`] bytes. The record command and the loader use
+/// this one check, so a record that is written always loads again.
+#[must_use]
+pub fn field_ok(field: &str) -> bool {
+    !field.is_empty() && field.len() <= FIELD_MAX
 }
 
 impl FailureDto {
     #[must_use]
     pub fn from_failure(f: &GenFailure) -> Self {
-        Self { stamp: f.stamp.0, message: f.message.clone(), at: f.at, ahead: f.ahead }
+        Self { stamp: f.stamp.0, message: f.message.clone(), at: f.at, ahead: f.ahead, field: f.field.as_deref().map(str::to_owned) }
     }
 
     /// The record, or a refusal of a spot that is not a finite point.
@@ -36,6 +50,15 @@ impl FailureDto {
         if self.at.is_some_and(|p| p.iter().any(|c| !c.is_finite())) {
             return Err(corrupt(format!("operation '{op}': the failure spot is not a finite point")));
         }
-        Ok(GenFailure { stamp: GenStamp(self.stamp), message: self.message.clone(), at: self.at, ahead: self.ahead })
+        if self.field.as_deref().is_some_and(|f| !field_ok(f)) {
+            return Err(corrupt(format!("operation '{op}': the failure field is empty or too long")));
+        }
+        Ok(GenFailure {
+            stamp: GenStamp(self.stamp),
+            message: self.message.clone(),
+            at: self.at,
+            ahead: self.ahead,
+            field: self.field.as_deref().map(std::sync::Arc::from),
+        })
     }
 }

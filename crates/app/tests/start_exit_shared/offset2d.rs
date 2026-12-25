@@ -35,7 +35,7 @@ fn offset(start: Pick, exit: Pick, side: camcraft_app::machining2d::PassStart) -
         *top_z = Height::fixed(10.0);
         *bottom_z = Height::fixed(2.0);
         *clearance_z = Height::fixed(25.0);
-        *picks = camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() };
+        *picks = camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect(), tabs: Vec::new() };
     }
     camcraft_app::schema::Operation {
         tool: MILL.into(),

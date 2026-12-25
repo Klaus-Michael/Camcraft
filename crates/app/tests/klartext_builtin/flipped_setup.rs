@@ -11,11 +11,13 @@
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    SetPostOptions, SetSetupMachine, SetSetupPost, SetSetupPostOptions, SetSetupWorkOffset, SetStock,
+    SetPostOptions, SetSetupMachine, SetSetupPost, SetSetupPostOptions, SetSetupStockSource, SetSetupWorkOffset,
+    SetStock,
 };
 use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::{BetweenSetups, PostOptions, PostRef};
+use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::{posting, tools, world::new_world};
 use flecs_ecs::prelude::World;
@@ -66,6 +68,10 @@ pub(super) fn two_setups(flip: bool) -> World {
         }
         let stock = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
         h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+        if i == 2 && flip {
+            // Setup2 defines its own 60x60x20 block centered at the origin rather than carrying Setup1's flipped stock.
+            h.execute(&world, SetSetupStockSource::new(&world, &setup, StockSource::Own).expect("own stock"));
+        }
         let op = format!("Face{i}");
         h.execute(&world, CreateOperation::new(&world, &op, TOOL, SrcRef::Stock, face()).expect("create"));
         h.execute(&world, GenerateOperation::new(&world, &op).expect("generate"));
@@ -107,6 +113,23 @@ fn a_flipped_second_setup_posts_to_klartext_as_its_own_program() {
     assert_eq!(words(nc).len(), words(&upright[1]).len(), "one note more, nothing else");
 }
 
+/// Setup2 turned a quarter and turned back, then flipped over X two times,
+/// posts without the clamp note: its part is not turned.
+#[test]
+fn a_setup_turned_and_turned_back_posts_without_the_clamp_note() {
+    let upright = programs(&two_setups(false), "never");
+    let world = two_setups(false);
+    let mut h = History::default();
+    for deg in [[0.0, 0.0, 90.0], [0.0, 0.0, -90.0], [180.0, 0.0, 0.0], [180.0, 0.0, 0.0]] {
+        let turn = AlignPartToSetup::turn_by(&world, "Setup2", deg, camcraft_app::setup_turn::TurnPivot::PartCentre);
+        h.execute(&world, turn.expect("turn"));
+    }
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate"));
+    let back = programs(&world, "back");
+    assert!(!back[1].contains(NOTE), "{}", back[1]);
+    assert_eq!(back.len(), upright.len());
+}
+
 /// #7053: Back stays active and alone owns One file per setup. Top keeps
 /// the document's pause. The two files still post, each with its preset.
 #[test]
@@ -126,6 +149,12 @@ fn one_file_per_setup_on_the_active_back_setup_posts_both_presets() {
             h.execute(&world, AlignPartToSetup::angles(&world, setup, [180.0, 0.0, 0.0]).expect("flip"));
         }
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        if flip {
+            h.execute(
+                &world,
+                SetSetupStockSource::new(&world, setup, StockSource::Own).expect("own stock"),
+            );
+        }
         h.execute(&world, CreateOperation::new(&world, op, TOOL, SrcRef::Stock, face()).expect("create"));
         h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
     }

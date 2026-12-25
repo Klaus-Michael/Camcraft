@@ -20,20 +20,20 @@ use super::*;
 /// 2 (#2443): Auto chose a drill cycle from the depth below the R plane,
 /// not the depth in material, so a shallow hole under a tall R plane got
 /// a peck cycle; a cache with the old cycle reads Stale.
-/// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and
-/// a radial through hole stopped without the drill point; a cache with the
-/// old pecks or the old depth reads Stale.
-/// 4 (#5781): under a WCS yaw a 2D Pocket plunged down a typed pre-drilled
-/// entry point at the turned place; a cache with the old plunge reads Stale.
-/// 5 (#5640): a pocket-family include that adds no area refuses by name
-/// (`INCLUDE_ADDS_NOTHING`) instead of cutting the whole area; a cache from
-/// the 4 law (#5781 only) reads Stale and the post refuses it.
-/// 6 (#6048): a 2D Pocket step below the 1 um posting lattice is refused
-/// by name; a cache with the old zero-word moves reads Stale.
-/// 7 (#6138): a lower level's entry rapid of a 2D Contour, Bore, Circular,
-/// Pocket or Adaptive stops at the plunge height over the floor above; a
-/// cache with the old low entry rapid reads Stale.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 7;
+/// 3 (#4798): the drill kernels changed an entered peck below 0.25 d, and a radial through hole
+/// stopped without the drill point; a cache with the old pecks or the old depth reads Stale.
+/// 4 (#5781): under a WCS yaw a 2D Pocket plunged down a typed pre-drilled entry point at the
+/// turned place; a cache with the old plunge reads Stale.
+/// 5 (#5640): a pocket-family include that adds no area refuses by name (`INCLUDE_ADDS_NOTHING`)
+/// instead of cutting the whole area; a cache from the 4 law (#5781 only) reads Stale and the post
+/// refuses it.
+/// 6 (#6048): a 2D Pocket step below the 1 um posting lattice is refused by name; a cache with the
+/// old zero-word moves reads Stale.
+/// 7 (#6138): a lower level's entry rapid of a 2D Contour, Bore, Circular, Pocket or Adaptive stops
+/// at the plunge height over the floor above; a cache with the old low entry rapid reads Stale.
+/// 8 (#6555): the 2D Offset, Adaptive, Circular and Contour levels read the stock the program ahead
+/// left (or a note says why not); a cache with the old level at Top reads Stale.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 8;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
@@ -58,6 +58,10 @@ thread_local! {
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test seam (#5617): digest as a document saved before the hidden-rest salt did.
     static SKIP_HIDDEN_REST_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam: digest as a document saved before the upright-reach salt did.
+    static SKIP_UPRIGHT_REACH_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#7262): digest as a document saved before Finish3D scope verification.
+    static SKIP_FINISH_SCOPE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -77,6 +81,26 @@ fn skip_hidden_rest_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_hidden_rest_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_upright_reach_salt() -> bool {
+    SKIP_UPRIGHT_REACH_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_upright_reach_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_finish_scope_salt() -> bool {
+    SKIP_FINISH_SCOPE_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_finish_scope_salt() -> bool {
     false
 }
 
@@ -137,13 +161,7 @@ fn stamp_full(
     skin_salt: &[u8],
 ) -> Option<GenStamp> {
     let mut h = std::hash::DefaultHasher::new();
-    // v2: heights became From+Offset expressions and their resolved
-    // sources feed the digest - every op cached under v1 reads Stale
-    // once and clears on regenerate (same one-time churn as the
-    // b3eaebc stamp move, the mechanism working, not broken).
-    // (M4.3: the salt says camcraft - a one-time Stale read for
-    // documents saved under the old salt, the same churn the version
-    // bumps produce, working as designed.)
+    // v2: From+Offset heights and their resolved sources feed the digest.
     // v3 (#2152): the rapid law began to judge a traverse AT the
     // clearance plane (#2121). The post gate trusts the verdicts a cache
     // carries, so a cache judged under the old law must not read fresh:
@@ -154,17 +172,8 @@ fn stamp_full(
     // rapid verdicts judged it: it reads Stale once and regenerates.
     // Bump this salt again whenever a verify law a cache records changes.
     h.write(b"camcraft-op-stamp-v4");
-    // (#3704) The second rule at this salt: a change of generator output
-    // that fixes a defect makes old caches stale. The PR that changes what
-    // a generator emits - a moved start, dive, lead, level or entry, any
-    // emitted move - bumps GENERATOR_OUTPUT_VERSION above in the same PR.
-    // Every cache stamped under the lower number reads Stale once and
-    // clears on regenerate (the one-time churn the salt bumps above
-    // produce; one knob for the output itself, beside the verify-law
-    // knobs). A refactor whose output is byte-identical does not bump it.
-    // PR #3684 changed where the levels above a tabbed contour start and
-    // would have bumped it, so the project saved before it reads Stale
-    // instead of posting the old 18 mm plunge at the first tab window.
+    // #3704: generator output changes bump the version or write a scoped
+    // salt so affected caches read Stale and cannot post before regeneration.
     h.write_u64(generator_version);
     // #4062: cached milling envelopes have no finished-part verdict
     // for vertical rapids until the operation is generated again.
@@ -181,6 +190,11 @@ fn stamp_full(
     {
         h.write(b"finish-envelope-hidden-rest-stock-5617");
     }
+    // #7262: Finish3D hidden-rest now scopes to the target finish surface; pre-fix
+    // saved Finish3D caches can hold a stale blocking warning until regenerated.
+    if matches!(params, OpParams::Finish3D { .. }) && !skip_finish_scope_salt() {
+        h.write(b"finish3d-hidden-rest-scope-7262");
+    }
     // #7461: the thread-wall grant is the cutting edge's on a cutting arc
     // only. An internal thread cached before it may hold a shank, holder,
     // rapid or straight feed in the wall that was judged clean: it reads
@@ -188,6 +202,15 @@ fn stamp_full(
     // ops carry that grant (`thread_op::bores`), so no other op churns.
     if matches!(params, OpParams::Thread { external: false, .. }) {
         h.write(b"thread-wall-grant-edge-on-arc-7461");
+    }
+    // A ball's hidden rest beyond its upright reach (a closed cross bore, an
+    // undercut) no longer holds the post: it is named as an advisory
+    // (`stock_sim::scan_reach`). A cache saved before can hold the old blocking
+    // Envelope warning, so it reads Stale until regenerated: every milling
+    // Envelope kind, the verify's scope (a multi-axis pass may stand upright).
+    // Rotary passes and turning noses keep the old law and their stamps.
+    if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning && !skip_upright_reach_salt() {
+        h.write(b"finish-envelope-upright-reach");
     }
     // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
     if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
@@ -212,66 +235,63 @@ fn stamp_full(
     if !skin_salt.is_empty() && crate::rest::thicker_leave_ahead(world, op_name, params) {
         h.write(skin_salt);
     }
-    // #5821: the 2D start-side air entry reads a model stock's whole
-    // silhouette; only those caches read Stale once.
+    // #5821: the 2D start-side air entry reads a model stock's whole silhouette.
     super::stamp_air_stock::write(world, setup, params, &mut h);
-    traverse::write(world, setup, params, &mut h); // the traverse-law salts (#2965 to #3100, #6021), in their old order
-    super::stamp_6124::write(src, params, &mut h); super::stamp_6548::write(params, &mut h); // #6124: whole-model 3D roughs; #6548: closed-ring stay-down
-    super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_7342::write(params, &mut h); super::stamp_7346::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #7342: lean and shift; #7346: contour travel reach
+    super::stamp_8755::write(world, op_name, setup, params, &mut h); // #8755: the setup probe on the stock that its setup stands on
+    super::stamp_8118::write(params, &mut h); // #8118: the finishing march's run ends; the traverse-law salts (#2965 to #3100, #6021), in their old order
+    traverse::write(world, setup, params, &mut h);
+    super::stamp_8368::write(params, &mut h); // #8368: a 2D Contour's lower-level depth (Keep down ring link, bore-side stand-in dive)
+    super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
+    super::stamp_6548::write(params, &mut h); // #6548: closed-ring stay-down
+    super::stamp_6168::write(params, &mut h); // #6168: Rotary Offset uncut stock
+    super::stamp_7026::write(params, &mut h); // #7026: contour seam arc
+    super::stamp_7122::write(params, &mut h); // #7122: a rest leg reads its coarse leg
+    super::stamp_7117::write(params, &mut h); // #7117: tab rides
+    super::stamp_8369::write(params, &mut h); // #8369: tab leads
+    super::stamp_8471::write(params, &mut h); // #8471: tabs with Blend turns
+    super::stamp_7342::write(params, &mut h); // #7342: lean and shift
+    super::stamp_7346::write(params, &mut h); // #7346: contour travel reach
+    let stamp_face = matches!(params, OpParams::Face { .. });
+    #[cfg(test)]
+    let stamp_face = stamp_face && !face_feed_tests::skip_salt();
+    if stamp_face {
+        h.write(b"face-feed-height-stage-6549");
+    }
+    face_sweep::write(params, &mut h); // #8152: a Face reads the stock under its tool's swept disc
+    super::stamp_8398::write(params, &mut h); // #8398: the bore side's straight Ramp chord meets at most one step of stock
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
-    let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
+    super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
+    super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs
+    super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes
+    super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
+    super::stamp_8407::write(world, tool_name, params, &mut h); // #8407: rows wider than the tip of the tool clears
+    super::stamp_8540::write(world, tool_name, params, &mut h); // #8540: a 2D Pocket stepover wider than the tip of the tool clears
+    super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
+    super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
+    super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
+    super::stamp_8135::write(world, tool_name, params, &mut h); // #8135: a Slot Undercut stepover that leaves strips
+    super::stamp_8271::write(world, tool_name, params, &mut h); // #8271: a Face whose flat is narrower than its tool states what stays
+    super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
+    super::stamp_8330::write(params, &mut h); // #8330: a kept-down contour ramps along its rounded ring
+    super::stamp_8795::write(params, &mut h); // #8795: a stay-down arc whose chord the levels above cut
+    super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
+    super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
         h.write(crate::part_in_spindle::work_kind(world, setup).word().as_bytes());
     }
-    super::stamp_tool::write(world, tool_name, params, &mut h)?;
+    super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
+    super::stamp_8267::write(params, &mut h);
+    super::stamp_8444::write(params, &mut h);
+    ring_feed::write(params, &mut h); // the feed law of 3D ring levels
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
+        wire_tab::write(world, setup, tool_name, op, &mut h); // a tab narrower than the wire (#8678)
     }
-    // #541: the sinker burn places its tip one spark gap above the floor,
-    // read from the setup machine's condition - a re-stated gap (or a
-    // condition gone) is a different burn, marked Stale through here.
-    // (The electrode itself - kind and face width - is `stamp_tool`'s.)
-    // #544: so is a re-stated orbit list or maximum orbit radius.
-    if let OpParams::SinkerBurn(p) = params {
-        h.write(b"sinker-gap");
-        match super::sinker_op::burn_gap(world, setup, p) {
-            Ok(g) => w(&mut h, g),
-            Err(e) => h.write(e.as_bytes()),
-        }
-        // #543: a rough or finish reads its condition's undersize, and a
-        // finish the rough it follows - a re-stated undersize, or a
-        // rough added, removed or re-sized, is a different judgement.
-        if let Some(read) = super::sinker_pass::read_pass(world, op_name, setup, p) {
-            h.write(b"sinker-pass");
-            match read {
-                Ok(r) => {
-                    w(&mut h, r.undersize);
-                    if let Some((name, u)) = r.rough {
-                        h.write(name.as_bytes());
-                        w(&mut h, u);
-                    }
-                }
-                Err(e) => h.write(e.as_bytes()),
-            }
-        }
-        // #546: and the condition's stated wear rate - a re-stated rate
-        // is a different (compensated) burn. Nothing when unstated.
-        if let Some(r) = super::sinker_wear_op::condition_wear(world, setup, p) {
-            h.write(b"sinker-wear");
-            w(&mut h, r);
-        }
-    }
-    // #545: the side burn's gap too, behind its allowance law.
-    if let OpParams::SinkerSideBurn(p) = params {
-        h.write(b"sinker-side-gap");
-        match super::sinker_side_op::side_gap(world, setup, p) {
-            Ok(g) => w(&mut h, g),
-            Err(e) => h.write(e.as_bytes()),
-        }
-    }
+    sinker::write(world, op_name, setup, params, &mut h);
     params.stamp_with(world, setup, Some(src), &mut h);
+    super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
@@ -280,6 +300,7 @@ fn stamp_full(
     // sweep can hold an old path or a false gouge under `OpStatus::Ok`: Stale once.
     super::stamp_deburr_holder::salt(world, tool_name, params, &mut h);
     super::stamp_deburr::write(params, &mut h);
+    super::stamp_8191::write(params, &mut h); // #8191: the march's chord cap
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
     if matches!(src, SrcRef::Selection(_))
@@ -300,6 +321,12 @@ fn stamp_full(
     // until the op is generated again (and judged by the kerf law).
     if matches!(params, OpParams::Part { .. }) {
         h.write(b"part-off-kerf-side-v1");
+    }
+    // #8181: a kind that the V2 planner plans digests that choice, so a
+    // path of the other planner reads Stale after DEBUGGING V2 PATHS flips;
+    // the v1 stamp is the stamp of before, and other kinds do not change.
+    if super::planner_choice::Planner::of(world).plans_v2(params) {
+        h.write(b"planner-v2-8181");
     }
     setup_frame::write(world, setup, params, &mut h);
     source::write(world, setup, src, params, op_name, sketch_chamfer, &mut h)?;
@@ -324,7 +351,7 @@ fn stamp_full(
     // #319: a posed op in a setup entered with a carried body judges the
     // stock that body spans, so it digests the same chain - only then.
     let digest = super::boundary_ctx::rest_term::term(world, op_name, setup, || {
-        if super::drill_prior::reads_prior(params) { crate::rest::prior_digest(world, op_name, setup) } else { crate::rest::carried_digest(world, op_name, setup) }
+        if super::drill_prior::reads_prior(params) { crate::rest::ahead::stepdown_digest(world, op_name, setup, params) } else { crate::rest::carried_digest(world, op_name, setup) }
     });
     if let Some(digest) = digest {
         h.write_u8(b'R');
@@ -347,9 +374,15 @@ fn stamp_full(
 #[path = "stamp_setup.rs"]
 mod setup_frame;
 
+#[path = "stamp_8152.rs"]
+mod face_sweep;
+
+#[path = "stamp_sinker.rs"]
+mod sinker;
+
 #[path = "stamp_source.rs"]
 mod source;
-pub(super) use source::write_sketch_digest;
+pub(crate) use source::write_sketch_digest;
 
 #[path = "stamp_status.rs"]
 mod status;
@@ -365,16 +398,14 @@ mod swarf;
 mod traverse;
 
 #[cfg(test)]
-#[path = "stamp_tests.rs"]
-mod tests;
+#[path = "stamp_6549_tests.rs"]
+mod face_feed_tests;
+
+#[path = "stamp_wire_tab.rs"]
+mod wire_tab;
+#[path = "stamp_ring_feed.rs"]
+mod ring_feed;
 
 #[cfg(test)]
-#[path = "stamp_skin_tests.rs"]
-mod skin_tests;
-
-#[cfg(test)]
-#[path = "stamp_5681_tests.rs"]
-mod thin_stock_tests;
-#[cfg(test)]
-#[path = "stamp_5617_tests.rs"]
-mod hidden_rest_5617_tests;
+#[path = "stamp_test_modules.rs"]
+mod test_modules;

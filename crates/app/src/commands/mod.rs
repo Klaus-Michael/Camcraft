@@ -5,10 +5,12 @@
 
 // M13.2: workpiece material + the feeds-and-speeds suggestion.
 pub mod accessory;
+// #6884: the finite-angle law every degrees/radians entry asks first.
+pub mod angles;
 pub mod batch;
 mod history_read;
 mod history_undo;
-pub mod builtin_vise;
+pub mod builtin_vise; pub mod seat_fixture; // #8305
 pub mod cutting_data;
 pub mod delete_entity;
 pub mod duplicate_model;
@@ -22,8 +24,12 @@ pub mod mod_vise;
 pub mod mod_vise_edit;
 pub mod import_fixture;
 pub mod import_model;
+// #7729: the controller's probe log (FN 16) joined onto its probe operation.
+pub mod import_probe_results;
 // #1862: a DXF profile placed on a setup's stock, and its move on the stock face.
 pub mod import_dxf;
+// #3203: optional .dwg -> .dxf conversion via user-installed dwg2dxf.
+pub mod import_dwg;
 pub mod import_svg;
 pub mod move_sketch;
 // #4581: move chains of a profile to a layer, split a profile into parts.
@@ -61,10 +67,12 @@ pub mod stock_source_only;
 pub mod stock_material;
 pub mod setup;
 pub mod setup_delete;
-// #196: a setup's picked program offset.
+pub mod turn_places;
 pub mod setup_align;
 mod align_stock;
-pub mod setup_wcs;
+pub mod setup_wcs; // #196: a setup's picked program offset.
+// #6645: toggle a setup's leading Probe work-offset operation.
+pub mod setup_probe;
 // #343: a setup's own machine and post.
 pub mod setup_mount;
 pub mod setup_post_options;
@@ -119,6 +127,8 @@ pub mod update_model;
 pub mod update_model_follow;
 // #2463: link a model to its source file, or unlink it.
 pub mod model_group;
+mod model_group_transform_plan;
+pub mod model_group_transform;
 // #5985: named pick lists that operations can share.
 pub mod shared_geometry;
 pub mod model_link;
@@ -133,9 +143,10 @@ pub mod electrode;
 use flecs_ecs::prelude::World;
 
 pub use accessory::{AccessoryPlacement, InsertAccessory, SetAccessory};
+pub use angles::{about_axis, from_euler_degrees};
 pub use batch::BatchCommand;
 pub use history_read::Revision;
-pub use builtin_vise::{InsertVise, SetVise, VisePlacement};
+pub use {builtin_vise::{InsertVise, SetVise, VisePlacement}, seat_fixture::{ConfirmHang, SeatFixture}};
 pub use cutting_data::{ApplyCuttingData, SetWorkMaterial};
 pub use delete_entity::DeleteEntity;
 pub use duplicate_model::DuplicateModel;
@@ -147,11 +158,16 @@ pub use fixture_plate::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlate, Set
 pub use mod_vise::PlaceModVisePair;
 pub use mod_vise_edit::{RefitModVise, SetModJaw};
 pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers};
+pub use model_group_transform::{
+    ModelGroupTransformPlan, MoveModelGroup, RotateModelGroup,
+};
 pub use shared_geometry::{CreateGeometry, DeleteGeometry, RenameGeometry};
 pub use import_fixture::ImportFixture;
 pub use import_dxf::{DxfOptions, ImportDxf};
+pub use import_dwg::ImportDwg;
 pub use import_svg::ImportSvg;
 pub use import_model::ImportModel;
+pub use import_probe_results::ImportProbeResults;
 pub use insert_text::{InsertText, TextOptions};
 pub use insert_outline_text::{InsertOutlineText, OutlineTextOptions};
 pub use move_sketch::MoveSketch;
@@ -168,7 +184,7 @@ pub use operation::{
     EditOperationParams, FinishedRound, GenRead, GenerateOperation, MarkOperationReviewed, PasteOperation,
     record_refusal, RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
     FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram,
-    SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration,
+    PickFilter, SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration,
 };
 // #4444: the live progress of a background generation, for the UI.
 pub use camcraft_motion::progress::Progress as GenerationProgress;
@@ -196,6 +212,7 @@ pub use stock_material::SetStockMaterial;
 pub use setup::{ActivateSetup, CreateSetup, DeleteSetup, SetOperationSetup};
 pub use setup_align::AlignPartToSetup;
 pub use setup_wcs::SetSetupWorkOffset;
+pub use setup_probe::SetSetupProbeWorkOffset;
 pub use setup_mount::{SetSetupMachine, SetSetupPost};
 pub use setup_post_options::SetSetupPostOptions;
 pub use setup_nose::SetSetupNoseToAxis;
@@ -222,7 +239,7 @@ pub use component_mesh::{ComponentMeshFile, MeshJudge, SetComponentMesh};
 pub use holder_file::{ImportHolders, export_holders};
 pub use tool_convert::ConvertToComponents;
 pub use tool_cutter::{ReshapeTool, SetToolCutter};
-pub use tool_import::{ImportMode, ImportReport, ImportTools};
+pub use tool_import::{ImportMode, ImportReport, ImportTools, NumberAssignment};
 pub use electrode::ElectrodeFromFaces;
 pub use tool_number::SetToolNumber;
 pub use update_model::UpdateModel;
@@ -265,17 +282,17 @@ pub enum CommandError {
     Svg(String),
     #[error("could not generate the toolpath: {0}")]
     Machining(String),
-    /// A [`Machining`](CommandError::Machining) refusal about one spot
-    /// of the part (#261 part 2): `at` is world coordinates. Reads as
-    /// `Machining` does.
+    /// A `Machining` refusal about one spot of the part (#261 part 2):
+    /// `at` is world coordinates. Reads as `Machining` does.
     #[error("could not generate the toolpath: {msg}")]
     MachiningAt { msg: String, at: crate::geometry::Point3 },
-    /// A [`Machining`](CommandError::Machining) refusal that handed back
-    /// the moves it had built (#261 part 3), world coordinates, with the
-    /// spot it names if any. Display-only: the moves are never cached,
-    /// so the operation still has no toolpath. Reads as `Machining` does.
+    /// A `Machining` refusal that handed back the moves it had built (#261 part 3),
+    /// world coordinates, with the spot it names if any. Display-only: never cached.
     #[error("could not generate the toolpath: {msg}")]
     MachiningGhost { msg: String, at: Option<crate::geometry::Point3>, ghost: crate::machining2d::Ghost },
+    /// A `Machining` refusal that names the page field to correct (#6442).
+    #[error("could not generate the toolpath: {msg}")]
+    MachiningField { msg: String, field: &'static str },
 }
 
 impl CommandError {
@@ -373,20 +390,17 @@ impl History {
         self.bump_revision();
     }
 
-    /// Undo the newest step only when it is the step `id`; `false` and no
-    /// change otherwise.
+    /// Undo the newest step only when it is the step `id`; `false` and no change otherwise.
     pub fn undo_if_top(&mut self, world: &World, id: u64) -> bool {
         self.top_id() == Some(id) && self.undo(world)
     }
 
-    /// Run a command without touching either stack. The selection no longer
-    /// goes through here: it is session view state (#6894, `SelectEntity`).
+    /// Run a command without touching either stack (the selection is session state, #6894).
     pub fn execute_ephemeral(world: &World, command: impl Command) {
         command.apply(world);
     }
 
-    /// Drop all history; used when a document replaces the current one.
-    /// The replacing document (blank or loaded) starts clean.
+    /// Drop all history when a document (blank or loaded) replaces this one; it starts clean.
     pub fn clear(&mut self) {
         self.identity = next_history_id();
         self.done.clear();
@@ -401,6 +415,9 @@ impl History {
     pub fn mark_clean(&mut self) {
         self.saved = Some(self.done.len());
     }
+    /// The saved point (#107), and its give-back after a save to a file that the holder does not keep (#6881).
+    #[must_use] pub fn saved_point(&self) -> Option<usize> { self.saved }
+    pub fn restore_saved_point(&mut self, point: Option<usize>) { self.saved = point; }
 }
 
 /// A command's short type name for the dispatch log (#163):

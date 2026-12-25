@@ -4,7 +4,10 @@
 //! Provenance: our own design record `docs/decisions/4269-kernel-plan-converter.md`;
 //! the retract-traverse-plunge order of general machining practice.
 
+mod finish_lap;
+
 use super::arcs::arc_runs;
+use super::entry_arcs::{self, ArcSpec};
 use super::{
     APPROACH_IN_MATERIAL, AXIS_NOT_NORMAL, CUT_DROPPED, ENDS_DOWN, ENTRY_NOT_CLEAR, EXIT_UNDER_CLEARANCE, EmitFeeds, EmitHeights,
     EmitRefusal, Emitted, NOT_FINITE, NOT_SETUP_XY, STEP_NOT_DOWN, STEP_OFF_TOOL,
@@ -13,7 +16,7 @@ use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::{CLEARANCE_PLANE, LinkTally};
-use camcraft_pathkernel::entry::{Entry, Exit};
+use camcraft_pathkernel::entry::{Entry, EntryKind, Exit};
 use camcraft_pathkernel::link::Hop;
 use camcraft_pathkernel::plan::Cut;
 use camcraft_pathkernel::{KERNEL_TOL, PlanePoint, WorkPlane};
@@ -158,6 +161,30 @@ impl Pen {
         self.builder(to).push(kind, to, Some(rate));
     }
 
+    /// The exact arcs of an entry (#7438), from where the tool stands: the
+    /// proved chords that they replace (`chords`, plan coordinates, from the
+    /// start of the first arc) are checked first, then each arc is one
+    /// G2/G3 move, a helical arc at the ramp feed and a flat one at the cut
+    /// feed. A tool that does not stand at the start of the first arc is
+    /// refused by the fit bound of the move (`entry_arcs::move_error`
+    /// measures from where the tool stands).
+    fn entry_arcs(&mut self, e: &Entry, chords: &[(Point2, f64)]) -> Result<(), EmitRefusal> {
+        let frame = self.frame()?;
+        let plan: Vec<ArcSpec> = e.arcs().iter().map(|a| ArcSpec::of(a, 0.0)).collect();
+        entry_arcs::polyline_fits(&plan, chords).map_err(EmitRefusal::new)?;
+        for a in e.arcs() {
+            // Each centre and end at its true place (#4559), as each point.
+            frame.place(a.centre(), a.end_depth())?;
+            let (end, depth) = a.point(1.0);
+            frame.place(end, depth)?;
+            let spec = ArcSpec::of(a, frame.z0);
+            let rate = if spec.helical() { self.f.ramp() } else { self.f.cut() };
+            let b = self.b.as_mut().ok_or(EmitRefusal::new(STEP_OFF_TOOL))?;
+            entry_arcs::push(b, &spec, rate).map_err(EmitRefusal::new)?;
+        }
+        Ok(())
+    }
+
     /// Straight up along the tool axis to `z`. A `z` under the clearance
     /// height is refused by name (#4407), never raised in silence.
     fn retract(&mut self, z: f64) -> Result<(), EmitRefusal> {
@@ -178,8 +205,10 @@ impl Pen {
     }
 
     /// An entry: a rapid at the clearance height over the first point, the
-    /// move down to it, the approach (at or above the stock top), the
-    /// proved descent at the plunge feed, and the lead at the cut feed.
+    /// move down to it, the approach (at or above the stock top), then the
+    /// exact arcs of the entry when it has them (#7438), else the proved
+    /// descent (at the ramp feed for a helix or a ramp, else at the plunge
+    /// feed) and the lead at the cut feed.
     pub(super) fn entry(&mut self, e: &Entry) -> Result<(), EmitRefusal> {
         if self.state != State::Clear {
             return Err(EmitRefusal::new(ENTRY_NOT_CLEAR));
@@ -199,12 +228,23 @@ impl Pen {
         for p in &approach {
             self.air_move(*p);
         }
-        for p in &descent {
-            self.feed(MoveKind::Plunge, *p);
-        }
-        // The lead starts where the descent ends (`Entry::led` checks it).
-        for p in lead.iter().skip(1) {
-            self.feed(MoveKind::Feed, *p);
+        if let Some(a) = e.arcs().first() {
+            // The chords that the arcs replace: from the start of the first
+            // arc, the descent, then the lead past its first point.
+            let lead_pts = e.lead().map_or(&[][..], |l| l.pts());
+            let chords: Vec<(Point2, f64)> =
+                std::iter::once(a.point(0.0)).chain(e.descent().iter().chain(lead_pts.iter().skip(1)).map(|p| (p.at(), p.depth()))).collect();
+            self.entry_arcs(e, &chords)?;
+        } else {
+            let ramp = matches!(e.kind(), EntryKind::Helix | EntryKind::Ramp);
+            let rate = if ramp { self.f.ramp() } else { self.f.plunge() };
+            for p in &descent {
+                self.builder(*p).push(MoveKind::Plunge, *p, Some(rate));
+            }
+            // The lead starts where the descent ends (`Entry::led` checks it).
+            for p in lead.iter().skip(1) {
+                self.feed(MoveKind::Feed, *p);
+            }
         }
         self.state = State::Down;
         self.out.entries = self.out.entries.saturating_add(1);

@@ -59,6 +59,10 @@ pub(super) fn jobs(
         .collect()
 }
 
+/// Why a die group rejects any count other than two operations (#2977).
+pub(super) const DIE_GROUP_TWO_ONLY: &str =
+    "A die group holds two openings of one plate. The control checked die groups of two openings only";
+
 /// The jobs of a die group: each operation selects one through-opening of the
 /// same retained plate. Each selected rim must match one opening. The post
 /// refuses two works whose cutting areas meet, so a group cannot select the
@@ -69,7 +73,7 @@ fn die_group(
     models: &[(String, flecs_ecs::prelude::Entity)],
 ) -> Result<Vec<AgieJob>, String> {
     if operations.len() != 2 {
-        return Err("A die group holds two openings of one plate. The control checked die groups of two openings only".into());
+        return Err(DIE_GROUP_TWO_ONLY.into());
     }
     let [(plate, _)] = models else {
         return Err("The operations of a die group must select through-openings of the same retained plate, with no other model".into());

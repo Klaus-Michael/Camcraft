@@ -62,8 +62,14 @@ fn with_tilt(mut p: OpParams, t: Option<Tilt>) -> OpParams {
     p
 }
 
+/// A Face at the stock top, so its plane is not the Pocket's (a new Face
+/// cuts to the part top, #7910).
 fn face(t: Option<Tilt>) -> OpParams {
-    with_tilt(crate::state::OpUi::default().params, t)
+    let mut p = crate::state::OpUi::default().params;
+    if let OpParams::Face { cut_z, .. } = &mut p {
+        *cut_z = Height::of(HeightReference::TopOfStock, 0.0);
+    }
+    with_tilt(p, t)
 }
 
 fn pocket(t: Option<Tilt>) -> OpParams {

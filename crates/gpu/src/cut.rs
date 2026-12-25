@@ -53,6 +53,15 @@ pub const KIND_TAPER: u32 = 2;
 pub const KIND_DRILL: u32 = 3;
 pub const KIND_BULL: u32 = 4;
 pub const KIND_SHANKED: u32 = 5;
+pub const KIND_DOVE: u32 = 6;
+pub const KIND_LATHE: u32 = 7;
+
+/// The most vertices of a turning item's hull (the twin's
+/// `LATHE_HULL_MAX`).
+pub const CUT_HULL_MAX: usize = 10;
+
+/// The upright tool axis.
+pub const CUT_UP: [f32; 3] = [0.0, 0.0, 1.0];
 
 /// One unit of kernel work: one chord against one brick.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -76,6 +85,15 @@ pub struct CutItem {
     pub corner: f32,
     /// Shank length above the center (shanked ball); `0` otherwise.
     pub shank: f32,
+    /// The unit tool axis (#2628 S4): exactly [`CUT_UP`] upright, which
+    /// keeps the upright laws bit for bit. A turning item's spindle
+    /// direction; its `a` is then the spindle's point nearest the brick.
+    pub axis: [f32; 3],
+    /// A turning item's swept hull in (radius, station) about `a`
+    /// (#2628, the twin's `cut_twin_lathe`); zero for every other tool.
+    pub hull: [[f32; 2]; CUT_HULL_MAX],
+    /// How many of `hull` are vertices; `0` for every other tool.
+    pub hull_n: u32,
     /// The brick origin's lattice offset in cells (may be negative
     /// when the brick starts before the lattice).
     pub base: [i32; 3],
@@ -123,7 +141,10 @@ impl CutItem {
             return Err(bad(format!("item {n} has a chord endpoint that is not finite or past {MAX_CUT_COORD} mm")));
         }
         let size_ok = |v: f32| v.is_finite() && v <= MAX_CUT_COORD;
-        if !(size_ok(self.r) && self.r > 0.0 && size_ok(self.flank) && self.flank >= 0.0) {
+        // a turning item's `r` is its footprint's dilation: a sharp blade
+        // or a thread has none
+        let r_ok = self.r > 0.0 || (self.kind == KIND_LATHE && self.r == 0.0);
+        if !(size_ok(self.r) && r_ok && size_ok(self.flank) && self.flank >= 0.0) {
             return Err(bad(format!("item {n} has the radius {} and flank {}: not a tool size", self.r, self.flank)));
         }
         if !(size_ok(self.margin) && self.margin >= 0.0) {
@@ -132,6 +153,10 @@ impl CutItem {
         let extra_ok = [self.cot, self.corner, self.shank].iter().all(|v| size_ok(*v) && *v >= 0.0);
         if !extra_ok {
             return Err(bad(format!("item {n} has the cot {}, corner {} and shank {}: not tool sizes", self.cot, self.corner, self.shank)));
+        }
+        let len2: f32 = self.axis.iter().map(|v| v * v).sum();
+        if !(self.axis.iter().all(|v| v.is_finite()) && (len2 - 1.0).abs() <= 1e-5) {
+            return Err(bad(format!("item {n} has the axis {:?}: not a unit direction", self.axis)));
         }
         match self.kind {
             KIND_FLAT if self.flank <= 0.0 => return Err(bad(format!("item {n} is a flat end mill with no flank"))),
@@ -144,7 +169,31 @@ impl CutItem {
                 )));
             }
             KIND_SHANKED if self.shank <= 0.0 => return Err(bad(format!("item {n} is a shanked ball with no shank"))),
-            KIND_FLAT | KIND_BALL | KIND_TAPER | KIND_DRILL | KIND_BULL | KIND_SHANKED => {}
+            // the rules of `field_solid::tool_kind`: the corner arc ends
+            // under the flank's top, and the head's top radius, its corner
+            // arc included (a rounded head is wider at the top than the
+            // sharp cone of the same slope), stays open
+            KIND_DOVE
+                if !(self.flank > 0.0
+                    && self.corner <= self.r
+                    && self.corner * (1.0 + self.cot / 1.0_f32.hypot(self.cot)) <= self.flank + 1e-6
+                    && self.r - self.corner + self.corner * (1.0_f32.hypot(self.cot) + self.cot) - self.flank * self.cot > 0.0) =>
+            {
+                return Err(bad(format!(
+                    "item {n} is a dovetail of radius {}, slope {}, corner {} and flank {}: not a head that narrows to a top",
+                    self.r, self.cot, self.corner, self.flank
+                )));
+            }
+            KIND_LATHE
+                if !((1..=CUT_HULL_MAX as u32).contains(&self.hull_n)
+                    && self.hull.iter().flatten().all(|v| v.is_finite() && v.abs() <= MAX_CUT_COORD)) =>
+            {
+                return Err(bad(format!(
+                    "item {n} is a turning chord with {} hull vertices: not 1 to {CUT_HULL_MAX} finite points",
+                    self.hull_n
+                )));
+            }
+            KIND_FLAT | KIND_BALL | KIND_TAPER | KIND_DRILL | KIND_BULL | KIND_SHANKED | KIND_DOVE | KIND_LATHE => {}
             k => return Err(bad(format!("item {n} has the tool code {k}: not a tool the kernel cuts"))),
         }
         for (a, dim) in dims.into_iter().enumerate() {
@@ -199,6 +248,7 @@ pub fn cell_cut(it: &CutItem, l: [u32; 3], grid: &CutGrid) -> Option<f32> {
     let d = match it.kind {
         KIND_BALL => crate::cut_dist::ball_dist(it, q),
         KIND_SHANKED => crate::cut_dist::shanked_dist(it, q),
+        KIND_LATHE => crate::cut_dist::lathe_dist(it, q),
         _ => crate::cut_dist::swept_dist(it, q),
     };
     let phi = d + it.margin;

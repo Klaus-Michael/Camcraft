@@ -1,0 +1,431 @@
+{
+  "control": "fanuc-16i-18i-mb",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.190): M00 conflicts_with: other M codes in same block; M01 conflicts_with: other M codes in same block; M02 conflicts_with: other M codes in same block; M30 conflicts_with: other M codes in same block; M98 conflicts_with: other M codes in same block; M99 conflicts_with: other M codes in same block; M198 conflicts_with: other M codes in same block.",
+      "groups": [
+        [
+          "M00",
+          "M01",
+          "M02",
+          "M30",
+          "M98",
+          "M99",
+          "M198"
+        ],
+        [
+          "M00",
+          "M03"
+        ],
+        [
+          "M00",
+          "M04"
+        ],
+        [
+          "M00",
+          "M05"
+        ],
+        [
+          "M00",
+          "M06"
+        ],
+        [
+          "M00",
+          "M08"
+        ],
+        [
+          "M00",
+          "M09"
+        ],
+        [
+          "M01",
+          "M03"
+        ],
+        [
+          "M01",
+          "M04"
+        ],
+        [
+          "M01",
+          "M05"
+        ],
+        [
+          "M01",
+          "M06"
+        ],
+        [
+          "M01",
+          "M08"
+        ],
+        [
+          "M01",
+          "M09"
+        ],
+        [
+          "M02",
+          "M03"
+        ],
+        [
+          "M02",
+          "M04"
+        ],
+        [
+          "M02",
+          "M05"
+        ],
+        [
+          "M02",
+          "M06"
+        ],
+        [
+          "M02",
+          "M08"
+        ],
+        [
+          "M02",
+          "M09"
+        ],
+        [
+          "M30",
+          "M03"
+        ],
+        [
+          "M30",
+          "M04"
+        ],
+        [
+          "M30",
+          "M05"
+        ],
+        [
+          "M30",
+          "M06"
+        ],
+        [
+          "M30",
+          "M08"
+        ],
+        [
+          "M30",
+          "M09"
+        ],
+        [
+          "M98",
+          "M03"
+        ],
+        [
+          "M98",
+          "M04"
+        ],
+        [
+          "M98",
+          "M05"
+        ],
+        [
+          "M98",
+          "M06"
+        ],
+        [
+          "M98",
+          "M08"
+        ],
+        [
+          "M98",
+          "M09"
+        ],
+        [
+          "M99",
+          "M03"
+        ],
+        [
+          "M99",
+          "M04"
+        ],
+        [
+          "M99",
+          "M05"
+        ],
+        [
+          "M99",
+          "M06"
+        ],
+        [
+          "M99",
+          "M08"
+        ],
+        [
+          "M99",
+          "M09"
+        ],
+        [
+          "M198",
+          "M03"
+        ],
+        [
+          "M198",
+          "M04"
+        ],
+        [
+          "M198",
+          "M05"
+        ],
+        [
+          "M198",
+          "M06"
+        ],
+        [
+          "M198",
+          "M08"
+        ],
+        [
+          "M198",
+          "M09"
+        ]
+      ],
+      "id": "FANUC-16I-18I-MB-01",
+      "kind": "same_group",
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 190
+      },
+      "why": "M00, M01, M02, M30, M98, M99 and M198 must be the only M code of their block; put the other M code in the block before."
+    },
+    {
+      "codes": [
+        "G31"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.114): G31 conflicts_with: cutter compensation C.",
+      "id": "FANUC-16I-18I-MB-02",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 114
+      },
+      "state": "cutter_comp",
+      "why": "The skip function G31 needs cutter compensation off; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G51"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.1209): G51 conflicts_with: cutter radius compensation.",
+      "id": "FANUC-16I-18I-MB-03",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 1209
+      },
+      "state": "cutter_comp",
+      "why": "Scaling G51 must not start while cutter compensation is on; the control raises an alarm. Give G51 first, then G41 or G42."
+    },
+    {
+      "codes": [
+        "G12.1",
+        "G13.1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.87): G12.1 conflicts_with: tool offset mode G41 or G42; G13.1 conflicts_with: tool offset mode G41 or G42; G12.1 conflicts_with: modes other than G40.",
+      "id": "FANUC-16I-18I-MB-04",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 87
+      },
+      "state": "cutter_comp",
+      "why": "Polar coordinate interpolation starts (G12.1) and ends (G13.1) only with cutter compensation off; otherwise the control raises an alarm."
+    },
+    {
+      "codes": [
+        "G06.2"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.107): G06.2 note: cutter compensation must be canceled first.",
+      "id": "FANUC-16I-18I-MB-05",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 107
+      },
+      "state": "cutter_comp",
+      "why": "NURBS interpolation G06.2 and cutter compensation cannot be active together; cancel compensation with G40 first."
+    },
+    {
+      "codes": [
+        "G45"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.305): G45 note: tool offset; must not be used in G41/G42 mode.",
+      "id": "FANUC-16I-18I-MB-06",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 305
+      },
+      "state": "cutter_comp",
+      "why": "The tool offset code G45 must not be used while cutter compensation G41/G42 is on; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.310): G41 note: start-up requires G00 or G01; G42 note: start-up requires G00 or G01.",
+      "id": "FANUC-16I-18I-MB-07",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 310
+      },
+      "state": "arc_motion",
+      "why": "Cutter compensation must start in a straight move (G00 or G01), not in an arc."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.323): G02 conflicts_with: offset cancel block; G03 conflicts_with: offset cancel block.",
+      "groups": [
+        [
+          "G40",
+          "G02"
+        ],
+        [
+          "G40",
+          "G03"
+        ]
+      ],
+      "id": "FANUC-16I-18I-MB-08",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 323
+      },
+      "why": "The block that cancels cutter compensation must not be an arc; the control raises an alarm. Cancel with G40 on a G00 or G01 move."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.217): G73 conflicts_with: group 01 G code in same block; G74 conflicts_with: group 01 G code in same block.",
+      "groups": [
+        [
+          "G73",
+          "G00"
+        ],
+        [
+          "G73",
+          "G01"
+        ],
+        [
+          "G73",
+          "G02"
+        ],
+        [
+          "G73",
+          "G03"
+        ],
+        [
+          "G74",
+          "G00"
+        ],
+        [
+          "G74",
+          "G01"
+        ],
+        [
+          "G74",
+          "G02"
+        ],
+        [
+          "G74",
+          "G03"
+        ]
+      ],
+      "id": "FANUC-16I-18I-MB-09",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 217
+      },
+      "why": "A G00, G01, G02 or G03 in the block of G73 or G74 cancels the cycle, so the hole is not machined."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G161 needs the word R (verified ncfacts claim, fanuc-16i-18i-mb p.1212).",
+      "id": "FANUC-16I-18I-MB-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 1212
+      },
+      "triggers": [
+        "G161"
+      ],
+      "why": "Infeed control G161 needs its infeed in R; without it the control raises an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.301): G37 conflicts_with: H code in same block.",
+      "first": [
+        "H"
+      ],
+      "id": "FANUC-16I-18I-MB-11",
+      "kind": "words_together",
+      "second": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 301
+      },
+      "triggers": [
+        "G37"
+      ],
+      "why": "The offset number H in the block of the tool length measurement G37 raises an alarm; give H in an earlier block."
+    },
+    {
+      "codes": [
+        "G10.6"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.561): G10.6 conflicts_with: drilling canned cycle.",
+      "id": "FANUC-16I-18I-MB-12",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 561
+      },
+      "state": "canned_cycle",
+      "why": "Tool withdrawal G10.6 cannot be used while a drilling cycle is active; cancel the cycle with G80 first."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.201): O limit: 1 to 9999.",
+      "id": "FANUC-16I-18I-MB-13",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 201
+      },
+      "why": "A program number O is a whole number from 1 to 9999.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-mb p.199): N limit: 1 to 99999.",
+      "id": "FANUC-16I-18I-MB-14",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 1,
+      "source": {
+        "doc": "GFZ-63534EN/02",
+        "page": 199
+      },
+      "why": "A sequence number N is a whole number from 1 to 99999.",
+      "word": "N"
+    }
+  ],
+  "title": "GE Fanuc Series 16i/18i-MB (machining centre) (generated from ncfacts)"
+}

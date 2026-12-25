@@ -20,9 +20,9 @@ use camcraft_app::model;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 
-use crate::state::{CommandKind, FixtureLibDialog, State, TreeMenuTarget};
+use crate::state::{CommandKind, ErrorScope, FixtureLibDialog, State, TreeMenuTarget};
 
-use super::fixture_library_dialog::window;
+use super::fixture_library_dialog::{window, window_with_kinds};
 use super::fixture_menu::menu_rows;
 
 fn with_stock() -> State {
@@ -145,7 +145,7 @@ fn a_refused_accessory_is_named_in_the_dialog() {
     state.pending.push_back(CommandKind::AccessoryDialog(String::new()));
     state.drain_actions();
     if let Some(FixtureLibDialog::Accessory(d)) = state.fixture_lib.as_mut() {
-        d.pick("soft_jaw");
+        assert!(d.pick("soft_jaw").is_none(), "a real kind has a default");
         d.params = d.params.clone().with_dim("height", 0.0).expect("dim");
     }
     let mut h = dialog(state);
@@ -156,6 +156,85 @@ fn a_refused_accessory_is_named_in_the_dialog() {
     let Some(FixtureLibDialog::Accessory(d)) = &h.state().fixture_lib else { panic!("stays open") };
     assert!(d.error.as_deref().is_some_and(|e| e.contains("height must be more than zero")), "{:?}", d.error);
     assert!(h.query_by_label_contains("height must be more than zero").is_some(), "said in the dialog");
+}
+
+/// #7002: a kind with no built-in default refuses by name and opens no
+/// dialog - it never becomes a block with sizes that no file states.
+/// Every real `accessory::KINDS` entry has a default, so the only honest
+/// way to reach this refusal is to drive the opener's kind parameter
+/// (`open_accessory_dialog_on`) directly with a bogus one.
+#[test]
+fn an_accessory_kind_without_a_default_refuses_to_open_the_dialog() {
+    let mut state = with_stock();
+    let before = state.doc_version;
+    state.open_accessory_dialog_on("bogus-kind", String::new());
+    assert!(state.fixture_lib.is_none(), "no dialog: {:?}", state.fixture_lib);
+    let said = state.status.to_string();
+    assert!(said.contains("no built-in accessory 'bogus-kind'"), "names the kind: {said}");
+    assert!(said.contains(camcraft_app::accessory::KINDS[0]), "lists the kinds: {said}");
+    assert_eq!(state.error_for(ErrorScope::Setup), Some(said.as_str()), "raised as a setup refusal");
+    assert_eq!(state.doc_version, before, "a refusal changes no document");
+    // The real opener still opens on parallels.
+    state.open_accessory_dialog(String::new());
+    assert!(matches!(state.fixture_lib, Some(FixtureLibDialog::Accessory(_))), "the real kind opens");
+}
+
+/// #7002: picking a kind with no default is refused by name and the
+/// draft keeps its figures. The dialog's kind buttons all come from
+/// `accessory::KINDS`, so the draft's pick is driven directly here, and
+/// the caller (`fixture_library_dialog::window`) raises the message it
+/// returns.
+#[test]
+fn picking_a_kind_without_a_default_keeps_the_figures_and_names_it() {
+    let mut state = State::new();
+    state.pending.push_back(CommandKind::AccessoryDialog(String::new()));
+    state.drain_actions();
+    let Some(FixtureLibDialog::Accessory(d)) = state.fixture_lib.as_mut() else { panic!("open") };
+    let before = d.params.clone();
+    let refused = d.pick("bogus-kind").expect("refused");
+    assert!(refused.contains("no built-in accessory 'bogus-kind'"), "{refused}");
+    assert_eq!(d.error.as_deref(), Some(refused.as_str()), "named in the draft");
+    assert_eq!(d.params, before, "the figures are kept");
+    // A real kind still picks its defaults and clears the refusal.
+    assert!(d.pick("block").is_none(), "block has a default");
+    assert_eq!(d.params, Accessory::default_of("block").expect("block"));
+    assert!(d.error.is_none());
+}
+
+/// #7002: a click on a kind with no default is named in the window - the
+/// status and the setup feedback say which kind and which ones exist - and
+/// the draft keeps the figures it had, so no size is ever made up for it.
+/// The buttons come from `accessory::KINDS`, whose 9 kinds all have a
+/// default, so the window is driven with a one-kind list here (the same
+/// parameter seam `open_accessory_dialog_on` gives the opener's refusal).
+#[test]
+fn a_click_on_a_kind_with_no_default_is_refused_by_name_in_the_window() {
+    let mut state = with_stock();
+    state.open_accessory_dialog(String::new());
+    let before = match state.fixture_lib.as_ref() {
+        Some(FixtureLibDialog::Accessory(d)) => d.params.clone(),
+        _ => panic!("the dialog opens on parallelism"),
+    };
+    assert_eq!(before.kind(), "parallels", "opens on parallels");
+    let mut h = Harness::builder().with_size(Vec2::new(900.0, 1000.0)).build_ui_state(
+        |ui, st: &mut State| {
+            st.drain_actions();
+            window_with_kinds(ui.ctx(), st, &["bogus-kind"]);
+        },
+        state,
+    );
+    h.run();
+    h.get_by_label("Accessory").click();
+    h.run();
+    h.run();
+    let st = h.state();
+    let said = st.status.to_string();
+    assert!(said.contains("no built-in accessory 'bogus-kind'"), "names the kind: {said}");
+    assert!(said.contains(camcraft_app::accessory::KINDS[0]), "lists the kinds: {said}");
+    assert_eq!(st.error_for(ErrorScope::Setup), Some(said.as_str()), "raised as a setup refusal");
+    let Some(FixtureLibDialog::Accessory(d)) = st.fixture_lib.as_ref() else { panic!("the dialog stays open") };
+    assert_eq!(d.params, before, "the figures are kept, never a made-up block size");
+    assert!(h.query_by_label_contains("no built-in accessory 'bogus-kind'").is_some(), "said in the dialog too");
 }
 
 #[test]
@@ -226,7 +305,7 @@ fn chuck_dialog_offers_fit_to_the_stock() {
     for label in ["Grip", "Outside", "Inside (in a bore)", "Step height (0: plain jaws)", "Step depth (radial, under the work)"] {
         assert!(h.query_by_label(label).is_some(), "a jaw chuck shows {label}");
     }
-    assert_eq!(draft(h.state()).placement(), AccessoryPlacement::OnStock);
+    assert_eq!(draft(h.state()).placement().as_ref().ok(), Some(&AccessoryPlacement::OnStock));
     h.get_by_label("Place").click();
     h.run();
     h.run();
@@ -256,7 +335,7 @@ fn chuck_fit_is_off_by_pose_for_an_inside_grip_and_square_stock() {
     let fit = h.get_by_label(FIT_STOCK_LABEL);
     assert_eq!(fit.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False), "square stock: by pose");
     assert!(h.query_by_label("Collet bore").is_some() && h.query_by_label("Origin X").is_some());
-    assert!(matches!(draft(h.state()).placement(), AccessoryPlacement::At(_)));
+    assert!(matches!(draft(h.state()).placement(), Ok(AccessoryPlacement::At(_))));
     fit.click();
     h.run();
     h.run();
@@ -276,7 +355,7 @@ fn chuck_fit_is_off_by_pose_for_an_inside_grip_and_square_stock() {
     h.get_by_label("4-jaw chuck").click();
     h.run();
     h.run();
-    assert_eq!(draft(h.state()).placement(), AccessoryPlacement::OnStock);
+    assert_eq!(draft(h.state()).placement().as_ref().ok(), Some(&AccessoryPlacement::OnStock));
     h.get_by_label("Inside (in a bore)").click();
     h.run();
     h.run();
@@ -285,7 +364,7 @@ fn chuck_fit_is_off_by_pose_for_an_inside_grip_and_square_stock() {
     assert_eq!(fit.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
     assert!(h.query_by_label_contains("An inside grip opens into the work's bore").is_some());
     assert!(h.query_by_label("Grip diameter").is_some() && h.query_by_label("Origin X").is_some(), "by pose, the grip typed");
-    assert!(matches!(draft(h.state()).placement(), AccessoryPlacement::At(_)));
+    assert!(matches!(draft(h.state()).placement(), Ok(AccessoryPlacement::At(_))));
     assert_eq!(draft(h.state()).params.grip(), Some(camcraft_app::accessory::chuck::Grip::Inside));
 }
 

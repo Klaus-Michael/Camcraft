@@ -105,3 +105,86 @@ fn the_two_doors_name_a_new_operation_by_one_rule() {
     let out = mcp_add(&mut by_mcp, json!({ "kind": "2D Pocket", "tool": TOOL }));
     assert_eq!(out["operation"].as_str(), Some("2D Pocket1"), "MCP names by the same rule");
 }
+/// One live MCP call on the window's world, allowed once as the window's
+/// Allow does (`load_machine` and `post` always wait for it).
+fn mcp_allowed(h: &mut Shell, name: &str, arguments: Value) -> Value {
+    let request = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": name, "arguments": arguments.clone() },
+    });
+    let options = camcraft_app::mcp::LiveOptions {
+        gate: camcraft_app::mcp::LiveGate::allow_once(name, arguments),
+        ..camcraft_app::mcp::LiveOptions::default()
+    };
+    let st = &mut h.state_mut().state;
+    let answer = camcraft_app::mcp::answer_live_with(&st.world, &mut st.history, None, &request.to_string(), &options);
+    let reply: Value = serde_json::from_str(&answer.reply.expect("MCP reply")).expect("JSON");
+    assert_eq!(reply["result"]["isError"], false, "{name}: {reply}");
+    reply["result"]["structuredContent"].clone()
+}
+
+/// A plain bar r 20, Z 0..40, as ASCII STL (the meridian revolved in 64
+/// segments: bottom cap, wall, top cap).
+fn write_bar_stl(path: &std::path::Path) {
+    let (n, r, h) = (64usize, 20.0f64, 40.0f64);
+    let p = |j: usize, rr: f64, z: f64| {
+        let th = std::f64::consts::TAU * j as f64 / n as f64;
+        [rr * th.cos(), rr * th.sin(), z]
+    };
+    let mut s = String::from("solid bar\n");
+    for j in 0..n {
+        for t in [
+            [[0.0, 0.0, 0.0], p(j + 1, r, 0.0), p(j, r, 0.0)],
+            [p(j, r, 0.0), p(j + 1, r, 0.0), p(j + 1, r, h)],
+            [p(j, r, 0.0), p(j + 1, r, h), p(j, r, h)],
+            [[0.0, 0.0, h], p(j, r, h), p(j + 1, r, h)],
+        ] {
+            s.push_str(" facet normal 0 0 0\n  outer loop\n");
+            for v in t {
+                s.push_str(&format!("   vertex {} {} {}\n", v[0], v[1], v[2]));
+            }
+            s.push_str("  endloop\n endfacet\n");
+        }
+    }
+    s.push_str("endsolid bar\n");
+    std::fs::write(path, s).expect("write stl");
+}
+
+/// #8332 Done when: the ribbon adds a Facing on a lathe with one part,
+/// takes the part as its source - the same source as MCP `add_operation`
+/// with none named - and the seeded Facing generates with no finding.
+/// With the stock as its source, the last pass on the part's face read
+/// as a one-nose-radius finish-envelope gouge against the raw bar and
+/// the post was held.
+#[test]
+fn a_ribbon_facing_on_a_lathe_takes_the_one_part_and_generates_clean() {
+    let dir = std::env::temp_dir().join(format!("camcraft-ui-8332-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let stl = dir.join("bar.stl");
+    write_bar_stl(&stl);
+    let lathe = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/lathe.mch");
+
+    let mut h = Harness::builder().with_size(egui::Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
+    h.run();
+    mcp_allowed(&mut h, "load_machine", json!({ "path": lathe.display().to_string() }));
+    mcp_allowed(&mut h, "import_model", json!({ "path": stl.display().to_string() }));
+    mcp_allowed(&mut h, "set_stock", json!({ "cylinder": { "diameter": 44.0, "height": 44.0 }, "origin": [0.0, 0.0, -2.0] }));
+    mcp_allowed(&mut h, "add_tool", json!({ "catalog": "TN-1600-0R8" }));
+    h.run_steps(2);
+
+    quick_add(&mut h, "Facing");
+    let name = h.state().state.selected_operation().expect("the ribbon made and selected the Facing");
+    let src_of = |h: &Shell, op: &str| {
+        let st = &h.state().state;
+        let e = model::find_by_name(&st.world, op).expect("the operation by name");
+        model::operation_of(&st.world, &e).expect("an operation").src
+    };
+    assert_eq!(src_of(&h, &name), SrcRef::Entity("bar".into()), "the ribbon's Facing takes the one part");
+    mcp_add(&mut h, json!({ "kind": "Facing", "tool": "TN-1600-0R8", "name": "ByMcp" }));
+    assert_eq!(src_of(&h, "ByMcp"), src_of(&h, &name), "the two doors give the same source");
+
+    let generated = mcp_allowed(&mut h, "generate", json!({ "name": name }));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "the seeded Facing is clean: {generated}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

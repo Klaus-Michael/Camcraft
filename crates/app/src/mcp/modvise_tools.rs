@@ -108,12 +108,12 @@ fn add_mod_vise_pair(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let mut adjustable = with_overrides(row.adjustable(), a, "adjustable")?;
     fixed.insert = insert;
     adjustable.insert = insert;
-    let cmd = PlaceModVisePair::new(&env.world, plate, &fixed, &adjustable, hole, yaw).map_err(cmd_err)?;
+    let cmd = PlaceModVisePair::new(env.session.world(), plate, &fixed, &adjustable, hole, yaw).map_err(cmd_err)?;
     let (f, j) = cmd.names();
     let (f, j) = (f.to_owned(), j.to_owned());
     let fit = cmd.fit().clone();
     let (lf, la) = cmd.locations();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let adj_view = view(&adjustable.with_slide(fit.slide));
     Ok(json!({
         "plate": plate,
@@ -163,32 +163,32 @@ fn insert_of(a: &Map<String, Value>) -> Result<Option<JawInsert>, String> {
 
 fn set_mod_jaw(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let current = model::find_by_name(&env.world, name)
-        .and_then(|e| fixture::def_of(&env.world, &e))
+    let current = model::find_by_name(env.session.world(), name)
+        .and_then(|e| fixture::def_of(env.session.world(), &e))
         .and_then(|d| d.mod_jaw)
         .ok_or_else(|| format!("'{name}' is not a mod vise jaw block"))?;
     let mut params = with_overrides(current, a, "figures")?;
     if let Some(i) = insert_of(a)? {
         params.insert = i;
     }
-    let cmd = SetModJaw::new(&env.world, name, params).map_err(cmd_err)?;
+    let cmd = SetModJaw::new(env.session.world(), name, params).map_err(cmd_err)?;
     let block = cmd.params().map(view);
     let warning = cmd.warning().map(str::to_owned);
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "fixture": name, "block": block, "warning": warning }))
 }
 
 fn refit_mod_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let adjustable = req_str(a, "adjustable")?;
     let cmd = match a.get("fixed") {
-        None | Some(Value::Null) => RefitModVise::to_partner(&env.world, adjustable),
-        Some(v) => RefitModVise::new(&env.world, v.as_str().ok_or("\"fixed\" must be a jaw block's name")?, adjustable),
+        None | Some(Value::Null) => RefitModVise::to_partner(env.session.world(), adjustable),
+        Some(v) => RefitModVise::new(env.session.world(), v.as_str().ok_or("\"fixed\" must be a jaw block's name")?, adjustable),
     }
     .map_err(cmd_err)?;
     let fit = cmd.fit().clone();
     let loc = cmd.location();
     let warning = cmd.warning().map(str::to_owned);
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({
         "fixture": adjustable,
         "at": fit.adjustable_at,

@@ -9,21 +9,22 @@ use crate::geometry::Triangle;
 /// that cut them. `ball` picks the exact sphere atom for a ball nose
 /// and leaves the flat-disc atom for everything whose final hole or
 /// groove IS its cylinder (end mills, drills, taps). `corner` picks
-/// the exact bull-nose atom (M13.1): the corner radius of a
-/// torus-cornered end mill, `0 < corner <= radius`. Before it the
-/// bull nose swept the flat disc, over-reporting removal beside every
-/// fillet wall; now the corner leaves what the real tool leaves.
+/// the rounded atom for a bull nose (M13.1) or an axial boring bar (#7452).
+/// The corner radius is positive and can extend the arc past the axis.
 /// `cone` picks the exact cone atom for a chamfer mill (M2.4 B): the
 /// cotangent of the cone's half-angle from the axis, moves read as the
 /// path of the virtual sharp on the axis. `ball`, `cone` and `corner`
 /// are the kind's exclusive choice upstream, and `simulate` refuses
-/// any contradictory pair rather than silently preferring one atom.
+/// any contradictory pair rather than silently preferring one atom -
+/// except `cone` with `corner`, a flat- or ball-tip taper (#3371, the
+/// pair law of `taper_tip`).
 #[derive(Clone, Copy, Debug)]
 pub struct SimOp<'a> {
     pub moves: &'a [Move],
     pub radius: f64,
     pub ball: bool,
     pub cone: Option<f64>,
+    /// Radius of the arc tangent to the wall and the programmed bottom. The arc can extend past the axis.
     pub corner: Option<f64>,
 }
 
@@ -175,7 +176,7 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
             // judged every later op against the uncut block. The history keeps its cuts, unread.
             Err(e) if e == super::carry_exact::READ_BUDGET || e == super::carry_history::RAY_SPENT => h.active = false,
             Err(e) => {
-                h.cuts.truncate(n);
+                h.truncate_cuts(n);
                 dex.history = history;
                 return Err(StockError::Invalid(e));
             }
@@ -192,12 +193,14 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
 /// Subtract `moves` (a contiguous slice of `op.moves`) from `dex` using
 /// `op`'s cutter atom. Shared by `simulate` and the NC rapid-stock probe.
 pub(crate) fn subtract_moves(dex: &mut Dexel, op: &SimOp, moves: &[Move], chord_tol: f64) {
+    let tip = super::taper_tip::TaperTip::of(op);
     for m in moves {
-        match (op.cone, op.corner) {
-            (Some(cot), _) => dex.subtract_cone(m, op.radius, cot, chord_tol),
-            (None, Some(c)) => dex.subtract_bull(m, op.radius, c, chord_tol),
-            (None, None) if op.ball => dex.subtract_ball(m, op.radius, chord_tol),
-            (None, None) => dex.subtract(m, op.radius, chord_tol),
+        match (tip, op.cone, op.corner) {
+            (Some(t), _, _) => dex.subtract_tip(m, op.radius, t, chord_tol),
+            (None, Some(cot), _) => dex.subtract_cone(m, op.radius, cot, chord_tol),
+            (None, None, Some(c)) => dex.subtract_bull(m, op.radius, c, chord_tol),
+            (None, None, None) if op.ball => dex.subtract_ball(m, op.radius, chord_tol),
+            (None, None, None) => dex.subtract(m, op.radius, chord_tol),
         }
     }
 }
@@ -240,21 +243,22 @@ pub(crate) fn check_ops(ops: &[SimOp]) -> Result<(), StockError> {
                 "op {i} carries a non-finite move - the sim refuses instead of cutting nothing silently"
             )));
         }
-        if op.ball && op.cone.is_some() {
+        if op.ball && op.cone.is_some() && op.corner.is_none() {
             return Err(StockError::Invalid(format!(
                 "op {i} asks for a ball and a cone at once - no tool is both"
             )));
         }
-        if let Some(c) = op.corner {
-            if op.ball || op.cone.is_some() {
+        if op.cone.is_some() && op.corner.is_some() {
+            super::taper_tip::check_tip(i, op)?;
+        } else if let Some(c) = op.corner {
+            if op.ball {
                 return Err(StockError::Invalid(format!(
                     "op {i} asks for a bull-nose corner on a ball or a cone - no tool is both"
                 )));
             }
-            if !(c.is_finite() && c > 0.0 && c <= op.radius) {
+            if !(c.is_finite() && c > 0.0) {
                 return Err(StockError::Invalid(format!(
-                    "op {i} bull-nose corner radius {c} is not finite-positive within the tool radius {}",
-                    op.radius
+                    "op {i} rounded corner radius {c} is not finite-positive"
                 )));
             }
         }
@@ -283,6 +287,25 @@ impl Dexel {
     #[must_use]
     pub fn has_plain_column_history(&self) -> bool {
         self.history.as_ref().is_none_or(|h| !h.active && h.entry.is_none() && h.mesh.is_none() && h.clips.is_empty())
+    }
+
+    /// A same-setup prior keeps no cut records (#8212): the grid tiles carry
+    /// the result of each cut. A history without records answers no exact
+    /// read - it acts as no history, and every reader falls back to the
+    /// column tops (the `record` flag guards them; a lying bar's finite
+    /// floor once reached a reader the box fixtures never did, #8703).
+    /// Later cuts still run every refusal in `add_ops`; only the storing of
+    /// a cut stops. Call on a fresh grid, before its first cut.
+    pub fn drop_cut_records(&mut self) {
+        if let Some(arc) = &mut self.history {
+            let h = std::sync::Arc::make_mut(arc);
+            h.record = false;
+            // A record-free prior is never an exact read's history: the
+            // active-filtered readers stay on the column path as well.
+            h.active = false;
+            h.cuts.clear();
+            h.reach_cache.clear();
+        }
     }
 
     /// Resident allocation for a plain column used by the prior cache.

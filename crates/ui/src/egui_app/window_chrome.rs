@@ -88,6 +88,48 @@ pub fn window<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>) -> eg
     egui::Window::new(title).frame(frame(ctx))
 }
 
+/// The one way to start a resizable kit window (#7413): the SolidCraft
+/// kit has no resizable window (#6159, kit gap 2), so this hosts the kit's
+/// card frame in the kit's own window host, resizable from `min` up to the
+/// screen less a margin. It opens at `default`, from the top of the screen
+/// down to no lower than the top of `clear` less a margin (the Issues card
+/// or its pill), so the surface the window's refusal word points to stays
+/// in sight. Returns the window and its frame, which the caller's body
+/// finishes (`Container::finish_content`).
+pub fn kit_resizable<'a>(
+    ctx: &egui::Context,
+    id: Id,
+    title: &str,
+    (default, min): (egui::Vec2, egui::Vec2),
+    clear: Option<Rect>,
+) -> (solidcraft_ui_kit::container::FeatureWindow<'a>, egui::Frame) {
+    use solidcraft_ui_kit::{Container, Surface, frame::Side};
+    let t = solidcraft_theme::Tokens::get();
+    let screen = ctx.content_rect();
+    let margin = t.space_24;
+    let most = (screen.size() - vec2(2.0 * margin, 2.0 * margin)).max(min);
+    let top = screen.top() + margin;
+    let bottom = clear.filter(|c| c.is_positive()).map_or(screen.bottom(), |c| c.top().min(screen.bottom())) - margin;
+    let size = vec2(default.x.min(most.x), default.y.min(bottom - top)).max(min);
+    let frame = Container::new(ctx, Surface::Window).frame(ctx, t.dialog_body, Side::Right).inner_margin(0.0);
+    let window = Container::new(ctx, Surface::Window)
+        .window(title)
+        .id(id)
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(true)
+        .min_size(min)
+        .max_size(most)
+        .default_size(size)
+        .scroll(false)
+        .frame(frame)
+        .fade_in(false)
+        .fade_out(false)
+        .pivot(egui::Align2::LEFT_TOP)
+        .default_pos(egui::pos2((screen.center().x - size.x / 2.0).max(screen.left()), top));
+    (solidcraft_ui_kit::container::FeatureWindow::new(window, id, frame), frame)
+}
+
 /// The one way to start a modal prompt (#4815): `egui::Modal` with the
 /// shared [`frame`], so a prompt has the same fill, hairline, radius and
 /// shadow as a window. The backdrop, focus trap and Escape handling stay

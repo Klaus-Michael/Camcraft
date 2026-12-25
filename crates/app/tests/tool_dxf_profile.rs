@@ -23,7 +23,8 @@ use camcraft_app::tool_profile_dxf::{
 };
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
-use camcraft_geometry::dxf::{Primitive, Unit, Units, parse};
+use camcraft_geometry::dxf::parse;
+use camcraft_geometry::drawing::{Entity2D as Primitive, Unit, Units};
 
 const TOOL: &str = "EM-0400-2FL";
 

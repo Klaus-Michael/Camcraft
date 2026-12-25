@@ -415,7 +415,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry)))
+    super::ramp_limit_version::newest_with(super::setup_probe_wire::newest_above(super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
+        super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))),
+    )))))) // #4095: v108, #6374: v109, #6645: v110, #5447: v112 last
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -506,9 +508,9 @@ pub struct ProjectFile {
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_options: Option<PostOptionsDto>,
-    // From v41 a `theme` key lived here (M6.1 C). Since #877 the theme is a
-    // user preference (`app::prefs`): the key is no longer written, and an
-    // older file that carries it reads cleanly - serde ignores unknown keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture_clearance_threshold: Option<crate::fixture_clearance::FixtureClearanceThreshold>,
+    // Legacy v41 `theme` key is ignored on read (user preference since #877).
     /// The ribbon's pinned kinds (M6.2), v42+: registry indices in pin
     /// order. An absent key pins nothing - what every v41 document is,
     /// since the ribbon could not pin then. The indices ride the
@@ -744,7 +746,7 @@ pub struct ToolDto {
     /// written only when stated, so a tool without them saves byte for
     /// byte as before, and an older build reads a file that has them by
     /// skipping the keys (it keeps no unknown-key refusal on a tool).
-    /// Display data: nothing a generator or law reads.
+    /// Display data: the advisory ramp law (#5447) reads `max_ramp_deg`; no other law or generator does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -753,6 +755,8 @@ pub struct ToolDto {
     pub coating: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub helix_deg: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_ramp_deg: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
     /// #890 cutting data per workpiece material, additive (no version
@@ -797,6 +801,10 @@ pub struct ToolDto {
     /// never posts a changer call for the tool.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub manual_load: bool,
+    /// #6137: the stated maximum chip load, mm per tooth. Written only
+    /// when stated; such a file steps to `MAX_CHIP_LOAD_PROJECT_VERSION`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chip_load: Option<f64>,
     /// #3645 (v84): the tool's component stack (`assembly_wire`), whose
     /// ids name rows of the file's `components` table. Absent is no
     /// stack - every older tool. The derived record and body are the
@@ -960,6 +968,7 @@ impl ToolDto {
             vendor: t.catalog.vendor.clone(),
             coating: t.catalog.coating.clone(),
             helix_deg: t.catalog.helix_deg,
+            max_ramp_deg: t.catalog.max_ramp_deg,
             notes: t.catalog.notes.clone(),
             cutting_data: super::cutting_rows_dto::rows_to_write(&t.cutting, t.rpm, t.feed),
             turning: t.turning,
@@ -969,6 +978,7 @@ impl ToolDto {
             form: t.form.clone(),
             indexable: t.indexable.clone(),
             manual_load: t.manual_load,
+            max_chip_load: t.max_chip_load,
             assembly: None,
         }
     }
@@ -1051,6 +1061,7 @@ impl ToolDto {
                 vendor: self.vendor.clone(),
                 coating: self.coating.clone(),
                 helix_deg: self.helix_deg,
+                max_ramp_deg: self.max_ramp_deg,
                 notes: self.notes.clone(),
             }
             .normalized(),
@@ -1062,6 +1073,7 @@ impl ToolDto {
             form: self.form.clone(),
             indexable: self.indexable.clone(),
             manual_load: self.manual_load,
+            max_chip_load: self.max_chip_load,
         }
     }
 }

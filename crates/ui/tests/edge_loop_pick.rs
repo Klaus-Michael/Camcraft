@@ -1,8 +1,9 @@
 //! Edge multi-select outside the boundary picker (user hand test
-//! 2026-11-06): Shift+click on one rim edge takes the whole face loop it
-//! lies on - one click closes a pocket rim and the 2D Adaptive
-//! generates; Cmd/Ctrl (the platform command modifier, #1238) toggles one
-//! edge in and back out.
+//! 2026-11-06): a double-click on one rim edge takes the whole face loop it
+//! lies on - one double-click closes a pocket rim and the 2D Adaptive
+//! generates. Cmd/Ctrl (the platform command modifier, #1238) or Shift
+//! toggles one edge in and back out. #7559 moved the loop from Shift+click
+//! to the double-click and gave Shift the toggle, as in SolidCraft.
 //!
 //! Gate map: covers ui::edge_pick, ui::interact, app::operation
 //! (boundary_picks, selection), app::commands.
@@ -96,10 +97,10 @@ fn picks(state: &State) -> Vec<GeoSel> {
 }
 
 #[test]
-fn shift_click_on_one_rim_edge_takes_the_whole_loop_and_the_adaptive_generates() {
+fn double_click_on_one_rim_edge_takes_the_whole_loop_and_the_adaptive_generates() {
     let mut state = setup();
     let edge = rim_edge(&state);
-    queue_edge_pick(&mut state, edge.clone(), Mods { shift: true, ..Default::default() });
+    queue_edge_pick(&mut state, edge.clone(), Mods { double: true, ..Default::default() });
     state.drain_actions();
     let items = picks(&state);
     assert_eq!(items.len(), 4, "the top rim's four runs: {items:?} / {}", state.status);
@@ -111,14 +112,47 @@ fn shift_click_on_one_rim_edge_takes_the_whole_loop_and_the_adaptive_generates()
     assert_eq!(operation::status_of(&state.world, &e), OpStatus::Ok);
 }
 
+/// #7559: the first click of a double-click took the one edge. The second
+/// takes the loop in its place, so one undo takes the double-click back.
+#[test]
+fn a_double_click_takes_the_loop_in_one_undo_step() {
+    let mut state = setup();
+    let src = |s: &State| {
+        let e = model::find_by_name(&s.world, "A1").expect("op");
+        model::operation_of(&s.world, &e).expect("op").src
+    };
+    assert!(matches!(src(&state), SrcRef::Stock), "A1 starts on the stock");
+    let edge = rim_edge(&state);
+    queue_edge_pick(&mut state, edge.clone(), Mods::default());
+    state.drain_actions();
+    assert_eq!(picks(&state), vec![edge.clone()], "the first click takes the one edge");
+    queue_edge_pick(&mut state, edge, Mods { double: true, ..Default::default() });
+    state.drain_actions();
+    assert_eq!(picks(&state).len(), 4, "the second takes the rim's four runs: {}", state.status);
+    state.pending.push_back(CommandKind::Undo);
+    state.drain_actions();
+    assert!(matches!(src(&state), SrcRef::Stock), "one undo takes the whole double-click back: {:?}", src(&state));
+}
+
 #[test]
 fn command_click_toggles_one_edge_in_and_out() {
+    toggle_law(Mods { command: true, ..Default::default() });
+}
+
+/// #7559: Shift adds and removes one edge, as the command key does and as in
+/// SolidCraft.
+#[test]
+fn shift_click_toggles_one_edge_in_and_out() {
+    toggle_law(Mods { shift: true, ..Default::default() });
+}
+
+fn toggle_law(key: Mods) {
     let mut state = setup();
     let edge = rim_edge(&state);
     queue_edge_pick(&mut state, edge.clone(), Mods::default());
     state.drain_actions();
     assert_eq!(picks(&state), vec![edge.clone()]);
-    // A second rim edge joins under the command modifier...
+    // A second rim edge joins under the key...
     let e = model::find_by_name(&state.world, "part").expect("part");
     let f = model::features_of(&state.world, &e).expect("features");
     let other = feature::chains(&f)
@@ -129,18 +163,19 @@ fn command_click_toggles_one_edge_in_and_out() {
         })
         .map(|c| GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) })
         .expect("a second rim edge");
-    queue_edge_pick(&mut state, other.clone(), Mods { command: true, ..Default::default() });
+    queue_edge_pick(&mut state, other.clone(), key);
     state.drain_actions();
-    assert_eq!(picks(&state), vec![edge.clone(), other.clone()]);
-    // ...and the command modifier again takes it back out.
-    queue_edge_pick(&mut state, other, Mods { command: true, ..Default::default() });
+    assert_eq!(picks(&state), vec![edge.clone(), other.clone()], "{key:?} adds");
+    // ...and the same key again takes it back out.
+    queue_edge_pick(&mut state, other, key);
     state.drain_actions();
-    assert_eq!(picks(&state), vec![edge]);
+    assert_eq!(picks(&state), vec![edge], "{key:?} takes it back out");
 }
 
 /// #1238: the add key is the platform command modifier, read from egui's
 /// `Modifiers`. On macOS Control is the secondary click, so a Control press
-/// (`ctrl` without `command`) must not toggle; Shift keeps its own meaning.
+/// (`ctrl` without `command`) must not toggle. Shift is its own key (it
+/// toggles too, #7559).
 #[test]
 fn the_command_modifier_from_egui_toggles_and_control_alone_does_not() {
     let cmd = Mods::from(egui::Modifiers::COMMAND);
@@ -177,7 +212,7 @@ fn the_command_modifier_from_egui_toggles_and_control_alone_does_not() {
 }
 
 #[test]
-fn shift_click_on_an_aligned_setup_closes_around_the_setup_horizontal_face() {
+fn double_click_on_an_aligned_setup_closes_around_the_setup_horizontal_face() {
     use camcraft_app::commands::{ActivateSetup, AlignPartToSetup, CreateOperation, CreateSetup};
 
     let mut state = State::new();
@@ -249,7 +284,7 @@ fn shift_click_on_an_aligned_setup_closes_around_the_setup_horizontal_face() {
         })
         .map(|c| GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) })
         .expect("shared edge");
-    queue_edge_pick(&mut state, edge, Mods { shift: true, ..Default::default() });
+    queue_edge_pick(&mut state, edge, Mods { double: true, ..Default::default() });
     state.drain_actions();
 
     let op_e = model::find_by_name(&state.world, "A2").expect("A2");

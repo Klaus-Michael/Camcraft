@@ -27,10 +27,13 @@ mod record_v5;
 // #6707: a body in a component is refused by name.
 #[path = "solidcraft_import/components.rs"]
 mod components;
+// #7824: pinned outcomes for container and manifest byte mutations.
+#[path = "solidcraft_import/damaged.rs"]
+mod damaged;
 mod sc_util;
 mod step_util;
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use camcraft_kernel::KernelError;
 use camcraft_kernel::solidcore_impl::SolidcoreKernel;
@@ -294,59 +297,7 @@ fn a_bad_body_table_or_body_is_refused() {
     }
 }
 
-/// xorshift64*: a fixed, reproducible stream.
-fn next(s: &mut u64) -> u64 {
-    *s ^= *s >> 12;
-    *s ^= *s << 25;
-    *s ^= *s >> 27;
-    s.wrapping_mul(0x2545_f491_4f6c_dd1d)
-}
-
 #[test]
 fn damaged_files_never_panic_or_hang() {
-    let original = sample_bytes();
-    let parts = Parts::sample();
-    let manifest = parts.get("cache/model.json");
-    let mut seed = 0x1456_5c5c_1456_5c5c_u64;
-    let mut cases: Vec<(String, Vec<u8>)> = Vec::new();
-    for i in 0..48 {
-        let mut b = original.clone();
-        for _ in 0..1 + next(&mut seed) % 8 {
-            let at = (next(&mut seed) % b.len() as u64) as usize;
-            b[at] = next(&mut seed) as u8;
-        }
-        if i % 4 == 0 {
-            b.truncate((next(&mut seed) % b.len() as u64) as usize);
-        }
-        cases.push((format!("bytes {i}"), b));
-    }
-    // Manifest text damage behind a valid container: the JSON and table paths.
-    for i in 0..16 {
-        let mut m = manifest.clone();
-        for _ in 0..1 + next(&mut seed) % 4 {
-            let at = (next(&mut seed) % m.len() as u64) as usize;
-            m[at] = b"0123456789[],:\"-"[(next(&mut seed) % 16) as usize];
-        }
-        let mut c = parts.clone();
-        c.set("cache/model.json", m);
-        cases.push((format!("manifest {i}"), c.build()));
-    }
-    let limit = Duration::from_secs(120);
-    let outcome = step_util::bounded_cancel("mutations", limit, move |stop| {
-        let mut ok = 0usize;
-        for (case, bytes) in &cases {
-            let mut k = SolidcoreKernel::default();
-            if import_solidcraft(&mut k, bytes, stop).is_ok() {
-                ok += 1;
-            }
-            if stop.is_cancelled() {
-                return Err(format!("time bound reached at {case}"));
-            }
-        }
-        Ok(ok)
-    });
-    match outcome {
-        Ok(ok) => println!("{ok} damaged copies still imported (damage in unread bytes)"),
-        Err(e) => panic!("{e}"),
-    }
+    damaged::run_damaged_cases();
 }

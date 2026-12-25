@@ -202,6 +202,7 @@ pub(super) fn acquit_reach_by_prior(
                     ahead.map_or(own, |t| own.min(t))
                 };
                 super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), &top, &|q| rest.in_stock(q))
+                    || rest.failed_slice().is_some()
             })
     });
 }
@@ -353,11 +354,17 @@ fn visit_disc_columns(
 
 /// Like [`prior_surface`], but reads retained continuous carried spans on a
 /// column grid when available so an undercut air gap or cut-through overhang
-/// is seen as air rather than a single column top (#5622). Falls back to
-/// [`prior_surface`] (fail-closed) when no finite continuous history is
-/// present or an exact ray exceeds its budget.
+/// is seen as air rather than a single column top (#5622). A record-free
+/// prior of a laid bar reads its tiles against the bar's analytic floor, so
+/// a through hole is air and not a phantom cone top below the underside
+/// (#8703). Falls back to [`prior_surface`] (fail-closed) when no finite
+/// continuous history is present, an exact ray exceeds its budget, or the
+/// grid is not a laid cylinder.
 pub fn prior_material_top(dex: &Columns<'_>, q: Point2, r: f64, z_slack: f64) -> Option<f64> {
     if let Some(Ok(top)) = dex.grid().and_then(|g| g.carried_top_in_disk(q, r, z_slack)) {
+        return top;
+    }
+    if let Some(top) = dex.grid().and_then(|g| g.record_free_top_in_disk(q, r)) {
         return top;
     }
     prior_surface(dex, q, r)
@@ -370,3 +377,7 @@ mod tests;
 #[cfg(test)]
 #[path = "prior_plunge_tests.rs"]
 mod plunge_tests;
+
+#[cfg(test)]
+#[path = "prior_record_free_tests.rs"]
+mod record_free_tests;

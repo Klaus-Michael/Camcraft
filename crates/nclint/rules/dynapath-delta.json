@@ -1,0 +1,64 @@
+{
+  "control": "dynapath-delta",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (dynapath-delta p.439): G code limit: one G code per block.",
+      "id": "DYNAPATH-DELTA-01",
+      "kind": "max_per_block",
+      "letter": "G",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "Autocon-Delta-Customer-Manual",
+        "page": 439
+      },
+      "suggest": [
+        {
+          "fix": "Give each G code its own block.",
+          "trade_off": "More blocks; the modes are set one after the other."
+        }
+      ],
+      "why": "The manual allows at most one G code in any block. A block with two G codes (G90 G00, for example) is not a program the manual describes; the claim does not say what the control does with it."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (dynapath-delta p.439): M code limit: one M code per block.",
+      "id": "DYNAPATH-DELTA-02",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "Autocon-Delta-Customer-Manual",
+        "page": 439
+      },
+      "suggest": [
+        {
+          "fix": "Give each M code its own block.",
+          "trade_off": "More blocks; the commands run one after the other."
+        }
+      ],
+      "why": "The manual allows at most one M code in any block. A block with two M codes (M03 M08, for example) is not a program the manual describes; the claim does not say what the control does with it."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (dynapath-delta p.437): G93 takes_word: F; G01 takes_word: F; G93 in_modal_group: inverse time feedrate.",
+      "id": "DYNAPATH-DELTA-03",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the move time each block should take, so no fix can be suggested safely; add the F word.",
+      "severity": "warning",
+      "source": {
+        "doc": "Autocon-Delta-Customer-Manual",
+        "page": 437
+      },
+      "state": "inverse_time",
+      "triggers": [
+        "G01"
+      ],
+      "when": "motion",
+      "why": "In inverse time feed (G93) the F word is the inverse of the move time, and it holds for one block only: every G01 block that runs in inverse time needs its own F."
+    }
+  ],
+  "title": "Autocon DynaPath Delta 40M/50M/60M (generated from ncfacts)"
+}

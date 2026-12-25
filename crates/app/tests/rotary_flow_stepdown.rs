@@ -16,6 +16,8 @@
 //!   levels the shank meets the uncut wall beside the band, as deep as
 //!   the full-depth pass does - verify names it and the post stays
 //!   blocked;
+//! - the spiral link styles (#8033): the laddered spiral verifies clean and
+//!   posts on a 4th axis with no arc; A turns one way through each level;
 //! - a stepdown that is not above 0, a max passes below 1, and a max
 //!   passes with no stepdown to cap, are refused by name at the command.
 //!
@@ -25,15 +27,19 @@
 
 mod common;
 
-use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock};
-use camcraft_app::geometry::{quat_from_axis_angle, Mesh, Point3};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel, SelectPost, SetSetupWcsFromPivot,
+    SetStock,
+};
+use camcraft_app::geometry::{feature, quat_from_axis_angle, Mesh, Point3};
 use camcraft_app::model;
-use camcraft_app::operation::{self, OpParams, OpStatus};
-use camcraft_app::schema::Location;
+use camcraft_app::multiaxis::RotaryLinkStyle;
+use camcraft_app::operation::{self, FeatureSel, GeoSel, OpParams, OpStatus, SrcRef};
+use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::verify::Warning;
-use common::rotary_bar::{band_picks, laid_at, params, world_for, Kind};
+use common::rotary_bar::{band_picks, laid_at, params, world_for, world_for_stated, Kind, HALF_L};
 use flecs_ecs::prelude::World;
 
 fn with_stepdown(stepdown: Option<f64>, max: Option<u32>) -> OpParams {
@@ -137,5 +143,77 @@ fn a_stepdown_that_is_no_depth_and_a_zero_cap_are_refused_by_name() {
     ] {
         let Err(e) = EditOperationParams::new(&world, "OP", p) else { panic!("{why}: must be refused at the command") };
         assert!(e.to_string().contains(why), "{e}");
+    }
+}
+
+/// The bar's two end rings: a full band, so the Spiral style winds one
+/// continuous spiral over the whole wall.
+fn end_rings(world: &World) -> SrcRef {
+    let e = model::find_by_name(world, "bar").expect("bar");
+    let f = model::features_of(world, &e).expect("features");
+    let mut items: Vec<(f64, GeoSel)> = feature::chains(&f)
+        .into_iter()
+        .filter_map(|c| {
+            let pts = feature::chain_points(&f, &c);
+            let ring = |s: f64| pts.iter().all(|p| (p[0] - s).abs() < 1e-4);
+            (pts.len() >= 10 && (ring(-HALF_L) || ring(HALF_L)))
+                .then(|| (pts[0][0], GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
+        })
+        .collect();
+    items.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert_eq!(items.len(), 2, "the bar's two end rings");
+    SrcRef::Selection(items.into_iter().map(|(_, g)| g).collect())
+}
+
+/// Every A word the program writes, in order.
+fn a_words(program: &str) -> Vec<f64> {
+    program.lines().flat_map(str::split_whitespace).filter_map(|w| w.strip_prefix('A')?.parse().ok()).collect()
+}
+
+#[test]
+fn a_spiral_stepdown_verifies_and_posts_one_way_round() {
+    for style in [RotaryLinkStyle::Spiral, RotaryLinkStyle::SpiralLap] {
+        let world = world_for_stated(Kind::Flow);
+        let mut p = with_stepdown(Some(0.5), None);
+        let OpParams::RotaryFlow { link_style, .. } = &mut p else { unreachable!("Rotary Flow") };
+        *link_style = style;
+        let mut h = History::default();
+        h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "OP").expect("delete"));
+        h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", end_rings(&world), p).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+        assert_eq!(status(&world), OpStatus::Ok, "{style:?}: the ladder generates");
+        let c = cache(&world);
+        let blocking: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
+        assert!(blocking.is_empty(), "{style:?}: {blocking:?}");
+        assert!(c.path.notes.iter().any(|n| n.contains("3 levels, held outside radii")), "{:?}", c.path.notes);
+        let one = c.path.notes.iter().any(|n| n.contains("one continuous spiral"));
+        assert_eq!(one, style == RotaryLinkStyle::Spiral, "{:?}", c.path.notes);
+        let plunges = c.path.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Plunge).count();
+        assert_eq!(plunges, 3, "{style:?}: one entry a level");
+
+        h.execute(&world, SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("post"));
+        if camcraft_app::setup::names(&world).is_empty() {
+            h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+        }
+        let setup = camcraft_app::setup::names(&world).into_iter().next().expect("a setup");
+        h.execute(&world, SetSetupWcsFromPivot::new(&world, &setup, Some([0.0; 3])).expect("pivot"));
+        let out = std::env::temp_dir().join(format!("camcraft_8033_{style:?}_{}.nc", std::process::id()));
+        let posted = camcraft_app::posting::post_setup(&world, &out);
+        let _ = std::fs::remove_file(&out);
+        let program = posted.unwrap_or_else(|e| panic!("{style:?}: posts on the 4th axis: {e}")).program;
+        assert!(!program.split_whitespace().any(|w| ["G2", "G3", "G02", "G03"].contains(&w)), "{style:?}: an arc in a turning band");
+        // A: no jump, one way but for the two short indexes between levels.
+        let a = a_words(&program);
+        let steps: Vec<f64> = a.windows(2).map(|w| w[1] - w[0]).filter(|d| d.abs() > 1e-6).collect();
+        assert!(steps.len() > 1000 && steps.iter().all(|d| d.abs() < 30.0), "{style:?}: A jumps");
+        let way = (a[a.len() - 1] - a[0]).signum();
+        let back: f64 = steps.iter().filter(|d| *d * way < 0.0).map(|d| d.abs()).sum();
+        // The first word states where A starts; an index turns less than half round.
+        assert!(back < 2.0 * 180.0, "{style:?}: A turns {back:.1} deg back");
+        let turns = (a[a.len() - 1] - a[0]).abs() / 360.0;
+        // 32 mm at 2 mm. The top level, held at 5.7, finishes the d12 shank,
+        // so it winds the whole bar (18 turns with both rings) and the two
+        // below start where the shoulder falls away (10 turns each).
+        assert!((36.0..=39.0).contains(&turns), "{style:?}: A winds {turns:.2} turns");
     }
 }

@@ -42,7 +42,7 @@ fn electrode_from_faces(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     let condition = opt_str(a, "condition")?;
     let setup_name = opt_str(a, "setup")?;
     if let Some(s) = setup_name
-        && !setup::exists(&env.world, s)
+        && !setup::exists(env.session.world(), s)
     {
         return Err(format!("no setup named '{s}'"));
     }
@@ -50,18 +50,18 @@ fn electrode_from_faces(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     // never both, never neither (absent is not zero).
     let undersize = match (opt_mm(a, "undersize")?, condition) {
         (Some(u), None) => u,
-        (None, Some(id)) => condition_undersize(&env.world, setup_name, id)?,
+        (None, Some(id)) => condition_undersize(env.session.world(), setup_name, id)?,
         (Some(_), Some(_)) => return Err("give \"undersize\" or \"condition\", not both".into()),
         (None, None) => return Err("give the electrode's \"undersize\" (mm per side) or the EDM \"condition\" to read it from".into()),
     };
     if setup_name.is_some() && condition.is_none() {
         return Err("\"setup\" goes with \"condition\" (the setup whose machine states it)".into());
     }
-    let effective_setup = setup_name.map(str::to_owned).or_else(|| setup::active(&env.world));
+    let effective_setup = setup_name.map(str::to_owned).or_else(|| setup::active(env.session.world()));
     let spec = ElectrodeSpec { undersize, orbit: opt_mm(a, "orbit")?, stub: req_mm(a, "stub")?, pickup: req_mm(a, "pickup")? };
-    let cmd = ElectrodeFromFaces::new_in(&env.world, setup_name, name, &picks, &spec).map_err(|e| e.to_string())?;
+    let cmd = ElectrodeFromFaces::new_in(env.session.world(), setup_name, name, &picks, &spec).map_err(|e| e.to_string())?;
     let e = cmd.electrode().clone();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({
         "tool": name,
         "electrode": {

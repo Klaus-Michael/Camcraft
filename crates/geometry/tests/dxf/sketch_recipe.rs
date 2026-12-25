@@ -1,7 +1,7 @@
 //! Provenance: our own expected values, computed by hand from plane geometry. Issue 3194.
 //! Gate map: covers camcraft_geometry::sketch_recipe (in the dxf suite).
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::sketch_recipe::{LAYER, PolygonSize, RecipeError, SketchRecipe};
 use std::f64::consts::PI;
 

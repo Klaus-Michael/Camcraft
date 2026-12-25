@@ -105,7 +105,7 @@ fn a_refused_post_has_its_reason_in_the_card_and_not_on_the_status_line() {
     let st = &h.state().state;
     assert_eq!(st.status, "Post refused (nothing was written)");
     let why = st.post_refusal.as_ref().expect("the window holds the reason").reason.clone();
-    let first = why.lines().next().unwrap_or_default().trim().trim_end_matches('.').to_owned();
+    let first = crate::egui_app::post_refusal::words::shop_text(&why).trim_end_matches('.').to_owned();
     assert!(!first.is_empty() && !st.status.contains(&first), "no reason on the line: {}", st.status);
     let row = collect(st).into_iter().find(|r| r.fix == Fix::ShowRefusal).expect("a card row");
     assert!(row.cause.contains(&first), "the card keeps the reason: {}", row.cause);

@@ -19,6 +19,7 @@ const LEADS: [&str; 2] = ["Arc", "Straight"];
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
+    let kind = params.kind();
     let OpParams::LaserProfile(p) = params else {
         return;
     };
@@ -40,9 +41,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         linearize, picks: _,
         finish,
         leads,
+        rules: _,
     } = p;
     if tab == SEC_GEO {
-        auto_opt(ui, "Kerf width", "Laser head", kerf, "the laser head's diameter", 0.2, |ui, v| num(ui, u, v));
+        // #6888: the process's stated kerf (no tool needed); Auto still cuts
+        // with the head's diameter.
+        let kerf_seed = auto_seed(kind, AutoField::Kerf, SeedInputs::new());
+        auto_opt(ui, "Kerf width", "Laser head", kerf, "the laser head's diameter", kerf_seed, |ui, v| num(ui, u, v));
         let mut ci = usize::from(*control_comp);
         prop_row(ui, "Compensation", |ui| combo(ui, "laser.comp", &mut ci, &COMPS));
         *control_comp = ci == 1;
@@ -91,7 +96,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } else {
             hint(ui, "the pierce is made in the scrap; a lead with no room is shortened, and a tight hole is pierced at its centre");
         }
-        super::sheet_leads_page::lead_plan_rows(ui, u, "laser", leads, *lead_in, *lead_out, super::sheet_leads_page::EDGE_BEAM);
+        super::sheet_leads_page::lead_plan_rows(ui, u, kind, "laser", leads, *lead_in, *lead_out, super::sheet_leads_page::EDGE_BEAM);
     }
     if tab == SEC_FEEDS {
         prop_row(ui, "Cut feed", |ui| num_feed(ui, u, feed));

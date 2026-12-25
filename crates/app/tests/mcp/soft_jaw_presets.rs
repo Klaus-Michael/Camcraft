@@ -73,7 +73,7 @@ fn each_preset_row_round_trips_through_the_command_and_the_project_file() {
         let jaw = p.jaw(material);
         let Accessory::SoftJaw { width, height, thickness, spec } = &jaw else { panic!("a soft jaw: {jaw:?}") };
         assert!(near(*width, p.length) && near(*height, p.height) && near(*thickness, p.thickness), "{jaw:?}");
-        assert_eq!(spec, &JawSpec { bolt_centres: p.bolt_centres, screw: p.screw.clone(), material });
+        assert_eq!(spec, &JawSpec { bolt_centres: p.bolt_centres, screw: p.screw.clone(), material, nest: None });
 
         let world = new_world();
         let mut history = History::default();
@@ -120,7 +120,7 @@ fn an_unknown_preset_id_and_bad_custom_sizes_are_refused_by_name() {
         assert!(why.contains("Soft jaw") && why.contains(part), "{part}: {why}");
     }
     // A custom jaw inside the law is placed.
-    let custom = with(JawSpec { bolt_centres: Some(60.0), screw: Some("M10".into()), material: JawMaterial::Steel });
+    let custom = with(JawSpec { bolt_centres: Some(60.0), screw: Some("M10".into()), material: JawMaterial::Steel, nest: None });
     assert!(refuse(&custom).is_empty(), "{}", refuse(&custom));
 }
 

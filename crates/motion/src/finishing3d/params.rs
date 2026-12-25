@@ -1,6 +1,6 @@
 //! Split from `finishing3d.rs` by M5.0.1; structure only.
 
-pub use super::validate::{chord_budget, scallop_stepdown, scallop_stepover};
+pub use super::validate::{chord_budget, line_spacing, march_chord_budget, MARCH_CHORD_CAP, scallop_stepdown, scallop_stepover, spacing_accepted, SpacingSource};
 pub(super) use super::validate::{dirs, refinement_floor, validate};
 pub(crate) use super::validate::scallop_ceiling;
 
@@ -169,9 +169,9 @@ pub struct Finish3DParams {
     /// byte, as if this field had never arrived. A stated value
     /// authors the march's chord bisection and the ring arcs alone;
     /// the cusp height still authors the pass spacing and the verdict
-    /// budget. The raster's bisection keeps its stock-simulation cap
-    /// (`raster.rs`), so a stated value above 0.005 mm changes the
-    /// ring arcs and not the shallow line's sample string.
+    /// budget. The march's bisection keeps its stock-simulation cap
+    /// ([`march_chord_budget`]), so a stated value above 0.005 mm changes
+    /// the ring arcs and not a marched curve's sample string.
     pub chord_tolerance: Option<f64>,
     pub clearance_z: f64,
     pub retract_z: Option<f64>,

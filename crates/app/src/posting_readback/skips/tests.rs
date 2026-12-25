@@ -76,6 +76,7 @@ fn another_reason_or_rule_keeps_its_words() {
         severity: Severity::NotChecked,
         line: None,
         message: GCODE_NO_STOCK.into(),
+        compared: None,
     });
     explain(&mut other, JobData { stock: false, travel: false });
     assert_eq!(rows(&other), [("coverage", GCODE_NO_STOCK)]);

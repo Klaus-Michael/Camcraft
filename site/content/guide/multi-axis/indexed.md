@@ -101,25 +101,28 @@ setup keep their placement.
 
 ![Unsafe CamCraft indexed facing example with gouge warnings over a rectangular workpiece](../../../images/guide/op-indexed-3plus2.png)
 
-**Unsafe example — do not post or machine.** In
-`examples/guide-multiaxis.camproj`, `Indexed Face1` has **30 gouge warnings**:
-the cutter intrudes into the protected finish surface. It also has
-**1 first-traverse-low warning**: after a tool change the machine does not
-know where the tool is across the table, so the first move of the operation
-can pass over any part of the stock. Measured along the tilted tool from the
-origin of the tilted plane, the clearance height is 10 mm up and the highest
-corner of the block is 11.114 mm up, so that first move could hit the block.
-After a regenerate, the warning gives the two heights as the operation sets
-them: the clearance height of 30 mm, and the corner at 31.114 mm. It asks
-for a raise of at least 1.114 mm. Raise the clearance height above the
-highest corner of the stock and of every fixture. This image illustrates
-the fixed tilted pose and the warning state, not a verified facing recipe.
-Before using this setup, align the tilted plane and its origin with the
-intended face, then correct the cut depth and cutting boundary so the cutter
-clears the protected finished model. Regenerate the toolpath and verify the
-corrected operation with no gouge or collision warnings before posting or
-machining. A posed program reported as "not judged" by stock simulation is
-not a safety pass; see [Checks](@/guide/multi-axis/checks.md).
+**Unsafe example. Do not post or machine.** The screenshot shows an earlier
+path for `Indexed Face1` in `examples/guide-multiaxis.camproj`. It shows
+**30 gouge warnings** where the cutter intrudes into the protected finish
+surface and **1 first-traverse-low warning**. After a tool change, the first
+traverse can cross any part of the stock. In the screenshot, the highest
+corner is 11.114 mm along the tilted tool axis from the plane origin and the
+clearance height is only 10 mm along that axis.
+
+The saved operation now sets the clearance height to 34 mm and Top Z to
+30 mm, with a 1.5 mm stepdown. In the operation's height reference, the
+highest corner of the stock is at 31.114 mm. The first cut removes at most
+1.114 mm of stock, and the clearance height is above that corner. The
+regenerated path still has **51 gouge warnings** where it crosses the
+protected finish surface. Post refuses the project while these warnings stay.
+
+For a machining setup, set the clearance height above the stock and all
+fixtures. Align the tilted plane and its origin with the intended face,
+then correct the cut depth and cutting boundary so the cutter clears the
+protected finished model. Regenerate the toolpath and verify there are no
+gouge or collision warnings before posting or machining. A posed program
+that stock simulation reports as "not judged" has not passed a safety
+check. See [Checks](@/guide/multi-axis/checks.md).
 
 ## Recipe: a three-sided block, 3+1
 

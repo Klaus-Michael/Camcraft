@@ -7,7 +7,15 @@
 // repo's Clean-Room Protocol. Where M6 leaves the spindle (#1616): the
 // firmware's open GPL source on GitHub (MakeraInc/CarveraFirmware and
 // Carvera-Community/Carvera_Community_Firmware, ATCHandler.cpp and
-// Robot.cpp, read 2026-11-14), read for behavior only. The hook contract from Autodesk's published
+// Robot.cpp, read 2026-11-14), read for behavior only. Stop codes (#7930):
+// stock Makera firmware (MakeraInc/CarveraFirmware master, Robot.cpp
+// line 800 comments out M0; Player.cpp, GcodeDispatch.cpp and
+// SimpleShell.cpp handle neither M0 nor M1) and Makera's Supported Codes
+// wiki (wiki.makera.com, lists neither M0 nor M1) do not stop on M0 or M1.
+// Carvera-Community/Carvera_Community_Firmware (Dev, Robot.cpp line 1304)
+// also leaves M0 commented out, and handles M1 in Player.cpp line 407 only
+// during SD playback when Community-Firmware-only M334 is enabled. Read for
+// behavior only. The hook contract from Autodesk's published
 // post docs. No vendor post script text and no CAM post's output used;
 // original work. Structure follows our own tormach.cps; drilling as its
 // expanded chain follows our own heidenhain.cps.
@@ -23,6 +31,11 @@ axisInversion = true; // verified on the engine's mirrored stream for a flipped 
 workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (#931)
 workOffsetMax = 6;      // G54..G59; extended offsets not verified for this firmware (#931)
 coolantModes = true; // reads PARAM Coolant (#869): the op's ask is posted, or refused by name
+// No afterModes (#7930): stock Makera Carvera firmware implements neither
+// M0 nor M1 as a stop (M0 is commented out in Robot.cpp; M1 is unhandled),
+// so emitting either would run straight into the next setup with no pause.
+// Without afterModes, the engine refuses AfterOperation and SetupChange
+// asks by name (directing multi-setup jobs to One file per setup).
 programUnits = "mm"; // #902: millimetres only - the engine refuses an inch document by name
 endUnits = "note";   // #2189: mm-only firmware halts on G20; notes once when asked for inch
 explains = "paren"; // #1389: trailing RS-274 comments; shared helper guards their text
@@ -47,7 +60,7 @@ declaredOptions = {
   writeMachine: { type: "boolean", title: "Write machine header", group: "Header & comments", description: "Emit a comment naming the machine in the header", default: false },
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
-  optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
+  // No optionalStop (M1) option (#7930): stock Carvera firmware ignores M1.
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -60,6 +73,7 @@ var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
+var loadedTool = null;     // #3445: the tool this program wrote M6 for; null = unknown
 var coolant = "";          // the M-code this section started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#869), flood when unstated
 var coolantOp = "";        // the section's OperationName, for refusals
@@ -87,7 +101,6 @@ function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
 function fw(v) { return has(v) ? "F" + ff(v) : ""; }
 var seqNum = 0;
 var seqNextForce = false;
-var secStarted = 0;
 function optBool(k, def) {
   return typeof postOptions !== "undefined" && postOptions && typeof postOptions[k] === "boolean" ? postOptions[k] : def;
 }
@@ -393,8 +406,6 @@ function smoothOff() {
 function startPreamble() {
   if (sectionOpen) return;
   sectionOpen = true;
-  var secIdx = secStarted;
-  secStarted += 1;
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
@@ -402,11 +413,15 @@ function startPreamble() {
   block(["G17", "G90", wcsWord]);
   planeG = 17;
   if (toolWait) {
-    if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
     toolNote();
-    xyUnknown = true;          // the changer moved X and Y
-    if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
-    block(["M6", "T" + ni(tNo)]);
+    // #3445: a tool this program already loaded stays in the spindle: skip
+    // the redundant M6 (and its ATC / quick-changer re-probe).
+    if (loadedTool !== tNo) {
+      if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+      block(["M6", "T" + ni(tNo)]);
+      loadedTool = tNo;
+    }
+    xyUnknown = true;          // each section opens with Z-first traverse at clearance (#1616)
     toolWait = false;
   }
   var touchProbe = spindleWait && !(sRpm > 0);   // a stated speed of 0

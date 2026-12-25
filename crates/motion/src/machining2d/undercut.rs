@@ -16,6 +16,8 @@
 //! it cuts on the side `climb` asks for. The far end links offsets with
 //! a straight lateral feed, so the cutter centre never leaves the band
 //! within `h` of the centreline: the undercut is never wider than asked.
+//! A stepover whose passes leave a strip standing between them is refused
+//! by name (`undercut_reach`, #8135).
 
 use camcraft_tools::undercut::Undercut;
 
@@ -24,6 +26,7 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
 use super::face::{GenError, band};
+use super::undercut_reach;
 
 /// The largest centreline bulge: a half circle. A slot that sweeps more
 /// is refused by name (its entry tangent would re-enter the slot).
@@ -226,13 +229,15 @@ pub fn undercut_band(a: Point2, b: Point2, bulge: f64, half: f64) -> Result<Vec<
 
 /// Cut the undercut of the slot whose centreline runs `a` -> `b`.
 pub fn undercut(a: Point2, b: Point2, p: &UndercutParams) -> Result<Toolpath, GenError> {
-    undercut_with_entry_neck(a, b, p, p.cutter.neck_r)
+    undercut_in_material(a, b, p, p.cutter.neck_r, None)
 }
 
 /// Cut the undercut with the entry slot sized for the largest neck
-/// radius within the material, with the nominal neck radius as a minimum.
-pub fn undercut_with_entry_neck(a: Point2, b: Point2, p: &UndercutParams, entry_neck_r: f64) -> Result<Toolpath, GenError> {
+/// radius within the material, with the nominal neck radius as a minimum,
+/// in material `depth` mm deep over the floor (`None`: the whole head cuts).
+pub fn undercut_in_material(a: Point2, b: Point2, p: &UndercutParams, entry_neck_r: f64, depth: Option<f64>) -> Result<Toolpath, GenError> {
     p.validate(entry_neck_r)?;
+    undercut_reach::clears(&p.cutter, p.stepover, p.shift().max(0.0), depth)?; // #8135
     if !(a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite()) {
         return Err(GenError::Invalid("slot endpoints must be finite".into()));
     }
@@ -286,6 +291,9 @@ pub fn undercut_with_entry_neck(a: Point2, b: Point2, p: &UndercutParams, entry_
     feed_to(&mut bld, station);
     bld.push(MoveKind::Rapid, Point3::new(station.x, station.y, p.clearance_z), None);
 
+    if let Some(note) = undercut_reach::ridge_note(&p.cutter, p.stepover, h) {
+        bld.note(note);
+    }
     let path = bld.finish();
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

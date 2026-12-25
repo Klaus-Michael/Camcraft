@@ -1,6 +1,6 @@
 //! The one integration suite of `camcraft-gcode`: NC text in, `cl::Toolpath` sections or a line-numbered refusal out.
 //! Provenance: RS-274/NGC (NISTIR 6556), ISO 6983, the LinuxCNC G-code reference and the Haas G04 reference (behaviour only).
-//! Gate map: covers camcraft_gcode::{types, lexer, block, block_codes, arc, cycle, cycle_expand, dialect, domain, frame, motion, section, tooling, interp, error}.
+//! Gate map: covers camcraft_gcode::{types, lexer, block, block_codes, arc, cycle, cycle_expand, dialect, domain, frame, motion, section, tooling, interp, subprogram, error}.
 
 // #5091: an indexed A axis.
 mod a_index;
@@ -16,9 +16,12 @@ mod degenerate_input;
 mod dialects_and_planes;
 mod fanuc_g80;
 mod frames;
+// #8076: the posted Grbl 1.1 program with an indexed A.
+mod grbl_indexed_a;
 // #5365: the Haas left-hand tap (G74).
 mod haas_left_tap;
 mod linuxcnc_tap;
+mod macro_b;
 mod numeric_domain;
 mod passive_m;
 // #5763: path-control events.
@@ -26,6 +29,7 @@ mod path_tolerance;
 // #5214: G97 and G92.1 in a safety line.
 mod preamble_modes;
 mod sections;
+mod subprogram;
 mod three_axis;
 mod tormach_tap;
 mod work_offset_data;

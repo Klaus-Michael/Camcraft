@@ -8,6 +8,8 @@ use super::{BoundaryMode, BoundaryShape, ChainSide, ExtraBoundary, GeoSel, PickS
 pub enum Role {
     Include,
     Exclude,
+    /// 2D Contour only: the rings are cut only inside it (`BoundaryMode::Limit`).
+    Limit,
     /// Open boundary, machining side A: the side holding more of the
     /// operation's own area (`ChainSide::Inside`).
     OpenA,
@@ -16,13 +18,14 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [Role; 4] = [Role::Include, Role::Exclude, Role::OpenA, Role::OpenB];
+    pub const ALL: [Role; 5] = [Role::Include, Role::Exclude, Role::Limit, Role::OpenA, Role::OpenB];
 
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Role::Include => "Include",
             Role::Exclude => "Exclude",
+            Role::Limit => "Limit (Contour: cut only inside)",
             Role::OpenA => "Open - machine side A",
             Role::OpenB => "Open - machine side B",
         }
@@ -57,7 +60,11 @@ pub struct Entry {
 }
 
 fn role_of_extra(b: &ExtraBoundary) -> Role {
-    if b.mode == BoundaryMode::Include { Role::Include } else { Role::Exclude }
+    match b.mode {
+        BoundaryMode::Include => Role::Include,
+        BoundaryMode::Exclude => Role::Exclude,
+        BoundaryMode::Limit => Role::Limit,
+    }
 }
 
 /// The list, extras in order, the open boundary last.
@@ -78,7 +85,7 @@ pub fn entries(state: &State) -> Vec<Entry> {
         };
         let issue = match &shape {
             Some(PickShape::Open { .. } | PickShape::Chains { .. }) => Some(format!(
-                "an {} must enclose an area and these picks are an open chain - Shift-click an edge or 'Extend to loop' to close it, or 'Use as open boundary'",
+                "an {} must enclose an area and these picks are an open chain - double-click an edge or 'Extend to loop' to close it, or 'Use as open boundary'",
                 role.label()
             )),
             Some(PickShape::Invalid(why)) => Some(why.clone()),

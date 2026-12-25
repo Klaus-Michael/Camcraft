@@ -60,7 +60,7 @@ pub(crate) fn add_op(world: &World, i: u32, kind: ToolKind, radius: f64, moves: 
                 plunge_feed: 80.0,
                 holes: vec![],
                 cross: vec![],
-                picks: Default::default(),
+                picks: Default::default(), deep_peck: None,
             },
             stamp: None,
             setup: None,

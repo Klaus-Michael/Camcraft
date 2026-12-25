@@ -153,14 +153,18 @@ pub fn area_pick_issue(world: &World, setup: Option<&str>, area: &AreaControls, 
         let BoundaryShape::Picks(p) = &b.shape else {
             return None;
         };
-        let role = if b.mode == BoundaryMode::Include { "Include" } else { "Exclude" };
+        let role = match b.mode {
+            BoundaryMode::Include => "Include",
+            BoundaryMode::Exclude => "Exclude",
+            BoundaryMode::Limit => "Limit",
+        };
         let shape = boundary_pick_shape(world, setup, p, params);
         if let Some(why) = edge_on(&shape) {
             return Some(format!("boundary {} ({role}) {why}", i + 1));
         }
         shape.is_open().then(|| {
             format!(
-                "boundary {} ({role}) is an open chain ({}) - an include / exclude must enclose an area: Shift-click or 'Extend to loop' to close it, or set its role to Open",
+                "boundary {} ({role}) is an open chain ({}) - an include / exclude / limit must enclose an area: double-click an edge or 'Extend to loop' to close it, or set its role to Open",
                 i + 1,
                 shape.summary()
             )
@@ -208,9 +212,9 @@ fn ring_edges(map: &HashMap<(u32, u32), u32>, verts: &[u32]) -> Option<Vec<u32>>
 
 /// The feature edges a pick covers: a chain's edges, a face's closed
 /// rings; a patch is not broken up (`None`).
-fn pick_edges(f: &feature::Features, sel: &FeatureSel) -> Option<Vec<Vec<u32>>> {
+fn pick_edges(f: &feature::Features, sides: Option<&[feature::SourceSides]>, sel: &FeatureSel) -> Option<Vec<Vec<u32>>> {
     match sel {
-        FeatureSel::Chain(id) => feature::resolve_chain(f, *id).map(|c| vec![c.edges]),
+        FeatureSel::Chain(id) => feature::resolve_chain_in(f, sides, *id).map(|c| vec![c.edges]),
         FeatureSel::Face(id) => {
             let face = f.faces.iter().find(|x| x.id == *id)?;
             let map = edge_map(f);
@@ -253,7 +257,9 @@ fn as_runs(f: &feature::Features, runs: &[feature::Chain], edges: &[u32], entity
 pub fn run_pick(world: &World, entity: &str, edge: u32) -> Option<GeoSel> {
     let e = model::find_by_name(world, entity)?;
     let f = model::features_of(world, &e)?;
-    let r = feature::run_containing(&f, edge)?;
+    // The runs of the pick graph's chains (#6930), as every resolver reads them.
+    let sides = crate::pick::chain_sides(world, &e, &f);
+    let r = feature::edge_runs_in(&f, sides.as_deref()).into_iter().find(|r| r.edges.contains(&edge))?;
     Some(GeoSel { entity: entity.to_owned(), feature: FeatureSel::Chain(r.id) })
 }
 
@@ -269,18 +275,19 @@ pub fn toggle_run(world: &World, picks: &[GeoSel], hit: &GeoSel) -> (Vec<GeoSel>
         out.remove(i);
         return (out, true);
     }
-    let found = model::find_by_name(world, &hit.entity).and_then(|e| model::features_of(world, &e));
-    let (Some(f), FeatureSel::Chain(hid)) = (found, &hit.feature) else {
+    let found = model::find_by_name(world, &hit.entity).and_then(|e| Some((model::features_of(world, &e)?, e)));
+    let (Some((f, e)), FeatureSel::Chain(hid)) = (found, &hit.feature) else {
         return (with(picks, hit), false);
     };
-    let Some(hit_edges) = crate::model::resolve_chain(&f, *hid).map(|c| c.edges) else {
+    let sides = crate::pick::chain_sides(world, &e, &f);
+    let Some(hit_edges) = crate::model::resolve_chain_in(&f, sides.as_ref(), *hid).map(|c| c.edges) else {
         return (with(picks, hit), false);
     };
-    let runs = feature::edge_runs(&f);
+    let runs = feature::edge_runs_in(&f, sides.as_deref());
     let mut out = Vec::with_capacity(picks.len() + 8);
     let mut removed = false;
     for g in picks {
-        let rings = (g.entity == hit.entity && !removed).then(|| pick_edges(&f, &g.feature)).flatten();
+        let rings = (g.entity == hit.entity && !removed).then(|| pick_edges(&f, sides.as_deref(), &g.feature)).flatten();
         match rings {
             Some(rings) if rings.iter().flatten().any(|e| hit_edges.contains(e)) => {
                 for ring in &rings {
@@ -334,7 +341,7 @@ pub fn extend_to_loop_in(world: &World, setup: Option<&str>, picks: &[GeoSel]) -
     let mut want: Vec<u32> = Vec::new();
     for g in &chains {
         let FeatureSel::Chain(id) = g.feature else { continue };
-        let c = crate::model::resolve_chain(&f, id)
+        let c = crate::pick::resolve_chain_of(world, &e, &f, id)
             .ok_or_else(|| format!("{} is no longer in the model - re-pick it", crate::pick::geo_label(world, g)))?;
         want.extend(c.edges);
     }
@@ -357,7 +364,7 @@ pub fn extend_to_loop_in(world: &World, setup: Option<&str>, picks: &[GeoSel]) -
     let Some((_, _, ring)) = best else {
         return Err("no face loop runs through every picked edge - pick edges of one face's boundary, or pick the face".into());
     };
-    let runs = feature::edge_runs(&f);
+    let runs = feature::edge_runs_in(&f, crate::pick::chain_sides(world, &e, &f).as_deref());
     let mut out: Vec<GeoSel> = picks.iter().filter(|g| !matches!(g.feature, FeatureSel::Chain(_))).cloned().collect();
     for (r, _) in as_runs(&f, &runs, &ring, &entity) {
         if !out.contains(&r) {
@@ -368,34 +375,4 @@ pub fn extend_to_loop_in(world: &World, setup: Option<&str>, picks: &[GeoSel]) -
 }
 
 #[cfg(test)]
-mod law {
-    use super::*;
-
-    fn p(x: f64, y: f64) -> Point2 {
-        Point2::new(x, y)
-    }
-
-    #[test]
-    fn runs_join_end_to_end_in_either_direction() {
-        let a = vec![p(0.0, 0.0), p(10.0, 0.0)];
-        let b = vec![p(10.0, 10.0), p(10.0, 0.0)];
-        let c = vec![p(0.0, 10.0), p(0.0, 0.0)];
-        let mut one = group_runs(vec![a, b, c]);
-        assert_eq!(one.len(), 1, "one chain");
-        let j = one.pop().expect("one chain");
-        assert_eq!(j.len(), 4);
-        assert_eq!(qkey(&j[0]), qkey(&p(0.0, 10.0)));
-        assert_eq!(qkey(&j[3]), qkey(&p(10.0, 10.0)));
-        let far = vec![p(50.0, 50.0), p(60.0, 50.0)];
-        assert_eq!(group_runs(vec![vec![p(0.0, 0.0), p(1.0, 0.0)], far]).len(), 2, "two separate runs");
-        assert!(group_runs(Vec::new()).is_empty());
-    }
-
-    #[test]
-    fn the_summary_names_the_shape() {
-        assert_eq!(PickShape::Open { picks: 3, chain: Vec::new() }.summary(), "3 edges, open chain");
-        assert_eq!(PickShape::Chains { picks: 2, chains: vec![Vec::new(), Vec::new()] }.summary(), "2 edges, 2 open chains");
-        assert_eq!(PickShape::Closed { picks: 1, faces: 1, rings: 1 }.summary(), "1 face loop, closed");
-        assert_eq!(PickShape::Closed { picks: 4, faces: 0, rings: 1 }.summary(), "4 edges, closed");
-    }
-}
+mod law;

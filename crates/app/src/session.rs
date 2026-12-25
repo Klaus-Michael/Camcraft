@@ -11,10 +11,11 @@ use flecs_ecs::prelude::World;
 
 pub use crate::commands::Revision;
 use crate::commands::{Command, History};
-use crate::project::DiskStamp;
+use crate::project::{DiskStamp, DocumentSlots};
 
 /// One open document. The world is replaced only through
-/// [`Session::replace`] or [`Session::reset`], which start a new revision,
+/// [`Session::replace`], [`Session::reset`] or the Open of
+/// [`Session::document_slots`], which start a new revision,
 /// so the revision is true for each change that goes through the session.
 /// Each change of the history moves the revision too (see [`Revision`]).
 pub struct Session {
@@ -65,6 +66,20 @@ impl Session {
         }
     }
 
+    /// A session over a document that exists already: the live MCP call
+    /// takes the window's world and history for one line and gives them
+    /// back with [`Session::into_parts`]. No content changes, so the
+    /// revision is the history's own.
+    pub(crate) fn from_parts(world: World, history: History, path: Option<PathBuf>, stamp: Option<DiskStamp>) -> Self {
+        Self { world, history, path, stamp }
+    }
+
+    /// The world, the history, the file and the stamp, for the owner that
+    /// lent them to [`Session::from_parts`].
+    pub(crate) fn into_parts(self) -> (World, History, Option<PathBuf>, Option<DiskStamp>) {
+        (self.world, self.history, self.path, self.stamp)
+    }
+
     #[must_use]
     pub fn world(&self) -> &World {
         &self.world
@@ -102,6 +117,18 @@ impl Session {
         self.history.redo(&self.world)
     }
 
+    /// Undo one step, or name why the top step cannot be undone. The
+    /// revision moves only when a step was undone.
+    pub fn try_undo(&mut self) -> Result<bool, &'static str> {
+        self.history.try_undo(&self.world)
+    }
+
+    /// Undo the steps of the open group and close it; `false` when no
+    /// group was open.
+    pub fn rollback_group(&mut self) -> bool {
+        self.history.rollback_group(&self.world)
+    }
+
     /// The content revision now.
     #[must_use]
     pub fn revision(&self) -> Revision {
@@ -129,6 +156,21 @@ impl Session {
         self.stamp = stamp;
     }
 
+    /// The document lent to the app's one Open and Save (#6881):
+    /// [`crate::project::install_document`] puts a loaded world in place and
+    /// clears the history, so the revision moves; [`crate::project::save_document`]
+    /// changes content only through the history (a model-link rebase), so the
+    /// revision stays true. `read_only` is the front end's own mark (#3609).
+    pub(crate) fn document_slots<'a>(&'a mut self, read_only: &'a mut bool) -> DocumentSlots<'a> {
+        DocumentSlots {
+            world: &mut self.world,
+            history: &mut self.history,
+            path: &mut self.path,
+            read_only,
+            stamp: &mut self.stamp,
+        }
+    }
+
     /// Start a new blank document with no file. The revision moves.
     pub fn reset(&mut self) {
         self.replace(crate::world::new_world(), None, None);
@@ -148,6 +190,24 @@ impl Session {
     #[must_use]
     pub fn stamp(&self) -> Option<&DiskStamp> {
         self.stamp.as_ref()
+    }
+
+    /// Apply a serializable [`crate::request::Request`] through this session (#6898).
+    /// Returns `Ok(true)` if the document changed, `Ok(false)` for a no-op
+    /// (`Undo`/`Redo` on an empty stack), or `Err(reason)` on refusal.
+    pub fn apply(&mut self, request: &crate::request::Request) -> Result<bool, String> {
+        crate::request::apply(self, request)
+    }
+
+    /// Replay a recorded sequence of [`crate::request::Request`] values in order,
+    /// stopping at the first refusal (#6898). The requests before the refused
+    /// one stay applied: the error says which one refused, and the document is
+    /// then only a part of the log.
+    pub fn replay(&mut self, requests: &[crate::request::Request]) -> Result<Vec<bool>, crate::request::ReplayRefusal> {
+        let run = |(index, r): (usize, &crate::request::Request)| {
+            self.apply(r).map_err(|reason| crate::request::ReplayRefusal { index, request: r.name(), reason })
+        };
+        requests.iter().enumerate().map(run).collect()
     }
 
     /// Record the disk stamp of the file after a save. Not a content

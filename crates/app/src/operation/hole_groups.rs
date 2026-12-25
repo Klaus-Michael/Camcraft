@@ -330,6 +330,8 @@ pub fn plan_hole_group_operation(
         }
         _ => return Err(format!("unsupported hole operation kind '{}'", op_kind.label())),
     }
+    // #6374: a replaced thread keeps its nominal size (the groups are read in the active setup).
+    crate::thread_callout_ops::take_thread_radii(world, src, crate::setup::active(world).as_deref(), &mut params);
     reserved.push(name.clone());
     Ok(PlannedHoleOp {
         name,

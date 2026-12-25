@@ -32,7 +32,7 @@ fn the_machine_file_editor_names_every_input_of_each_blank_kind() {
     for kind in ["Mill", "Lathe", "Plasma", "Waterjet", "Laser"] {
         let dir = super::machines_edit::user_dir(&format!("names-{kind}"));
         let mut h = harness_with_user_dir(Some(dir));
-        h.run();
+        h.run_steps(10);
         open_machines(&mut h);
         new_blank(&mut h, kind);
         if kind == "Mill" {

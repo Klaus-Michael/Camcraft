@@ -15,15 +15,19 @@ pub(crate) mod apply_reasons;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 mod edit_words;
+mod entry_lines;
 pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
+pub(crate) mod seat_rows;
 pub(crate) mod fixture_cover;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod page_reasons;
+pub(crate) mod refusal_field;
 pub(crate) mod prefs_reasons;
 pub(crate) mod status_reasons;
 pub(crate) mod stock_reasons;
+pub(crate) mod stock_corner_row;
 pub(crate) mod rows;
 pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
@@ -134,6 +138,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     match asked {
         // #6238: the tab is view state in egui's memory, so the card opens it.
         Some(Fix::ShowChecks) => CardTab::Checks.set_open(ui.ctx()),
+        // #6442: the field request is view state too, so the card runs it.
+        Some(Fix::Correct(name)) => refusal_field::open(state, ui.ctx(), &name),
         Some(fix) => apply(state, fix),
         None => {}
     }
@@ -165,7 +171,10 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect
     // out of the card; the kit's card takes the room that is left.
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let button = kit_button(ui, true, false, row.fix.label()).on_hover_text(hover(&row.fix));
+            // The tooltip is built only while hovered: no text on a still frame.
+            let button = kit_button(ui, true, false, row.fix.label()).on_hover_ui(|ui| {
+                ui.label(hover(&row.fix));
+            });
             clicked = button.clicked();
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 card = solidcraft_ui_kit::report_card(
@@ -203,6 +212,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Regenerate(n) => format!("Generate {n} again"),
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
+        Fix::Correct(n) => format!("Open {n} at the field to correct"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
         Fix::ChooseOffset(_) => "Open the setup's WCS page, where its work offset is picked".to_owned(),
@@ -214,9 +224,13 @@ fn hover(fix: &Fix) -> String {
         Fix::ShowChecks => "Open the Checks tab, where the stock simulation's verdict is".to_owned(),
         Fix::ShowModel(n) => format!("Open {n}, where its alignment pick is"),
         Fix::OpenSettings => "Open the Settings window, where a pick or Apply writes the file again".to_owned(),
-        Fix::Dismiss(_) => "Remove this row; the failure stays in the log".to_owned(),
+        Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
+        Fix::SeatFixture(n) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
+        Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
+        Fix::ConfirmHeld(n) => format!("Something that is not in the model holds the part over {n}. The post says it with each program. A change of the stock or of {n} asks again"),
+        Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
     }
 }
 
@@ -224,7 +238,8 @@ fn hover(fix: &Fix) -> String {
 pub(crate) fn apply(state: &mut State, fix: Fix) {
     match fix {
         Fix::Regenerate(name) => state.generate_operation(&name),
-        Fix::ChooseTool(name) | Fix::Open(name) => {
+        // #6442: `draw` adds the field request, as it holds the context.
+        Fix::ChooseTool(name) | Fix::Open(name) | Fix::Correct(name) => {
             actions::target(state, UiTarget::Operation(name.clone()));
             state.pending.push_back(CommandKind::Select(Some(name)));
         }
@@ -237,6 +252,9 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             actions::target(state, UiTarget::Wcs);
         }
         Fix::ToolLibrary(_) => state.open_tool_library(),
+        Fix::SeatFixture(name) => state.seat_fixture(&name),
+        Fix::ConfirmHang(name) | Fix::ConfirmHeld(name) => state.confirm_hang(&name, false),
+        Fix::ConfirmSeat(name) => state.confirm_hang(&name, true),
         Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
@@ -253,7 +271,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::ShowChecks => {}
         // #6303: the Settings window is the place a pick or Apply retries.
         Fix::OpenSettings => super::settings_window::open(state),
-        Fix::Dismiss(area) => state.dismiss_reason(&area),
+        Fix::Dismiss(id) => state.dismiss_reason(id),
         // #6387: the same page as Open; the geometry is chosen there.
         Fix::Reselect(name) => apply(state, Fix::Open(name)),
     }

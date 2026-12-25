@@ -23,7 +23,7 @@ pub(super) const TOOLS: &[Tool] = &[
 ];
 
 fn rise_view(env: &Env, setup: Option<&str>) -> Value {
-    let machine: Vec<Value> = crate::machine::of_setup(&env.world, setup)
+    let machine: Vec<Value> = crate::machine::of_setup(env.session.world(), setup)
         .1
         .map(|m| {
             m.axes
@@ -35,12 +35,12 @@ fn rise_view(env: &Env, setup: Option<&str>) -> Value {
         .unwrap_or_default();
     let mut out = json!({
         "setup": setup,
-        "stated_nose_to_axis": rotary_stack::stated(&env.world, setup).map(fnum),
-        "stated_wcs_from_pivot": swing_pivot::stated(&env.world, setup).map(|v| json!([fnum(v[0]), fnum(v[1]), fnum(v[2])])),
+        "stated_nose_to_axis": rotary_stack::stated(env.session.world(), setup).map(fnum),
+        "stated_wcs_from_pivot": swing_pivot::stated(env.session.world(), setup).map(|v| json!([fnum(v[0]), fnum(v[1]), fnum(v[2])])),
         "machine_rotaries": machine,
         "stack": null, "refused": null,
     });
-    match rotary_stack::rise(&env.world, setup) {
+    match rotary_stack::rise(env.session.world(), setup) {
         Rise::Table | Rise::Stated(_) => {}
         Rise::Stack(s) => {
             out["stack"] = json!({
@@ -65,8 +65,8 @@ fn set_setup_nose_to_axis(env: &mut Env, a: &Map<String, Value>) -> Result<Value
         Some(Value::Null) => None,
         Some(v) => Some(v.as_f64().ok_or("\"nose_to_axis\" must be a number of mm or null")?),
     };
-    let cmd = SetSetupNoseToAxis::new(&env.world, &setup, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetSetupNoseToAxis::new(env.session.world(), &setup, next).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(rise_view(env, Some(&setup)))
 }
 
@@ -78,8 +78,8 @@ fn set_setup_wcs_from_pivot(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         Some(Value::Null) => None,
         Some(v) => Some(serde_json::from_value::<[f64; 3]>(v.clone()).map_err(|_| WHAT.to_owned())?),
     };
-    let cmd = SetSetupWcsFromPivot::new(&env.world, &setup, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetSetupWcsFromPivot::new(env.session.world(), &setup, next).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(rise_view(env, Some(&setup)))
 }
 

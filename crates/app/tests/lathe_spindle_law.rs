@@ -131,7 +131,7 @@ fn post(world: &World) -> (String, Vec<String>) {
     let notes: Vec<&String> = records
         .iter()
         .filter_map(|r| match r {
-            cnc::Record::Warn { text } => Some(text),
+            cnc::Record::Warn { text, .. } => Some(text),
             _ => None,
         })
         .collect();
@@ -214,7 +214,7 @@ fn an_axial_drill_on_a_bar_off_the_work_origin_is_refused_by_name() {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     assert_refused(&world, &mut history, "AX1", "DR-0400", params, &["spindle", "5.000 mm"]);
 }

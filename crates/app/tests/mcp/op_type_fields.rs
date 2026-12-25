@@ -76,12 +76,12 @@ fn list_operation_types_names_the_optional_fields_and_enum_words() {
 
     // An enum field lists its words.
     let cycle = values(field(&kinds, "drill", "cycle"));
-    for word in ["auto", "spot", "peck", "deep", "tap", "back_bore", "fine_bore"] {
+    for word in ["auto", "spot", "peck", "deep", "tap", "chip_break_tap", "back_bore", "fine_bore"] {
         assert!(cycle.contains(&word), "drill cycle {word}: {cycle:?}");
     }
 
     // The flattened kinds: the thread's pass keys and its own optional ones.
-    for name in ["pass_schedule", "spring_passes", "pitch", "break_through"] {
+    for name in ["pass_schedule", "spring_passes", "pitch", "break_through", "insert"] {
         field(&kinds, "thread", name);
     }
     assert!(values(field(&kinds, "thread", "pass_schedule")).contains(&"constant_area"));

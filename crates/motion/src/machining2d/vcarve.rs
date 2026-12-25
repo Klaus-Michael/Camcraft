@@ -3,7 +3,9 @@
 //! cone touches the walls, so a narrow stroke is cut shallow, a wide one
 //! deep, and a sharp corner rises to the surface. A maximum depth limits
 //! the cut; where the region is wider than the cone reaches there, the
-//! cone rides the walls and an optional pass clears the floor.
+//! cone rides the walls and an optional pass clears the floor. A floor
+//! stepover that leaves a rib of the full depth is refused by name
+//! (`vcarve_reach`, #8134).
 //!
 //! Provenance: the medial axis transform and its simplification, from
 //! the papers named in `vcarve_axis` (Blum 1967; Choi, Choi and Moon
@@ -28,15 +30,16 @@ use crate::geometry::Point3;
 
 use super::face::GenError;
 use super::vcarve_axis::Outline;
+use super::vcarve_reach;
 use super::vcarve_walk::{link_ok, same, walk_loop, Keep, Pt, ALLOW};
 
 /// The tip rapids to this height over the top plane, then feeds.
 const PLUNGE_HEIGHT: f64 = crate::approach::DEFAULT_PLUNGE_HEIGHT;
 /// The floor rings stand this much farther from the wall than the cone
 /// pass: the offset's arcs are chords within 0.005 mm.
-const FLOOR_MARGIN: f64 = 0.01;
+pub(super) const FLOOR_MARGIN: f64 = 0.01;
 /// The smallest floor stepover, mm.
-const MIN_STEPOVER: f64 = 0.01;
+pub(super) const MIN_STEPOVER: f64 = 0.01;
 /// The most floor rings one level may have.
 const MAX_RINGS: usize = 20_000;
 
@@ -215,6 +218,7 @@ pub fn v_carve(region: &Region, p: &VCarveParams) -> Result<Toolpath, GenError> 
     }
     let asked = p.top_z - p.bottom_z;
     let depth = asked.min(cone_h);
+    vcarve_reach::clears(region, p, depth)?; // #8134: never a full-depth rib on the floor
     let zs = super::levels::cut_levels(p.top_z, p.top_z - depth, p.stepdown)?;
 
     let hop_z = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
@@ -227,6 +231,7 @@ pub fn v_carve(region: &Region, p: &VCarveParams) -> Result<Toolpath, GenError> 
     }
     let mut carver = Carver { b, outline: &outline, region, p, hop_z, tan_half, down: None };
     let mut done_r = -1.0;
+    let mut rings = 0;
     for z in zs {
         let cap_r = (p.top_z - z) * tan_half + ALLOW;
         let keep = Keep { cap_r, done_r };
@@ -235,13 +240,16 @@ pub fn v_carve(region: &Region, p: &VCarveParams) -> Result<Toolpath, GenError> 
             carver.runs(&walk);
         }
         if p.flat_clear {
-            floor(&mut carver, cap_r)?;
+            rings = floor(&mut carver, cap_r)?;
         }
         carver.lift();
         done_r = cap_r;
     }
     carver.lift();
     let mut b = carver.b;
+    if let Some(note) = vcarve_reach::ridge_note(region, p, depth, rings)? {
+        b.note(note);
+    }
     let cur = b.at();
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
 
@@ -258,14 +266,14 @@ pub fn v_carve(region: &Region, p: &VCarveParams) -> Result<Toolpath, GenError> 
 }
 
 /// The floor of one level: rings from the wall pass inward, one
-/// stepover apart, with the tip at the level's depth.
-fn floor(carver: &mut Carver<'_>, cap_r: f64) -> Result<(), GenError> {
+/// stepover apart, with the tip at the level's depth. Returns their count.
+fn floor(carver: &mut Carver<'_>, cap_r: f64) -> Result<usize, GenError> {
     let step = carver.p.flat_stepover;
     for j in 1..=MAX_RINGS {
         let inset = cap_r + FLOOR_MARGIN + step * j as f64;
         let rings = carver.region.offset(-inset)?;
         if rings.is_empty() {
-            return Ok(());
+            return Ok(j - 1);
         }
         for l in rings.loops() {
             // Start each ring at the point nearest to the tip.

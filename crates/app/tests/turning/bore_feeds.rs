@@ -57,7 +57,7 @@ fn a_stepped_bar_whose_shank_rubs_the_wall_during_the_ride_is_convicted() {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     create_on(&world, &mut history, "AX0", "DR-1300-L", "wide", drill_params);
     assert_eq!(status(&world, "AX0"), OpStatus::Ok, "the pilot drills");

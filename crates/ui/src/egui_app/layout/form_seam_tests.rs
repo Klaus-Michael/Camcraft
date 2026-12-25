@@ -50,11 +50,11 @@ fn form_seam_guard_covers_only_the_migrated_families() {
     assert!(FAMILIES.iter().all(|f| f.max_raw == 0), "a migrated family has no raw call");
     let files = |i: usize| FAMILIES[i].sources.iter().map(|(name, _)| *name).collect::<Vec<_>>();
     assert_eq!(files(0), ["holes_page.rs", "thread_page.rs"]);
-    assert_eq!(files(1), ["turning_page.rs", "turning_more_page.rs", "turning_start_exit_rows.rs", "thread_infeed_page.rs"]);
+    assert_eq!(files(1), ["turning_page.rs", "turning_more_page.rs", "turning_start_exit_rows.rs", "thread_infeed_page.rs", "thread_library_page.rs"]);
     assert_eq!(files(2), ["multiaxis_page.rs", "rotary_page.rs", "multiaxis_deburr_page.rs"]);
-    assert_eq!(files(3).len(), 21, "the 2D family: {:?}", files(3));
+    assert_eq!(files(3).len(), 22, "the 2D family: {:?}", files(3));
     assert_eq!(files(4), ["mill3d_page.rs", "undercut_page.rs"]);
-    assert_eq!(files(6).len(), 12, "the machine family: {:?}", files(6));
+    assert_eq!(files(6).len(), 15, "the machine family: {:?}", files(6));
     assert_eq!(files(5), ["op_page.rs", "op_page/header.rs", "geo_page.rs", "boundary.rs", "heights_page.rs", "feeds_page.rs"]);
 }
 

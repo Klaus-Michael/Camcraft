@@ -382,7 +382,7 @@ fn a_picked_face_of_the_users_part_sets_the_heights() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../testdata/models/Milling-test.step");
     let imp = ImportModel::new(&path).expect("the STEP imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     history.execute(&world, imp);
     let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
     let stock = SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc);

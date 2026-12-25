@@ -9,16 +9,18 @@ use crate::geo2d::Point2;
 use crate::links::Link;
 
 use super::arcs::push_segs;
-use super::contour::{ContourParams, Lead, PreparedBand};
+use super::contour::{ContourParams, Lead, PreparedBand, Side};
 use super::contour_avoid_clip::{Clip, clip_polyline, legal_regions, segs_clear_of};
 pub(super) use super::contour_avoid_piece::AvoidSink;
-use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start};
+use super::contour_avoid_piece::{check_pick_clear, plan_window_avoid, push_open_piece, rotate_clear_start, tabbed_pieces};
+use super::contour_avoid_start::{RingCut, step_to_orbit, step_to_start};
 use super::contour_comp::{self, SpanCtx};
 use super::contour_depth::Ladder;
-use super::contour_entry::{Engage, crosses, flatten, say, seam_leads, wall_arc, wall_arc_top};
-use super::contour_link::{Stay, plan_links, push_stay, ring_entry, ring_link, tab_window_dive, wall_arc_hop};
+use super::contour_entry::{Engage, OpenedArc, crosses, flatten, say, seam_leads, wall_arc_to, wall_arc_top};
+use super::contour_link::{Stay, at_level_seam, plan_links, push_stay, ring_entry, ring_link, tab_window_dive, wall_arc_hop};
 use super::contour_peck::uncut_floor;
 use super::contour_start;
+use super::contour_stay_default::push_lead_out;
 use super::contour_step::{Step, engage_level};
 use super::face::GenError;
 use super::fillet::Legal;
@@ -54,14 +56,16 @@ pub(super) fn emit_band_avoid(
     let mut last_leads: Vec<Vec<Point2>> = Vec::new();
     let mut prior_at_z: (f64, Vec<Vec<Point2>>) = (f64::NAN, Vec::new());
     let mut unclipped_last: Vec<bool> = vec![false; band.loops.len()];
+    let mut last_arc: Vec<Option<OpenedArc>> = vec![None; band.loops.len()];
 
+    let mut whole = super::tab_leads::CutLeads::default();
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
     let tab_levels: Vec<Vec<u64>> = (0..band.loops.len())
         .map(|li| lad.ring(li).iter().filter(|&&z| is_tabbed(z)).map(|z| z.to_bits()).collect())
         .collect();
     let legal_base_only = Legal { region: base_legal, inside, air_left: Some(p.climb) };
     let mut fits = fit_loops(&band.loops, &tab_levels, pick, p, &legal_base_only);
-    let (sched, stay) = plan_links(p, lad, &band.plan, &mut sink.lead_notes);
+    let (sched, stay) = plan_links(p, lad, &super::tab_round::plan(band, p, &legal_base_only), &mut sink.lead_notes);
     crate::progress::expect(sched.len()); // #6956: one progress step per ring of each level
 
     for (si, &(z, li)) in sched.iter().enumerate() {
@@ -77,6 +81,7 @@ pub(super) fn emit_band_avoid(
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
         let rz = lad.ring(li);
         let rzi = rz.iter().position(|q| q.to_bits() == z.to_bits()).unwrap_or(0);
+        let first_tabbed = rz.first().is_some_and(|&t| is_tabbed(t));
         let arc_top = wall_arc_top(p, rz, rzi, hop_z);
         let drop_hi = (if sink.first_entry || p.links.level == Link::Clearance { p.clearance_z } else { hop_z })
             .max(arc_top)
@@ -88,7 +93,8 @@ pub(super) fn emit_band_avoid(
         let center_avoid = if ko_entry.is_empty() { band.center.clone() } else { band.center.difference(&ko_entry)? };
         let cert_avoid = Cert::Region(&center_avoid);
 
-        let pts: Vec<Point2> = super::ring::walked(l.points(), p.climb == inside, inside);
+        let (pts, rounded) = super::tab_round::ring(super::ring::walked(l.points(), p.climb == inside, inside), p, &legal_base_only);
+        sink.tally.add(rounded);
         let picked = pick.filter(|&(pi, _)| pi == li).map(|(_, q)| q);
         let exit_q = exit.filter(|&(ei, _)| ei == li).map(|(_, q)| q);
         check_pick_clear(picked, exit_q, &pts, &ko_cut, &ko_entry, avoid)?;
@@ -116,9 +122,16 @@ pub(super) fn emit_band_avoid(
                 }
                 sink.clipped_any = true;
                 unclipped_last[li] = false;
+                let pieces = if tabbed {
+                    let ring = Ring::new(contour_start::seat(pts, picked, true, false, p, &legal_entry, &mut sink.lead_notes));
+                    let keeps = cached(&mut fits, li, || fit_tabs(&ring, p, picked.is_some(), &legal_entry), &mut sink.lead_notes);
+                    tabbed_pieces(&ring, &keeps, &ko_cut)
+                } else {
+                    pieces
+                };
                 for piece in pieces {
                     push_open_piece(
-                        b, &piece, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
+                        b, &piece, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                 }
@@ -142,7 +155,7 @@ pub(super) fn emit_band_avoid(
                     sink.clipped_any = true;
                     unclipped_last[li] = false;
                     push_open_piece(
-                        b, &seated, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
+                        b, &seated, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                     )?;
                     continue;
@@ -174,6 +187,7 @@ pub(super) fn emit_band_avoid(
 
         for (k, &ke) in keeps.iter().enumerate() {
             let Some(mut window) = plan_window_avoid(&ring, ke, p, &legal_cut, &legal_entry, &ko_cut, &ko_entry, &prior_at_z.1, sink) else {
+                unclipped_last[li] = false;
                 continue;
             };
             if picked.is_some() && k == 0 && at_seat(&ring, ke) {
@@ -195,7 +209,7 @@ pub(super) fn emit_band_avoid(
                 }
             }
             // #7117: the fit measured the tabs without the leads a ride drops; here the hop links the cuts.
-            let (poly, walk, entry, mut lead, mut lead_off) = super::tab_bridge::ride_leads(window, k, keeps.len());
+            let (poly, walk, entry, mut lead, mut lead_off) = whole.leads(li, rzi.checked_sub(1).and_then(|i| rz.get(i)).copied(), window, (k, keeps.len()), (tabbed, first_tabbed), &mut sink.lead_notes);
             if prog.is_some() && !segs_clear_of(entry, &lead, &ko_cut) {
                 return Err(contour_comp::refused_as(
                     p,
@@ -220,7 +234,7 @@ pub(super) fn emit_band_avoid(
                 sink.clipped_any = true;
                 unclipped_last[li] = false;
                 push_open_piece(
-                    b, &poly, z, hop_z, inside, tabbed, rzi == 0, p, band, &legal_cut, &legal_entry,
+                    b, &poly, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                     &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
                 )?;
                 continue;
@@ -232,31 +246,58 @@ pub(super) fn emit_band_avoid(
 
             if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i))) {
                 let ko_stay = avoid.keepout_region(z, zp, pad).map_err(GenError::Invalid)?;
-                let stay_ok = match s {
+                let at = b.at();
+                let at_seam = !sink.first_entry && at_level_seam(b, zp, poly[0]);
+                let clear = match s {
                     Stay::Laps(_) => segs_clear_of(poly[0], &walk, &ko_stay),
                     Stay::Plunge | Stay::Arc => !ko_stay.contains(poly[0]),
                 };
-                if stay_ok {
+                if at_seam && clear {
                     let (_, stay_reg) = legal_regions(base_legal, inside, &ko_stay, &ko_stay)?;
                     let legal_stay = Legal { region: &stay_reg, inside, air_left: Some(p.climb) };
-                    push_stay(b, s, &poly, &walk, zp, z, p, &legal_stay, &mut sink.lead_notes);
-                    sink.first_entry = false;
-                    push_segs(b, &walk, z, p.feed);
-                    if !stay_out {
-                        push_segs(b, &lead_off, z, p.feed);
+                    // `false`: `push_stay` named its own reason (#8330).
+                    if push_stay(b, s, &poly, &walk, zp, z, p, &legal_stay, &mut sink.lead_notes) {
+                        sink.first_entry = false;
+                        push_segs(b, &walk, z, p.feed);
+                        // #8250: a way out that the keep-out blocks here is blocked below too.
+                        if !stay_out || segs_clear_of(poly[poly.len() - 1], &lead_off, &ko_cut) {
+                            push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
+                        }
+                        continue;
                     }
-                    continue;
+                } else {
+                    let why = if !at_seam {
+                        format!(
+                            "the tool stands at ({:.3}, {:.3}), not at the level start ({:.3}, {:.3})",
+                            at.x, at.y, poly[0].x, poly[0].y
+                        )
+                    } else {
+                        format!("protected 'Do not touch' {} blocks the descent", avoid.names_list())
+                    };
+                    say(
+                        &mut sink.lead_notes,
+                        format!(
+                            "level link: no stay-down onto Z {z:.3} at ({:.3}, {:.3}) - {why}; retract and re-enter there",
+                            poly[0].x, poly[0].y
+                        ),
+                    );
                 }
             }
 
             let arm = if sink.first_entry { p.entry } else { p.links.arm(p.entry) };
-            let ring_to_ring = k == 0 && same_level && !sink.first_entry;
+            let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
+            let use_inside = inside && center_avoid.contains(e2);
+            // #8529: a start that the levels above did not cut is stepped down to.
+            let above = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
+            let start = RingCut { e2, poly: &poly, lead: &lead, walk: &walk, out: &lead_off, z, above, lead_top, arm, inside: use_inside };
+            let whole_ring = rzi > 0 && k == 0 && !tabbed;
+            let stepped = if whole_ring { step_to_start(b, &eng, &start, hop_z, sink, &mut last_arc[li])? } else { None };
+            let ring_to_ring = stepped.is_none() && k == 0 && same_level && !sink.first_entry;
             // #3830, #3917: a ring after another one is entered by the user's arm.
             let ring_in = ring_entry(p, ring_to_ring && !tabbed, inside, rzi == 0, arm, hop_z);
             let enter_ring = ring_in.is_some();
             let keep = ring_to_ring && p.links.pass == Link::KeepDown;
             let wall_arc_on = !inside && arm == Entry3D::Arc && k == 0 && !keep;
-            let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
 
             if wall_arc_on && ring_to_ring && p.links.pass == Link::Clearance {
                 wall_arc_hop(b, p, hop_z);
@@ -267,11 +308,11 @@ pub(super) fn emit_band_avoid(
             // #6254: a keep-down link that fails its proof enters the wall side by the asked arc, as `contour::emit_band`.
             let keep_arc = keep && !inside && arm == Entry3D::Arc && !tabbed && p.lead != Lead::None;
             let kept = keep_arc
-                && ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, true, Some(asked));
+                && ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, true, Some(asked), None);
             let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && p.lead != Lead::None;
             if try_arc {
                 let first = lead.first().or(walk.first());
-                match wall_arc(b, &eng, e2, z, arc_top, hop_z, first) {
+                match wall_arc_to(b, &eng, &mut last_arc[li], e2, z, arc_top, rzi, hop_z, first) {
                     Ok(()) => arced = true,
                     // #6254: named, as `contour::emit_band` names it.
                     Err(why) => say(
@@ -283,15 +324,19 @@ pub(super) fn emit_band_avoid(
             // A dive that the refused arc's note names stands in once (`try_arc`).
             let asked = (!try_arc).then_some(asked);
             let linked = kept
-                || !arced && ring_to_ring && if keep_arc { super::contour_ring_link::ring_dive(b, p, e2, z, hop_z, asked); true } else {
-                    ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, enter_ring, asked)
+                || !arced && ring_to_ring && if keep_arc { super::contour_ring_link::ring_dive(b, p, e2, z, hop_z, asked, None); true } else {
+                    ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, enter_ring, asked, None)
                 };
             if !arced && !linked {
                 if k == 0 {
-                    let prev_z = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
                     let arm = ring_in.as_ref().map_or(arm, |r| r.arm);
-                    let opened = super::contour_step::column_opened(rzi, arm, p.entry);
-                    let use_inside = inside && center_avoid.contains(e2);
+                    let open = super::contour_step::column_opened(rzi, arm, p.entry);
+                    let stepped = match stepped {
+                        None if whole_ring && open => step_to_orbit(b, &eng, &start, hop_z, sink, &mut last_arc[li]),
+                        s => s,
+                    };
+                    let prev_z = stepped.map_or(above, |s| s.prev_z);
+                    let opened = stepped.map_or(open, |_| arm != Entry3D::Arc);
                     let step = Step {
                         arm,
                         e2,
@@ -303,9 +348,10 @@ pub(super) fn emit_band_avoid(
                         tabbed,
                         lead_top,
                         uncut: uncut_floor(p, rz, rzi),
-                        traverse: ring_in.as_ref().map(|r| r.plane),
+                        rzi,
+                        traverse: ring_in.as_ref().map(|r| r.plane).or(stepped.map(|s| s.plane)),
                     };
-                    if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said) {
+                    if let Some(d) = engage_level(b, &eng, &step, &lead, &walk, &mut sink.said, &mut last_arc[li]) {
                         if dives.0.to_bits() != z.to_bits() {
                             dives = (z, Vec::new());
                         }
@@ -316,6 +362,7 @@ pub(super) fn emit_band_avoid(
                 }
             }
             sink.first_entry = false;
+            whole.cut(li, z, poly[0], e2, &lead); // #8369: the level below may cut it too
             let at = b.at();
             let lead_at = b.moves_len();
             if at.x == e2.x && at.y == e2.y && at.z > z {
@@ -333,6 +380,8 @@ pub(super) fn emit_band_avoid(
                     lead_off.clear();
                 }
                 push_segs(b, &lead_off, z, p.feed);
+            } else if prog.is_none() && segs_clear_of(poly[poly.len() - 1], &lead_off, &ko_cut) {
+                push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, true);
             }
             if let Some(prog) = prog {
                 if walk_at == lead_at || b.moves_len() == out_at {
@@ -358,5 +407,3 @@ pub(super) fn emit_band_avoid(
     }
     Ok(())
 }
-
-use super::contour_params::Side;

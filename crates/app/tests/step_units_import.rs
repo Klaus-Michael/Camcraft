@@ -42,12 +42,12 @@ fn unitless() -> Vec<u8> {
 }
 
 fn width(cmd: &ImportModel) -> f64 {
-    let b = cmd.mesh.bounds().expect("a mesh");
+    let b = cmd.mesh().bounds().expect("a mesh");
     b.max.x - b.min.x
 }
 
 fn unit_note(cmd: &ImportModel) -> &str {
-    cmd.notes.iter().find(|n| n.starts_with("length unit")).map_or("", String::as_str)
+    cmd.notes().iter().find(|n| n.starts_with("length unit")).map_or("", String::as_str)
 }
 
 #[test]

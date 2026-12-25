@@ -1,0 +1,107 @@
+{
+  "control": "winpcnc",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (winpcnc p.251): G04 requires_word: F.",
+      "id": "WINPCNC-01",
+      "kind": "requires_word",
+      "source": {
+        "doc": "WinPC-NC Manual",
+        "page": 251
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 takes its time from the F word on this control, not from P or X."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (winpcnc p.252): M16 requires_word: F.",
+      "id": "WINPCNC-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "WinPC-NC Manual",
+        "page": 252
+      },
+      "triggers": [
+        "M16"
+      ],
+      "why": "M16 waits for an input signal and takes the input number from the F word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (winpcnc p.253): G02/G03 conflicts_with: mixing I, J, K and R on same arc; G02 is_a: clockwise circular interpolation; G03 is_a: counterclockwise circular interpolation.",
+      "first": [
+        "R"
+      ],
+      "id": "WINPCNC-03",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "source": {
+        "doc": "WinPC-NC Manual",
+        "page": 253
+      },
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "An arc gives its centre (I, J, K) or its radius (R), not both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (winpcnc p.253): L limit: 1 to 20; G98 takes_word: L.",
+      "id": "WINPCNC-04",
+      "integer": true,
+      "kind": "word_range",
+      "max": 20,
+      "min": 0,
+      "source": {
+        "doc": "WinPC-NC Manual",
+        "page": 253
+      },
+      "why": "Subroutines have the numbers 1 to 20 (L0 only ends a subroutine, after G98).",
+      "word": "L"
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (winpcnc p.253): G98 takes_word: L.",
+      "id": "WINPCNC-05",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "WinPC-NC Manual",
+        "page": 253
+      },
+      "triggers": [
+        "G98"
+      ],
+      "why": "On this control G98 starts (L1 to L20) or ends (L0) a subroutine; it is not the cycle return mode of a Fanuc control. Inferred, so only a warning: the claim says that G98 takes L, not that it needs it."
+    },
+    {
+      "codes": [
+        "M02",
+        "M30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (winpcnc p.252): M02 is_a: end of program; M30 is_a: end of program.",
+      "id": "WINPCNC-06",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "WinPC-NC Manual",
+        "page": 252
+      },
+      "why": "A program ends with M02 or M30. Only a warning: the claims name these codes but do not say what a program with none of them does."
+    }
+  ],
+  "title": "WinPC-NC (G-code programs, generated from ncfacts)"
+}

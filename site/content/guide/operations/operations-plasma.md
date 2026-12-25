@@ -182,7 +182,11 @@ shows as a percent of the cut feed.
   holes.
 - **Corner rule:** a corner under **Corner under angle** is cut at **Corner
   feed**, from **Corner before** ahead of the corner to **Corner after**
-  past it, with an optional **Corner THC lock**.
+  past it, with an optional **Corner THC lock**. **Corner dwell** (off by
+  default) stops the lit torch at each such corner for **Corner dwell
+  time**, 0.001 to 60 s. The Tormach PathPilot plasma post writes
+  `G4 P<seconds>` there; a post that cannot write a dwell refuses it by
+  name. A corner dwell does not combine with corner loops.
 - **Cut end rule:** the last **Cut end distance** of a cut runs at **Cut end
   feed**, with an optional lock.
 - **Lead-in rule** (Lead in / Lead out tab): the lead-in runs at **Lead-in

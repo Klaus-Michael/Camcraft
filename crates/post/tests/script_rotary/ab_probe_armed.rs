@@ -323,3 +323,55 @@ fn linked_an_indexed_section_on_a_moved_pivot_is_refused_as_unlinked() {
     let (_, on) = run(&text, json!({ "probeLinkSections": true })).expect("posts");
     assert_eq!(on, off);
 }
+
+/// A program's blocks: the words before any comment, `%` and empty lines dropped.
+fn words(p: &str) -> Vec<Vec<&str>> {
+    p.lines()
+        .map(|l| l.split('(').next().unwrap_or("").split_whitespace().collect::<Vec<_>>())
+        .filter(|b| !b.is_empty() && b[0] != "%")
+        .collect()
+}
+
+/// The block is `w`, an N word in front of it aside.
+fn is(b: &[&str], w: &[&str]) -> bool {
+    b.iter().skip_while(|x| x.starts_with('N')).copied().eq(w.iter().copied())
+}
+
+#[test]
+fn cold_a_probe_left_on_goes_off_before_the_next_operations_n_and_each_operation_arms_its_own() {
+    // Review of #5646 (the SHOULD-FIX on coldStart's N): under coldStart a run can start at any operation's N after a
+    // reset, so the probe is off there. A probe that probeArmedMoves left on at the last operation's end goes off
+    // before that N (the probe off block is the last operation's tail, never the N block), and each operation
+    // switches its own probe on before its first G31.
+    // The second operation calls its tool, or runs on with the probe already in the spindle (no TOOL record).
+    // Outside audit of #5646: with showSequenceNumbers op-start the probe off block took an N too, so the operation had
+    // two. Each mode gives the same program: one N for each operation, on its lift.
+    for second in [stop("Probe2", -10, 5), stop("Probe2", -10, 5).replace("TOOL 7 PROBE-4\n", "")] {
+        let text = format!("; HSMW-CNC v1\n{}{second}", stop("Probe1", 10, 5));
+        let [off, op_start] = ["off", "op-start"].map(|numbers| cold_probe_case(&text, numbers));
+        assert_eq!(off, op_start, "the N of a cold start does not depend on op-start numbering");
+    }
+}
+
+/// Posts `text` cold with `numbers` as showSequenceNumbers, checks its N blocks and its probe, and returns the program.
+fn cold_probe_case(text: &str, numbers: &str) -> String {
+    let opts = json!({
+        "probeArmedMoves": "g93", "probeArmedFeed": 2000, "coldStart": true, "toolInSpindle": 0,
+        "showSequenceNumbers": numbers
+    });
+    let p = post(text, opts).expect("posts");
+    let bs = words(&p);
+    let starts: Vec<usize> = (0..bs.len()).filter(|&i| bs[i][0].starts_with('N')).collect();
+    assert_eq!(starts.len(), 2, "one N per operation:\n{p}");
+    for (k, &n) in starts.iter().enumerate() {
+        assert_eq!(bs[n][1..], ["G90", "G53", "G0", "Z0."], "the N block is the lift:\n{p}");
+        let end = starts.get(k + 1).copied().unwrap_or(bs.len());
+        let first = (n..end).find(|&i| bs[i].contains(&"G31"));
+        let first = first.unwrap_or_else(|| panic!("no G31 after N:\n{p}"));
+        assert!((n..first).any(|i| is(&bs[i], &["G65", "P9832"])), "operation {} arms no probe before its first G31:\n{p}", k + 1);
+        assert!(!(n..first).any(|i| is(&bs[i], &["G65", "P9833"])), "a probe off inside the cold start:\n{p}");
+    }
+    let off = (0..starts[1]).rev().find(|&i| is(&bs[i], &["G65", "P9833"]));
+    assert!(off.is_some_and(|i| i > starts[0]), "the first probe goes off before the second operation's N:\n{p}");
+    p
+}

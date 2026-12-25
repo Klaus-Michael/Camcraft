@@ -329,3 +329,59 @@ fn the_catalog_carries_jobber_drills_and_metric_taps_m3_to_m12() {
         assert!(t.flute_len > dia && t.rpm > 0.0 && t.feed > 0.0 && t.is_sane(), "{name}");
     }
 }
+
+/// #8504: a jobber drill row states the length that stands out of the
+/// holder, not the full length of the drill (DIN 338, see
+/// `assets/tools/SOURCES.md`). 20 to 30 mm of shank is in the holder, no
+/// flute is in it, and the holder that the checks sweep starts there.
+#[test]
+fn a_catalog_jobber_drill_leaves_its_clamped_shank_in_the_holder() {
+    let full_lengths = [
+        ("DRJ-0200", 49.0), ("DRJ-0250", 57.0), ("DRJ-0300", 61.0), ("DRJ-0330", 65.0), ("DRJ-0400", 75.0),
+        ("DRJ-0420", 75.0), ("DRJ-0500", 86.0), ("DRJ-0550", 93.0), ("DRJ-0600", 93.0), ("DRJ-0680", 109.0),
+        ("DRJ-0800", 117.0), ("DRJ-0850", 117.0), ("DRJ-1000", 133.0), ("DRJ-1020", 133.0), ("DRJ-1200", 151.0),
+    ];
+    let shipped: Vec<_> = catalog().into_iter().map(|(n, _)| n).filter(|n| n.starts_with("DRJ-")).collect();
+    assert_eq!(shipped, full_lengths.map(|(n, _)| n), "each jobber row has a full length here");
+    let mut last = 0.0;
+    for (name, full) in full_lengths {
+        let t = tool(name);
+        let holder = crate::holder_profile::HolderStack::cylinder(&t.geom()).bands[0].above;
+        let clamped = full - holder;
+        assert!((20.0..=30.0).contains(&clamped), "{name}: {clamped} mm of {full} mm is in the holder");
+        assert!(clamped >= last, "{name}: a thicker drill is not held shorter");
+        last = clamped;
+        assert!(holder > t.flute_len, "{name}: the flutes stay out of the holder");
+    }
+}
+
+/// #8507: every DR- (vs DIN 338 overall length) and TAP- (vs DIN 371/376
+/// overall length) row keeps its own flute length out of the holder and
+/// leaves at least 18 mm and 30% of overall length clamped.
+#[test]
+fn dr_and_tap_rows_leave_a_normal_clamping_depth_in_the_holder() {
+    let overall_lengths = [
+        // DIN 338 jobber overall lengths (mm)
+        ("DR-0200", 49.0), ("DR-0250", 57.0), ("DR-0300", 61.0), ("DR-0330", 65.0), ("DR-0340", 70.0),
+        ("DR-0400", 75.0), ("DR-0420", 75.0), ("DR-0450", 80.0), ("DR-0500", 86.0), ("DR-0550", 93.0),
+        ("DR-0600", 93.0), ("DR-0660", 101.0), ("DR-0680", 109.0), ("DR-0800", 117.0), ("DR-0850", 117.0),
+        ("DR-0900", 125.0), ("DR-1000", 133.0), ("DR-1020", 133.0), ("DR-1100", 142.0), ("DR-1200", 151.0),
+        ("DR-1350", 160.0),
+        // DIN 371 (M3-M10) and DIN 376 (M12) overall lengths (mm)
+        ("TAP-M3", 56.0), ("TAP-M4", 63.0), ("TAP-M5", 70.0), ("TAP-M6", 80.0), ("TAP-M8", 90.0),
+        ("TAP-M10", 100.0), ("TAP-M12", 110.0),
+    ];
+    let of_the_rule = |n: &&str| n.starts_with("DR-") || n.starts_with("TAP-");
+    let shipped: Vec<_> = catalog().into_iter().map(|(n, _)| n).filter(of_the_rule).collect();
+    assert_eq!(shipped, overall_lengths.map(|(n, _)| n), "each DR- and TAP- row has an overall length here");
+    for (name, oal) in overall_lengths {
+        let t = tool(name);
+        let outside = t.flute_len + t.shank_len;
+        let clamped = oal - outside;
+        assert!(t.shank_len > 0.0, "{name}: no flute in the holder (shank_len={})", t.shank_len);
+        assert!(
+            clamped >= 18.0 && clamped >= 0.30 * oal,
+            "{name}: outside={outside} of {oal} leaves only {clamped:.1} mm clamped"
+        );
+    }
+}

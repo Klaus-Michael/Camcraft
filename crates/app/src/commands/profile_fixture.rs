@@ -1,7 +1,7 @@
 //! Undoable commands for DXF/profile fixtures and STEP profile derivation (#744).
 //! Provenance: clean-room composition of `FixtureProfile` with app command history.
 
-use camcraft_geometry::dxf::Unit;
+use camcraft_geometry::drawing::Unit;
 use flecs_ecs::prelude::World;
 
 use crate::commands::fixture::{check_location, require_writable};

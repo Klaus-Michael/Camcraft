@@ -1,6 +1,8 @@
 //! The report of one read-back: the status of each rule and the findings, each with its rule id and program line.
 //! Provenance: clean-room, CamCraft's own read-back contract (plan of #5761); fail-closed reporting per the Prime Directive.
 
+use super::compared::Compared;
+
 /// The rules of the read-back. The order is the order of the report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RuleId {
@@ -76,6 +78,15 @@ pub struct Finding {
     /// 1-based program line; never 0.
     pub line: usize,
     pub message: String,
+    /// The planned and the posted value, when the finding compares such a pair (#5859). It takes no
+    /// part in a verdict.
+    pub compared: Option<Compared>,
+}
+
+impl Finding {
+    pub(crate) fn with(self, compared: Option<Compared>) -> Finding {
+        Finding { compared, ..self }
+    }
 }
 
 /// Findings kept in a report; the others are counted in [`Report::more`].

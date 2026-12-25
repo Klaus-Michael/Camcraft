@@ -55,6 +55,10 @@ pub(super) struct LevelCtx<'a> {
     /// The HSM plan's proved arc walks per pass (M11.4, `hsm`): `None`
     /// on every other strategy, where each pass walks its points.
     pub(super) arcs: Option<&'a [Vec<Seg>]>,
+    /// Per-pass cutting feed scale (`1.0` nominal, `< 1.0` near thin walls).
+    pub(super) feed_scales: &'a [f64],
+    /// Active pass's feed scale read by `cut` while walking a pass (`1.0` default).
+    pub(super) active_feed_scale: Cell<f64>,
 }
 
 /// Traverse to `to` at the level's plane: a rapid at `tz` - or, after a
@@ -169,7 +173,7 @@ pub(super) fn feed_leg(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2, extra: f
 /// split: a new vertex would need its own tip) is slowed whole, never
 /// faster than asked (a chord is at most the tool radius long).
 fn cut(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64, split: bool) {
-    let feed = lvl.p.feed;
+    let feed = lvl.p.feed * lvl.active_feed_scale.get().clamp(0.1, 1.0);
     let left = lvl.settle.get();
     if left.is_nan() || left <= 0.0 {
         b.push(MoveKind::Feed, Point3::new(q.x, q.y, zq), Some(feed));
@@ -397,15 +401,18 @@ fn seg_reach(a: Point2, b: Point2, c: Point2) -> f64 {
 /// level rides its proved arcs (M11.4) on the plain ladder once the
 /// engagement limit's settling stretch is spent; the points otherwise.
 pub(super) fn walk_pass(b: &mut PathBuilder, pass: &[Point2], lvl: &LevelCtx, pi: usize, skip_first: bool) {
+    let scale = lvl.feed_scales.get(pi).copied().unwrap_or(1.0).clamp(0.1, 1.0);
     if skip_first
         && lvl.field.is_none()
         && lvl.settle.get() <= 0.0
         && let Some(segs) = lvl.arcs.and_then(|a| a.get(pi))
     {
-        push_segs(b, segs, lvl.z, lvl.p.feed);
+        push_segs(b, segs, lvl.z, lvl.p.feed * scale);
         return;
     }
+    let prev_scale = lvl.active_feed_scale.replace(scale);
     for q in pass.iter().skip(if skip_first { 1 } else { 0 }) {
         feed_leg(b, lvl, *q, 0.0);
     }
+    lvl.active_feed_scale.set(prev_scale);
 }

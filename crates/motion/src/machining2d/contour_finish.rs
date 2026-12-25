@@ -203,6 +203,10 @@ fn rings_and_runs(
         said.push(notes);
         params.push(bp);
     }
+    // #8495: a gap keeps stock only when the last band, at the operation's own leave, cannot enter it.
+    if let Some(first) = said.first_mut() {
+        super::contour_part_gap::say_part_gaps(first, std::slice::from_ref(region), p);
+    }
     let inside = p.side == Side::Inside;
     let rooms = (0..count).map(|i| room(&planned, i, inside)).collect::<Result<Vec<_>, _>>()?;
     let mut path = Toolpath::new(Vec::new());

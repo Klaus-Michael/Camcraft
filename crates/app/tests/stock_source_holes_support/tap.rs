@@ -62,7 +62,7 @@ pub fn tap_through_a_lid(rotated: bool) -> Result<Vec<Warning>, String> {
         plunge_feed: 600.0,
         holes: vec![hole],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     // #5180 (by design): the tap drill goes ahead, through the lid and
     // into the part's hole (a stock-source drill: the lid is stock-only
@@ -83,7 +83,7 @@ pub fn tap_through_a_lid(rotated: bool) -> Result<Vec<Warning>, String> {
         plunge_feed: 100.0,
         holes: vec![Hole { floor_z: 7.0, ..hole }],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "S0", TAP_DRILL, SrcRef::Stock, ahead).expect("create drill"));
     h.execute(&world, GenerateOperation::new(&world, "S0").expect("generate drill"));

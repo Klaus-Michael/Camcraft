@@ -1,0 +1,339 @@
+{
+  "control": "heidenhain-tnc7-basic",
+  "dialect": "heidenhain_iso",
+  "rule": [
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.631): G98 takes_word: L.",
+      "id": "HEIDENHAIN-TNC7-BASIC-01",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the L word.",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Programming and Testing (ID 1409856-22)",
+        "page": 631
+      },
+      "triggers": [
+        "G98"
+      ],
+      "why": "G98 sets a label and needs L, its number or name."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.493): M130 conflicts_with: cycle call; M99 is_a: cycle call and end of M89 repetition; M89 is_a: repeated cycle call; G79 is_a: cycle call at last programmed position.",
+      "groups": [
+        [
+          "M130",
+          "M99"
+        ],
+        [
+          "M130",
+          "M89"
+        ],
+        [
+          "M130",
+          "G79"
+        ]
+      ],
+      "id": "HEIDENHAIN-TNC7-BASIC-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Programming and Testing (ID 1409856-22)",
+        "page": 493
+      },
+      "suggest": [
+        {
+          "fix": "Call the cycle in another block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "M130 with a cycle call stops the machining with an error."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.486): M note: up to four M functions per NC block.",
+      "id": "HEIDENHAIN-TNC7-BASIC-03",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 4,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Programming and Testing (ID 1409856-22)",
+        "page": 486
+      },
+      "suggest": [
+        {
+          "fix": "Move an M function to another block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block holds up to four M functions."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.627): G24 takes_word: R; G25 takes_word: R.",
+      "id": "HEIDENHAIN-TNC7-BASIC-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the R word.",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Programming and Testing (ID 1409856-22)",
+        "page": 627
+      },
+      "triggers": [
+        "G24",
+        "G25"
+      ],
+      "why": "The chamfer G24 and the rounding G25 take their size from the R word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.468): Q200 limit: 0 to 99999.9999.",
+      "id": "HEIDENHAIN-TNC7-BASIC-05",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": 0,
+      "param": 200,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 468
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The set-up clearance Q200 lies in 0 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.181): Cycle 200 Q201 limit: -99999.9999 to +99999.9999.",
+      "id": "HEIDENHAIN-TNC7-BASIC-06",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": -99999.9999,
+      "param": 201,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 181
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The depth Q201 lies in -99999.9999 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.181): Cycle 200 Q202 limit: 0 to 99999.9999.",
+      "id": "HEIDENHAIN-TNC7-BASIC-07",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": 0,
+      "param": 202,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 181
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The plunging depth Q202 lies in 0 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.181): Cycle 200 Q203 limit: -99999.9999 to +99999.9999.",
+      "id": "HEIDENHAIN-TNC7-BASIC-08",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": -99999.9999,
+      "param": 203,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 181
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The workpiece surface coordinate Q203 lies in -99999.9999 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.468): Q204 limit: 0 to 99999.9999.",
+      "id": "HEIDENHAIN-TNC7-BASIC-09",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": 0,
+      "param": 204,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 468
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The second set-up clearance Q204 lies in 0 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.191): Cycle 203 Q206 limit: 0 to 99999.999 or FAUTO or FU.",
+      "id": "HEIDENHAIN-TNC7-BASIC-10",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.999,
+      "min": 0,
+      "param": 206,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 191
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The plunging feed rate Q206 lies in 0 to 99999.999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.266): Cycle 251 Q207 limit: 0 to 99999.999 or FAUTO, FU, FZ.",
+      "id": "HEIDENHAIN-TNC7-BASIC-11",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.999,
+      "min": 0,
+      "param": 207,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 266
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The milling feed rate Q207 lies in 0 to 99999.999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.192): Cycle 203 Q208 limit: 0 to 99999.9999 or FMAX, FAUTO, PREDEF.",
+      "id": "HEIDENHAIN-TNC7-BASIC-12",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": 0,
+      "param": 208,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 192
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The retraction feed rate Q208 lies in 0 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.469): Q210 limit: 0 to 3600.0000.",
+      "id": "HEIDENHAIN-TNC7-BASIC-13",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 3600,
+      "min": 0,
+      "param": 210,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 469
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The dwell time at the top Q210 lies in 0 to 3600."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.469): Q211 limit: 0 to 3600.0000.",
+      "id": "HEIDENHAIN-TNC7-BASIC-14",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 3600,
+      "min": 0,
+      "param": 211,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 469
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The dwell time at depth Q211 lies in 0 to 3600."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7-basic p.239): Cycle 262 Q239 limit: -99.9999 to +99.9999.",
+      "id": "HEIDENHAIN-TNC7-BASIC-15",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99.9999,
+      "min": -99.9999,
+      "param": 239,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 basic User's Manual, Machining Cycles (ID 1410289-22)",
+        "page": 239
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The thread pitch Q239 lies in -99.9999 to 99.9999."
+    }
+  ],
+  "title": "Heidenhain TNC7 basic (ISO programming, mill, generated from ncfacts)"
+}

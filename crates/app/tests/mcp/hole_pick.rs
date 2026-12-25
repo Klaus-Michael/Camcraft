@@ -252,3 +252,97 @@ fn a_hole_under_the_start_or_exit_point_is_not_removed_by_a_pick() {
     assert!(why.contains("hole 1 is the first hole"), "the last hole under the start point: {why}");
     assert_eq!(holes(&mut one, "drill"), vec![h], "it stays listed");
 }
+
+#[test]
+fn picking_a_model_hole_on_a_stock_source_switches_source_and_undoes() {
+    let (mut c, model) = milling_test("drill", true);
+    let h = holes(&mut c, "drill")[0].clone();
+    c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 100.0, "dz": 20.0 } }));
+    c.ok("add_operation", json!({ "name": "HStock", "tool": "DR-0400", "kind": "drill" }));
+    let op_src = |c: &mut Client| {
+        c.ok("get_job", json!({}))["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["name"] == "HStock")
+            .unwrap()["source"]
+            .clone()
+    };
+    assert_eq!(op_src(&mut c), json!("stock"));
+
+    let out = c.ok("add_picked_hole", json!({ "name": "HStock", "at": wall_point(&h), "model": model }));
+    assert_eq!(out["added"], json!(true), "{out}");
+    assert_eq!(out["holes"], json!(1), "{out}");
+    assert_eq!(out["source"], json!(model), "{out}");
+    assert_eq!(op_src(&mut c), json!({ "model": model }));
+
+    c.ok("undo", json!({}));
+    assert_eq!(op_src(&mut c), json!("stock"), "undo restores Stock source");
+    let after_undo = c.ok("get_job", json!({}))["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["name"] == "HStock")
+        .unwrap()["params"]["drill"]["holes"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert_eq!(after_undo, 0, "undo empties the hole list");
+}
+
+/// #7652 audit: a pick on a hole of a fixture never makes the fixture the
+/// source of a Stock operation; it is refused as a fixture source is.
+#[test]
+fn a_pick_on_a_fixture_hole_on_a_stock_source_is_refused_and_keeps_stock() {
+    let (mut c, model) = part(FIG8, "drill", true);
+    let h = holes(&mut c, "drill")[0].clone();
+    c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 100.0, "dz": 20.0 } }));
+    c.ok("add_operation", json!({ "name": "HStock", "tool": "DR-0400", "kind": "drill" }));
+    c.ok("add_fixture", json!({ "model": model }));
+    let why = c.refused("add_picked_hole", json!({ "name": "HStock", "at": wall_point(&h), "model": model }));
+    assert!(why.contains("is not the source of this operation"), "a fixture's hole is refused: {why}");
+    let job = c.ok("get_job", json!({}));
+    let op = job["operations"].as_array().and_then(|o| o.iter().find(|o| o["name"] == "HStock")).cloned().expect("HStock");
+    assert_eq!(op["source"], json!("stock"), "the source stays Stock");
+    assert_eq!(op["params"]["drill"]["holes"].as_array().map_or(0, Vec::len), 0, "no hole is added");
+}
+
+/// #8412: The two far holes of the interface plate sit outside its blank
+/// after a quarter turn if the old list is used. Keep the chosen subset.
+#[test]
+fn picked_holes_follow_a_turn_in_the_same_undo_step() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/models/plate/interface_plate_y.step");
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": path, "name": "plate" }));
+    c.ok("add_setup", json!({}));
+    c.ok("load_machine", json!({ "builtin": "Fehlmann Picomax 55 (iTNC 530)" }));
+    c.ok("fit_stock", json!({ "margin": 2 }));
+    c.ok("add_tool", json!({ "catalog": "DR-0800" }));
+    c.ok("add_operation", json!({ "kind": "Drill", "tool": "DR-0800", "source": "plate", "name": "H1" }));
+    for x in [6.0, 38.0] {
+        c.ok("add_picked_hole", json!({ "name": "H1", "at": [x + 4.0, 151.0, 7.5] }));
+    }
+    let before = holes(&mut c, "drill");
+    assert_eq!(before.len(), 2);
+    c.ok("turn_part", json!({ "deg": [0, 0, 90], "pivot": "part_centre" }));
+    let turned = holes(&mut c, "drill");
+    assert_eq!(turned.len(), 2);
+    // Plate centre (22, 89.5). (6, 151) -> (-39.5, 73.5).
+    for (h, y) in turned.iter().zip([73.5, 105.5]) {
+        assert!((h["xy"][0].as_f64().unwrap() + 39.5).abs() < 1e-5, "drill after turn: {h}");
+        assert!((h["xy"][1].as_f64().unwrap() - y).abs() < 1e-5, "drill after turn: {h}");
+    }
+    c.ok("undo", json!({}));
+    assert_eq!(holes(&mut c, "drill"), before);
+    c.ok("redo", json!({}));
+    assert_eq!(holes(&mut c, "drill"), turned);
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let nc = dir.path().join("turned.h");
+    c.ok("generate", json!({}));
+    c.ok("post", json!({ "output": nc, "post": "Heidenhain Klartext" }));
+    let program = std::fs::read_to_string(nc).unwrap();
+    for point in ["L X-39.5 Y+73.5", "L X-39.5 Y+105.5"] {
+        assert!(program.contains(point), "missing {point}: {program}");
+    }
+    assert!(!program.contains("Y+151"), "stale place: {program}");
+}

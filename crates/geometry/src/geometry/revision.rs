@@ -128,7 +128,14 @@ pub fn patch_ids(features: &Features) -> Vec<u64> {
 /// The chain ids, sorted; one walk of the feature edges.
 #[must_use]
 pub fn chain_ids(features: &Features) -> Vec<u64> {
-    let mut ids: Vec<u64> = feature::chains(features).iter().map(|c| c.id).collect();
+    chain_ids_in(features, None)
+}
+
+/// [`chain_ids`] of `feature::chains_in`: with the source sides of the
+/// pick graph (#6930), the ids its picks store.
+#[must_use]
+pub fn chain_ids_in(features: &Features, sides: Option<&[feature::SourceSides]>) -> Vec<u64> {
+    let mut ids: Vec<u64> = feature::chains_in(features, sides).iter().map(|c| c.id).collect();
     ids.sort_unstable();
     ids.dedup();
     ids

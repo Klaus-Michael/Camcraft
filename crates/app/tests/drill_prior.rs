@@ -27,6 +27,9 @@ mod flat_bottom_drill_3902;
 // #5766: a drill's hole-to-hole rapid at R over a faced top is air.
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;
+// #7436: a drill on a stock-only setup reads the stock through an earlier Face.
+#[path = "drill_prior/r_plane_stock_source.rs"]
+mod r_plane_stock_source;
 #[path = "drill_prior/piloted_counterbore.rs"] mod piloted_counterbore;
 // #7454: the pilot-bore answer must not loosen as the stock grows.
 #[path = "drill_prior/pilot_stock_margin.rs"]
@@ -44,6 +47,8 @@ mod thread_step;
 #[path = "drill_prior/stored_solid.rs"]
 mod stored_solid;
 #[path = "drill_prior/tap_drill_pair.rs"] mod tap_drill_pair;
+// #7547: a boring bar into solid stock is refused; its credit follows the tools.
+#[path = "drill_prior/bar_on_solid_7547.rs"] mod bar_on_solid_7547;
 // #7453: a tap in a cycle that does not tap is refused by tool and cycle.
 #[path = "drill_prior/tap_cycle_7453.rs"]
 mod tap_cycle_7453;
@@ -169,7 +174,7 @@ fn drill(entry: f64, floor: f64, r: f64) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

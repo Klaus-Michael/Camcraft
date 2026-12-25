@@ -12,6 +12,12 @@
 
 use crate::state::State;
 
+/// #7556: the true isometric view from the front-right-top corner: 45 degrees
+/// toward +X and -Y, and the pitch atan(1/sqrt 2) at which the three axes
+/// draw equally short. Isometric projection is textbook geometry.
+pub const ISO_YAW: f64 = -std::f64::consts::FRAC_PI_4;
+pub const ISO_PITCH: f64 = 0.615_479_708_670_387_3;
+
 /// The camera's orbit frame. `Mill` is the identity (world Z up);
 /// `Lathe` puts the spindle axis (world Z) across the screen and the
 /// cross-slide (world X) up.
@@ -70,7 +76,7 @@ impl ViewFrame {
     #[must_use]
     pub fn home(self) -> (f64, f64) {
         match self {
-            ViewFrame::Mill => (-0.9, 0.5),
+            ViewFrame::Mill => (ISO_YAW, ISO_PITCH),
             ViewFrame::Lathe => (std::f64::consts::FRAC_PI_2, 0.35),
         }
     }

@@ -1,0 +1,83 @@
+{
+  "control": "centroid-cnc12",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (centroid-cnc12 p.278): M-function same_block: only one M-function per line permitted.",
+      "id": "CENTROID-CNC12-01",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "source": {
+        "doc": "Centroid-CNC12-Mill-Operator-V5.42",
+        "page": 278
+      },
+      "why": "A line may hold one M function; put each further M code on its own line."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (centroid-cnc12 p.267): G83 requires_word: Z, Q, R.",
+      "id": "CENTROID-CNC12-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Centroid-CNC12-Mill-Operator-V5.42",
+        "page": 267
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "The peck drilling cycle G83 needs the hole bottom in a Z word."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (centroid-cnc12 p.267): G83 requires_word: Z, Q, R.",
+      "id": "CENTROID-CNC12-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Centroid-CNC12-Mill-Operator-V5.42",
+        "page": 267
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "The peck drilling cycle G83 needs its peck depth in a Q word."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (centroid-cnc12 p.267): G83 requires_word: Z, Q, R.",
+      "id": "CENTROID-CNC12-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Centroid-CNC12-Mill-Operator-V5.42",
+        "page": 267
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "The peck drilling cycle G83 needs its retract plane in an R word."
+    },
+    {
+      "codes": [
+        "G117",
+        "G118",
+        "G119"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (centroid-cnc12 p.275): G117 conflicts_with: G41, G42, G51, Smoothing (P220=1); G118 conflicts_with: G41, G42, G51, Smoothing (P220=1); G119 conflicts_with: G41, G42, G51, Smoothing (P220=1).",
+      "id": "CENTROID-CNC12-05",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "Centroid-CNC12-Mill-Operator-V5.42",
+        "page": 275
+      },
+      "state": "cutter_comp",
+      "why": "G117, G118 and G119 cannot run while cutter compensation G41/G42 is on; cancel it with G40 first."
+    }
+  ],
+  "title": "Centroid CNC12 (mill, generated from ncfacts)"
+}

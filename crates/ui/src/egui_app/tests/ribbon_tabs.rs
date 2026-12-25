@@ -13,6 +13,9 @@ use crate::ribbon_tabs::{WorkTab, tabs_for};
 use super::panes::Cmd;
 use super::*;
 
+#[path = "ribbon_tabs/active_setup.rs"]
+mod active_setup;
+
 /// The commands that one workflow tab can reach: #5889, every command of
 /// its groups (a button, or a row of its group's menu or of the » menu at
 /// any width; `ribbon_kit_row` proves the frames).

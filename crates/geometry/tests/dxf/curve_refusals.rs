@@ -2,7 +2,8 @@
 //! and a drawing whose curves were read for a smaller unit than the applied one is refused.
 //! Provenance: hand-built records from the public DXF group codes; a fixed-seed mutation loop.
 
-use camcraft_geometry::dxf::{Unit, parse};
+use camcraft_geometry::dxf::parse;
+use camcraft_geometry::drawing::Unit;
 use camcraft_geometry::sketch_data::{SketchData, SketchError};
 
 fn wrap(entity: &str) -> String {

@@ -1,0 +1,28 @@
+[package]
+name = "camcraft-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+camcraft-geometry = { path = "../crates/geometry" }
+
+[[bin]]
+name = "fuzz_dxf"
+path = "fuzz_targets/fuzz_dxf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_svg"
+path = "fuzz_targets/fuzz_svg.rs"
+test = false
+doc = false
+bench = false

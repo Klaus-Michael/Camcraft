@@ -75,7 +75,7 @@ pub(super) fn walk(path: &Toolpath, spec: &Spec, stock: &mut Stock) -> Walk {
         if descends(m, spec.top) {
             open = Some(Open::read(open.take(), i, m, stock));
         } else if let Some(o) = open.take() {
-            out.entries.push(o.close(stock));
+            out.entries.push(o.close(stock, spec.tool_r));
         }
         if m.from.z.min(m.to.z) >= spec.top {
             continue;
@@ -120,7 +120,7 @@ pub(super) fn walk(path: &Toolpath, spec: &Spec, stock: &mut Stock) -> Walk {
         }
     }
     if let Some(o) = open.take() {
-        out.entries.push(o.close(stock));
+        out.entries.push(o.close(stock, spec.tool_r));
     }
     out
 }

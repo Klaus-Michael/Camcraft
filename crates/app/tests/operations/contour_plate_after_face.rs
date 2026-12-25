@@ -87,7 +87,7 @@ fn the_plate_contour_after_a_face_cuts_no_air_level_and_never_retracts_between_l
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
     let imp = ImportModel::new(&path).expect("plate imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let loc = Location { pos: Point3::new(22.0, 89.5, -1.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 183.0, dz: 17.0 }, loc).expect("stock"));

@@ -24,6 +24,15 @@ pub fn of_machine(m: &Machine) -> Chain {
     props.get("rotaries").map(Chain::from_rotaries).unwrap_or_default()
 }
 
+/// #8085: `m` posts a turn of the part about X the short way round
+/// ([`crate::cl::tilt_chain::posts_a_turn_short`] over the rotaries a
+/// post script sees for it).
+#[must_use]
+pub fn posts_a_turn_short(m: &Machine) -> bool {
+    let props = crate::post::machine::script_props(&crate::post::machine::mirror(m));
+    props.get("rotaries").is_some_and(crate::cl::tilt_chain::posts_a_turn_short)
+}
+
 /// The joint angles [A, B, C] that the machine's rotaries hold for the
 /// pose-law `letters` of a lone pose (no held angles): the first
 /// solution inside the travel. A machine without the pair, and a pose

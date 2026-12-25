@@ -323,7 +323,7 @@ fn adding_a_tool_above_the_machines_speed_says_so_in_the_status() {
     assert!(
         state.status.starts_with("tool EM-0300-2FL added (T1) - ")
             && state.status.contains("EM-0300-2FL runs 15000 rpm, above the ")
-            && state.status.ends_with("'s 10000 - the post will be held; set the tool's speed (edit_tool) or apply_cutting_data"),
+            && state.status.ends_with("'s 10000 - the post will be held; set the speed of the tool's row for the material (edit_tool), or the operation's own spindle speed, or apply_cutting_data"),
         "{}",
         state.status
     );

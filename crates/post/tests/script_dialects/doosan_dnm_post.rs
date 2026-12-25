@@ -469,7 +469,7 @@ fn doosan_dnm_probing_modes() {
     let cps = dnm_post();
     let mch = dnm_machine();
 
-    // 1. Standard Fanuc G31 skip probing
+    // 1. Standard Fanuc G31 skip probing (and explicit "g31" alias)
     let stream_g31 = r#"; HSMW-CL v1 scale=0.001mm moves=3
 PARAM WorkOffset G54
 PARAM ClearancePlane 50
@@ -484,11 +484,13 @@ SECTION END
     assert!(out_g31.warnings.is_empty(), "{:?}", out_g31.warnings);
     assert!(out_g31.program.contains("G31"), "standard probing uses G31:\n{}", out_g31.program);
     assert!(out_g31.program.contains("#3000=2(PROBE NO CONTACT)"));
+    assert!(out_g31.program.contains("#100=#5061"), "standard probing saves #5061:\n{}", out_g31.program);
     assert!(!out_g31.program.contains("P9832"), "standard probing does not emit optical turn-on P9832");
 
-    // 2. Renishaw Inspection Plus macro style with optical turn-on (P9832) and turn-off (P9833)
+    // 2. Renishaw Inspection Plus macro style for unmeasured seek touches (P9832/P9810/P9811/P9833)
+    let stream_insp_seek = stream_g31.replace(" M 0\n", " M -\n");
     let options_insp = serde_json::json!({ "probingStyle": "inspection-plus" });
-    let out_insp = engine::run_with(&cps, &mch, stream_g31, &options_insp).expect("posts inspection plus");
+    let out_insp = engine::run_with(&cps, &mch, &stream_insp_seek, &options_insp).expect("posts inspection plus");
     assert!(out_insp.warnings.is_empty(), "{:?}", out_insp.warnings);
     assert!(out_insp.program.contains("G65 P9832"), "Inspection Plus uses P9832 for probe optical turn-on:\n{}", out_insp.program);
     assert!(out_insp.program.contains("G65 P9810"), "Inspection Plus uses P9810 for protected positioning:\n{}", out_insp.program);
@@ -505,6 +507,19 @@ SECTION END
     assert!(idx_turn_on < idx_guard, "P9832 probe turn-on must precede P9810 positioning");
     assert!(idx_guard < idx_touch, "P9810 positioning must precede P9811 touch");
     assert!(idx_touch < idx_turn_off, "P9811 touch must precede P9833 probe turn-off");
+
+    // 3. #8325: measured Inspection Plus touches and probe results are refused by name
+    let out_measured = engine::run_with(&cps, &mch, stream_g31, &options_insp).expect("runs engine");
+    assert!(
+        out_measured.warnings.iter().any(|w| w.contains("inspection-plus") && w.contains("measured touch")),
+        "measured touch under inspection-plus must be refused by name: {:?}",
+        out_measured.warnings
+    );
+    assert!(
+        !out_measured.program.contains("G65 P9811"),
+        "refused measured touch must not emit G65 P9811:\n{}",
+        out_measured.program
+    );
 }
 
 #[test]
@@ -650,10 +665,12 @@ fn doosan_dnm_index_names_only_a_stated_rotary() {
     let moves: Vec<&str> = out.program.lines().filter(|l| l.starts_with("G00") || l.starts_with("G01") || *l == "M10" || *l == "M11").collect();
     // #1633: the first traverse's height is stated with the table still
     // clamped; the index turns on the record itself. #3540: the program
-    // end returns A to zero, unclamped and clamped again.
+    // end returns A to zero, unclamped and clamped again. #7647: the G43
+    // block carries its Z word; the G43.4 arm after it is a new frame, in
+    // which the traverse states its height again.
     assert_eq!(
         moves,
-        vec!["G00 Z10.", "M11", "G00 X0. Y0. Z10. A90.", "M10", "G01 X50. Y0. Z-1. F400.", "M11", "G00 A0.", "M10"],
+        vec!["G00 G43 H01 Z10.", "G00 Z10.", "M11", "G00 X0. Y0. Z10. A90.", "M10", "G01 X50. Y0. Z-1. F400.", "M11", "G00 A0.", "M10"],
         "{}",
         out.program
     );

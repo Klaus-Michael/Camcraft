@@ -1,0 +1,201 @@
+{
+  "control": "beckhoff-twincat-cnc",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups plane selection, dimension system, feedrate mode, spindle speed mode, units, zero offsets, diameter programming, TRC selection, TRC feed adaptation, TRC contour masking, TRC selection mode, TRC external transition, circle center mode) must not share a block (verified ncfacts claims, beckhoff-twincat-cnc p.484).",
+      "groups": [
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95",
+          "G194"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G53",
+          "G159"
+        ],
+        [
+          "G51",
+          "G52"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G10",
+          "G11"
+        ],
+        [
+          "G140",
+          "G141"
+        ],
+        [
+          "G138",
+          "G139",
+          "G236",
+          "G237",
+          "G238",
+          "G239"
+        ],
+        [
+          "G25",
+          "G26"
+        ],
+        [
+          "G161",
+          "G162"
+        ]
+      ],
+      "id": "BECKHOFF-TWINCAT-CNC-01",
+      "kind": "same_group",
+      "source": {
+        "doc": "TwinCAT 3 CNC TF5200 manual",
+        "page": 484
+      },
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91, or G41 and G42)."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "G96 needs the word S (verified ncfacts claim, beckhoff-twincat-cnc p.624).",
+      "id": "BECKHOFF-TWINCAT-CNC-02",
+      "kind": "requires_word",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "TwinCAT 3 CNC TF5200 manual",
+        "page": 624
+      },
+      "triggers": [
+        "G96"
+      ],
+      "why": "Inferred: the claim says constant cutting speed G96 activates only once an S cutting speed is programmed; without one the mode stays off."
+    },
+    {
+      "codes": [
+        "G303"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (beckhoff-twincat-cnc p.71): G303 conflicts_with: tool radius compensation (G41/G42).",
+      "id": "BECKHOFF-TWINCAT-CNC-03",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "TwinCAT 3 CNC TF5200 manual",
+        "page": 71
+      },
+      "state": "cutter_comp",
+      "why": "The arc in space G303 is only permitted while G40 is active; the control raises an error while G41 or G42 is on."
+    },
+    {
+      "codes": [
+        "G310"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (beckhoff-twincat-cnc p.101): G310 conflicts_with: tool radius compensation (G41/G42).",
+      "id": "BECKHOFF-TWINCAT-CNC-04",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "TwinCAT 3 CNC TF5200 manual",
+        "page": 101
+      },
+      "state": "cutter_comp",
+      "why": "The measuring cycle G310 cannot be programmed while tool radius compensation G41 or G42 is active."
+    },
+    {
+      "codes": [
+        "G04"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (beckhoff-twincat-cnc p.84): G04 same_block: must appear alone in NC block.",
+      "id": "BECKHOFF-TWINCAT-CNC-05",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "TwinCAT 3 CNC TF5200 manual",
+        "page": 84
+      },
+      "why": "Only a block number may share the dwell block G04; any other G code in it is not allowed."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (beckhoff-twincat-cnc p.128): G12/G13 same_block: cannot program G12 and G13 in the same block.",
+      "groups": [
+        [
+          "G12",
+          "G13"
+        ]
+      ],
+      "id": "BECKHOFF-TWINCAT-CNC-06",
+      "kind": "same_group",
+      "source": {
+        "doc": "TwinCAT 3 CNC TF5200 manual",
+        "page": 128
+      },
+      "why": "Programming G12 and G13 in one NC block outputs an error message."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (beckhoff-twincat-cnc p.112): G193 same_block: cannot combine with G293, G08, or G09; G293 same_block: cannot combine with G193.",
+      "groups": [
+        [
+          "G193",
+          "G08"
+        ],
+        [
+          "G193",
+          "G09"
+        ],
+        [
+          "G193",
+          "G293"
+        ]
+      ],
+      "id": "BECKHOFF-TWINCAT-CNC-07",
+      "kind": "same_group",
+      "source": {
+        "doc": "TwinCAT 3 CNC TF5200 manual",
+        "page": 112
+      },
+      "why": "G193 must not share an NC block with G08, G09 or G293."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (beckhoff-twincat-cnc p.609): M03 same_block: must not combine with M04 or M05; M04 same_block: must not combine with M03 or M05.",
+      "groups": [
+        [
+          "M03",
+          "M04"
+        ],
+        [
+          "M03",
+          "M05"
+        ],
+        [
+          "M04",
+          "M05"
+        ]
+      ],
+      "id": "BECKHOFF-TWINCAT-CNC-08",
+      "kind": "same_group",
+      "source": {
+        "doc": "TwinCAT 3 CNC TF5200 manual",
+        "page": 609
+      },
+      "why": "Each spindle mode M03, M04 and M05 must appear alone among the three; two directions in one block contradict."
+    }
+  ],
+  "title": "Beckhoff TwinCAT 3 CNC TF5200 (generated from ncfacts)"
+}

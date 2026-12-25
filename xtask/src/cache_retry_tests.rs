@@ -226,6 +226,37 @@ mod unix {
         assert!(captured.contains("\"build-finished\""), "{captured}");
         assert!(!json_path.exists(), "json capture file removed after drop");
     }
+
+    #[test]
+    fn a_transport_failure_retry_keeps_the_step_env() {
+        let fx = TempDir::new("retry-keeps-step-env");
+        let count = fx.0.join("calls");
+        let dumped = fx.0.join("env.txt");
+        let cargo_bin = fx.write_exe(
+            "cargo",
+            &fake_cargo_body(
+                &count,
+                "echo 'sccache: error: failed to execute compile' >&2\n\
+                 echo 'sccache: caused by: Failed to read response header' >&2\n\
+                 exit 101",
+                &format!(
+                    "echo \"CAMCRAFT_REQUIRE_GPU=$CAMCRAFT_REQUIRE_GPU\" >> \"{}\"\necho 'Finished `dev` profile' >&2\nexit 0",
+                    dumped.display()
+                ),
+            ),
+        );
+        // The release GPU snapshot lane env must survive the one retry (#7890, #8014).
+        let env = vec![
+            ("RUSTC_WRAPPER", "/bin/sccache".to_string()),
+            ("CAMCRAFT_REQUIRE_GPU", "1".to_string()),
+        ];
+        let (out, retries, _) = run_fake_cargo(&fx, &cargo_bin, env, true, false, None);
+        assert_eq!(out.code, 0, "{}", out.log);
+        assert_eq!(retries, ["Failed to read response header"]);
+        assert_eq!(std::fs::read_to_string(&count).unwrap_or_default().lines().count(), 2);
+        let env_dump = std::fs::read_to_string(&dumped).expect("the retry call must run and dump its env");
+        assert_eq!(env_dump.trim(), "CAMCRAFT_REQUIRE_GPU=1", "the retry call lost the step env: {env_dump}");
+    }
 }
 
 #[test]
@@ -329,4 +360,17 @@ fn uses_sccache_checks_wrapper_override_and_inherited() {
     assert!(!cache_probe::uses_sccache(&cache_probe::off(), Some("/opt/sccache")));
     assert!(!cache_probe::uses_sccache(&[], Some("/usr/bin/ccache")));
     assert!(!cache_probe::uses_sccache(&[], None));
+}
+
+#[test]
+fn retry_env_keeps_the_step_env_and_clears_the_wrapper() {
+    let env = vec![
+        ("CAMCRAFT_REQUIRE_GPU", "1".to_string()),
+        ("RUSTC_WRAPPER", "/bin/sccache".to_string()),
+        ("SCCACHE_CACHE_SIZE", "20G".to_string()),
+    ];
+    let retry = cache_probe::retry_env(&env);
+    assert!(retry.contains(&("CAMCRAFT_REQUIRE_GPU", "1".to_string())), "the retry env must keep the step env: {retry:?}");
+    assert!(!retry.iter().any(|(k, _)| *k == "SCCACHE_CACHE_SIZE"), "the retry env must drop the cache size: {retry:?}");
+    assert_eq!(retry.last(), Some(&("RUSTC_WRAPPER", String::new())), "the retry env must end with the wrapper off: {retry:?}");
 }

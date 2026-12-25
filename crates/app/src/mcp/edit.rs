@@ -46,7 +46,7 @@ pub(super) fn kind_index(name: &str) -> Result<usize, String> {
 pub(super) fn find_op(env: &Env, name: &str) -> Result<String, String> {
     inventory(env)
         .into_iter()
-        .find(|(k, e, _)| k == name || model::operation_label(&env.world, k, e) == name)
+        .find(|(k, e, _)| k == name || model::operation_label(env.session.world(), k, e) == name)
         .map(|(k, _, _)| k)
         .ok_or_else(|| format!("no operation named '{name}'"))
 }
@@ -91,10 +91,10 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         Some(h) if h.trim().eq_ignore_ascii_case("none") => (HolderPick::Bare, "stated"),
         Some(h) => (HolderPick::Named(h.to_owned()), "stated"),
     };
-    let mut cmd = AddTool::with_holder(&env.world, &name, tool, pick).map_err(cmd_err)?;
-    let clamp = if catalog.is_some() { cmd.clamp_to_spindle(&env.world) } else { None };
+    let mut cmd = AddTool::with_holder(env.session.world(), &name, tool, pick).map_err(cmd_err)?;
+    let clamp = if catalog.is_some() { cmd.clamp_to_spindle(env.session.world()) } else { None };
     let (number, holder, note, warning) = (cmd.number(), cmd.holder().map(str::to_owned), cmd.note(), cmd.warning());
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({
         "tool": name,
         "number": number,
@@ -119,10 +119,11 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         Some(n) => n.to_owned(),
         // #6882: the one free-name rule, as the UI quick-add's; a fully
         // taken range refuses instead of reusing a taken name.
-        None => operation::free_name(&env.world, label).ok_or_else(|| format!("no free name for {label}"))?,
+        None => operation::free_name(env.session.world(), label).ok_or_else(|| format!("no free name for {label}"))?,
     };
     let src = match opt_str(a, "source")? {
-        None => SrcRef::Stock,
+        // #8332: a turning kind takes the one part, as the ribbon's does.
+        None => operation::seed_source(env.session.world(), kind),
         Some(s) if s.eq_ignore_ascii_case("stock") => SrcRef::Stock,
         Some(s) => SrcRef::Entity(s.to_owned()),
     };
@@ -131,12 +132,12 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     // explicit params patch below still wins. The two front ends state
     // their tool default here too: an agent names its tool, the ribbon
     // picks the newest that fits the kind.
-    if let Some(t) = model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e)) {
-        operation::seed_for_tool(&env.world, &mut params, &t);
+    if let Some(t) = model::find_by_name(env.session.world(), tool).and_then(|e| model::tool_of(env.session.world(), &e)) {
+        operation::seed_for_tool(env.session.world(), &mut params, &t);
     }
-    operation::seed_condition(&env.world, tool, &mut params);
+    operation::seed_condition(env.session.world(), tool, &mut params);
     // #6883: the patch is read and checked by the command's own door.
-    let cmd = CreateOperation::with_params_patch(&env.world, &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
+    let cmd = CreateOperation::with_params_patch(env.session.world(), &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
@@ -159,13 +160,13 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     if patch.is_none() && after.is_none() {
         return Err("\"params\" or \"after\" is required".into());
     }
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     let pcmd = patch
         .map(|p| super::program_entry_tools::build_edit_patch(env, &op.params, name, &key, p))
         .transpose()?;
     super::program_entry_tools::apply_edit(env, pcmd, &key, after)?;
-    let updated = model::operation_of(&env.world, &e);
+    let updated = model::operation_of(env.session.world(), &e);
     let params = updated.as_ref().map(|o| project::params_to_json(&o.params));
     let mut out = json!({
         "operation": key,
@@ -174,7 +175,7 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
         "after": updated.as_ref().map(|o| o.after),
     });
     // #6123: the same word as get_job (a refusal, `incomplete` with its count).
-    super::do_not_touch::put_status(&env.world, &e, crate::operation::status_of(&env.world, &e), &mut out);
+    super::do_not_touch::put_status(env.session.world(), &e, crate::operation::status_of(env.session.world(), &e), &mut out);
     clearance_warning(env, &key, &mut out);
     Ok(out)
 }
@@ -184,9 +185,9 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
 /// as the answer's `warning` - the rapid law holds the post at Generate.
 /// #3631: a 2D Pocket whose tool fits nowhere in its region is said too.
 pub(super) fn clearance_warning(env: &Env, key: &str, out: &mut Value) {
-    let op = model::find_by_name(&env.world, key).and_then(|e| model::operation_of(&env.world, &e));
-    let clearance = op.and_then(|o| operation::clearance_in_stock_advice(&env.world, o.setup.as_deref(), &o.src, &o.params, Some(key)));
-    let said: Vec<String> = clearance.into_iter().chain(operation::pocket_fit_advice(&env.world, key)).collect();
+    let op = model::find_by_name(env.session.world(), key).and_then(|e| model::operation_of(env.session.world(), &e));
+    let clearance = op.and_then(|o| operation::clearance_in_stock_advice(env.session.world(), o.setup.as_deref(), &o.src, &o.params, Some(key)));
+    let said: Vec<String> = clearance.into_iter().chain(operation::pocket_fit_advice(env.session.world(), key)).collect();
     if !said.is_empty() {
         out["warning"] = json!(said.join("; "));
     }
@@ -196,27 +197,27 @@ pub(super) fn clearance_warning(env: &Env, key: &str, out: &mut Value) {
 
 pub(super) fn delete_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;
-    let cmd = DeleteOperation::new(&env.world, &key).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = DeleteOperation::new(env.session.world(), &key).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({ "deleted": key }))
 }
 
 pub(super) fn set_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "operation")?)?;
     let tool = req_str(a, "tool")?;
-    let cmd = EditOperationLinks::new(&env.world, &key, Some(tool), None).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = EditOperationLinks::new(env.session.world(), &key, Some(tool), None).map_err(cmd_err)?;
+    env.session.execute(cmd);
     let mut out = json!({ "operation": key, "tool": tool });
     clearance_warning(env, &key, &mut out);
     Ok(out)
 }
 
 fn history_state(env: &Env) -> Value {
-    json!({ "can_undo": env.history.can_undo(), "can_redo": env.history.can_redo() })
+    json!({ "can_undo": env.session.history().can_undo(), "can_redo": env.session.history().can_redo() })
 }
 
 pub(super) fn undo(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    if !env.history.try_undo(&env.world)? {
+    if !env.session.try_undo()? {
         return Err("nothing to undo".into());
     }
     let mut out = history_state(env);
@@ -225,7 +226,7 @@ pub(super) fn undo(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, Stri
 }
 
 pub(super) fn redo(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    if !env.history.redo(&env.world) {
+    if !env.session.redo() {
         return Err("nothing to redo".into());
     }
     let mut out = history_state(env);

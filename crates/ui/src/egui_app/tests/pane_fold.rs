@@ -110,18 +110,18 @@ fn the_properties_pane_folds_at_the_right_and_its_arrow_opens_it() {
 fn a_stacked_pane_folds_natively_to_its_tab_bar() {
     let mut h = harness();
     assert!(h.state().dock.is_open(&Tab::Properties), "the default dock has Properties");
-    h.state_mut().dock.split_pane(&Tab::Properties, workspace::Side::Below, 0.5, Tab::Machines);
+    h.state_mut().dock.split_pane(&Tab::Properties, workspace::Side::Below, 0.5, Tab::AiChat);
     h.run_steps(3);
-    let open = leaf_rect(&h.state().dock, &Tab::Machines).expect("Machines is docked");
-    assert!(h.state_mut().dock.fold(&Tab::Machines));
+    let open = leaf_rect(&h.state().dock, &Tab::AiChat).expect("AI Chat is docked");
+    assert!(h.state_mut().dock.fold(&Tab::AiChat));
     h.run_steps(3);
-    let folded = leaf_rect(&h.state().dock, &Tab::Machines).expect("still docked");
+    let folded = leaf_rect(&h.state().dock, &Tab::AiChat).expect("still docked");
     assert!(folded.height() < open.height() / 4.0, "folded to its tab bar: {folded:?} from {open:?}");
     assert!(near(folded.width(), open.width()), "a stacked fold keeps the width");
-    assert!(chip(&h, "Machines").is_none(), "a stacked fold shows its own tab bar, no chip");
-    h.state_mut().dock.unfold(&Tab::Machines);
+    assert!(chip(&h, "AI Chat").is_none(), "a stacked fold shows its own tab bar, no chip");
+    h.state_mut().dock.unfold(&Tab::AiChat);
     h.run_steps(3);
-    let back = leaf_rect(&h.state().dock, &Tab::Machines).expect("still docked");
+    let back = leaf_rect(&h.state().dock, &Tab::AiChat).expect("still docked");
     assert!(near(back.height(), open.height()), "unfolded: {back:?} vs {open:?}");
 }
 

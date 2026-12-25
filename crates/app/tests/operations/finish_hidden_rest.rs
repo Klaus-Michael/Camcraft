@@ -3,6 +3,12 @@
 //! is not residual stock of a top-down finish pass, while actual residual stock
 //! standing in the recess still raises a blocking `Warning::Envelope`.
 //!
+//! These pins read the stock cap, so they run a ball whose shank is narrower
+//! than the ball: nothing proves its body meets the flange, and the hidden
+//! rest stays the pass's (`stock_sim::scan_reach`). The #5617 ball itself,
+//! on a full shank, cannot reach under the flange from above: the block stock
+//! there is named beyond its reach and does not hold the post (the last test).
+//!
 //! Provenance: our own I-section bar fixtures derived from #5617; no vendor
 //! material.
 //!
@@ -25,6 +31,10 @@ use camcraft_app::world::new_world;
 use camcraft_app::{model, project};
 
 const TOOL: &str = "T3 BALL D12";
+/// The #5617 ball's own shank, as wide as the ball.
+const FULL_SHANK_D: f64 = 12.0;
+/// A shank narrower than the ball: the reach law cannot speak for it.
+const NARROW_SHANK_D: f64 = 10.0;
 
 fn mesh_from_boxes(boxes: &[(Point3, Point3)]) -> Mesh {
     let mut tris: Vec<Triangle> = Vec::new();
@@ -70,6 +80,10 @@ fn ibar_block_stock() -> Mesh {
 }
 
 fn setup_world(stock_mesh: Mesh) -> (World, History) {
+    setup_world_with(stock_mesh, NARROW_SHANK_D)
+}
+
+fn setup_world_with(stock_mesh: Mesh, shank_d: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("PART", ibar_part()));
@@ -94,7 +108,7 @@ fn setup_world(stock_mesh: Mesh) -> (World, History) {
         diameter: 11.96,
         flutes: Some(2),
         flute_len: 9.0,
-        shank_d: 12.0,
+        shank_d,
         shank_len: 36.0,
         holder_d: 44.0,
         holder_len: 35.0,
@@ -113,7 +127,7 @@ fn finish_top_op() -> Operation {
         direction_angle: 90.0,
         stepover: Some(1.2),
         tolerance: 0.01,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(65.0),
         retract_z: Some(Height::fixed(45.0)),
         top_z: Height::fixed(41.3),
@@ -132,6 +146,7 @@ fn finish_top_op() -> Operation {
         waterlines: true,
         stepdown: None,
         pass_start: Default::default(),
+        holder_tilt: None,
         picks: Default::default(),
         boundary_pass: false,
         boundary_feed: None,
@@ -151,7 +166,11 @@ fn finish_top_op() -> Operation {
 }
 
 fn run_finish(stock_mesh: Mesh) -> Vec<Warning> {
-    let (world, _h) = setup_world(stock_mesh);
+    run_finish_with(stock_mesh, NARROW_SHANK_D)
+}
+
+fn run_finish_with(stock_mesh: Mesh, shank_d: f64) -> Vec<Warning> {
+    let (world, _h) = setup_world_with(stock_mesh, shank_d);
     let op = finish_top_op();
     let (_path, warns) = operation::generate(&world, &op, "Top finish").expect("generate 3D Finish");
     warns
@@ -314,4 +333,23 @@ fn finish3d_saved_pre_fix_cache_reads_stale_on_reopen_and_clears_on_regenerate()
         "regenerated 3D Finish clears the stale blocking warning, got: {:?}",
         fresh_tp.warnings
     );
+}
+
+#[test]
+fn finish3d_full_shank_ball_names_block_stock_under_flange_beyond_reach_and_posts() {
+    // The ball and its shank stand 11.96 mm wide up to the holder: posed
+    // to touch the base under the flange, its body stands in the flange.
+    // The block stock there is no rest of this top finish; it is named.
+    let warns = run_finish_with(ibar_block_stock(), FULL_SHANK_D);
+    let blocking: Vec<&Warning> = warns.iter().filter(|w| w.blocks_post()).collect();
+    assert!(blocking.is_empty(), "nothing the ball can reach is left: {blocking:?}");
+    let beyond = warns.iter().find_map(|w| match w {
+        Warning::BeyondReach { mm, x, .. } => Some((*mm, *x)),
+        _ => None,
+    });
+    let Some((mm, x)) = beyond else {
+        panic!("the stock under the flange is named beyond reach: {warns:?}");
+    };
+    assert!(mm > 10.0 && mm <= 25.01, "the stock between the base and the flange, got {mm}");
+    assert!(x.abs() > 10.0, "under the flange, beside the web: X{x}");
 }

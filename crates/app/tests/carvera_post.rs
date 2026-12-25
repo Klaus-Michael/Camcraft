@@ -99,7 +99,7 @@ fn a_two_tool_pocket_posts_in_the_carveras_own_words() {
     }
     assert_eq!(p.lines().last(), Some("M2"), "the program ends M2 (M30 is no action on a Carvera):\n{p}");
     // Words the firmware's tables do not list are never written.
-    for word in ["G43", "G49", "G40", "G80", "G91.1", "G20", "M8", "M30", "G53"] {
+    for word in ["G43", "G49", "G40", "G80", "G91.1", "G20", "M0", "M1", "M8", "M30", "G53"] {
         assert!(!p.split_whitespace().any(|w| w == word), "`{word}` is not a Carvera word:\n{p}");
     }
     common::write_golden("nc/carvera/two_tool_pocket.nc", p);
@@ -133,4 +133,96 @@ fn tool_zero_is_the_probe_and_refused_as_a_cutter() {
 fn control_cutter_compensation_is_refused_by_name() {
     let out = post(&carvera(), &two_tool_pocket(1, true));
     assert!(out.warnings.iter().any(|w| w.contains("G41/G42")), "{:?}", out.warnings);
+}
+
+fn sections_stream(sections: &[(u32, &str)]) -> String {
+    use cnc::Record as R;
+    let mut recs = Vec::new();
+    for (i, (tool, after)) in sections.iter().enumerate() {
+        recs.push(R::Param { name: "OperationName".into(), value: json!(format!("Op{}", i + 1)) });
+        recs.push(R::Param { name: "Coolant".into(), value: json!("off") });
+        recs.push(R::Param { name: "SpindleSpeed".into(), value: json!(12000) });
+        recs.push(R::Param { name: "ClearancePlane".into(), value: json!(5.0) });
+        if !after.is_empty() {
+            recs.push(R::Param { name: "AfterOperation".into(), value: json!(after) });
+        }
+        recs.push(R::Tool { number: *tool, name: format!("T{tool} FLAT") });
+        recs.push(R::Section { begin: true });
+        recs.push(mv(MoveKind::Rapid, 5.0, 5.0, 5.0, None));
+        recs.push(mv(MoveKind::Plunge, 5.0, 5.0, -1.0, Some(200.0)));
+        recs.push(mv(MoveKind::Feed, 15.0, 5.0, -1.0, Some(600.0)));
+        recs.push(mv(MoveKind::Rapid, 15.0, 5.0, 5.0, None));
+        recs.push(R::Section { begin: false });
+    }
+    cnc::serialize(&recs)
+}
+
+#[test]
+fn repeated_same_tool_writes_one_m6_and_stops_are_refused() {
+    fn m6s(p: &str) -> Vec<&str> {
+        p.lines().filter(|l| l.starts_with("M6 T")).collect()
+    }
+
+    // Single section always writes its initial M6.
+    let out = post(&carvera(), &sections_stream(&[(11, "")]));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert_eq!(m6s(&out.program), ["M6 T11"], "{}", out.program);
+
+    // Three consecutive sections with T11 emit M6 T11 only once.
+    let out = post(&carvera(), &sections_stream(&[(11, ""), (11, ""), (11, "")]));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert_eq!(m6s(&out.program), ["M6 T11"], "{}", out.program);
+
+    // Switching tools and returning emits each change.
+    let out = post(&carvera(), &sections_stream(&[(11, ""), (11, ""), (31, ""), (11, "")]));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert_eq!(m6s(&out.program), ["M6 T11", "M6 T31", "M6 T11"], "{}", out.program);
+
+    // #7930: stock Makera Carvera firmware implements neither M0 nor M1 as a stop;
+    // every AfterOperation stop or home ask is refused by name and never writes M0 or M1.
+    for (ask, forbidden) in [("stop", "M0"), ("optional-stop", "M1"), ("home", "G28")] {
+        let out = post(&carvera(), &sections_stream(&[(11, ask), (11, "")]));
+        assert!(out.warnings.iter().any(|w| w.contains("afterModes")), "{ask}: {:?}", out.warnings);
+        assert!(
+            !out.program.split_whitespace().any(|w| w == forbidden),
+            "{ask}: must never write {forbidden}:\n{}",
+            out.program
+        );
+    }
+}
+
+#[test]
+fn setup_change_stop_and_optional_stop_option_are_refused_by_name() {
+    use cnc::Record as R;
+    let recs = vec![
+        R::Param { name: "OperationName".into(), value: json!("Op1") },
+        R::Param { name: "Coolant".into(), value: json!("off") },
+        R::Param { name: "SpindleSpeed".into(), value: json!(12000) },
+        R::Param { name: "ClearancePlane".into(), value: json!(5.0) },
+        R::Param { name: "SetupChange".into(), value: json!("Setup2") },
+        R::Param { name: "AfterOperation".into(), value: json!("stop") },
+        R::Tool { number: 11, name: "T11 FLAT".into() },
+        R::Section { begin: true },
+        mv(MoveKind::Rapid, 5.0, 5.0, 5.0, None),
+        mv(MoveKind::Plunge, 5.0, 5.0, -1.0, Some(200.0)),
+        mv(MoveKind::Feed, 15.0, 5.0, -1.0, Some(600.0)),
+        mv(MoveKind::Rapid, 15.0, 5.0, 5.0, None),
+        R::Section { begin: false },
+    ];
+    let out = post(&carvera(), &cnc::serialize(&recs));
+    assert!(
+        out.warnings.iter().any(|w| w.contains("Setup2") && w.contains("afterModes")),
+        "setup change stop must be refused by name: {:?}",
+        out.warnings
+    );
+    assert!(!out.program.split_whitespace().any(|w| w == "M0" || w == "M1"), "{}", out.program);
+    assert!(!out.program.contains("SETUP CHANGE"), "{}", out.program);
+
+    // #7930: optionalStop (M1) is not offered in declaredOptions for Carvera.
+    let schema = camcraft_app::post::options::declared_options(&read("assets/posts/carvera.cps"))
+        .expect("carvera declaredOptions");
+    assert!(
+        !schema.iter().any(|o| o.key == "optionalStop"),
+        "Carvera must not declare optionalStop (M1)"
+    );
 }

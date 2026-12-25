@@ -141,7 +141,7 @@ fn prog_b() -> Toolpath {
 
 /// A dwell of `secs` on move `first_move` (bottom at the slots' z).
 fn dwell(first_move: usize, secs: f64) -> Cycle {
-    Cycle { kind: CycleKind::Drill, xy: Point2::new(0.0, 0.0), r_z: 10.0, bottom_z: 8.0, entry_z: 0.0, peck: 0.0, dwell: secs, first_move }
+    Cycle { kind: CycleKind::Drill, xy: Point2::new(0.0, 0.0), r_z: 10.0, bottom_z: 8.0, entry_z: 0.0, peck: 0.0, dwell: secs, first_move, deep: None }
 }
 
 /// The plan for `(name, path)` ops over the 20 x 20 x 10 block.
@@ -260,4 +260,46 @@ fn an_intact_op_behind_a_connector_maps_every_move() {
     let (k, f) = read(&ix, &sc, sc.cum[2] + 0.5 * sc.segs[3].secs);
     assert!(k == 2 && (f - 0.5).abs() < 1e-6, "mid B's last move: {k} {f}");
     assert_eq!(read(&ix, &sc, sc.total), (3, 0.0));
+}
+
+#[test]
+fn a_multileg_connector_cuts_nothing_and_keeps_move_indices_aligned() {
+    // A opens at clearance Z15 and ends at cutting depth Z8 without retracting;
+    // B starts across the block at (-5, 10, 8), so the connector routes in
+    // 3 legs (lift Z8->Z15, XY across, drop Z15->Z8) while staying 1 logical
+    // connector segment for progress / index_at / position_at.
+    let a = path(&[
+        (Point3::new(30.0, 30.0, 15.0), Point3::new(30.0, 30.0, 8.0)),
+        (Point3::new(30.0, 30.0, 8.0), Point3::new(31.0, 30.0, 8.0)),
+    ]);
+    let b = prog_b();
+    let sc = script([("A", &a), ("B", &b)], &Traverse::default());
+    assert!(!sc.truncated);
+    assert_eq!((sc.segs.len(), sc.connectors.as_slice()), (5, &[2][..]));
+    let legs = sc.connector_legs(2).expect("connector legs recorded");
+    assert_eq!(legs.len(), 3);
+
+    let ix = plan(&[("A", &a), ("B", &b)]).index();
+    let mut play = FieldPlay::from_seed(plan(&[("A", &a), ("B", &b)])).expect("playback builds");
+    let c_start = sc.cum[1];
+    let t_leg0 = c_start + 0.5 * legs[0].secs;
+    let t_leg1 = c_start + legs[0].secs + 0.5 * legs[1].secs;
+    let t_leg2 = c_start + legs[0].secs + legs[1].secs + 0.5 * legs[2].secs;
+    assert!((sc.at(t_leg1).pos.z - 15.0).abs() < 1e-9);
+    assert!((sc.at(t_leg2).pos.x - (-5.0)).abs() < 1e-9);
+    for (leg_idx, t) in [t_leg0, t_leg1, t_leg2].into_iter().enumerate() {
+        let (k, f) = read(&ix, &sc, t);
+        assert_eq!((k, f), (2, 0.0), "connector leg {leg_idx} must cut nothing of B");
+        play.seek_to(k, f).expect("seek during connector");
+        assert!(play.view().stock.distance(KEPT_CUT) < 0.0, "leg {leg_idx} left B's first slot uncut");
+    }
+
+    let (k0, f0) = read(&ix, &sc, sc.cum[2] + 0.5 * sc.segs[3].secs);
+    assert!(k0 == 2 && (f0 - 0.5).abs() < 1e-6, "mid B's first move: {k0} {f0}");
+    play.seek_to(k0, f0).expect("seek mid B0");
+    assert!(play.view().stock.distance(KEPT_CUT) > 0.0, "mid B0 cut its slot");
+    assert!(play.view().stock.distance(ONLY_DROPPED) < 0.0, "mid B0 did not skip ahead to B1");
+
+    let (k1, f1) = read(&ix, &sc, sc.cum[3] + 0.5 * sc.segs[4].secs);
+    assert!(k1 == 3 && (f1 - 0.5).abs() < 1e-6, "mid B's second move: {k1} {f1}");
 }

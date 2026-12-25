@@ -56,7 +56,7 @@ pub fn slot_bound_of(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Re
                 areas += 1;
             }
             FeatureSel::Chain(cid) => {
-                let c = crate::model::resolve_chain(&features, *cid).ok_or_else(gone)?;
+                let c = crate::pick::resolve_chain_of(world, &entity, &features, *cid).ok_or_else(gone)?;
                 let pts: Vec<Point2> = feature::chain_points(&features, &c).iter().map(xy).collect();
                 if c.closed {
                     rings.push(Loop::new(pts).map_err(|_| {
@@ -78,17 +78,35 @@ pub fn slot_bound_of(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Re
         }
     }
     match (edges.as_slice(), areas) {
-        ([e1, e2], 0) => SlotBound::from_edges(e1, e2),
-        ([], 1) => SlotBound::from_face(Region::new(rings)?),
-        _ => Err(GenError::Invalid(format!(
-            "a Slot is picked by two opposite straight edges or one floor face - this selection has {} open edge{} and {} face{} or ring{}",
-            edges.len(),
-            if edges.len() == 1 { "" } else { "s" },
-            areas,
-            if areas == 1 { "" } else { "s" },
-            if areas == 1 { "" } else { "s" },
-        ))),
+        ([e1, e2], 0) => return SlotBound::from_edges(e1, e2),
+        ([], 1) => return SlotBound::from_face(Region::new(rings)?),
+        _ => {}
     }
+    // #1523: open runs that close into a ring bound the room like a
+    // face - a pocket rim picked edge by edge. The stitcher names a
+    // junction it cannot close; a selection that spells no ring stands
+    // the count refusal below, as before.
+    if !edges.is_empty() && areas == 0 {
+        let (stitched, _) = stitch_open_runs(world, setup, items, None, &Default::default())?;
+        if !stitched.is_empty() {
+            let loops = stitched
+                .iter()
+                .map(|(_, pts, _)| Loop::new(pts.clone()))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| {
+                    GenError::Invalid("the stitched picks bound no area seen from above - pick the slot's floor face or two opposite edges".into())
+                })?;
+            return SlotBound::from_face(Region::new(loops)?);
+        }
+    }
+    Err(GenError::Invalid(format!(
+        "a Slot is picked by two opposite straight edges or one floor face - this selection has {} open edge{} and {} face{} or ring{}",
+        edges.len(),
+        if edges.len() == 1 { "" } else { "s" },
+        areas,
+        if areas == 1 { "" } else { "s" },
+        if areas == 1 { "" } else { "s" },
+    )))
 }
 
 /// The confine law at the doors that read the world (the preview): a
@@ -102,10 +120,9 @@ pub(super) fn confine_slot(world: &World, setup: Option<&str>, src: Option<&SrcR
         (OpParams::Slot { a, b, width, .. }, Some(SrcRef::Selection(items))) if !items.is_empty() => {
             slot_bound_of(world, setup, items)?.judge(*a, *b, *width)
         }
-        // #1868: the Trochoidal Slot on sketch picks obeys the same law.
-        (OpParams::TrochoidalSlot { a, b, width, .. }, Some(src @ SrcRef::Selection(items)))
-            if super::slot_sketch::is_sketch_slot(world, src, params) =>
-        {
+        // #1523: the Trochoidal Slot obeys the same law on every pick,
+        // sketch picks included (#1868).
+        (OpParams::TrochoidalSlot { a, b, width, .. }, Some(SrcRef::Selection(items))) if !items.is_empty() => {
             slot_bound_of(world, setup, items)?.judge(*a, *b, *width)
         }
         _ => Ok(()),
@@ -120,7 +137,7 @@ pub(super) fn confine_slot(world: &World, setup: Option<&str>, src: Option<&SrcR
 #[must_use]
 pub fn slot_from_picks(world: &World, setup: Option<&str>, params: &OpParams, items: &[GeoSel]) -> Option<OpParams> {
     // #1868: sketch picks seed the Trochoidal Slot too; its model picks
-    // bound a region and seed nothing, as before.
+    // bound the room of #1523 and seed nothing, as before.
     let sketch = super::slot_sketch::is_sketch_slot(world, &SrcRef::Selection(items.to_vec()), params);
     if !(matches!(params, OpParams::Slot { .. }) || sketch) || items.is_empty() {
         return None;

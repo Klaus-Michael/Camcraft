@@ -153,6 +153,14 @@ pub fn posted_afters(
         if entry.suppressed || entry.action == AfterOperation::None {
             continue;
         }
+        // #8206: the entry's declared setup is read before the gap is
+        // resolved - a reference to a gone setup refuses by name, whatever
+        // the gap's switch or the mute would make of it.
+        if let Some(declared) = entry.setup.as_deref()
+            && let Some(why) = crate::posting::declared_setup_problem(world, &name, crate::posting::DeclaringRow::Entry, declared)
+        {
+            return Err(why);
+        }
         let Some(op) = last.as_ref() else {
             // Ahead of every posted op: it stands in the first posted op's
             // program, so that op's switch decides (#389) - muted when its

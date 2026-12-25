@@ -6,7 +6,7 @@
 
 use super::transform::Affine;
 use super::{SvgError, invalid};
-use crate::dxf::{LayeredPrimitive, Primitive};
+use crate::drawing::{Entity2D as Primitive, LayeredEntity as LayeredPrimitive};
 use crate::geo2d::Point2;
 use std::f64::consts::TAU;
 

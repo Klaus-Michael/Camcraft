@@ -61,7 +61,7 @@ fn finish_path(d: f64, rows: usize, len: f64) -> Toolpath {
         moves.push(Move::new(MoveKind::Feed, Point3::new(x, -10.0, -d), Point3::new(x + len, -10.0, -d), Some(1200.0)));
         x += len;
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 fn ball() -> ToolGeom {

@@ -29,11 +29,15 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Model, self.picker_in_click);
-            crate::file_pick::open(&super::mesh_dialog(), PickFor::Model);
+            crate::file_pick::open(
+                &super::mesh_dialog(),
+                PickFor::Model,
+                self.document_id(),
+            );
         }
     }
 
-    /// File > Open project, after the unsaved-changes prompt: as above.
+    /// File > Open project: successful opens create or activate a tab.
     pub(crate) fn open_project_dialog(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = super::project_dialog().pick_file() {
@@ -42,7 +46,11 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Project, self.picker_in_click);
-            crate::file_pick::open(&super::project_dialog(), PickFor::Project);
+            crate::file_pick::open(
+                &super::project_dialog(),
+                PickFor::Project,
+                self.document_id(),
+            );
         }
     }
 
@@ -87,7 +95,17 @@ impl State {
 
     /// Land one picked file, or refuse it by name.
     pub(crate) fn open_picked(&mut self, file: PickedFile) {
-        let PickedFile { purpose, name, bytes } = file;
+        let PickedFile { purpose, owner, name, bytes } = file;
+        if matches!(purpose, PickFor::Model | PickFor::Project)
+            && let Some(owner) = owner
+            && owner != self.document_id()
+            && !self.activate_document(owner)
+        {
+            if !self.document_summaries().iter().any(|document| document.id == owner) {
+                self.fail("Open", "file result refused", format!("{name} belongs to a closed document"));
+            }
+            return;
+        }
         if purpose == PickFor::Folder {
             self.add_setup_files(vec![(name, bytes)]);
             return;
@@ -110,7 +128,7 @@ impl State {
             PickFor::Project => self.open_project_bytes(&name, &data),
             // #2950: kept for the session by name, then mounted or chosen
             // through the same commands a file from disk runs.
-            PickFor::Machine => match add_setup_file(&name, &data, &["mch"]) {
+            PickFor::Machine => match self.add_machine_file(&name, &data) {
                 Ok(()) => {
                     self.machines_pane.list = None;
                     self.clear_reason("Machine file");
@@ -128,6 +146,18 @@ impl State {
         }
     }
 
+    /// Keep a machine file for the session and star it when it is new to the
+    /// session (the UI owner's default: an added machine file is starred; a
+    /// file that was there keeps the user's choice).
+    fn add_machine_file(&mut self, name: &str, data: &[u8]) -> Result<(), String> {
+        let known = session_files::machine_text(name).is_some();
+        add_setup_file(name, data, &["mch"])?;
+        if !known {
+            crate::egui_app::machines_pane::star_added(self, name);
+        }
+        Ok(())
+    }
+
     /// Load machine (#2950): rfd's dialog natively; in a browser, the
     /// async picker - the file lands through [`State::open_picked`].
     pub(crate) fn load_machine_dialog(&mut self) {
@@ -141,7 +171,11 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Machine, self.picker_in_click);
-            crate::file_pick::open(&machine_dialog(), PickFor::Machine);
+            crate::file_pick::open(
+                &machine_dialog(),
+                PickFor::Machine,
+                self.document_id(),
+            );
         }
     }
 
@@ -154,7 +188,11 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Post, self.picker_in_click);
-            crate::file_pick::open(&post_dialog(), PickFor::Post);
+            crate::file_pick::open(
+                &post_dialog(),
+                PickFor::Post,
+                self.document_id(),
+            );
         }
     }
 
@@ -168,7 +206,11 @@ impl State {
         #[cfg(target_arch = "wasm32")]
         {
             *self.status = crate::file_pick::chooser_status(PickFor::Folder, self.picker_in_click);
-            crate::file_pick::open(&setup_folder_dialog(), PickFor::Folder);
+            crate::file_pick::open(
+                &setup_folder_dialog(),
+                PickFor::Folder,
+                self.document_id(),
+            );
         }
     }
 
@@ -181,7 +223,7 @@ impl State {
         for (name, bytes) in files {
             let landed = bytes
                 .map_err(|why| format!("{name} could not be read: {why}"))
-                .and_then(|data| add_setup_file(&name, &data, SETUP_EXTENSIONS));
+                .and_then(|data| if is_machine(&name) { self.add_machine_file(&name, &data) } else { add_setup_file(&name, &data, SETUP_EXTENSIONS) });
             match landed {
                 Ok(()) => {
                     added += 1;
@@ -222,10 +264,13 @@ impl State {
             self.fail("Open", "open failed", format!("{name} is not a CamCraft project (not text)"));
             return;
         };
-        let loaded = camcraft_app::world::new_world();
-        match project::open_noted(&loaded, text) {
-            Ok(notes) => {
-                self.reset_for_open(loaded);
+        // #6881: the app's one open; the document has no file and no stamp.
+        match project::load_document_text(text) {
+            Ok(loaded) => {
+                let notes = loaded.notes().to_vec();
+                if !self.adopt_loaded_document(loaded) {
+                    return;
+                }
                 self.history.mark_clean();
                 self.doc_version += 1;
                 *self.status = if notes.is_empty() {
@@ -243,6 +288,10 @@ impl State {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const NO_FOLDER_ON_DESKTOP: &str =
     "Load folder is for the browser: the desktop app lists its machine and post folders itself";
+
+fn is_machine(name: &str) -> bool {
+    Path::new(name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mch"))
+}
 
 /// Keep one machine or post file for the session, checked as a file from
 /// disk is checked; the error names the file and why. `allowed` is the
@@ -281,9 +330,8 @@ fn setup_folder_dialog() -> crate::file_dialog::FileDialog {
     crate::file_dialog::FileDialog::new().add_filter("Machines and posts", SETUP_EXTENSIONS)
 }
 
-/// The actions that may open the browser's file chooser: the Open and
-/// Load dialogs, and the unsaved-changes answer that lets a held Open
-/// project go on. They must run inside the click that asked for them.
+/// The actions that may open a browser file chooser or its Save prompt.
+/// They must run inside the click that asked for them.
 #[must_use]
 pub(crate) fn opens_a_chooser(action: &CommandKind) -> bool {
     matches!(

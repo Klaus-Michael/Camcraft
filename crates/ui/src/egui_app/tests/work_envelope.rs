@@ -4,6 +4,7 @@
 //! why; toggling it is view state (no command, no history, same machine).
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
+use camcraft_app::testkit;
 use super::*;
 use camcraft_app::machine::{self, AxisLimits, Machine};
 use egui_kittest::kittest::NodeT;
@@ -34,7 +35,7 @@ fn click_box(harness: &mut Harness<'static, ShellUi>) {
 #[test]
 fn the_box_is_disabled_without_a_machine() {
     let mut h = shell_harness();
-    machine::set(&h.state().state.world, "", None);
+    testkit::machine(&h.state().state.world, "", None);
     open_view_menu(&mut h);
     assert!(h.get_by_label(LABEL).accesskit_node().is_disabled());
     assert!(!h.state().state.show_work_envelope);
@@ -44,7 +45,7 @@ fn the_box_is_disabled_without_a_machine() {
 #[test]
 fn a_mill_with_travel_draws_its_box_and_toggling_is_view_state() {
     let mut h = shell_harness();
-    machine::set(&h.state().state.world, "test.mch", Some(&mill(true)));
+    testkit::machine(&h.state().state.world, "test.mch", Some(&mill(true)));
     let before = machine::of(&h.state().state.world);
     let undo_before = h.state().state.history.can_undo();
     open_view_menu(&mut h);
@@ -69,7 +70,7 @@ fn a_mill_with_travel_draws_its_box_and_toggling_is_view_state() {
 #[test]
 fn a_machine_without_travel_draws_nothing_and_says_why() {
     let mut h = shell_harness();
-    machine::set(&h.state().state.world, "test.mch", Some(&mill(false)));
+    testkit::machine(&h.state().state.world, "test.mch", Some(&mill(false)));
     click_box(&mut h);
     let st = &h.state().state;
     assert!(st.show_work_envelope);
@@ -89,7 +90,7 @@ fn mill_envelope_stands_on_table_for_all_travel_files() {
         if path.extension().and_then(|s| s.to_str()) != Some("mch") { continue; }
         let text = std::fs::read_to_string(&path).expect("machine file");
         let m = machine::parse_mch(&text).expect("valid machine");
-        machine::set(&h.state().state.world, path.to_str().expect("path"), Some(&m));
+        testkit::machine(&h.state().state.world, path.to_str().expect("path"), Some(&m));
         let Ok(machine::envelope::EnvelopeShape::Box { min, max }) = machine::work_envelope(&h.state().state.world) else { continue };
         let lines = crate::work_envelope::envelope_lines(&h.state().state);
         assert_eq!(lines.len(), 24, "{}", path.display());
@@ -117,7 +118,7 @@ fn mill_envelope_stays_on_table_with_shifted_origin_and_inverted_z() {
     for direction in [machine::AxisDirection::Standard, machine::AxisDirection::Inverted] {
         let mut m = mill(true);
         m.axes[2].direction = direction;
-        machine::set(&st.world, "test.mch", Some(&m));
+        testkit::machine(&st.world, "test.mch", Some(&m));
         let before = machine::work_envelope(&st.world);
         let lines = crate::work_envelope::envelope_lines(&st);
         assert_eq!(lines.iter().map(|v| v[2]).fold(f32::INFINITY, f32::min), 0.0);

@@ -1,0 +1,161 @@
+{
+  "control": "bosch-cc100m",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (bosch-cc100m p.81): G2 requires_word: F or active feedrate.",
+      "id": "BOSCH-CC100M-01",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "Bosch CC 100 M handbook",
+        "page": 81
+      },
+      "triggers": [
+        "G02"
+      ],
+      "when": "motion",
+      "why": "A G2 arc block requires either an F word on that line or a modal feedrate already in effect."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (bosch-cc100m p.88): G17 conflicts_with: tool radius or tool length compensation active; G18 is_a: plane selection (Z/X plane); G19 is_a: plane selection (Y/Z plane).",
+      "id": "BOSCH-CC100M-02",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "Bosch CC 100 M handbook",
+        "page": 88
+      },
+      "state": "cutter_comp",
+      "why": "Do not switch the working plane while tool radius compensation G41 or G42 is active; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G21"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (bosch-cc100m p.91): G21 conflicts_with: tool radius compensation active.",
+      "id": "BOSCH-CC100M-03",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Bosch CC 100 M handbook",
+        "page": 91
+      },
+      "state": "cutter_comp",
+      "why": "Do not invoke the conditional subprogram call G21 while cutter radius compensation is on."
+    },
+    {
+      "codes": [
+        "G23"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (bosch-cc100m p.93): G23 conflicts_with: tool radius compensation active.",
+      "id": "BOSCH-CC100M-04",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Bosch CC 100 M handbook",
+        "page": 93
+      },
+      "state": "cutter_comp",
+      "why": "The conditional jump G23 cannot execute while cutter radius compensation is on; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (bosch-cc100m p.108): G81-G87 conflicts_with: tool radius compensation active; G81 is_a: drilling cycle; G82 is_a: boring with dwell cycle; G83 is_a: deep hole drilling cycle; G84 is_a: tapping with tap holder cycle; G85 is_a: boring cycle; G86 is_a: reaming cycle; G87 is_a: thread milling cycle.",
+      "id": "BOSCH-CC100M-05",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Bosch CC 100 M handbook",
+        "page": 108
+      },
+      "state": "cutter_comp",
+      "why": "Tool radius compensation must be inactive before calling a fixed cycle G81 to G87; cancel it with G40 first."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (bosch-cc100m p.126): G90 conflicts_with: G91; G91 conflicts_with: G90.",
+      "groups": [
+        [
+          "G90",
+          "G91"
+        ]
+      ],
+      "id": "BOSCH-CC100M-06",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Bosch CC 100 M handbook",
+        "page": 126
+      },
+      "why": "Absolute G90 and incremental G91 are mutually exclusive; activating one cancels the other, so only the last one of the block holds."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (bosch-cc100m p.129): G93 conflicts_with: G94; G93 conflicts_with: G95; G94 conflicts_with: G95.",
+      "groups": [
+        [
+          "G93",
+          "G94"
+        ],
+        [
+          "G93",
+          "G95"
+        ],
+        [
+          "G94",
+          "G95"
+        ]
+      ],
+      "id": "BOSCH-CC100M-07",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Bosch CC 100 M handbook",
+        "page": 129
+      },
+      "why": "The feedrate modes G93, G94 and G95 are mutually exclusive; two of them in one block contradict, and no claim says which one the control runs."
+    },
+    {
+      "codes": [
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (bosch-cc100m p.128): G92 conflicts_with: G41/G42 active tool radius compensation.",
+      "id": "BOSCH-CC100M-08",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "Bosch CC 100 M handbook",
+        "page": 128
+      },
+      "state": "cutter_comp",
+      "why": "The handbook says G92 should not be used while tool radius compensation is active; the claim does not say the control alarms, so this is a warning. The tool length side (T) has no state in nc-lint."
+    },
+    {
+      "codes": [
+        "G22",
+        "G23",
+        "G24"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (bosch-cc100m p.92): G22 same_block: must be alone in block; G23 same_block: must be alone in block; G24 same_block: must be alone in block.",
+      "id": "BOSCH-CC100M-09",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Bosch CC 100 M handbook",
+        "page": 92
+      },
+      "why": "The subprogram call G22, the conditional jump G23 and the unconditional jump G24 must be alone in their block; no other G code may share it. Other instructions of the block are not checked."
+    }
+  ],
+  "title": "Bosch CC 100 M control (generated from ncfacts)"
+}

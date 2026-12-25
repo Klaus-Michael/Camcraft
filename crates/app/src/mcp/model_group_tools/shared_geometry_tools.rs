@@ -44,7 +44,7 @@ pub(super) const TOOLS: &[Tool] = &[
 /// The key of the geometry whose label is `name`; any other name is
 /// passed on unchanged, so the command refuses it by its own words.
 fn key_of(env: &Env, name: &str) -> String {
-    shared_geometry::geometries(&env.world)
+    shared_geometry::geometries(env.session.world())
         .into_iter()
         .find(|(key, def)| key != name && def.label == name)
         .map_or_else(|| name.to_owned(), |(key, _)| key)
@@ -68,12 +68,12 @@ fn row(env: &Env, key: &str, def: &GeometryDef) -> Value {
         "key": key,
         "name": def.label,
         "order": def.order,
-        "picks": picks_view(&env.world, &def.items),
+        "picks": picks_view(env.session.world(), &def.items),
     })
 }
 
 fn view(env: &Env, key: &str) -> Result<Value, String> {
-    let def = shared_geometry::geometry(&env.world, key)
+    let def = shared_geometry::geometry(env.session.world(), key)
         .ok_or_else(|| format!("'{key}' is not a geometry"))?;
     Ok(row(env, key, &def))
 }
@@ -81,29 +81,29 @@ fn view(env: &Env, key: &str) -> Result<Value, String> {
 fn create_shared_geometry(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let items = picks(env, args)?;
     let label = opt_str(args, "label")?;
-    let command = CreateGeometry::new(&env.world, label, &items).map_err(|e| e.to_string())?;
+    let command = CreateGeometry::new(env.session.world(), label, &items).map_err(|e| e.to_string())?;
     let key = command.name().to_owned();
-    env.history.execute(&env.world, command);
+    env.session.execute(command);
     view(env, &key)
 }
 
 fn rename_shared_geometry(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let key = key_of(env, req_str(args, "name")?);
-    let command = RenameGeometry::new(&env.world, &key, req_str(args, "label")?)
+    let command = RenameGeometry::new(env.session.world(), &key, req_str(args, "label")?)
         .map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, command);
+    env.session.execute(command);
     view(env, &key)
 }
 
 fn delete_shared_geometry(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let key = key_of(env, req_str(args, "name")?);
-    let command = DeleteGeometry::new(&env.world, &key).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, command);
+    let command = DeleteGeometry::new(env.session.world(), &key).map_err(|e| e.to_string())?;
+    env.session.execute(command);
     Ok(json!({ "deleted": key }))
 }
 
 fn list_shared_geometries(env: &mut Env, _args: &Map<String, Value>) -> Result<Value, String> {
-    let rows: Vec<Value> = shared_geometry::geometries(&env.world)
+    let rows: Vec<Value> = shared_geometry::geometries(env.session.world())
         .iter()
         .map(|(key, def)| row(env, key, def))
         .collect();

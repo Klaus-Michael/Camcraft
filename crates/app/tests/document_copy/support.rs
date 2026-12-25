@@ -1,8 +1,10 @@
 // Provenance: our own helpers for the document copy tests (#7054).
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use camcraft_app::document_copy::{DocumentCopy, Staged};
 use camcraft_app::{posting, project, world};
+use camcraft_post::watch::Scope;
 use flecs_ecs::prelude::World;
 
 pub fn repo(rel: &str) -> PathBuf {
@@ -118,7 +120,12 @@ fn summary(o: &Outcome) -> String {
 pub fn assert_same_mounts(label: &str, live: &World, copy: &DocumentCopy) -> Outcome {
     let (a, b) = (Folder::new(&format!("{label}-live")), Folder::new(&format!("{label}-copy")));
     let live_mounts = mounts(live, &a.0);
-    let copy_mounts = copy.run(|w| mounts(w, &b.0));
+    // #7054 S5: the copy's side counts its progress, as the job does; the
+    // live side has no watch.
+    let copy_mounts = {
+        let _watched = Scope::install(Arc::default());
+        copy.run(|w| mounts(w, &b.0))
+    };
     if let Some(d) = difference(&live_mounts, &copy_mounts) {
         panic!("{label}: post_mounts differs on the copy: {d}");
     }

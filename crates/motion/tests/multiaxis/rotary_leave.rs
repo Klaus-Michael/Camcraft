@@ -5,7 +5,9 @@
 //! chain is refused, never bent. Rotary Parallel's leave on a laid
 //! stepped bar (a shoulder cone, whose normal is off the radial): 0 is
 //! the kind itself, and a stated allowance keeps every swept ball
-//! centre `r + s` off the mesh, less the raster's chord budget.
+//! centre `r + s` off the mesh, less the raster's chord budget. The
+//! wrap passes (#7175) on an elliptical bar: 0 is `rotary_parallel_wrap`
+//! itself, the two called in one run and compared whole.
 //!
 //! Provenance: our own fixtures; nothing from vendor binaries.
 
@@ -16,7 +18,8 @@ use camcraft_motion::geo2d::Point2;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::{
-    axis, check_leave, lay_down, rotary_parallel_leave, rotary_parallel_over_stated, AxisControl, RadialHeights,
+    axis, check_leave, lay_down, rotary_parallel_leave, rotary_parallel_over_stated, rotary_parallel_wrap,
+    rotary_parallel_wrap_leave, AxisControl, RadialHeights,
 };
 
 fn posed(kind: MoveKind, from: Point3, to: Point3, axis: Option<[f64; 3]>) -> Move {
@@ -283,4 +286,45 @@ fn a_stated_band_holds_the_real_cut_with_the_allowance() {
         // tolerance): 6.4955 at 0 too.
         assert!(lo >= 6.5 - 0.025 && hi <= 9.8 + 0.025, "{s}: the cut tips span {lo:.4}..{hi:.4}, outside the band 6.5..9.8");
     }
+}
+
+/// An elliptical bar 12 x 8 along x from 0 to 32 on the line x: no
+/// shape of revolution about it, so the wrap passes (#7175).
+fn elliptical_bar() -> Vec<Triangle> {
+    let ring: Vec<(f64, f64)> =
+        (0..64).map(|j| std::f64::consts::TAU * f64::from(j) / 64.0).map(|th| (12.0 * th.cos(), 8.0 * th.sin())).collect();
+    prism(&ring, 0.0, 32.0)
+}
+
+/// The wrap passes over the elliptical bar with the BN-0600 at the
+/// kind's default stepover: `None` calls `rotary_parallel_wrap` direct,
+/// `Some(s)` the stock-to-leave entry the generator calls.
+fn wrap(s: Option<f64>) -> Toolpath {
+    let facets = elliptical_bar();
+    let ax = axis::Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(1.0, 0.0, 0.0) };
+    let tool = camcraft_motion::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let p = Finish3DParams { tool_diameter: tool.diameter, clearance_z: 20.0, ..finish() };
+    let (c, band) = (AxisControl::default(), RadialHeights::default());
+    match s {
+        None => rotary_parallel_wrap(&facets, None, &ax, &tool, &p, &c, band),
+        Some(s) => rotary_parallel_wrap_leave(&facets, None, &ax, &tool, &p, &c, band, (s, None)),
+    }
+    .expect("the elliptical bar takes the wrap passes")
+}
+
+/// The audit of #7328: the pin compares the two programs of one run,
+/// every move, pose, feed and note, so it holds on every host.
+#[test]
+fn zero_is_the_wrap_passes_themselves() {
+    let (direct, at_zero) = (wrap(None), wrap(Some(0.0)));
+    assert!(direct.moves.len() > 100, "only {} moves", direct.moves.len());
+    assert!(direct.notes.iter().any(|n| n.contains("not a shape of revolution")), "the wrap passes: {:?}", direct.notes);
+    assert!(
+        at_zero == direct,
+        "0 must be rotary_parallel_wrap itself: {} vs {} moves, notes {:?} vs {:?}",
+        at_zero.moves.len(),
+        direct.moves.len(),
+        at_zero.notes,
+        direct.notes
+    );
 }

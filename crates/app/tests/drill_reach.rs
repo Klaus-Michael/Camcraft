@@ -124,7 +124,7 @@ fn drill_op(src: &str, top: f64, clear: f64, holes: Vec<Hole>, cross: Vec<CrossH
             plunge_feed: 80.0,
             holes,
             cross,
-            picks: Default::default(),
+            picks: Default::default(), deep_peck: None,
         },
         stamp: None,
         setup: None,

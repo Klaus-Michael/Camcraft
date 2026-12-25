@@ -127,7 +127,7 @@ fn drill(x: f64, y: f64) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![Hole { xy: Point2::new(x, y), radius: 2.05, entry_z: 20.0, floor_z: 10.0, through: false, stepped: false }],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -169,7 +169,7 @@ fn gate_free(cps: &str, world: &World) -> engine::PostOutput {
     let warns: Vec<String> = records
         .iter()
         .filter_map(|r| match r {
-            cnc::Record::Warn { text } => Some(text.clone()),
+            cnc::Record::Warn { text, .. } => Some(text.clone()),
             _ => None,
         })
         .collect();
@@ -290,23 +290,6 @@ fn every_post_entry_point_refuses_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn a_drill_off_centre_on_the_meridian_is_refused_by_name() {
-    // A hole at X 6 Y 0: on the meridian, so the post's own "milling
-    // work" check does not see it - a drill standing still 6 mm off a
-    // turning work's axis would cut a ring, not a hole.
-    let (world, mut h) = world_with(StockShape::Box { dx: 24.0, dy: 24.0, dz: 40.0 }, -20.0, true);
-    let cmd = CreateOperation::new(&world, "D2", "DR-0400", SrcRef::Entity("bar".into()), drill(6.0, 0.0));
-    h.execute(&world, cmd.expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "D2").expect("generate"));
-    let dir = scratch("offcentre");
-    let why = posting::post_script(&world, &dir.join("d.nc"), FANUC_LATHE).expect_err("an off-centre hole on a lathe post");
-    assert!(why.starts_with("D2: a Drill operation would be posted on the work spindle with a hole off the spindle axis (X6.000 Y0.000 from the work offset)"), "{why}");
-    assert!(why.contains("only right for a hole on the spindle axis"), "{why}");
-    assert!(files_in(&dir).is_empty());
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// The admitted sections of a mill-turn program pass the door: a C-axis
 /// rotary contour is voiced by the live tool (no work-spindle M03), a
 /// turning-family facing pass by the work spindle.
@@ -324,6 +307,7 @@ fn live_tool_and_turning_sections_pass_the_lathe_door() {
     let bar = revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)], 16);
     h.execute(&world, ImportModel::from_mesh("bar", bar));
     let wrap = OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.05,
         chord_tolerance: None,
         clearance_z: Height::fixed(40.0),
@@ -401,3 +385,6 @@ fn mcp(server: &mut camcraft_app::mcp::Server, name: &str, args: Value) -> (bool
     let refused = result["isError"] == json!(true);
     (refused, if refused { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() })
 }
+
+#[path = "lathe_work_spindle/off_centre.rs"]
+mod off_centre;

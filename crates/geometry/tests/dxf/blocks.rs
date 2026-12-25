@@ -4,7 +4,8 @@
 //! Provenance: hand-built fixtures from the public DXF BLOCK, INSERT and ARC group codes; the
 //! expected values are worked by hand from `at + R(rotation) S (p - base)`.
 
-use camcraft_geometry::dxf::{CURVE_TOLERANCE_MM, Document, Primitive, parse};
+use camcraft_geometry::dxf::{CURVE_TOLERANCE_MM, parse};
+use camcraft_geometry::drawing::{Drawing as Document, Entity2D as Primitive};
 use camcraft_geometry::geo2d::Point2;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 

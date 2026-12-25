@@ -93,10 +93,10 @@ fn a_library_of_plain_tools_keeps_its_older_number_and_imports_as_before() {
 #[test]
 fn a_newer_version_and_an_older_file_with_components_are_refused() {
     let text = v8_text();
-    let newer = edited(&text, |v| v["version"] = json!(camcraft_app::tool_library::SPOT_KINDS_VERSION + 1));
+    let newer = edited(&text, |v| v["version"] = json!(camcraft_app::tool_library::MAX_CHIP_LOAD_VERSION + 1));
     let e = parse_tool_library(&newer).expect_err("a newer file read");
-    assert!(e.contains(&format!("version {} is not supported", camcraft_app::tool_library::SPOT_KINDS_VERSION + 1)), "{e}");
-    assert!(e.contains(&format!("reads 1 to {}", camcraft_app::tool_library::SPOT_KINDS_VERSION)), "{e}");
+    assert!(e.contains(&format!("version {} is not supported", camcraft_app::tool_library::MAX_CHIP_LOAD_VERSION + 1)), "{e}");
+    assert!(e.contains(&format!("reads 1 to {}", camcraft_app::tool_library::MAX_CHIP_LOAD_VERSION)), "{e}");
     let older = edited(&text, |v| v["version"] = json!(CUTTER_HAND_VERSION));
     let e = parse_tool_library(&older).expect_err("a v7 file with a table read");
     assert!(e.contains("cannot hold tool components"), "{e}");

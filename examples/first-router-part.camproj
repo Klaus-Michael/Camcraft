@@ -51,6 +51,7 @@
           "mCode": "M7"
         }
       ],
+      "default_coolant": "off",
       "spindles": 1,
       "safe_retract_z": 0.0,
       "post": "grblHAL"
@@ -152,7 +153,7 @@
             "helix_radius": 1.0
           }
         },
-        "stamp": 8750658832369109581,
+        "stamp": 3739455725780181920,
         "cache": {
           "moves": [
             {
@@ -1380,43 +1381,23 @@
               "feed": 1800.0
             },
             {
-              "kind": "feed",
+              "kind": "rapid",
               "from": [
                 73.0,
                 17.991343780413615,
                 0.0
               ],
               "to": [
-                76.0,
-                14.991343780413615,
-                0.0
-              ],
-              "feed": 1800.0,
-              "arc": {
-                "center": [
-                  76.0,
-                  17.991344
-                ],
-                "ccw": true
-              }
-            },
-            {
-              "kind": "rapid",
-              "from": [
-                76.0,
-                14.991343780413615,
-                0.0
-              ],
-              "to": [
-                76.0,
-                14.991343780413615,
+                73.0,
+                17.991343780413615,
                 27.0
               ]
             }
           ],
           "warnings": [],
           "notes": [
-            "entry: a dive more than one stepdown below the floor that the levels above left under the tool disc is pecked one stepdown at a time (first at (76.000, 0.991) to Z 0.000, 3 pecks)"
+            "entry: a dive more than one stepdown below the floor that the levels above left under the tool disc is pecked one stepdown at a time (first at (76.000, 0.991) to Z 0.000, 3 pecks)",
+            "tabs: the tabbed levels have no lead-out - it starts beside a tab, where the levels above left the stock at its full height; the tool lifts off the wall there"
           ]
         },
         "coolant": "off"
@@ -1483,7 +1464,7 @@
             "optimal_load": 0.1464466094067262
           }
         },
-        "stamp": 2994028781183141978,
+        "stamp": 6862258881948589639,
         "cache": {
           "moves": [
             {
@@ -2299,7 +2280,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 7500.0,
-        "feed": 115.0,
+        "feed": 620.0,
         "number": 1
       }
     },
@@ -2393,7 +2374,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 17130080334672317176,
+        "stamp": 6099306816907708311,
         "cache": {
           "moves": [
             {

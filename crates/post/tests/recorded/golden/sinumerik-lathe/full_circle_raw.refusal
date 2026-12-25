@@ -1,0 +1,4 @@
+; sinumerik-lathe.cps refused full_circle_raw: 3 warning(s), the program is never released
+warning: tool change mode (T direct or M6) is not stated by the machine file or post options
+warning: operation Ring: coolant request (flood) refused - machine file does not state coolant M codes
+warning: arc in G17 (XY) plane is not supported on a turning control

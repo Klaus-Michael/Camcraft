@@ -117,9 +117,15 @@ impl<'a> Rest<'_, 'a> {
     /// The hidden stock at plane `h` (cached by its bits): the shadow of
     /// what hangs over `h`, inside the stock footprint, less the section
     /// at `h`. `None` is a slice or clip that failed.
-    fn hidden_at(&self, h: f64) -> Option<Rc<Hidden>> {
+    fn hidden_at(&self, h: f64, at: usize) -> Option<Rc<Hidden>> {
+        if !h.is_finite() {
+            return None;
+        }
         let key = h.to_bits();
         if let Some(hit) = self.hidden_cache.borrow().get(&key) {
+            if hit.is_none() && self.cx().model.is_some() {
+                self.note_failed(at, h);
+            }
             return hit.clone();
         }
         let cx = self.cx();
@@ -129,7 +135,7 @@ impl<'a> Rest<'_, 'a> {
                 (hang, None)
             } else {
                 let foot = cx.stock.unwrap_or(cx.region);
-                let sec = self.islands_at(f, h)?;
+                let sec = self.islands_at(f, h, at)?;
                 let shade = hang.intersect(foot).ok()?;
                 let over = shade.bounds();
                 (shade.difference(&sec).ok()?, over)
@@ -137,6 +143,9 @@ impl<'a> Rest<'_, 'a> {
             let samples = inside_samples(&region);
             Some(Rc::new(Hidden { bounds: region.bounds(), over, region, samples }))
         });
+        if fresh.is_none() && cx.model.is_some() {
+            self.note_failed(at, h);
+        }
         self.hidden_cache.borrow_mut().entry(key).or_insert_with(|| fresh.clone());
         fresh
     }
@@ -158,12 +167,12 @@ impl<'a> Rest<'_, 'a> {
 
     /// The plane's hidden stock when it can stand within `reach` of the
     /// box [lo, hi]: `Err(())` fails closed, `Ok(None)` is nothing there.
-    fn hidden_near(&self, h: f64, lo: Point2, hi: Point2, reach: f64) -> Result<Option<Rc<Hidden>>, ()> {
+    fn hidden_near(&self, h: f64, lo: Point2, hi: Point2, reach: f64, at: usize) -> Result<Option<Rc<Hidden>>, ()> {
         let cx = self.cx();
         if cx.model.is_none() || !h.is_finite() || h >= cx.stock_top_z {
             return Ok(None);
         }
-        let hid = self.hidden_at(h).ok_or(())?;
+        let hid = self.hidden_at(h, at).ok_or(())?;
         match hid.bounds {
             Some((b0, b1))
                 if b0.x <= hi.x + reach && b1.x >= lo.x - reach && b0.y <= hi.y + reach && b1.y >= lo.y - reach =>
@@ -198,7 +207,7 @@ impl<'a> Rest<'_, 'a> {
         if upright && r_out <= r_in {
             return false;
         }
-        let hid = match self.hidden_near(h, pc, pc, r_out) {
+        let hid = match self.hidden_near(h, pc, pc, r_out, upto) {
             Err(()) => return true,
             Ok(None) => return false,
             Ok(Some(hid)) => hid,
@@ -269,7 +278,7 @@ impl<'a> Rest<'_, 'a> {
         if cx.model.is_none() || !h.is_finite() || h >= cx.stock_top_z {
             return false; // nothing hidden at `h` or anywhere above it
         }
-        let Some(hid) = self.hidden_at(h) else {
+        let Some(hid) = self.hidden_at(h, upto) else {
             return true;
         };
         let near = |b: Option<(Point2, Point2)>| {
@@ -301,7 +310,7 @@ impl<'a> Rest<'_, 'a> {
         let w = if w.is_finite() { w.max(0.0) } else { 0.0 };
         let lo = Point2::new(a.x.min(b.x), a.y.min(b.y));
         let hi = Point2::new(a.x.max(b.x), a.y.max(b.y));
-        let hid = match self.hidden_near(h, lo, hi, w) {
+        let hid = match self.hidden_near(h, lo, hi, w, upto) {
             Err(()) => return true,
             Ok(None) => return false,
             Ok(Some(hid)) => hid,

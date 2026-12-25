@@ -11,41 +11,44 @@ use crate::geometry::Mesh;
 use crate::model;
 use crate::units::Unit;
 
+mod getters;
+mod preflight;
+
 pub struct ImportModel {
-    pub name: String,
-    pub mesh: Mesh,
+    name: String,
+    mesh: Mesh,
     /// The chord error of a mesh imported coarser than the STEP importer
     /// promises (#864); `None` at full fidelity. It lands with the mesh.
-    pub coarse_mm: Option<f64>,
-    pub file_tolerance: bool,
-    pub coarse_cause: crate::schema::CoarseCause,
+    coarse_mm: Option<f64>,
+    file_tolerance: bool,
+    coarse_cause: crate::schema::CoarseCause,
     /// The STEP facet budget the mesh was made under when it is not the
     /// default (#1054); `None` for the default and for STL/OBJ. It lands
     /// with the mesh, so the model says how to import it again.
-    pub facet_budget: Option<u64>,
+    facet_budget: Option<u64>,
     /// What the importer changed on the way (`import::Graded::notes`), for
     /// the caller to say: the MCP result and the status line. Not part of
     /// the document; empty for a mesh handed in.
-    pub notes: Vec<String>,
+    notes: Vec<String>,
     /// The hole of a STEP closed shell that meshes open (#1610,
     /// `import::Graded::open`): the model lands incomplete, every
     /// operation on it refused at the post by name. `None` for a whole mesh.
-    pub hole: Option<String>,
+    hole: Option<String>,
     /// Raw STEP text kept on entities imported from STEP (#744).
-    pub step_source: Option<String>,
+    step_source: Option<String>,
     /// The file the mesh was read from and its SHA-256 (#2463): the link
     /// the UI checks while the project is open. `None` for a mesh handed
     /// in or a browser pick, which have no file to check again.
-    pub source: Option<crate::schema::ModelSource>,
+    source: Option<crate::schema::ModelSource>,
     /// SolidCraft's face names over the facets of a `.sc` design (#3915,
     /// `import::Graded::source_faces`). `None` otherwise.
-    pub source_faces: Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>>,
+    source_faces: Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>>,
     /// The B-rep faces and edges behind a STEP model's facets (#6594,
     /// `import::Graded::brep_faces`). `None` otherwise.
-    pub brep_faces: Option<std::sync::Arc<crate::geometry::brep_faces::BrepFaces>>,
+    brep_faces: Option<std::sync::Arc<crate::geometry::brep_faces::BrepFaces>>,
     /// The modeled threads of a STEP file (#6374, `import::Graded::threads`),
     /// matched to the tables at landing. A record only. `None` otherwise.
-    pub threads: Option<std::sync::Arc<crate::modeled_threads::ThreadRecord>>,
+    threads: Option<std::sync::Arc<crate::modeled_threads::ThreadRecord>>,
 }
 
 impl ImportModel {
@@ -92,15 +95,15 @@ impl ImportModel {
     /// given for a file that is not STEP is refused by name, before any
     /// parsing, as a facet budget is.
     pub fn within_in(path: &Path, facet_budget: Option<u64>, units: Option<Unit>) -> Result<Self, CommandError> {
-        let budget = checked_budget(path, facet_budget)?;
-        checked_units(path, units)?;
+        let budget = preflight::checked_budget(path, facet_budget)?;
+        preflight::checked_units(path, units)?;
         // #1873: a qualified native file is converted to STEP first. The
         // converter reads the file itself, so its digest is read once more
         // after the conversion (the #2463 two-read link): a file that
         // changes in between records the newer digest, and the next change
         // imports again. An unreadable file records no link.
         if native::route(path) == native::Route::Converted {
-            let graded = converted(path, budget, units)?;
+            let graded = preflight::converted(path, budget, units)?;
             let mut cmd = Self::graded(path, graded, facet_budget);
             cmd.source = crate::model_source::read(path).ok();
             return Ok(cmd);
@@ -139,10 +142,10 @@ impl ImportModel {
     /// file that states none (#1874), as [`ImportModel::within_in`].
     pub fn from_bytes_in(file_name: &str, data: &[u8], facet_budget: Option<u64>, units: Option<Unit>) -> Result<Self, CommandError> {
         let path = Path::new(file_name);
-        let budget = checked_budget(path, facet_budget)?;
-        checked_units(path, units)?;
+        let budget = preflight::checked_budget(path, facet_budget)?;
+        preflight::checked_units(path, units)?;
         if native::route(path) == native::Route::Converted {
-            return Err(CommandError::Needs(no_converter(path)));
+            return Err(CommandError::Needs(preflight::no_converter(path)));
         }
         let format = import::format_from_path(path)?;
         if u64::try_from(data.len()).unwrap_or(u64::MAX) > import::MAX_FILE_BYTES {
@@ -220,82 +223,70 @@ impl ImportModel {
         self.coarse_cause = crate::schema::CoarseCause::General;
         self
     }
-}
 
-/// A qualified native file (#1873): the external cadmpeg program converts
-/// it to STEP, and the STEP importer reads the result.
-#[cfg(not(target_arch = "wasm32"))]
-fn converted(path: &Path, budget: usize, units: Option<Unit>) -> Result<import::Graded, CommandError> {
-    import::cadmpeg::load_open_within(path, budget, &import::cadmpeg::Settings::from_prefs(), units)
-}
-
-/// A browser cannot start a program: refuse by name.
-#[cfg(target_arch = "wasm32")]
-fn converted(path: &Path, _budget: usize, _units: Option<Unit>) -> Result<import::Graded, CommandError> {
-    Err(CommandError::Needs(no_converter(path)))
-}
-
-/// The refusal of a qualified native file where no converter can run:
-/// on the desktop, bytes in hand that are no file on disk.
-#[cfg(not(target_arch = "wasm32"))]
-fn no_converter(path: &Path) -> String {
-    format!(
-        "importing .{} needs the desktop app with cadmpeg and a file on disk; export the part to STEP first",
-        native::extension(path)
-    )
-}
-
-/// The refusal of a qualified native file in the browser (#1876).
-#[cfg(target_arch = "wasm32")]
-fn no_converter(path: &Path) -> String {
-    native::browser_refusal_text(&native::extension(path))
-}
-
-/// The facet budget an import runs under, checked before any parsing.
-/// A native CAD format needs a translation kernel we do not have. One
-/// that the shared table (`import::native`) does not qualify - IGES and
-/// `.prt` among them - is refused by its extension, not by a failed read,
-/// so the user gets the honest diagnostic. STEP imports via the truck
-/// tessellator (mesh only). A budget outside `step_budget`'s bounds, or
-/// one given for a file that does not become STEP (its mesh is the file;
-/// nothing would honour it), is refused by name.
-fn checked_budget(path: &Path, facet_budget: Option<u64>) -> Result<usize, CommandError> {
-    let route = native::route(path);
-    if route == native::Route::Unqualified {
-        return Err(CommandError::UnsupportedType(native::extension(path).to_ascii_uppercase()));
+    /// State the hole of a STEP closed shell that meshes open (#1610);
+    /// unstated, the mesh is whole.
+    #[must_use]
+    pub fn with_hole(mut self, hole: Option<String>) -> Self {
+        self.hole = hole;
+        self
     }
-    match facet_budget {
-        None => Ok(import::MAX_FACETS),
-        Some(b) => {
-            let step = route == native::Route::Converted
-                || matches!(import::format_from_path(path), Ok(import::Format::Step));
-            if !step {
-                return Err(CommandError::Invalid(format!(
-                    "a {} applies to STEP files only, not {}",
-                    step_budget::NAME,
-                    path.display()
-                )));
-            }
-            step_budget::check(b).map_err(CommandError::Invalid)
-        }
-    }
-}
 
-/// A length unit applies to STEP text only (#1874): a STEP file, or a
-/// native file that is converted to STEP. Elsewhere it is refused by name,
-/// before any parsing: an STL or OBJ mesh has no unit to state.
-fn checked_units(path: &Path, units: Option<Unit>) -> Result<(), CommandError> {
-    let Some(unit) = units else { return Ok(()) };
-    let step = native::route(path) == native::Route::Converted
-        || matches!(import::format_from_path(path), Ok(import::Format::Step));
-    if step {
-        return Ok(());
+    /// State the STEP facet budget the mesh was made under (#1054);
+    /// `None` is the default.
+    #[must_use]
+    pub fn with_facet_budget(mut self, facet_budget: Option<u64>) -> Self {
+        self.facet_budget = facet_budget;
+        self
     }
-    Err(CommandError::Invalid(format!(
-        "a length unit ({}) applies to STEP files only, not {}",
-        unit.as_str(),
-        path.display()
-    )))
+
+    /// Attach or clear the raw STEP source for STEP-imported geometry (#744).
+    #[must_use]
+    pub fn with_step_source(mut self, step_source: Option<String>) -> Self {
+        self.step_source = step_source;
+        self
+    }
+
+    /// Record the file the mesh was read from (#2463); unstated, the model
+    /// is unlinked.
+    #[must_use]
+    pub fn with_source(mut self, source: Option<crate::schema::ModelSource>) -> Self {
+        self.source = source;
+        self
+    }
+
+    /// Record SolidCraft's face names over the mesh (#3915); unstated, the
+    /// model carries no names.
+    #[must_use]
+    pub fn with_source_faces(
+        mut self,
+        source_faces: Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>>,
+    ) -> Self {
+        self.source_faces = source_faces;
+        self
+    }
+
+    /// Record the B-rep face table of the mesh (#6594); unstated, the model
+    /// carries no table.
+    #[must_use]
+    pub fn with_brep_faces(
+        mut self,
+        brep_faces: Option<std::sync::Arc<crate::geometry::brep_faces::BrepFaces>>,
+    ) -> Self {
+        self.brep_faces = brep_faces;
+        self
+    }
+
+    /// Attach the modeled threads a STEP scan found (#6374); unstated, the
+    /// model carries no record.
+    #[must_use]
+    pub fn with_threads(
+        mut self,
+        threads: Option<std::sync::Arc<crate::modeled_threads::ThreadRecord>>,
+    ) -> Self {
+        self.threads = threads;
+        self
+    }
 }
 
 impl Command for ImportModel {
@@ -320,7 +311,7 @@ impl Command for ImportModel {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
-        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
+        crate::brep_faces::set_read(world, &entity, self.brep_faces.as_ref());
         crate::modeled_threads::set(world, &entity, self.threads.as_ref());
     }
 
@@ -344,7 +335,7 @@ mod refusal_tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_desktop_refusal_says_a_file_on_disk() {
-        let text = no_converter(Path::new("Bracket.SLDPRT"));
+        let text = preflight::no_converter(Path::new("Bracket.SLDPRT"));
         assert!(text.contains(".sldprt") && text.contains("a file on disk"), "{text}");
         assert!(!text.contains("in the browser"), "{text}");
     }

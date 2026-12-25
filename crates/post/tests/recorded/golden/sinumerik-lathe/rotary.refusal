@@ -1,0 +1,3 @@
+; sinumerik-lathe.cps refused rotary: 2 warning(s), the program is never released
+warning: tool change mode (T direct or M6) is not stated by the machine file or post options
+warning: live tool / C axis / rotary move (A/B/C words) is not supported on this turning post

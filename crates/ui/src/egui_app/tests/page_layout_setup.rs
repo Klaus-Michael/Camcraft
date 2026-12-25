@@ -92,7 +92,7 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
     // ribbon/menu work_kind resolves to Lathe, admitting Turning + Drill and hiding milling.
     assert!(h.query_by_label("Machine mode: Milling").is_some());
     assert!(h.query_by_label("Machine mode: Turning").is_none());
-    let wk = part_in_spindle::work_kind(&h.state().state.world, None);
+    let wk = part_in_spindle::active_work_kind(&h.state().state.world);
     assert_eq!(wk, Kind::Lathe);
     let drill = KindInfo::ALL.iter().find(|k| k.ty == OpType::Drill).expect("drill");
     let contour = KindInfo::ALL.iter().find(|k| k.ty == OpType::Contour).expect("contour");
@@ -100,4 +100,56 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
     assert!(drill.admits(wk));
     assert!(turn.admits(wk));
     assert!(!contour.admits(wk));
+}
+
+fn wcs_evidence(h: &mut Harness<'static, ShellUi>, name: &str) {
+    if let Some(dir) = std::env::var_os("CAMCRAFT_6645_EVIDENCE_DIR") {
+        let _gpu = crate::headless_gpu::gpu_guard();
+        let _ = std::fs::create_dir_all(&dir);
+        let path = std::path::PathBuf::from(dir).join(format!("{name}.png"));
+        h.render().expect("render WCS shell").save(path).expect("save WCS evidence");
+    }
+}
+
+/// #6645: on the WCS page inside the full shell, "Probe work offset" sits
+/// under Work offset, toggles a leading ProbeWCS1 operation in Setup1, and
+/// undoes cleanly (optional PNG renders via `CAMCRAFT_6645_EVIDENCE_DIR`).
+#[test]
+fn layout_page_wcs_probe_work_offset() {
+    use camcraft_app::commands::SetSetupProbeWorkOffset;
+    use camcraft_app::operation::Section;
+    use crate::ribbon_tabs::WorkTab;
+
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1366.0, 860.0))
+        .build_ui_state(frame, ShellUi::seeded());
+    rack(&mut h.state_mut().state, &["PRB-0400"]);
+    h.state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.run_steps(2);
+    panes::select_tab(&mut h.state_mut().state, WorkTab::Ops(Section::Probing));
+    crate::actions::target(&mut h.state_mut().state, UiTarget::Wcs);
+    h.run_steps(4);
+
+    assert!(h.query_by_label("Probe work offset").is_some());
+    assert!(!SetSetupProbeWorkOffset::is_enabled(&h.state().state.world, Some("Setup1")));
+    h.get_by_label("Probe work offset").scroll_to_me();
+    h.run_steps(3);
+    wcs_evidence(&mut h, "after-unchecked");
+
+    h.get_by_label("Probe work offset").click();
+    h.run_steps(4);
+    assert!(SetSetupProbeWorkOffset::is_enabled(&h.state().state.world, Some("Setup1")));
+    let names: Vec<String> = camcraft_app::setup::operation_order(&h.state().state.world)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(names.first().map(String::as_str), Some("ProbeWCS1"), "{names:?}");
+    wcs_evidence(&mut h, "after-checked");
+
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(3);
+    assert!(!SetSetupProbeWorkOffset::is_enabled(&h.state().state.world, Some("Setup1")));
 }

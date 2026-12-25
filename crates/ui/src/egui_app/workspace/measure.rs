@@ -9,8 +9,19 @@ use solidcraft_ui_kit::panel_runtime::{HostSection, egui_rect};
 use super::engine::{self, Engine};
 use super::{places, PaneRect, Workspace};
 use crate::egui_app::shell::Tab;
+use crate::state::PanelsOpen;
 
 impl Workspace {
+    /// The closable panels' presence, for the View door's checkmarks.
+    pub(crate) fn panels_open(&self) -> PanelsOpen {
+        PanelsOpen {
+            browser: self.is_open(&Tab::Browser),
+            properties: self.is_open(&Tab::Properties),
+            ai_chat: self.is_open(&Tab::AiChat),
+            operation_graph: self.is_open(&Tab::OperationGraph),
+        }
+    }
+
     /// The cards of the last frame, then the view.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn rects(&self) -> Vec<PaneRect> {

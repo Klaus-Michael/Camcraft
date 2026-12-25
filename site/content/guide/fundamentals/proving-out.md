@@ -64,6 +64,14 @@ cannot see a clamp you forgot to enter or a wrong tool length.
   instead, without this rest warning. (3D Finish takes a flat end mill or
   bull-nose in its Waterline pattern only; the other milling Envelope
   operations still require ball-nose tools.)
+- **Stock a ball cannot reach.** On an upright ball pass, stock hidden under
+  the part's own material - a closed cross bore, an undercut - that no
+  top-down pose of the ball can touch without cutting the part above it is
+  named with its depth and place (MCP kind `beyond_reach`) and does not hold
+  the post: another setup or an undercut cutter must cut it. On a tilted
+  pass that stock stays the pass's remaining stock and holds the post; on a
+  necked ball the reach ends at the neck, so stock under a roof the neck
+  could pass under holds the post too.
 - **Setup sheets** list each setup's tools in change order, with estimated
   time, for the operator.
 
@@ -78,6 +86,11 @@ These points describe what the stock simulation does in this release:
   line under the simulation transport says: "The stock is hidden, so the
   material removal is not shown. Show the Stock row in the Browser to see
   it."
+- When the program has more than one setup, the simulation shows the uncut
+  stock. This is for display only. The playback card says "Uncut stock
+  shown (display only)", and the line above the view names the stock that
+  the operations use, for example "the operations of Setup2 use what
+  Setup1 leaves behind". The settings page of such a setup says it too.
 - The field engine cuts long passes and deep plunges of a wide tool in
   pieces. A short move of a wide tool also cuts. Before, the field engine
   refused moves that the column engine cut.

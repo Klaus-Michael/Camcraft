@@ -101,7 +101,7 @@ fn post_clean(world: &World, opts: Value) -> String {
     let warns: Vec<String> = records
         .iter()
         .filter_map(|r| match r {
-            cnc::Record::Warn { text } => Some(text.clone()),
+            cnc::Record::Warn { text, .. } => Some(text.clone()),
             _ => None,
         })
         .collect();
@@ -220,7 +220,7 @@ fn dry_run_axial_drill_peck_drill_and_tap() {
         plunge_feed: 80.0,
         holes: vec![drill_hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     });
     create_op(&world, &mut history, "D2_PECK", "DR-0520", OpParams::Drill {
         break_through: None,
@@ -236,7 +236,7 @@ fn dry_run_axial_drill_peck_drill_and_tap() {
         plunge_feed: 80.0,
         holes: vec![drill_hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     });
     create_op(&world, &mut history, "D3_TAP", "TAP-M6", OpParams::Drill {
         break_through: None,
@@ -252,7 +252,7 @@ fn dry_run_axial_drill_peck_drill_and_tap() {
         plunge_feed: 500.0,
         holes: vec![tap_hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     });
     // #6125: the tap pairs the two drills of its hole, which moves their stamps; generate them
     // again on the paired reading before the post.
@@ -299,6 +299,7 @@ fn dry_run_thread_g32_and_one_block_g76() {
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     });
 

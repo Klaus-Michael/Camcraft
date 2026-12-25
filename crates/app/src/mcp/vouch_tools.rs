@@ -24,14 +24,15 @@ fn vouch(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
     let by = req_str(a, "by")?;
     // Every refusal is at construction, so none reaches the history.
-    let cmd = VouchModelFidelity::new(&env.world, name, by).map_err(cmd_err)?;
+    let cmd = VouchModelFidelity::new(env.session.world(), name, by).map_err(cmd_err)?;
     let out = json!({
         "model": name,
         "by": cmd.by(),
         "stock_copies": cmd.copies(),
         "summary": cmd.label(),
     });
-    cmd.run(&mut env.history, &env.world);
+    let (world, history) = env.session.parts();
+    cmd.run(history, world);
     Ok(out)
 }
 

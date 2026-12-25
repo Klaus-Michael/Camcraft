@@ -74,8 +74,7 @@ fn one_per_quad() -> Vec<u32> {
 /// Land `mesh` as model `name` through the import command, with `record`
 /// as a `.sc` import carries it (`ImportModel::apply` sets it).
 fn land(world: &World, history: &mut History, name: &str, mesh: Mesh, record: Option<SourceFaces>) {
-    let mut cmd = ImportModel::from_mesh(name, mesh);
-    cmd.source_faces = record.map(Arc::new);
+    let cmd = ImportModel::from_mesh(name, mesh).with_source_faces(record.map(Arc::new));
     history.execute(world, cmd);
 }
 

@@ -1,0 +1,199 @@
+{
+  "control": "brother-tc32b",
+  "rule": [
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "G12/G13 needs the word D (verified ncfacts claim, brother-tc32b p.48).",
+      "id": "BROTHER-TC32B-01",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 48
+      },
+      "triggers": [
+        "G12",
+        "G13"
+      ],
+      "why": "Omitting the D word in G12 or G13 triggers an alarm."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G68 needs the word R (verified ncfacts claim, brother-tc32b p.67).",
+      "id": "BROTHER-TC32B-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 67
+      },
+      "triggers": [
+        "G68"
+      ],
+      "why": "Omitting the rotation angle R triggers an alarm."
+    },
+    {
+      "any_of": [
+        "I",
+        "J"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc32b p.125): G77 requires_word: I or J; G78 requires_word: I or J.",
+      "id": "BROTHER-TC32B-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 125
+      },
+      "triggers": [
+        "G77",
+        "G78"
+      ],
+      "why": "A thread cutting cycle takes the pitch from I or the thread count from J; one of the two must be commanded."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K",
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc32b p.155): G36 requires_word: I, J, K, P.",
+      "id": "BROTHER-TC32B-04",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 155
+      },
+      "triggers": [
+        "G36"
+      ],
+      "why": "Inferred: the claim says I, J, K and P are each required in G36, and the check fires only when the block has none of the four words."
+    },
+    {
+      "any_of": [
+        "I",
+        "J"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc32b p.155): G38 requires_word: I, J.",
+      "id": "BROTHER-TC32B-05",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 155
+      },
+      "triggers": [
+        "G38"
+      ],
+      "why": "Inferred: the claim says the table requires I and J in G38 (K defaults to 1), and the check fires only when the block has neither word."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K",
+        "P",
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc32b p.155): G39 requires_word: I, J, K, P, Q.",
+      "id": "BROTHER-TC32B-06",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 155
+      },
+      "triggers": [
+        "G39"
+      ],
+      "why": "Inferred: the claim says I, J, K, P and Q are each required in G39, and the check fires only when the block has none of the five words."
+    },
+    {
+      "codes": [
+        "G36",
+        "G37",
+        "G38",
+        "G39"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc32b p.39): G02 conflicts_with: G36, G37, G38, G39.",
+      "id": "BROTHER-TC32B-07",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 39
+      },
+      "state": "arc_motion",
+      "why": "The coordinate calculation codes G36 to G39 cannot be commanded in circular interpolation mode."
+    },
+    {
+      "codes": [
+        "G102",
+        "G103",
+        "G202",
+        "G203"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc32b p.35): G102 conflicts_with: G41, G42, G68, G168; G103 conflicts_with: G41, G42, G68, G168; G202 conflicts_with: G41, G42, G68, G168; G203 conflicts_with: G41, G42, G68, G168.",
+      "id": "BROTHER-TC32B-08",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 35
+      },
+      "state": "cutter_comp",
+      "why": "Cutter radius compensation G41 or G42 with these interpolation codes raises an error and stops the machine; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G40"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc32b p.94): G40 same_block: cancel move must use G00 or G01.",
+      "id": "BROTHER-TC32B-09",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 94
+      },
+      "state": "arc_motion",
+      "why": "The compensation cancel move must be G00 or G01; an arc on the cancel block raises an alarm."
+    },
+    {
+      "codes": [
+        "G65"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc32b p.80): G65 conflicts_with: all modal and one-shot G codes in same block.",
+      "id": "BROTHER-TC32B-10",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 80
+      },
+      "why": "A macro call G65 must be alone in its block; no other G code may share it."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc32b p.38): G02 same_block: R and I/J/K cannot be commanded simultaneously.",
+      "first": [
+        "R"
+      ],
+      "id": "BROTHER-TC32B-11",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "source": {
+        "doc": "Brother TC-32B NC manual",
+        "page": 38
+      },
+      "triggers": [
+        "G02"
+      ],
+      "when": "motion",
+      "why": "An arc is given either by its radius R or by its centre offsets I, J and K, not both; commanding both alarms."
+    }
+  ],
+  "title": "Brother TC-32B machining centre control (generated from ncfacts)"
+}

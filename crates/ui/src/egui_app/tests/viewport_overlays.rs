@@ -16,6 +16,10 @@ use super::structural::painted;
 use super::*;
 use crate::egui_app::{heights_key, move_key, viewport_bar, viewport_hint, viewport_layout};
 
+mod height_cylinders;
+mod preparing_model;
+mod stock_on_model;
+
 /// The coarse layout of the overlays in the live shell: the pill and the
 /// hint line in the viewport, the hint line under the pill, neither on the
 /// view cube; the key card (when drawn) clear of the cube and the pill.
@@ -131,3 +135,6 @@ fn the_move_key_draws_in_the_shell_when_paths_show_and_no_operation_is_open() {
         "the card paints its capital title"
     );
 }
+
+// #6367: the picked face on the heights key, at each view width.
+mod picked_face_key;

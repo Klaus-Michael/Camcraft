@@ -5,6 +5,8 @@
 
 use super::*;
 
+mod default_machine;
+
 /// The blank window (no seed): the shape a new document opens in.
 fn blank_harness() -> Harness<'static, ShellUi> {
     Harness::builder()

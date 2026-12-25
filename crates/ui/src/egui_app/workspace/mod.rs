@@ -14,9 +14,13 @@
 //! layout check (2026-12-02, section 6) and the public API of the
 //! SolidCraft UI kit and panel-layout crates; no HSMWorks material involved.
 
+mod below_view;
 mod cards;
 mod convert;
 mod engine;
+mod fonts;
+// #853 Part 2: bundled CJK face on the SolidCraft UI kit.
+pub(crate) mod cjk_fonts;
 pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
 mod fold_header;
@@ -26,6 +30,8 @@ pub(crate) mod issues_tip;
 mod measure;
 mod places;
 mod setups;
+pub(crate) use setups::keep_at_close;
+mod view_min;
 #[cfg(test)]
 mod convert_tests;
 #[cfg(test)]
@@ -35,6 +41,8 @@ pub(crate) use test_hooks::{old_setup, Chrome, PaneSnapshot, Side};
 
 #[cfg(test)]
 pub(crate) use cards::CARD_GAP;
+#[cfg(test)]
+pub(crate) use view_min::{VIEW_MIN_HEIGHT, VIEW_MIN_WIDTH};
 pub(crate) use fold::PaneFold;
 pub(crate) use cards::shadow as card_shadow;
 #[cfg(test)]
@@ -43,7 +51,7 @@ pub(crate) use places::closeable;
 use egui::Rect;
 use solidcraft_panel_layout::Layout;
 
-use crate::state::{LayoutRequest, PanelsOpen, State};
+use crate::state::{LayoutRequest, State};
 
 use super::shell::Tab;
 use super::theme::Tokens;
@@ -102,6 +110,8 @@ pub(crate) struct Workspace {
     on_simulate: bool,
     /// The Issues pill's kit state (#5953): view state, never saved.
     issues_pill: solidcraft_ui_kit::StatusPresentation,
+    /// The card below the view (#7534): frame memory, never saved.
+    zone: below_view::BelowView,
 }
 
 impl Workspace {
@@ -123,6 +133,7 @@ impl Workspace {
             refusal,
             on_simulate: false,
             issues_pill: Default::default(),
+            zone: Default::default(),
         }
     }
 
@@ -163,6 +174,7 @@ impl Workspace {
     /// the fold law reads them from the collapsed cards.
     fn replace(&mut self, layout: Layout) -> Result<(), String> {
         self.folds.clear();
+        self.zone.forget();
         match self.engine.as_mut() {
             Some(e) => e.replace(layout),
             None => {
@@ -175,6 +187,7 @@ impl Workspace {
     /// The default layout back, every card unfolded.
     fn reset(&mut self) {
         self.folds.clear();
+        self.zone.forget();
         let result = places::default_layout().and_then(|l| match self.engine.as_mut() {
             Some(e) => e.replace(l),
             None => Err(String::from("no panel engine")),
@@ -196,16 +209,6 @@ impl Workspace {
     /// card, and that card not folded.
     pub(crate) fn is_shown(&self, tab: &Tab) -> bool {
         matches!(tab, Tab::Viewport) || self.layout().is_some_and(|l| places::is_shown(l, tab))
-    }
-
-    /// The closable panels' presence, for the View door's checkmarks.
-    pub(crate) fn panels_open(&self) -> PanelsOpen {
-        PanelsOpen {
-            browser: self.is_open(&Tab::Browser),
-            properties: self.is_open(&Tab::Properties),
-            machines: self.is_open(&Tab::Machines),
-            ai_chat: self.is_open(&Tab::AiChat),
-        }
     }
 
     /// Carry out one View-door ask: show, toggle or reset.
@@ -266,6 +269,11 @@ impl Workspace {
         if let Some(name) = state.issues_view.reveal.take() {
             self.unfold(&Tab::Issues);
             state.issues_view.arrive(name);
+        }
+        // #7534: the Operation graph panel is not built while its setting
+        // is off: a saved panel setup or a stale ask cannot keep it open.
+        if !state.debug_op_graph && self.is_open(&Tab::OperationGraph) {
+            self.close(&Tab::OperationGraph);
         }
         state.panels_open = self.panels_open();
         // #2262: the card's own close takes the panel away too, so the
@@ -366,7 +374,7 @@ impl Workspace {
             body.draw(ui, &Tab::Viewport);
             return;
         };
-        let (room, painted) = cards::show(ui, engine, pal, body);
+        let (room, painted) = cards::show(ui, engine, pal, body, &mut self.zone);
         self.view = room;
         self.note(painted);
     }

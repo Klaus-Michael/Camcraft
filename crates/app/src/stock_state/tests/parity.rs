@@ -33,7 +33,21 @@ fn assert_bore_batch(cutting: bool) {
     let world = blank();
     add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS, vec![pass(-1.0, 1.0)]);
     let bore = if cutting { vec![pass(1.0, 2.0)] } else { Vec::new() };
-    add_op(&world, 1, ToolKind::Bore, TOOL_RADIUS, bore);
+    // A boring bar rides its nose centre only in a turning operation (#7452): an axial cycle has no nose.
+    // A facing is the one turning pass that the column grid reads.
+    let e = add_op(&world, 1, ToolKind::Bore, TOOL_RADIUS, bore);
+    let mut op = crate::model::operation_of(&world, &e).expect("the bore operation");
+    op.params = crate::operation::OpParams::Facing {
+        tolerance: 0.05,
+        clearance_z: crate::operation::Height::fixed(5.0),
+        top_z: crate::operation::Height::fixed(3.0),
+        bottom_z: crate::operation::Height::fixed(0.0),
+        stepdown: 0.5,
+        feed: 120.0,
+        plunge_feed: 80.0,
+        picks: Default::default(),
+    };
+    e.entity_view(&world).set(op);
     add_op(&world, 2, ToolKind::EndMill, TOOL_RADIUS, vec![pass(0.0, 1.5)]);
     add_op(&world, 3, ToolKind::EndMill, TOOL_RADIUS, vec![]);
     let name = op_name(3);
@@ -136,4 +150,23 @@ fn stock_chain_box_strip_tolerance_pins_span_and_gap() {
             assert_eq!(stock_sim::sure_box_top(&[op], bounds(-TOL, tangent), 3.0), proved.then_some(1.0));
         }
     }
+}
+
+#[test]
+fn a_same_setup_rest_mask_keeps_no_cut_records() {
+    stock_sim::with_carry_engine(Backend::Column, || {
+        let world = blank();
+        add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS, vec![pass(-1.0, 0.5), pass(0.0, 0.5)]);
+        add_op(&world, 1, ToolKind::EndMill, TOOL_RADIUS, vec![]);
+        let name = op_name(1);
+        let mask = prior_state(&world, &name, None, TOOL_RADIUS).unwrap().grid.expect("a cutting op ahead gives a mask");
+        // #8212: the mask is a same-setup prior. Its tiles carry the
+        // result of each cut ahead; the receipts of those cuts have no
+        // reader and are dropped. The batch reading of the same world
+        // keeps them, so its charge is strictly the larger. The two
+        // passes are not a box strip, so no box cap strips either grid.
+        let (batched, _) = batch(&world, &name, TOOL_RADIUS, false);
+        assert!(mask.prior_cache_bytes() < batched.prior_cache_bytes(),
+            "the rest mask kept cut records");
+    });
 }

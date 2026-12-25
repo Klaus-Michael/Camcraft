@@ -5,13 +5,19 @@
 //! Clean-Room Protocol); this Rust is ours, and so is the intermediate
 //! it reads. The control dialect lives in the script, never here.
 
-use super::cnc::{self, Record};
+use super::cnc::Record;
 use super::js::{is_false, is_true, ProgramId, Script};
 use super::machine;
 use super::PostError;
 use crate::cl::MoveKind;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+
+// #5859: the output type, and each warning's data next to its text.
+mod output;
+pub use output::{extension_from, format_script_text, sanitize_script_text, PostOutput, SCRIPT_MESSAGE_PREFIX};
+pub mod warn_info;
+pub use warn_info::{PostWarning, Stream, WarnInfo};
 
 /// One program line, and which stream record wrote it (None for lines
 /// outside any record - the header block a post emits in `onOpen`).
@@ -34,30 +40,6 @@ pub struct TraceBlock {
     pub last: usize,
 }
 
-/// The finished program plus the evidence a reviewer needs.
-#[derive(Clone, Debug)]
-pub struct PostOutput {
-    /// The G-code, one line per entry, each ended by the script's
-    /// `lineEnding` (`\n`, or `\r\n` for `"crlf"`, #1882).
-    pub program: String,
-    /// Program line -> stream record, the viewer's sync map (the
-    /// record's index doubles as the move index for motion records).
-    pub line_map: Vec<LineInfo>,
-    /// Block-by-block trace: every record that wrote lines (and every
-    /// motion record `onCommand` swallowed, which writes none - loss
-    /// stays visible, never silent). Records that legitimately emit
-    /// nothing (a `PARAM` a post only stores) are absent, so the
-    /// trace reads as program, not as the stream echoed back.
-    pub blocks: Vec<TraceBlock>,
-    /// `WARN` records plus every `message()` the script logged - the
-    /// validation gate's counted warnings, in file order.
-    pub warnings: Vec<String>,
-    /// Records the script swallowed by returning false from
-    /// `onCommand` (a post filtering coolant-only records is legal;
-    /// silent loss is not - so it is counted).
-    pub swallowed: usize,
-}
-
 /// Post a stream text with one script. The machine value is the raw
 /// `.mch` JSON (flattened here); pass `Value::Null` for none.
 pub fn run(cps: &str, mch: &Value, stream: &str) -> Result<PostOutput, PostError> {
@@ -67,8 +49,7 @@ pub fn run(cps: &str, mch: &Value, stream: &str) -> Result<PostOutput, PostError
 /// The file extension the script's manifest states (`extension`), or
 /// `nc` when it states none - what a program written by it is named.
 pub fn extension_of(cps: &str) -> Result<String, PostError> {
-    let mut s = Script::load(cps)?;
-    Ok(s.string_global("extension")?.filter(|e| !e.is_empty()).unwrap_or_else(|| "nc".to_owned()))
+    extension_from(&mut Script::load(cps)?)
 }
 
 /// [`run`] as program number `program` (#111): one file per operation
@@ -102,24 +83,25 @@ pub fn run_numbered_with(
 /// The whole seam with the document's program identity (#258): the
 /// number, whether it was stated, and the program comment - what the
 /// script reads as its `program` global.
-pub fn run_program_with(
+pub fn run_program_with<'a>(
     cps: &str,
     mch: &Value,
-    stream: &str,
+    stream: impl Into<Stream<'a>>,
     options: &Value,
     id: &ProgramId,
 ) -> Result<PostOutput, PostError> {
     // The transforms and callbacks must see the same checked machine as the CLI.
     let input = super::machine_installation::checked_input(mch).map_err(PostError::Refused)?;
     let mch = input.as_ref();
-    let records = super::normalize_program_order(cnc::parse(stream)?);
+    let records = super::normalize_program_order(stream.into().records()?);
+    let notices = super::example_condition::notices(&records, mch); // #3596
     // #5614: a tool above the machine's tool table, for every post, before the script loads.
     super::tool_number::machine_refusal(&records, mch)?;
     let operation = records.iter().find_map(|record| match record {
         Record::Param { name, value } if name == "OperationName" => value.as_str(),
         _ => None,
     }).unwrap_or("unnamed operation");
-    let mut s = Script::load_for_program(cps, records.len(), operation)?;
+    let mut s = Script::load_for_program(cps, records.len(), operation)?.watched(); // #7054: a stop ends it
     let fail_on_warning = is_true(&s.eval_src("typeof failOnWarning !== 'undefined' && failOnWarning === true")?);
     let mut tool_macros = super::tool_change::Macros::read(&mut s)?;
     let manual_load_voiced = super::manual_load::voiced(&mut s)?;
@@ -160,13 +142,13 @@ pub fn run_program_with(
     let stream_record = |i: usize| came.get(i).copied().unwrap_or(i); // the pass drops, splits, adds: name the STREAM record
     // #3477: a section that opens upright after a tilted section, on a
     // script that does not declare the return - refused by name below.
-    let upright = super::upright_after_tilt::refusal(&mut s, &records)?;
+    let upright = super::upright_after_tilt::refusal(&mut s, mch, &records)?;
     // #3592: a setup's trunnion pivot or work datum on a script that does
     // not read it would post on the machine file's datum - refused by name.
     let mount = super::trunnion_mount::refusal(&mut s, mch, &records)?;
     s.set_machine(&machine::flatten(mch))?;
     // #1882: the cut XY box, published before `onOpen`.
-    s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)))?;
+    s.eval_src(&format!("programBounds = {}; var programTurnsInCut = {};", super::program_bounds::bounds(&records)?, super::program_bounds::turns_in_cut(&records)))?; // #8076
     // #542: whether the manifest's `serves` (#1266) names a sinker EDM -
     // the one script that may voice a sinker section (below).
     let serves_sinker = s
@@ -196,6 +178,7 @@ pub fn run_program_with(
     let head = s.out_len()?;
 
     let mut warnings = Vec::new();
+    let mut found = warn_info::Found::default();
     let mut base: BTreeMap<String, Value> = BTreeMap::new();
     let mut pos = (0.0f64, 0.0f64, 0.0f64);
     // #4680: `pos` falls back to nominal points; this tracks what is known.
@@ -213,10 +196,11 @@ pub fn run_program_with(
     let mut torch = super::cnc_torch::TorchLaw::default();
     // #1882: the waterjet header in force and the open contour.
     let mut jet = super::cnc_jet::JetLaw::default();
+    let mut taper = super::cnc_thread::TaperLaw::default(); // #5565: PARAM or THREAD TAPER
 
     let mut written = super::repeat_move::Written::new(super::units::asks_inch(options)?);
     for (i, r) in records.iter().enumerate() {
-        let before = s.out_len()?;
+        let before = s.at_record(i, records.len())?;
         let mut swallow = false;
         if !matches!(r, Record::Move(_)) {
             written.clear(); // #3454
@@ -243,9 +227,9 @@ pub fn run_program_with(
                 base.insert(name.clone(), value.clone());
                 known.param(name, value.as_f64());
                 match name.as_str() {
-                    "StartX" => pos.0 = value.as_f64().unwrap_or(0.0),
-                    "StartY" => pos.1 = value.as_f64().unwrap_or(0.0),
-                    "StartZ" => pos.2 = value.as_f64().unwrap_or(0.0),
+                    "StartX" => pos.0 = super::wcs_rotate::read_finite(value, "StartX")?,
+                    "StartY" => pos.1 = super::wcs_rotate::read_finite(value, "StartY")?,
+                    "StartZ" => pos.2 = super::wcs_rotate::read_finite(value, "StartZ")?,
                     _ => {}
                 }
                 // Publish the running param set so `onParameter` (and
@@ -286,6 +270,7 @@ pub fn run_program_with(
                         super::AfterOperation::describe_word(value.as_str().unwrap_or(""))
                     ));
                 }
+                if name == "Pallet" && let Some(w) = super::pallet::check(&mut s, &base, value)? { warnings.push(w); }
                 // A C-axis live-tool section (issue #33) posted through a
                 // script that cannot voice it would come out as XYZ for
                 // a tool that is not there: refused by name.
@@ -327,10 +312,7 @@ pub fn run_program_with(
                 if name == super::manual_load::PARAM && !manual_load_voiced {
                     warnings.push(super::manual_load::unvoiced(&base));
                 }
-                if name == "ChipBreakDips" && !s.voices_continuous_threading() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    warnings.push(super::cnc_thread::dips_unvoiced(op));
-                }
+                taper.param(name, &mut s, &base, &mut warnings); // #419 chip-break dips, #5565 a taper
                 // A left-hand-cut mill (#988) through a script that
                 // cannot start M04 would turn the cutter backwards.
                 if name == "MillSpindle" && value.as_str() == Some("reverse") && !s.voices_mill_spindle_reverse() {
@@ -351,8 +333,8 @@ pub fn run_program_with(
                     s.call("onSpindleSpeed", "")?;
                 }
             }
-            Record::Warn { text } => {
-                warnings.push(text.clone());
+            Record::Warn { text, info } => {
+                found.push(&mut warnings, text, info.as_ref());
                 // The comment contract (M3.3 A): a warning is also
                 // commentary the script may want to voice. The
                 // PRELUDE's `onComment` default echoes it verbatim -
@@ -413,6 +395,14 @@ pub fn run_program_with(
                     s.call("onMark", "")?;
                 }
             }
+            Record::TorchDwell(secs) => {
+                // #5053: the lit torch stands still where the last move ended.
+                if torch.dwell(*secs, &s, &base, &mut warnings) {
+                    s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
+                    s.set_current(pos.0, pos.1, pos.2)?;
+                    s.call("onTorchDwell", &json!(secs).to_string())?;
+                }
+            }
             Record::Signal(g) => {
                 // #4583: a THC lock or a named signal inside a lit span.
                 if torch.signal(g, &s, &base, &mut warnings) {
@@ -448,6 +438,7 @@ pub fn run_program_with(
                         swallowed += 1;
                         swallow = true;
                         written.clear();
+                        warnings.push(super::swallow::move_warning(cmd.as_str().unwrap_or("motion")));
                         break;
                     }
                     let hook = if piece.center.is_some() {
@@ -467,8 +458,7 @@ pub fn run_program_with(
                     }
                     at = (piece.x, piece.y, piece.z);
                 }
-                pos = (m.x, m.y, m.z);
-                known.reach([m.x, m.y, m.z]);
+                if !swallow { pos = (m.x, m.y, m.z); known.reach([m.x, m.y, m.z]); }
             }
             Record::Waterjet(w) => {
                 jet.header(&s, &base, &mut warnings);
@@ -483,15 +473,15 @@ pub fn run_program_with(
                 }
             }
             Record::Cycle(c) => {
+                let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                 if c.kind == crate::cl::CycleKind::FloatingTap && !s.voices_floating_tapping() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     warnings.push(format!("operation {op}: floating-holder tapping is not supported by this post (floatingTapping is not declared)"));
                 }
+                warnings.extend(super::tap_chip_break::refusal(&mut s, c, op)); // #3482: a tap with a peck backs out inside its thread
                 let mut props = c.props();
                 if c.kind == crate::cl::CycleKind::FineBore {
                     // #1445: refused for a script without `fineBoring`;
                     // the shift is read from the chain itself.
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     super::fine_bore::voice(s.voices_fine_boring(), c, &records[i + 1..], op, &mut props, &mut warnings);
                 }
                 super::fine_bore::chain_props(c, &records[i + 1..], &mut props); // ChainFeedRate, ChainBottomZ, HopZ (#6547)
@@ -500,6 +490,7 @@ pub fn run_program_with(
                 if is_false(&s.call("onCommand", &json!("Drilling").to_string())?) {
                     swallowed += 1;
                     swallow = true;
+                    warnings.push(super::swallow::cycle_warning());
                 } else {
                     s.call("onCycle", "")?;
                     s.call("onCyclePoint", "")?;
@@ -508,8 +499,7 @@ pub fn run_program_with(
                     }
                     s.call("onCycleEnd", "")?;
                 }
-                // The canned cycle retracts to its R plane; the chain
-                // continues from there.
+                // Expanded moves start at (X, Y, R) even if the cycle was swallowed (#7820).
                 pos = (c.x, c.y, c.r_z);
                 known.reach([c.x, c.y, c.r_z]);
             }
@@ -650,6 +640,7 @@ pub fn run_program_with(
                 // without the hooks posts the explicit passes that
                 // follow, exactly as before the record existed.
                 match t {
+                    Some(t) if taper.refuses(t, &mut s, &base, &mut warnings) => {}
                     Some(t) => {
                         s.set_properties(&merged(&base, &t.props(), pos))?;
                         s.set_current(pos.0, pos.1, pos.2)?;
@@ -702,26 +693,14 @@ pub fn run_program_with(
         blocks.push(TraceBlock { record: None, label: "end".into(), first: before, last: after });
     }
 
-    let eol = super::line_ending::read(&mut s)?;
-    let (out, msgs) = s.drain()?;
-    warnings.extend(msgs);
-    warnings.extend(upright);
-    warnings.extend(mount);
-    if fail_on_warning && !warnings.is_empty() {
-        return Err(PostError::Refused(warnings.join("; ")));
-    }
-    let mut program = String::new();
-    for l in &out {
-        program.push_str(l);
-        program.push_str(eol);
-    }
-    Ok(PostOutput {
-        program,
-        line_map,
-        blocks,
+    output::finish_output(
+        s,
         warnings,
-        swallowed,
-    })
+        upright,
+        mount,
+        fail_on_warning,
+        output::FinishTrace { line_map, blocks, notices, swallowed, found },
+    )
 }
 
 /// Params + this record's properties + the live position keys.

@@ -55,7 +55,7 @@ fn pick(z: f64, x: f64) -> PathPick {
 }
 
 fn picks(start: Option<PathPick>, exit: Option<PathPick>) -> PathPicks {
-    PathPicks { start: start.into_iter().collect(), exit: exit.into_iter().collect() }
+    PathPicks { start: start.into_iter().collect(), exit: exit.into_iter().collect(), tabs: Vec::new() }
 }
 
 fn zx(f: &Frame, q: Point3) -> (f64, f64) {

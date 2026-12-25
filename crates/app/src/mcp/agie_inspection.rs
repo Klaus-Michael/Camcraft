@@ -55,7 +55,7 @@ fn create(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let start = super::setup_tools::opt_nums::<2>(args, "start")?
         .ok_or("state the 3 mm hole centre in world XY")?;
     let cmd = crate::commands::CreateOperation::agie_inspection(
-        &env.world,
+        env.session.world(),
         name,
         req_str(args, "tool")?,
         req_str(args, "drawing")?,
@@ -63,7 +63,7 @@ fn create(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
         start,
     )
     .map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(
         json!({"operation":name,"chain":id.to_string(),"purpose":"nominal inspection","working_steps":0}),
     )
@@ -71,7 +71,7 @@ fn create(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
 
 fn export(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let receipt = crate::operation::export_agie_inspection(
-        &env.world,
+        env.session.world(),
         req_str(args, "operation")?,
         Path::new(req_str(args, "directory")?),
     )?;

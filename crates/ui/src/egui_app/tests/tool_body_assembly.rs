@@ -67,7 +67,10 @@ fn editor_attaches_and_removes_modular_lathe_pieces_in_one_undo_step() {
     // Remove piece 1 via the UI Remove button, then undo to restore it.
     let mut remove_btns: Vec<_> = harness.get_all_by_label("Remove").collect();
     assert_eq!(remove_btns.len(), 2);
-    remove_btns.swap_remove(1).click();
+    // #7413: the shape window opens above the Issues pill; its body scrolls.
+    remove_btns.swap_remove(1).scroll_to_me();
+    harness.run();
+    harness.get_all_by_label("Remove").nth(1).expect("the second Remove").click();
     harness.run();
     harness.run();
     assert_eq!(pieces_len(&harness.state().state, INSERT), 1);
@@ -233,7 +236,10 @@ fn editor_unchanged_apply_retains_modular_pieces_and_csys() {
         assert_eq!(applied.facets, original.facets);
         // Separate pieces still support removal, and undo restores their records.
         let mut buttons: Vec<_> = harness.get_all_by_label("Remove").collect();
-        buttons.swap_remove(1).click();
+        // #7413: the shape window opens above the Issues pill; its body scrolls.
+        buttons.swap_remove(1).scroll_to_me();
+        harness.run();
+        harness.get_all_by_label("Remove").nth(1).expect("the second Remove").click();
         harness.run();
         harness.run();
         assert_eq!(pieces_len(&harness.state().state, tool), 1);

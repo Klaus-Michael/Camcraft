@@ -20,7 +20,8 @@ pub fn floor_and_walls(body: &Body) -> Vec<Triangle> {
             return None;
         }
         let (t, f) = (d.top_at(k), body.floor_at(k));
-        (t.is_finite() && f.is_finite() && t > f).then_some((f, t))
+        // A film is no material (`Body::holding_bounds`).
+        (t.is_finite() && f.is_finite() && t - f > Body::FILM).then_some((f, t))
     };
     let mut out = Vec::new();
     for iy in 0..ny {

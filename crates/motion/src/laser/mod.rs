@@ -20,8 +20,9 @@
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
+use crate::sheet::rules::PathRules;
 use crate::sheet::{ContourFinish, Voice};
-use crate::waterjet::{waterjet_profile_on_plate, WaterjetParams};
+use crate::waterjet::{waterjet_profile_on_plate_ruled, WaterjetParams};
 
 pub use crate::waterjet::{AutoTabs, ContourLead, JetTabs, LeadPlan, LeadShape, LeadStyle, OpenSide, TabOverride};
 
@@ -117,8 +118,28 @@ pub fn laser_profile(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &
 /// [`laser_profile`] on a sheet whose outline is known (#5107): an edge
 /// start reads `plate`; `None` with an edge start is refused by name.
 pub fn laser_profile_on_plate(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &LaserParams, plate: Option<&Region>) -> Result<Toolpath, GenError> {
+    laser_profile_on_plate_ruled(loops, chains, part, p, plate, &PathRules::default())
+}
+
+/// [`laser_profile`] under the path rules and action points (#5052):
+/// their feed factors slow the beam; a THC lock, a named signal and any
+/// rule under G41/G42 are refused by name in the laser's voice.
+pub fn laser_profile_ruled(loops: &[Loop], chains: &[Vec<Point2>], part: &Region, p: &LaserParams, rules: &PathRules) -> Result<Toolpath, GenError> {
+    laser_profile_on_plate_ruled(loops, chains, part, p, None, rules)
+}
+
+/// [`laser_profile_on_plate`] under the path rules (#5052, as
+/// [`laser_profile_ruled`]): the generator's own entry.
+pub fn laser_profile_on_plate_ruled(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    part: &Region,
+    p: &LaserParams,
+    plate: Option<&Region>,
+    rules: &PathRules,
+) -> Result<Toolpath, GenError> {
     p.door()?;
-    let mut path = waterjet_profile_on_plate(loops, chains, part, &p.as_sheet(), plate)?;
+    let mut path = waterjet_profile_on_plate_ruled(loops, chains, part, &p.as_sheet(), plate, rules)?;
     path.notes.push(format!(
         "laser: requested power {:.1} % of the source's maximum at {:.0} mm/min",
         p.power, p.feed

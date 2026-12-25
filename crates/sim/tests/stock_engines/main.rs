@@ -24,3 +24,5 @@ mod stock_rotary_flute;
 mod stock_sdf;
 mod stock_sdf_cut;
 mod stock_sim;
+mod stock_taper_tip;
+mod stock_taper_tip_sweeps;

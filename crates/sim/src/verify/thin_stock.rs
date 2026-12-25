@@ -72,6 +72,9 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
         if hit {
             warns.push(if rapid { Warning::RapidInStock { at: i } } else { Warning::CenterCutPlunge { at: i } });
         }
+        if rest.law_failed() {
+            return;
+        }
     }
 }
 

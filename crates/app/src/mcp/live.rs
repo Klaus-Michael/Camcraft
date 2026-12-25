@@ -30,6 +30,7 @@ const LIVE_REFUSED: &[(&str, &str)] = &[
 without the app's unsaved-changes prompt; ask the user to open the file (File > Open)",
     ),
     (super::nc_sim_tools::TOOL.name, super::nc_sim_tools::HEADLESS_ONLY),
+    (super::planner_tools::NAME, super::planner_tools::LIVE_REFUSED),
     // #6880: the same law for the blank - the window's New asks first.
     (
         "new_document",
@@ -55,7 +56,7 @@ pub enum GateKind {
     /// `set_sheet_job`: its allowance is a floor the post holds the program to; `set_part_in_spindle`,
     /// `set_table_station`: they open a mill setup to turning work).
     LimitEdit,
-    /// File writes (`save_project`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`,
+    /// File writes (`save_project`, `export_sim_job`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`,
     /// `convert_tool_step_to_profile` with `dxf_out_path`, and the cut recipe library writes
     /// `save_cut_recipe`, `rename_cut_recipe`, `delete_cut_recipe`).
     FileWrite,
@@ -101,6 +102,7 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "export_tool_library"
         | "export_holders"
         | "export_setup_sheet_pdf"
+        | "export_sim_job"
         | "save_library_component"
         | "delete_library_component"
         | "save_post_script"
@@ -116,6 +118,8 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "set_lathe_tool_body"
         | "attach_tool_body_piece" => Some(GateKind::FilePathAccess),
         "import_dxf_fixture" if has_non_null_arg(args, "path") => Some(GateKind::FilePathAccess),
+        // #7729: the controller's probe log is a file-path read.
+        "import_probe_results" if has_non_null_arg(args, "file") => Some(GateKind::FilePathAccess),
         // #7102: a STEP read with an optional DXF write, and a font file read.
         "convert_tool_step_to_profile" if has_non_null_arg(args, "dxf_out_path") => Some(GateKind::FileWrite),
         "convert_tool_step_to_profile" | "insert_outline_text" => Some(GateKind::FilePathAccess),
@@ -202,24 +206,34 @@ impl LiveGate {
     }
 }
 
-fn refusal_message(tool: &str, kind: GateKind) -> String {
+/// How long a live single-call approval request or grant stays valid.
+pub const APPROVAL_LIFETIME: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Window title of the CamCraft live-approval dialog for `tool`.
+#[must_use]
+pub fn approval_dialog_title(tool: &str) -> String {
+    format!("Approve {tool}?")
+}
+
+fn refusal_reason(kind: GateKind) -> &'static str {
     match kind {
-        GateKind::Posting => format!(
-            "{tool}: explicit user approval is required before posting G-code (auto-approval is forbidden)"
-        ),
-        GateKind::MachineEdit => format!(
-            "{tool}: explicit user approval is required before changing machine configuration (auto-approval is forbidden)"
-        ),
-        GateKind::LimitEdit => format!(
-            "{tool}: explicit user approval is required before changing post or workholding limits"
-        ),
-        GateKind::FileWrite => format!(
-            "{tool}: explicit user approval is required before writing files"
-        ),
-        GateKind::FilePathAccess => format!(
-            "{tool}: explicit user approval is required before accessing file-path arguments"
-        ),
+        GateKind::Posting => "before posting G-code (auto-approval is forbidden)",
+        GateKind::MachineEdit => "before changing machine configuration (auto-approval is forbidden)",
+        GateKind::LimitEdit => "before changing post or workholding limits",
+        GateKind::FileWrite => "before writing files",
+        GateKind::FilePathAccess => "before accessing file-path arguments",
     }
+}
+
+fn refusal_message(tool: &str, kind: GateKind) -> String {
+    let reason = refusal_reason(kind);
+    let dialog = approval_dialog_title(tool);
+    let ttl_secs = APPROVAL_LIFETIME.as_secs();
+    format!(
+        "{tool}: explicit user approval is required {reason}; waiting for approval in the \
+         CamCraft window (\"{dialog}\"). Approve it there, then send the same call again with \
+         the same arguments. The approval covers that one call and expires after {ttl_secs} s."
+    )
 }
 
 /// Caller-supplied live gate, UI selection context and read-only state for
@@ -306,9 +320,16 @@ pub fn answer_live_with(
         bg: None,
         gate: None,
     };
+    let saved = server.env.session.history().saved_point();
     let reply = server.handle_line(line);
-    *history = std::mem::take(&mut server.env.history);
-    LiveAnswer { reply, tool, doc_stamp: server.env.doc_stamp.take() }
+    let (_, lent, path, doc_stamp) = server.env.session.into_parts();
+    *history = lent;
+    // #6881 review: the window keeps its own file. A save to another file is
+    // a copy for the window, so its unsaved changes stay unsaved (#107).
+    if path.as_deref() != doc_path {
+        history.restore_saved_point(saved);
+    }
+    LiveAnswer { reply, tool, doc_stamp }
 }
 
 /// The live refusals that come before any dispatch: a tool the live
@@ -326,14 +347,13 @@ fn refuse_before_dispatch(msg: &Value, name: &str, args: &Value, options: &LiveO
 
 /// The session state of one live call against the caller's document.
 fn live_env(world: &World, history: History, doc_path: Option<&Path>, options: &LiveOptions) -> Env {
+    let session = crate::session::Session::from_parts(world.clone(), history, doc_path.map(Path::to_path_buf), options.doc_stamp.clone());
     Env {
-        world: world.clone(),
-        history,
+        session,
         logs: Vec::new(),
         errors: Vec::new(),
-        doc_path: doc_path.map(Path::to_path_buf),
+        refused: Vec::new(),
         doc_read_only: options.read_only,
-        doc_stamp: options.doc_stamp.clone(),
         posted: None,
         last_value: Value::Null,
         selection: options.selection.clone(),

@@ -25,6 +25,8 @@
 //!   profile's chains. Kinds that cannot yet machine those chains refuse
 //!   generation by name ([`generation_problem`]).
 
+use std::collections::HashMap;
+
 use flecs_ecs::prelude::World;
 
 use crate::operation::{OpParams, Section, SrcRef};
@@ -79,15 +81,43 @@ fn cuts_a_solid(params: &OpParams) -> bool {
     matches!(params.kind().info().section, Section::Mill3D | Section::MultiAxis)
 }
 
+/// Does `name` wear a DXF profile, asked once per name per walk (#7693).
+/// A name lookup is a walk of every named entity, and a pick list is
+/// routinely the whole part: the answer only depends on the name, so the
+/// map answers every repeat and one press pays one lookup per body.
+fn is_profile(world: &World, resolved: &mut HashMap<String, bool>, name: &str) -> bool {
+    if let Some(hit) = resolved.get(name) {
+        return *hit;
+    }
+    let hit = sketch::find(world, name).is_some();
+    resolved.insert(name.to_owned(), hit);
+    hit
+}
+
 /// The profiles a source names: a whole profile, or picks on one.
 #[must_use]
 pub fn source_profiles(world: &World, src: &SrcRef) -> Vec<String> {
-    let names: Vec<&str> = match src {
-        SrcRef::Stock => Vec::new(),
-        SrcRef::Entity(name) => vec![name.as_str()],
-        SrcRef::Selection(items) => items.iter().map(|g| g.entity.as_str()).collect(),
-    };
-    let mut out: Vec<String> = names.into_iter().filter(|n| sketch::find(world, n).is_some()).map(str::to_owned).collect();
+    // One name lookup per distinct entity, not one per pick (#7693): this
+    // predicate is asked several times by one press (the command's sketch
+    // gate, the area gate's sketch question, the chain-row reconcile), so
+    // resolving each pick here cost the same walk again and again.
+    let mut resolved: HashMap<String, bool> = HashMap::new();
+    let mut out: Vec<String> = Vec::new();
+    match src {
+        SrcRef::Stock => {}
+        SrcRef::Entity(name) => {
+            if is_profile(world, &mut resolved, name) {
+                out.push(name.clone());
+            }
+        }
+        SrcRef::Selection(items) => {
+            for g in items {
+                if is_profile(world, &mut resolved, &g.entity) {
+                    out.push(g.entity.clone());
+                }
+            }
+        }
+    }
     out.dedup();
     out
 }
@@ -101,8 +131,12 @@ pub fn source_problem(world: &World, declared: Option<&str>, src: &SrcRef, param
     let profiles = source_profiles(world, src);
     if !profiles.is_empty() {
         if let SrcRef::Selection(items) = src {
+            // The same question the profile list above asked, from the same
+            // map's law: each named entity is resolved once for the walk,
+            // never once per pick (#7693).
+            let mut resolved: HashMap<String, bool> = HashMap::new();
             for g in items {
-                if sketch::find(world, &g.entity).is_none() {
+                if !is_profile(world, &mut resolved, &g.entity) {
                     return Some(format!(
                         "'{}' is a DXF profile and cannot be combined with model features in '{}' in one operation",
                         profiles[0], g.entity

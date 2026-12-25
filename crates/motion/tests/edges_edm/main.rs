@@ -13,6 +13,8 @@ mod chamfer_minimum_radius;
 mod chamfer_open_body;
 mod chamfer_open_lifted;
 mod chamfer_open_refusals;
+mod chamfer_retract_entry;
 mod sinker_outline;
 mod v_carve;
+mod v_carve_stepover;
 mod wire_fans;

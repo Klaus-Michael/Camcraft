@@ -64,7 +64,7 @@ fn dive_at(x: f64, z1: f64, axis: Option<[f64; 3]>) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0,
+        skipped: 0, lost: Vec::new(),
     }
 }
 

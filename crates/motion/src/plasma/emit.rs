@@ -9,7 +9,7 @@
 //! PathPilot G41/G42 entry rule; lead arcs are plain circle geometry.
 //! Our own code.
 
-use crate::cl::{CompSide, CompSpan, ContourRole, Move, MoveKind, PathBuilder, Toolpath, TorchSpan};
+use crate::cl::{CompSide, CompSpan, ContourRole, Move, MoveKind, PathBuilder, Toolpath, TorchDwell, TorchSpan};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -289,6 +289,14 @@ pub(super) fn cut(
             let f = p.feed.map(|f| f * plan.small.unwrap_or(1.0).min(m.feed));
             push_piece(&mut b, m.piece, p.cut_z, f, None);
             laid.push((at, b.moves_len(), m));
+            // #5053: the dwell after the last lit move at the piece's end.
+            if let Some(secs) = m.dwell.filter(|_| b.moves_len() > on) {
+                let at = b.moves_len() - 1;
+                if rec.dwells.last().is_some_and(|d| d.at >= at) {
+                    return Err(invalid(format!("contour C{}: two corner dwells meet at one move - refused", id_of[*k])));
+                }
+                rec.dwells.push(TorchDwell { at, secs });
+            }
         }
         rec.signals.extend(signal_spans(&laid));
         if b.moves_len() == on {

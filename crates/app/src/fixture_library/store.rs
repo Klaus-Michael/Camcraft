@@ -80,7 +80,7 @@ impl fmt::Display for LibraryError {
 /// The library at `path`. A missing file is the empty library (nothing
 /// saved yet); an unreadable or refused one is an error, never "empty".
 pub fn load(path: &Path) -> Result<Vec<FixtureEntry>, LibraryError> {
-    match std::fs::read_to_string(path) {
+    match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES) {
         Ok(text) => parse(&text).map_err(LibraryError::Refused),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(LibraryError::Io(format!("{}: {e}", path.display()))),
@@ -90,10 +90,17 @@ pub fn load(path: &Path) -> Result<Vec<FixtureEntry>, LibraryError> {
 /// Write `entries` to `path` atomically: a temp file in the same folder,
 /// flushed, then renamed over the target. The folder is created when
 /// missing; on any failure the temp file is removed and the target is
-/// as it was.
+/// as it was. A library that [`load`] would refuse for its size is not
+/// written (#8341).
 pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
+    save_within(path, entries, crate::data_dir::MAX_LIBRARY_BYTES)
+}
+
+fn save_within(path: &Path, entries: &[FixtureEntry], max_bytes: u64) -> Result<(), LibraryError> {
     use std::io::Write;
     let text = to_text(entries).map_err(LibraryError::Refused)?;
+    crate::data_dir::check_written_size(path, text.len(), max_bytes)
+        .map_err(|e| LibraryError::Refused(e.to_string()))?;
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
     let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
     std::fs::create_dir_all(dir).map_err(io)?;
@@ -149,4 +156,23 @@ pub fn delete_entry(path: &Path, name: &str) -> Result<(), LibraryError> {
         return Err(LibraryError::NotFound(name.to_owned()));
     }
     save(path, &lib)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{load, save_within};
+
+    /// #8341: a library that would not open again never replaces the old one.
+    #[test]
+    fn a_library_over_the_read_limit_keeps_the_old_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("fixtures.camfixtures");
+        save_within(&path, &[], u64::MAX).expect("the empty library");
+        let old = std::fs::read(&path).expect("old file");
+        let limit = u64::try_from(old.len()).expect("small") - 1;
+        let err = save_within(&path, &[], limit).expect_err("one byte over").to_string();
+        assert!(err.contains("fixtures.camfixtures") && err.contains("byte limit"), "{err}");
+        assert_eq!(std::fs::read(&path).expect("old file"), old);
+        assert_eq!(load(&path), Ok(Vec::new()));
+    }
 }

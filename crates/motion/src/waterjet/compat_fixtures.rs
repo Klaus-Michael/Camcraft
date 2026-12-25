@@ -2,9 +2,10 @@
 //! options that existed before the plan - both lead shapes, G41/G42,
 //! tabs, the tight-hole rule, the finish, open runs, the reversed
 //! direction, arcs as chords and the laser's voice - each fingerprinted
-//! (FNV-1a over the whole `Debug` of the result). The fingerprints were
-//! recorded on the code before #5107; the default plan must reproduce
-//! each byte for byte.
+//! (FNV-1a over the whole `Debug` of the result, each number read to
+//! 1e-9 so that a platform's math library does not move it, #6978). The
+//! fingerprints match the code before #5107; the default plan must
+//! reproduce each.
 //!
 //! Provenance: our own fixtures.
 
@@ -25,6 +26,69 @@ fn circle(cx: f64, cy: f64, r: f64, n: u32) -> Loop {
 /// FNV-1a, 64 bits.
 pub(super) fn fnv(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
+}
+
+/// The fingerprint of a cut (#6978): FNV-1a over its `Debug` text with
+/// each decimal number read to the nearest 1e-9 ([`rounded`]). The full
+/// `f64` digits can differ in the last bit between platform math
+/// libraries (on macOS arm64 against glibc; most likely `hypot`, which a
+/// last-bit change of it on Linux reproduces), which says nothing about
+/// the cut; a change of 1e-9 mm or more still shows. A value whose noise
+/// lands on a rounding edge still flips the stamp: for a value off by one
+/// ulp the chance is ulp(value) / 1e-9, about 2.2e-7 near 1 mm, 1.4e-5
+/// near 100 mm and at most 1.2e-4 below 1024 mm. That keeps the stamp
+/// one hash, as before.
+pub(super) fn stamp(debug: &str) -> u64 {
+    fnv(&rounded(debug))
+}
+
+/// `s` with each decimal number (a token with a point or an exponent, as
+/// `Debug` writes an `f64`) replaced by its value in units of 1e-9,
+/// rounded to the nearest whole unit; a value that rounds to zero reads
+/// `0`, whatever its sign. Words, integers and the rest of the text are
+/// kept as they are. For plate-size values: above about 9e6 mm the
+/// product exceeds 2^53 units and loses its last whole units.
+fn rounded(s: &str) -> String {
+    let b = s.as_bytes();
+    let digit = |j: usize| b.get(j).is_some_and(u8::is_ascii_digit);
+    let skip_digits = |mut j: usize| {
+        while digit(j) {
+            j += 1;
+        }
+        j
+    };
+    let mut out = String::with_capacity(s.len());
+    let (mut kept, mut i) = (0, 0);
+    while i < b.len() {
+        let in_word = i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_' || b[i - 1] == b'.');
+        let neg = b[i] == b'-' && digit(i + 1);
+        if in_word || !(digit(i) || neg) {
+            i += 1;
+            continue;
+        }
+        let mut j = skip_digits(i + usize::from(neg));
+        let mut real = false;
+        if b.get(j) == Some(&b'.') && digit(j + 1) {
+            j = skip_digits(j + 1);
+            real = true;
+        }
+        if b.get(j) == Some(&b'e') {
+            let k = j + 1 + usize::from(b.get(j + 1) == Some(&b'-'));
+            if digit(k) {
+                j = skip_digits(k);
+                real = true;
+            }
+        }
+        if let (true, Ok(v)) = (real, s[i..j].parse::<f64>()) {
+            out.push_str(&s[kept..i]);
+            // Adding 0.0 turns a -0.0 into 0.0.
+            out.push_str(&format!("{:.0}", (v * 1e9).round() + 0.0));
+            kept = j;
+        }
+        i = j;
+    }
+    out.push_str(&s[kept..]);
+    out
 }
 
 /// Each fixture by name, with the `Debug` of its result.
@@ -71,4 +135,37 @@ pub(super) fn laser_cut(base: &crate::laser::LaserParams) -> String {
     let tabs = JetTabs { count: 2, width: 3.0, at: vec![Point2::new(50.0, 0.0), Point2::new(50.0, 60.0)], ..JetTabs::default() };
     let p = crate::laser::LaserParams { tabs: Some(tabs), ..base.clone() };
     format!("{:?}", crate::laser::laser_profile(&plate, &run, &part, &p))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #6978: a platform's math library can differ from glibc in the last
+    /// bit (on macOS arm64 the `auto tabs g41` stamp differs; the probable
+    /// cause is `hypot` in the arc length of the automatic tabs, as a
+    /// last-bit change of it on Linux gives the same change). The stamp
+    /// reads each number to 1e-9, so a last-bit change leaves it, and a
+    /// change of a micrometre does not.
+    #[test]
+    fn a_last_bit_change_keeps_the_stamp_and_a_micrometre_does_not() {
+        // The points of the fixtures' Ø30 hole, one coordinate nudged.
+        let nudged = |f: fn(f64) -> f64| {
+            let mut p = circle(30.0, 30.0, 15.0, 96).points().to_vec();
+            p[12].x = f(p[12].x);
+            format!("{p:?}")
+        };
+        let text = nudged(|x| x);
+        let ulp = nudged(|x| f64::from_bits(x.to_bits() + 1));
+        assert_ne!(fnv(&text), fnv(&ulp), "the one-bit nudge reaches the text");
+        assert_eq!(stamp(&text), stamp(&ulp), "a last-bit change of one coordinate keeps the stamp");
+        assert_ne!(stamp(&text), stamp(&nudged(|x| x + 1e-6)), "a micrometre changes the stamp");
+        // Noise around zero reads zero, whatever its sign.
+        assert_eq!(stamp("Point3 { x: 0.0, y: 2.5 }"), stamp("Point3 { x: -3e-17, y: 2.5000000000000004 }"));
+        // Only decimal numbers are read; words, integers and versions stay.
+        assert_eq!(
+            rounded("Gap { no: 1, mid: 41.33847353720568, lo: -2.5e-7 } G41 at v0.31.0, 12.500 mm"),
+            "Gap { no: 1, mid: 41338473537, lo: -250 } G41 at v0.31.0, 12500000000 mm"
+        );
+    }
 }

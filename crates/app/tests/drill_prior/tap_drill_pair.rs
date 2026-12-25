@@ -217,7 +217,8 @@ fn a_pitch_under_the_iso_table_is_named_never_granted() {
 
 #[test]
 fn the_auto_and_floating_tap_cycles_pair_too() {
-    for cycle in [CycleChoice::Auto, CycleChoice::FloatingTap] {
+    // #3482: and the chip-break tap. It is a tap of the same thread.
+    for cycle in [CycleChoice::Auto, CycleChoice::FloatingTap, CycleChoice::ChipBreakTap] {
         let (world, mut history) = drilled(6.8, Point2::new(0.0, 0.0));
         add_tap(&world, &mut history, 8.0, 1.25, cycle);
         assert!(matches!(pair(&world), Some(TapPair::Band { .. })), "{cycle:?}: {:?}", pair(&world));

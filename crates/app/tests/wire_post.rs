@@ -32,6 +32,9 @@ mod awt_tip_disposal;
 // #3597: the example guide heights and AWT of a starter file, marked.
 #[path = "wire_post/example_values.rs"]
 mod example_values;
+// #3596: an EXAMPLE condition row posts with a notice in the post result.
+#[path = "wire_post/example_condition.rs"]
+mod example_condition;
 // #3332: the exit pick of a Wire Contour, over this suite's documents.
 #[path = "wire_post/exit_pick.rs"]
 mod exit_pick;
@@ -129,7 +132,7 @@ fn punch_doc_with(machine_text: &str, skims: Vec<WireSkim>, taper_deg: f64, afte
         bottom_z: Height::fixed(0.0),
         condition: "C110".into(),
         side: WireSide::Punch,
-        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-30.0, 0.0))], exit: Vec::new() },
+        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-30.0, 0.0))], exit: Vec::new(), tabs: Vec::new() },
         tabs: None,
         capture: true,
         both_pieces_restrained: false,
@@ -173,7 +176,7 @@ fn gouging_die() -> World {
         bottom_z: Height::fixed(0.0),
         condition: "C110".into(),
         side: WireSide::Die,
-        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(0.0, 0.0))], exit: Vec::new() },
+        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(0.0, 0.0))], exit: Vec::new(), tabs: Vec::new() },
         tabs: None,
         capture: true,
         both_pieces_restrained: false,

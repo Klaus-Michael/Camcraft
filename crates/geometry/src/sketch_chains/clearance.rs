@@ -3,7 +3,7 @@
 use super::crossing::Sealed;
 use super::curve::Piece;
 use super::{Budget, ChainError, ClosedChain, WORK_LIMIT, dist_to_primitive, intersect, nesting};
-use crate::dxf::Primitive;
+use crate::drawing::Entity2D as Primitive;
 use crate::geo2d::Point2;
 
 /// A simple analytic loop supplied by the chainer. Bound the total work for one drawing.

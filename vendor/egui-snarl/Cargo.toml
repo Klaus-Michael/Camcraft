@@ -1,0 +1,39 @@
+# Vendored egui-snarl 0.13.0 (#7534): third-party code under its own licence
+# (MIT OR Apache-2.0, LICENSE-MIT and LICENSE-APACHE here). Every change
+# from upstream is listed in PATCHES.md. Not a CamCraft crate.
+[package]
+edition = "2024"
+rust-version = "1.92"
+name = "egui-snarl"
+version = "0.13.0"
+build = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "Node-graphs for egui"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/zakarumych/egui-snarl"
+publish = false
+
+[lib]
+name = "egui_snarl"
+path = "src/lib.rs"
+
+[features]
+serde = ["dep:serde", "egui/serde", "slab/serde"]
+
+[dependencies]
+ahash = { version = "0.8.12", default-features = false }
+# PATCHED (camcraft): upstream asks for "0.37"; the hard pin keeps this crate
+# on the workspace egui (the SolidCraft [patch.crates-io] of the root
+# Cargo.toml), so the tree has one egui.
+egui = "=0.37.0"
+egui-scale = "0.7"
+serde = { version = "1", features = ["derive"], optional = true }
+slab = "0.4"
+smallvec = { version = "1.15", features = ["const_new"] }
+
+# The optional `egui-probe` feature of upstream is left out (CamCraft does
+# not use it); its cfg stays known so the source builds without a warning.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("egui-probe"))'] }

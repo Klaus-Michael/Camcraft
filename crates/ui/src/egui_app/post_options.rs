@@ -5,8 +5,8 @@
 //! document's, and per-operation smoothing (#616) for every mill post. A
 //! pick queues the
 //! undoable `SetPostOptions`; the widget only reads the singleton. The
-//! document's unit (#902) - display and posted program - is one row
-//! shown on both the Stock page and the Post section, queuing `SetUnits`.
+//! document's unit (#902) - display and posted program - is one row,
+//! "Program units", shown on the Post page only, queuing `SetUnits`.
 //! Provenance: our own panel; the choice's meaning is the post's
 //! (assets/posts/fanuc-lathe.cps, assets/posts/tormach-lathe.cps).
 
@@ -15,7 +15,9 @@ use camcraft_app::schema::{EndUnits, PostOptions, PostRef, ThreadingOutput};
 use camcraft_app::units::Unit;
 use egui::Ui;
 
-use super::layout::{Look, Seg, choice_line, kit_choice, kit_segments};
+use solidcraft_ui_kit::{StatusTone, row, status_line, with_row_label_tooltip};
+
+use super::layout::{Look, Seg, button, checkbox, kit_choice, kit_segments};
 
 use crate::state::{CommandKind, State};
 
@@ -27,11 +29,9 @@ const COMBO_W: f32 = 140.0;
 pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
     let now = posting::post_options(&state.world);
     let mut want = now.explain;
-    let label = "Explain G-code (add a comment to each block)";
-    let response = super::layout::check_row(ui, label, &mut want);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), want, label));
-    super::layout::hint(ui, "Add a comment to each block with Explain G-code. The program gets longer.");
-    super::layout::consequence(ui, "The program gets longer.");
+    checkbox(ui, &mut want, "Explain G-code (add a comment to each block)")
+        .on_hover_text("Add a comment to each block with Explain G-code. The program gets longer.");
+    super::layout::consequence_wide(ui, "The program gets longer.");
     if want != now.explain {
         state.pending.push_back(CommandKind::SetPostOptions(PostOptions { explain: want, ..now }));
     }
@@ -42,7 +42,9 @@ pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
 /// threading option.
 pub(super) fn pass_word(post: &PostRef) -> Option<&'static str> {
     match post {
-        PostRef::Named(n) if n == "Fanuc Lathe" || n == "Haas Lathe" => Some("G32"),
+        PostRef::Named(n) if n == "Fanuc Lathe" || n == "Haas Lathe" || n == "Doosan Puma Lathe" => {
+            Some("G32")
+        }
         PostRef::Named(n) if n == "Tormach PathPilot Lathe" => Some("G33"),
         _ => None,
     }
@@ -62,12 +64,9 @@ pub(super) fn threading_picker(ui: &mut Ui, state: &mut State) {
     };
     let rows: Vec<_> = [ThreadingOutput::G76Cycle, ThreadingOutput::G32Passes].into_iter().map(|t| (t, label(t), None)).collect();
     let mut value = now.threading;
-    ui.horizontal(|ui| {
-        let lab = ui.label("Threading");
-        let r = kit_choice(ui, "post_threading", &mut value, &rows, COMBO_W)
-            .on_hover_text(format!("How a thread posts: one G76 multi-pass cycle the control runs, or every pass as {pass} moves"));
-        // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+    row(ui, "Threading", |ui| {
+        kit_choice(ui, "post_threading", &mut value, &rows, COMBO_W)
+            .on_hover_text(format!("How a thread posts: one G76 multi-pass cycle the control runs, or every pass as {pass} moves"))
     });
     let pick = (value != now.threading).then_some(value);
     if let Some(t) = pick {
@@ -85,7 +84,7 @@ pub(super) fn smoothing_switch(ui: &mut Ui, state: &mut State) {
     }
     let now = posting::post_options(&state.world);
     let mut want = now.smoothing;
-    ui.checkbox(&mut want, "Smoothing per operation").on_hover_text(
+    checkbox(ui, &mut want, "Smoothing per operation").on_hover_text(
         "write the control's smoothing mode per operation: finishing ops ask their tolerance, roughing ops a looser one from the stock they leave (G64 P, G5.1, G187, CYCLE832, G62) - needs the control's smoothing option on some machines",
     );
     if want != now.smoothing {
@@ -108,15 +107,10 @@ pub(super) fn end_units_picker(ui: &mut Ui, state: &mut State) {
             EndUnits::Millimeters => Some("mm"),
             EndUnits::Leave => None,
         } {
-            ui.horizontal(|ui| {
-                ui.label(format!("End in: {asked} (not supported by this post)"));
-                if ui.button("Reset to Program's unit").clicked() {
-                    state.pending.push_back(CommandKind::SetPostOptions(PostOptions {
-                        end_units: EndUnits::Leave,
-                        ..now
-                    }));
-                }
-            });
+            status_line(ui, &format!("End in: {asked} (not supported by this post)"), StatusTone::Warning);
+            if button(ui, "Reset to Program's unit").clicked() {
+                state.pending.push_back(CommandKind::SetPostOptions(PostOptions { end_units: EndUnits::Leave, ..now }));
+            }
         }
         return;
     };
@@ -129,12 +123,9 @@ pub(super) fn end_units_picker(ui: &mut Ui, state: &mut State) {
     };
     let rows: Vec<_> = [EndUnits::Leave, EndUnits::Inch, EndUnits::Millimeters].into_iter().map(|u| (u, label(u).to_owned(), None)).collect();
     let mut value = now.end_units;
-    ui.horizontal(|ui| {
-        let lab = ui.label("End in");
-        let r = kit_choice(ui, "post_end_units", &mut value, &rows, COMBO_W)
-            .on_hover_text("the unit the control is left in after the program: M30 does not reset the unit word on these controls, so a mm program on an inch-run control leaves the DRO and MDI in mm unless the unit word is written before program end");
-        // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+    row(ui, "End in", |ui| {
+        kit_choice(ui, "post_end_units", &mut value, &rows, COMBO_W)
+            .on_hover_text("the unit the control is left in after the program: M30 does not reset the unit word on these controls, so a mm program on an inch-run control leaves the DRO and MDI in mm unless the unit word is written before program end")
     });
     let pick = (value != now.end_units).then_some(value);
     if let Some(u) = pick {
@@ -149,12 +140,9 @@ pub(super) fn between_setups_picker(ui: &mut Ui, state: &mut State) {
     let now = posting::post_options(&state.world);
     let rows: Vec<_> = camcraft_app::schema::BetweenSetups::ALL.into_iter().map(|b| (b, b.label().to_owned(), None)).collect();
     let mut value = now.between_setups;
-    ui.horizontal(|ui| {
-        let lab = ui.label("Between setups");
-        let r = kit_choice(ui, "post_between_setups", &mut value, &rows, COMBO_W)
-            .on_hover_text("where the program moves on to the next setup the part has to be re-clamped: pause there with a comment naming the next setup, stop only with the optional-stop switch on, run straight on (several vises on one table), or write each setup as its own program");
-        // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+    row(ui, "Between setups", |ui| {
+        kit_choice(ui, "post_between_setups", &mut value, &rows, COMBO_W)
+            .on_hover_text("where the program moves on to the next setup the part has to be re-clamped: pause there with a comment naming the next setup, stop only with the optional-stop switch on, run straight on (several vises on one table), or write each setup as its own program")
     });
     let pick = (value != now.between_setups).then_some(value);
     if let Some(b) = pick {
@@ -168,13 +156,10 @@ pub(super) fn wcs_rotation_picker(ui: &mut Ui, state: &mut State) {
     let now = posting::post_options(&state.world);
     let rows: Vec<_> = camcraft_app::schema::WcsRotationOutput::ALL.into_iter().map(|r| (r, r.label().to_owned(), None)).collect();
     let mut value = now.wcs_rotation;
-    ui.horizontal(|ui| {
-        let lab = ui.label("WCS rotation");
-        let r = kit_choice(ui, "post_wcs_rotation", &mut value, &rows, COMBO_W).on_hover_text(
+    row(ui, "WCS rotation", |ui| {
+        kit_choice(ui, "post_wcs_rotation", &mut value, &rows, COMBO_W).on_hover_text(
             "Bake posts table XY coordinates relative to the work offset origin. Do not enter a rotation on the control. Control posts rotated WCS coordinates with G68/G69 or ROT RPL=/ROT; do not enter an additional rotation on the control.",
-        );
-        // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+        )
     });
     let pick = (value != now.wcs_rotation).then_some(value);
     if let Some(r) = pick {
@@ -186,15 +171,19 @@ pub(super) fn wcs_rotation_picker(ui: &mut Ui, state: &mut State) {
 /// setting for every number shown and for the program every post
 /// writes (G21 / G20, Heidenhain G71 / G70, 840D G710 / G700). A click
 /// queues the undoable `SetUnits`; there is no mirror to keep in step.
-pub(super) fn units_row(ui: &mut Ui, state: &mut State, label: &str) {
-    let mut u = state.units();
-    choice_line(ui, true, |ui| {
-        ui.label(label).on_hover_text(UNITS_HINT);
-        let opts = [Seg::new(Unit::Millimeters, Unit::Millimeters.label()), Seg::new(Unit::Inches, Unit::Inches.label())];
-        if kit_segments(ui, label, &mut u, &opts, Look::Inline) {
-            state.pending.push_back(CommandKind::SetUnits(u));
-        }
+pub(super) fn program_units_row(ui: &mut Ui, state: &mut State) {
+    let label = "Program units";
+    with_row_label_tooltip(ui, UNITS_HINT, |ui| {
+        row(ui, label, |ui| units_segments(ui, state, label));
     });
+}
+
+fn units_segments(ui: &mut Ui, state: &mut State, label: &str) {
+    let mut u = state.units();
+    let opts = [Seg::new(Unit::Millimeters, Unit::Millimeters.label()), Seg::new(Unit::Inches, Unit::Inches.label())];
+    if kit_segments(ui, label, &mut u, &opts, Look::Inline) {
+        state.pending.push_back(CommandKind::SetUnits(u));
+    }
 }
 
 const UNITS_HINT: &str = "the document's unit: every number shown, and the unit every post writes the program in (G21 mm / G20 inch, or the control's own word) - the machine file does not choose it";

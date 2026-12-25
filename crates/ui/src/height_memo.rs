@@ -12,6 +12,8 @@ use camcraft_app::sketch_data::SketchData;
 use camcraft_app::units::Unit;
 use flecs_ecs::prelude::{Entity, World};
 
+#[path = "height_memo_chain.rs"]
+mod chain;
 #[path = "pocket_fit_memo.rs"]
 pub(crate) mod pocket_fit;
 
@@ -48,6 +50,7 @@ struct Key {
     setup: Option<String>,
     definition: Option<SetupDef>,
     default_definition: Option<(String, SetupDef)>,
+    chain: Option<chain::Chain>,
     tilt: Option<Tilt>,
     bodies: Vec<Body>,
     excluded_part: Option<Entity>,
@@ -63,6 +66,7 @@ impl Key {
             // Untilting retains the shipped default-stock bounds read.
             default_definition: camcraft_app::setup::effective(world, None)
                 .and_then(|name| camcraft_app::setup::def_of(world, &name).map(|def| (name, def))),
+            chain: chain::Chain::of(world, setup),
             tilt,
             excluded_part: camcraft_app::stock_source::stock_only_model(world),
             // Include furniture origins, geometry membership and fixture tags as well
@@ -101,6 +105,8 @@ pub(crate) struct RadialView {
     pub dir: [f64; 3],
     pub part_rho: f64,
     pub stock_rho: Option<f64>,
+    /// The setup stock's (else the source's) stations along `dir` (#8007).
+    pub span: Option<(f64, f64)>,
 }
 
 #[derive(PartialEq)]
@@ -133,7 +139,7 @@ thread_local! {
     static ADVICE_BUILDS: Cell<u64> = const { Cell::new(0) };
     static UNRESOLVED: RefCell<Vec<(UnresolvedKey, Option<String>)>> = const { RefCell::new(Vec::new()) };
     static UNRESOLVED_BUILDS: Cell<u64> = const { Cell::new(0) };
-    static RADIAL: RefCell<Option<(RadialKey, Option<RadialView>)>> = const { RefCell::new(None) };
+    static RADIAL: RefCell<Vec<(RadialKey, Option<RadialView>)>> = const { RefCell::new(Vec::new()) };
     static RADIAL_BUILDS: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -301,6 +307,9 @@ pub(crate) fn builds() -> u64 {
 struct RadialKey {
     geometry: Key,
     src: SrcRef,
+    /// The kind whose own judge reads the stated lines (#8007); `None` for
+    /// the panel echo's whole-model judge.
+    judge: Option<operation::OpType>,
     /// The stated-axis inputs the judged axis reads (#2772, review of
     /// #3490): the op's own direction, the work-turning rotaries' lines
     /// (name and stated vector - the letter law's two reads), and the
@@ -320,6 +329,16 @@ struct RadialKey {
 /// key: a 3+2 index change keeps the ring. `stated` is the op's own stated
 /// rotation axis (#2772) - the judged axis reads it, so it is in the key.
 pub(crate) fn radial_axis(world: &World, setup: Option<&str>, src: &SrcRef, stated: Option<[f64; 3]>) -> Option<RadialView> {
+    radial_read(world, setup, src, stated, None)
+}
+
+/// [`radial_axis`] as the generators of `params`' own kind judge it
+/// (`operation::radial_context`): what the viewport's cylinders stand on.
+pub(crate) fn radial_axis_of(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<RadialView> {
+    radial_read(world, setup, src, camcraft_app::rotary_stated::op_stated(params), Some(params))
+}
+
+fn radial_read(world: &World, setup: Option<&str>, src: &SrcRef, stated: Option<[f64; 3]>, params: Option<&OpParams>) -> Option<RadialView> {
     let rotaries = camcraft_app::machine::of_setup(world, setup)
         .1
         .map(|m| {
@@ -333,27 +352,34 @@ pub(crate) fn radial_axis(world: &World, setup: Option<&str>, src: &SrcRef, stat
     let key = RadialKey {
         geometry: Key::of(world, setup, None),
         src: src.clone(),
+        judge: params.map(OpParams::kind),
         stated,
         rotaries,
         wcs: camcraft_app::posting::wcs_context(world, setup).1,
     };
     RADIAL.with(|memo| {
         let mut memo = memo.borrow_mut();
-        if let Some((old, view)) = memo.as_ref()
-            && *old == key
-        {
+        if let Some((_, view)) = memo.iter().find(|(old, _)| *old == key) {
             return *view;
         }
         let _span = crate::frame_cost::span("display/heights.radial_axis");
         RADIAL_BUILDS.with(|n| n.set(n.get().saturating_add(1)));
-        let view =
-            operation::radial_context_about(world, setup, src, stated).ok().map(|c| RadialView {
+        let context = match params {
+            Some(p) => operation::radial_context(world, setup, src, p),
+            None => operation::radial_context_about(world, setup, src, stated),
+        };
+        let view = context.ok().map(|c| RadialView {
             origin: [c.axis.origin.x, c.axis.origin.y, c.axis.origin.z],
             dir: [c.axis.dir.x, c.axis.dir.y, c.axis.dir.z],
             part_rho: c.part_rho,
             stock_rho: c.stock_rho,
+            span: c.span,
         });
-        *memo = Some((key, view));
+        // The panel echo and the viewport ask in one frame: keep both.
+        if memo.len() >= 2 {
+            memo.remove(0);
+        }
+        memo.push((key, view));
         view
     })
 }

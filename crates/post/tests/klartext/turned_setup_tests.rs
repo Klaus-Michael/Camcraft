@@ -72,3 +72,18 @@ fn an_unreadable_or_non_rotation_turn_is_refused_by_name() {
         assert!(why.contains(want), "{lines}: {why}");
     }
 }
+
+/// A part that the setup only moved is not turned: no clamp note, and the
+/// program is that of the upright setup. The smallest turn that the stream
+/// states has the note.
+#[test]
+fn a_part_that_is_moved_and_not_turned_gets_no_clamp_note() {
+    let upright = post(MCH, STREAM, &Value::Null).expect("the upright setup posts");
+    let moved = "PARAM PartTurn 1 0 0 0 1 0 0 0 1\nPARAM PartShift 5 0 0\n";
+    let nc = post(MCH, &turned(moved), &Value::Null).expect("a moved setup posts");
+    assert!(!nc.contains(CLAMP_NOTE), "{nc}");
+    assert_eq!(words(&nc), words(&upright));
+    let slight = "PARAM PartTurn 1 -0.000001745 0 0.000001745 1 0 0 0 1\nPARAM PartShift 0 0 0\n";
+    let nc = post(MCH, &turned(slight), &Value::Null).expect("a slight turn posts");
+    assert!(nc.contains(CLAMP_NOTE), "{nc}");
+}

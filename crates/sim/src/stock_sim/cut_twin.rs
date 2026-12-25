@@ -32,6 +32,8 @@
 //! - **No NaN is claimed.** A non-finite distance claims nothing.
 
 use super::field::BRICK;
+use super::field_blade::LatheProfile;
+use super::field_lathe::LatheAxis;
 
 /// Rounding slack of the f32 distance, in f32 epsilons of the tile
 /// scale: the endpoints round once (half an ulp each), and the
@@ -39,13 +41,18 @@ use super::field::BRICK;
 /// section) takes about a dozen roundings. 32 covers both with room.
 pub const TWIN_ULPS: f32 = 32.0;
 
+/// The extra slack of a tilted pose (#2628 S4), in f32 epsilons of the
+/// tile scale: the axis projection (a dot product and a scaled
+/// subtraction, about six roundings) and the axis's own rounding.
+pub const TWIN_TILT_ULPS: f32 = 16.0;
+
 /// The f64 golden section's final bracket, as a fraction of the path
 /// length (`field_sweep::GS_RESIDUAL`): the f64 distance on that path
 /// may read this much above the truth, so the twin's margin holds it.
 const GS_RESIDUAL: f64 = 1e-6;
 
 /// The tool of one twin chord (#2628: the tools of `field_sweep` the
-/// kernel cuts; the dovetail and the lathe still refuse by name in
+/// kernel cuts; a form crown past [`LATHE_HULL_MAX`] refuses by name in
 /// `twin_work`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TwinTool {
@@ -65,7 +72,20 @@ pub enum TwinTool {
     Bull { r: f64, corner: f64, flank: f64 },
     /// Ball nose with a shank of `shank` above its center; CENTER path.
     Shanked { r: f64, shank: f64 },
+    /// Dovetail head of an undercut cutter (`field_dove`): widest
+    /// radius `r` at `corner` above the tip, narrowing by `cot` per mm
+    /// up to `flank`; TIP path. Every move takes the golden section, as
+    /// the f64 sweep does for it (no closed form there to mirror).
+    Dove { r: f64, cot: f64, corner: f64, flank: f64 },
+    /// A turning insert or blade (`field_lathe`): `profile`'s meridian
+    /// footprint revolved about `axis`; the chord is the move's point
+    /// (the nose centre, a blade's tip). See `cut_twin_lathe`.
+    Lathe { profile: LatheProfile, axis: LatheAxis },
 }
+
+/// The most vertices of a turning chord's swept hull the kernel item
+/// holds (a blade's 8, a thread's 10).
+pub const LATHE_HULL_MAX: usize = 10;
 
 /// The kernel's code of each tool (`TileChord::kind`, the WGSL `kind`).
 pub const KIND_FLAT: u32 = 0;
@@ -74,6 +94,8 @@ pub const KIND_TAPER: u32 = 2;
 pub const KIND_DRILL: u32 = 3;
 pub const KIND_BULL: u32 = 4;
 pub const KIND_SHANKED: u32 = 5;
+pub const KIND_DOVE: u32 = 6;
+pub const KIND_LATHE: u32 = 7;
 
 /// One linear chord in world coordinates (f64), as the CPU uploads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -88,6 +110,9 @@ pub struct TwinChord {
     /// chord pose, so a claim shrunk by it keeps the twin's removal
     /// under the true arc's.
     pub extra: f64,
+    /// The tool axis, a unit vector from tip to shank (#2628 S4): `+Z`
+    /// for an upright move, the move's pose stamp otherwise.
+    pub axis: [f64; 3],
 }
 
 /// One chord as the kernel reads it inside one tile: f32, relative to
@@ -97,23 +122,40 @@ pub struct TileChord {
     pub a: [f32; 3],
     pub b: [f32; 3],
     pub r: f32,
-    /// Flank length (flat, drill, bull); `0` for the others.
+    /// Flank length (flat, drill, bull, dovetail); `0` for the others.
     pub flank: f32,
     /// One of the `KIND_*` codes.
     pub kind: u32,
-    /// Cotangent of the half angle (taper, drill); `0` otherwise.
+    /// Cotangent of the half angle (taper, drill), the dovetail's flank
+    /// slope; `0` otherwise.
     pub cot: f32,
-    /// Corner radius (bull); `0` otherwise.
+    /// Corner radius (bull, dovetail); `0` otherwise.
     pub corner: f32,
     /// Shank length above the center (shanked ball); `0` otherwise.
     pub shank: f32,
     pub margin: f32,
+    /// The unit tool axis (#2628 S4); exactly `[0, 0, 1]` upright,
+    /// which keeps the upright laws bit for bit. A turning chord's
+    /// spindle direction (its `a` is then the spindle's point nearest
+    /// the tile).
+    pub axis: [f32; 3],
+    /// A turning chord's swept hull in (radius, station) about `a`
+    /// (`cut_twin_lathe`); unused (zero) for every other tool.
+    pub hull: [[f32; 2]; LATHE_HULL_MAX],
+    /// How many of `hull` are vertices; `0` for every other tool.
+    pub hull_n: u32,
 }
+
+/// The upright axis, as the kernel tests it.
+pub const UP32: [f32; 3] = [0.0, 0.0, 1.0];
 
 impl TileChord {
     /// The chord seen from the tile whose world origin is `origin`.
     #[must_use]
     pub fn of(ch: &TwinChord, origin: [f64; 3], cell: f64) -> TileChord {
+        if let TwinTool::Lathe { profile, axis } = &ch.tool {
+            return super::cut_twin_lathe::lathe_tile(ch, profile, axis, origin, cell);
+        }
         let rel = |p: [f64; 3]| [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
         let (ra, rb) = (rel(ch.a), rel(ch.b));
         // (kind, r, flank, cot, corner, shank, and whether a golden
@@ -125,6 +167,9 @@ impl TileChord {
             TwinTool::Drill { r, cot, flank } => (KIND_DRILL, r, flank, cot, 0.0, 0.0, true),
             TwinTool::Bull { r, corner, flank } => (KIND_BULL, r, flank, 0.0, corner, 0.0, true),
             TwinTool::Shanked { r, shank } => (KIND_SHANKED, r, 0.0, 0.0, 0.0, shank, false),
+            TwinTool::Dove { r, cot, corner, flank } => (KIND_DOVE, r, flank, cot, corner, 0.0, true),
+            // (the turning chord returned above)
+            TwinTool::Lathe { .. } => (KIND_LATHE, 0.0, 0.0, 0.0, 0.0, 0.0, false),
         };
         // the tool's own reach: the drill's cone may stand above its
         // flank, the taper's top is r * cot up
@@ -132,6 +177,13 @@ impl TileChord {
         let reach = ra.iter().chain(rb.iter()).fold(0.0f64, |m, v| m.max(v.abs()));
         let scale = reach + r + height + f64::from(BRICK) * cell;
         let mut margin = f64::from(TWIN_ULPS) * f64::from(f32::EPSILON) * scale + ch.extra.max(0.0);
+        let axis = ch.axis.map(|v| v as f32);
+        if axis != UP32 {
+            // a tilted pose reads `zl = v . u` and `v - zl u`: a few more
+            // roundings of the tile scale, and the f32 axis is unit only
+            // to half an ulp per component
+            margin += f64::from(TWIN_TILT_ULPS) * f64::from(f32::EPSILON) * scale;
+        }
         if searched {
             let d = [rb[0] - ra[0], rb[1] - ra[1], rb[2] - ra[2]];
             margin += (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() * GS_RESIDUAL;
@@ -148,6 +200,9 @@ impl TileChord {
             shank: shank as f32,
             // rounded UP so the margin never shrinks in the cast
             margin: (margin as f32) * (1.0 + f32::EPSILON),
+            axis,
+            hull: [[0.0; 2]; LATHE_HULL_MAX],
+            hull_n: 0,
         }
     }
 }
@@ -160,6 +215,7 @@ pub fn cell_cut(tc: &TileChord, q: [f32; 3], cap: f32) -> Option<f32> {
     let d = match tc.kind {
         KIND_BALL => super::cut_twin_dist::ball_dist(tc, q),
         KIND_SHANKED => super::cut_twin_dist::shanked_dist(tc, q),
+        KIND_LATHE => super::cut_twin_lathe::lathe_dist(tc, q),
         _ => super::cut_twin_dist::swept_dist(tc, q),
     };
     let phi = d + tc.margin;

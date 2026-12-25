@@ -25,7 +25,6 @@
 
 use std::path::Path;
 
-use flecs_ecs::core::EntityViewGet; // try_get on an entity view
 use flecs_ecs::prelude::World;
 
 use crate::cl::sheet_report::{pierce_count, SheetOp, SheetReport, SheetStock};
@@ -33,7 +32,7 @@ use crate::cl::sheet_report_write;
 use crate::cl::Toolpath;
 use crate::model;
 use crate::operation::{waterjet_recipe, OpParams};
-use crate::schema::{Operation, StockMaterial};
+use crate::schema::Operation;
 use crate::setup;
 
 /// The delay at each pierce that `params` states, seconds; 0 for a kind
@@ -113,10 +112,8 @@ fn cut_delay(world: &World, op: &Operation) -> f64 {
 /// document's. `None` when the setup has neither record nor stock.
 fn stock_of(world: &World, setup_name: Option<&str>) -> Option<SheetStock> {
     let stock = setup::stock_entity(world, setup_name);
-    let material = stock
-        .and_then(|e| e.entity_view(world).try_get::<&StockMaterial>(|m| m.0))
-        .or_else(|| crate::cutting::material_of(world))
-        .map(|m| m.label().to_owned());
+    // #8143: the one reading of the material in force.
+    let material = crate::stock_material::in_force(world, setup_name).map(|m| m.label().to_owned());
     if let Some(job) = setup_name.and_then(|s| crate::sheet_job::of(world, s)) {
         return Some(SheetStock { length: job.length, width: job.width, thickness: job.thickness, material, source: "sheet job" });
     }

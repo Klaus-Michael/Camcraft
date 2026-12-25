@@ -41,8 +41,12 @@ pub(super) enum Picked {
     /// `open`: the footprint may grow past its open edges (#5181: a 3D
     /// Pocket whose Boundary settings are not edited, or whose one edit
     /// is a positive offset, #5678). `grow`: that offset and its corner
-    /// style, by which the footprint itself grows.
-    Faces { facets: Vec<u32>, faces: usize, others: Vec<String>, open: bool, grow: Option<(f64, CornerStyle)> },
+    /// style, by which the footprint itself grows. `shrink`: a negative
+    /// offset (as a positive distance) and its corner style, by which the
+    /// footprint shrinks (#5998). `unmoved`: the offset is set beside
+    /// other Boundary controls, so it moves only the Boundary area the
+    /// picks are cut to, not their footprint (#5998 case 2).
+    Faces { facets: Vec<u32>, faces: usize, others: Vec<String>, open: bool, grow: Option<(f64, CornerStyle)>, shrink: Option<(f64, CornerStyle)>, unmoved: bool },
     /// The selection cannot limit the path; the reason, said by name.
     Unusable(String),
 }
@@ -56,10 +60,26 @@ pub(super) fn picks_of(world: &World, op: &Operation) -> Option<Result<Picked, G
     // never takes away the open-edge growth that no offset gives.
     let grow = if pocket { op.area.grows_selection() } else { None };
     let open = pocket && (grow.is_some() || !op.area.has_boundary_edits());
-    matches!(op.params, OpParams::Finish3D { .. } | OpParams::Pocket3D { .. }).then(|| resolve(world, items, kind_of(&op.params), open, grow))
+    // #5998: a negative offset under the same rule shrinks it; beside
+    // other Boundary controls the offset moves only the Boundary area the
+    // picks are cut to (the silhouette, or an open boundary's side), not
+    // their footprint, and the operation says so.
+    let shrink = if pocket { op.area.shrinks_selection() } else { None };
+    let unmoved = pocket && op.area.offset.is_finite() && op.area.offset != 0.0 && grow.is_none() && shrink.is_none();
+    let fit = Fit { open, grow, shrink, unmoved };
+    matches!(op.params, OpParams::Finish3D { .. } | OpParams::Pocket3D { .. }).then(|| resolve(world, items, kind_of(&op.params), fit))
 }
 
-fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool, grow: Option<(f64, CornerStyle)>) -> Result<Picked, GenError> {
+/// How the Boundary offset fits the picks' footprint (`Picked::Faces`).
+struct Fit {
+    open: bool,
+    grow: Option<(f64, CornerStyle)>,
+    shrink: Option<(f64, CornerStyle)>,
+    unmoved: bool,
+}
+
+fn resolve(world: &World, items: &[GeoSel], kind: &str, fit: Fit) -> Result<Picked, GenError> {
+    let Fit { open, grow, shrink, unmoved } = fit;
     let Some(first) = items.first() else {
         return Ok(Picked::Unusable("the selection is empty".into()));
     };
@@ -101,7 +121,7 @@ fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool, grow: Option
     if faces == 0 {
         return Ok(Picked::Unusable(format!("{} is not a face", list(&others))));
     }
-    Ok(Picked::Faces { facets, faces, others, open, grow })
+    Ok(Picked::Faces { facets, faces, others, open, grow, shrink, unmoved })
 }
 
 fn list(labels: &[String]) -> String {
@@ -152,9 +172,9 @@ fn whole(kind: &str, reason: &str, refuse: bool) -> Result<Limit, GenError> {
 /// says nothing.
 pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangle], kind: &str, refuse: bool) -> Result<Limit, GenError> {
     let Some(picks) = picks else { return Ok(Limit { footprint: None, note: None, open_floor: None, grow: None }) };
-    let (facets, faces, others, open, grow) = match picks? {
+    let (facets, faces, others, open, grow, shrink, unmoved) = match picks? {
         Picked::Unusable(reason) => return whole(kind, &reason, refuse),
-        Picked::Faces { facets, faces, others, open, grow } => (facets, faces, others, open, grow),
+        Picked::Faces { facets, faces, others, open, grow, shrink, unmoved } => (facets, faces, others, open, grow, shrink, unmoved),
     };
     let mut loops = Vec::with_capacity(facets.len());
     let mut floor = f64::INFINITY;
@@ -182,9 +202,39 @@ pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangl
     if footprint.area().abs() < AREA_EPS {
         return whole(kind, "the picked faces bound no area", refuse);
     }
-    let note = (!others.is_empty()).then(|| format!("{kind} keeps to the picked faces; {} is not a face and does not limit the path", list(&others)));
+    // #5998: a negative Boundary offset shrinks the footprint itself; one
+    // that leaves nothing is refused by name, never read as the silhouette.
+    let mut gone = 0;
+    let footprint = match shrink {
+        Some((d, corner)) => {
+            let shrunk = super::boundary::grow(&footprint, -d, corner)?;
+            if shrunk.area().abs() < AREA_EPS {
+                return Err(GenError::Empty(format!(
+                    "{kind}: the negative Boundary offset leaves nothing of the picked faces - make the offset smaller, or re-pick"
+                )));
+            }
+            gone = parts(&footprint).saturating_sub(parts(&shrunk));
+            shrunk
+        }
+        None => footprint,
+    };
+    let picks_note = (!others.is_empty()).then(|| format!("{kind} keeps to the picked faces; {} is not a face and does not limit the path", list(&others)));
+    let offset_note = unmoved.then(|| {
+        format!("{kind}: the Boundary offset does not move the footprint of the picked faces beside the other Boundary settings; it moves only the Boundary area that the picks are cut to")
+    });
+    // #7657: a pick the shrink removes while others stay is not cut: say so.
+    let gone_note = (gone > 0).then(|| match gone {
+        1 => format!("{kind}: the negative Boundary offset leaves nothing of one picked face; it is not cut"),
+        n => format!("{kind}: the negative Boundary offset leaves nothing of {n} picked faces; they are not cut"),
+    });
+    let note = [picks_note, offset_note, gone_note].into_iter().flatten().reduce(|a, b| format!("{a}. {b}"));
     let open_floor = (open && floor.is_finite()).then_some(floor);
     Ok(Limit { footprint: Some(footprint), note, open_floor, grow })
+}
+
+/// The separate pieces of a region (its outer loops, holes not counted).
+fn parts(r: &Region) -> usize {
+    r.loops().iter().filter(|l| l.area() > 0.0).count()
 }
 
 /// The 3D Pocket's region kept to the picked faces (#5184): the model's

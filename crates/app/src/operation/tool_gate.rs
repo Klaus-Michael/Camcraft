@@ -58,13 +58,13 @@ fn setup_words(world: &World) -> String {
 
 /// The tool library, name-sorted, with each tool's kind. #3368: a flat
 /// or ball taper tip fits no operation yet, so it is not offered; nor
-/// is a form mill (#3369) or a held dovetail (#4691).
+/// is a form mill (#3369) or a held tool (#4691, #8054).
 fn library(world: &World) -> Vec<(String, ToolKind)> {
     model::named_entities(world)
         .into_iter()
         .filter_map(|(name, e)| model::tool_of(world, &e).map(|t| (name, t)))
         .filter(|(_, t)| {
-            !camcraft_tools::taper::is_unread_tip(t) && t.kind != ToolKind::FormMill && dovetail_hold(t).is_none()
+            !camcraft_tools::taper::is_unread_tip(t) && t.kind != ToolKind::FormMill && repair_hold(t).is_none()
         })
         .map(|(name, t)| (name, t.kind))
         .collect()
@@ -229,7 +229,7 @@ fn left_cutter_refusal(
 #[must_use]
 pub fn tool_refusal(world: &World, info: &KindInfo, tool: &str, asks_reverse: bool) -> Option<String> {
     let def = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))?;
-    if let Some(why) = dovetail_hold(&def) {
+    if let Some(why) = repair_hold(&def) {
         return Some(format!("'{tool}' is held because {why}"));
     }
     let kind = def.kind;
@@ -349,10 +349,10 @@ pub fn resize_refusal(world: &World, tool: &str, diameter: f64) -> Option<String
         })
 }
 
-/// #4691: a legacy project can retain an invalid dovetail for repair.
-/// Read the same sanity law as tool edits so the hold clears after repair.
-fn dovetail_hold(tool: &Tool) -> Option<String> {
-    if tool.kind == ToolKind::Dovetail { tool.why_not_sane() } else { None }
+/// #4691, #8054: a project can retain an invalid dovetail, or a diameter off
+/// its indexable body, for repair. It reads the law of tool edits: a repair clears it.
+fn repair_hold(tool: &Tool) -> Option<String> {
+    if tool.kind == ToolKind::Dovetail { tool.why_not_sane() } else { tool.indexable_diameter_refusal() }
 }
 
 /// M10.1 C, the honest after-state: why an existing operation cannot be
@@ -383,7 +383,7 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     let Some(def) = model::tool_of(world, &entity) else {
         return Some(format!("{op_name}'s tool '{tool}' is no longer a tool; {wants}"));
     };
-    if let Some(why) = dovetail_hold(&def) {
+    if let Some(why) = repair_hold(&def) {
         return Some(format!("{op_name}'s tool '{tool}' is held because {why}"));
     }
     // #3372: control compensation with a tip-formed tool, before the
@@ -396,8 +396,8 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     if info.accepts(def.kind) {
         return unread_tip_refusal(&def, tool, info)
             .or_else(|| match &op.params {
-                // #1531: the pattern the tool cuts.
-                OpParams::Finish3D { pattern, .. } => super::finish3d_tool::refusal(tool, &def, *pattern),
+                // #1531: the pattern the tool cuts; #8072: and the stock to leave.
+                OpParams::Finish3D { .. } => super::finish3d_tool::params_refusal(tool, &def, &op.params),
                 _ => None,
             })
             .map(|why| format!("{op_name}'s tool {why}"))
@@ -446,7 +446,7 @@ pub(super) fn job_tool(world: &World, op: &Operation) -> Result<JobTool, crate::
     let Some(tool) = model::tool_of(world, &tool_entity) else {
         return Err(GenError::Invalid(format!("'{}' is not a tool", op.tool)));
     };
-    if let Some(why) = dovetail_hold(&tool) {
+    if let Some(why) = repair_hold(&tool) {
         return Err(GenError::Invalid(format!("tool '{}' is held because {why}", op.tool)));
     }
     let stored = tool.geom();
@@ -465,5 +465,5 @@ pub(super) fn job_tool(world: &World, op: &Operation) -> Result<JobTool, crate::
             op.tool
         )));
     }
-    Ok((tool, body, lathe_body, neck))
+    Ok((crate::tools::Tool { rpm: crate::cutting_rows::rpm_in(world, op.setup.as_deref(), &tool), ..tool }, body, lathe_body, neck)) // #8143: the speed is the op's row's (a tap's feed is pitch x it)
 }

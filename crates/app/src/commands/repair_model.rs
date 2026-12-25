@@ -18,9 +18,9 @@ use crate::geometry::Mesh;
 use crate::model;
 
 pub struct RepairModel {
-    pub name: String,
-    pub weld_tol: f64,
-    pub max_hole_edges: usize,
+    name: String,
+    weld_tol: f64,
+    max_hole_edges: usize,
     inner: UpdateModel,
     report: RepairReport,
 }
@@ -46,6 +46,10 @@ impl RepairModel {
             return Err(CommandError::Invalid(format!(
                 "'{name}' is not a model - it is a setup's stock or work offset, a setup, a tool, an operation or other CAM data"
             )));
+        }
+        // #6374: a repair of a bore would cut it loose from the modeled thread that a restore puts back.
+        if crate::modeled_threads::raw(world, &entity).is_some_and(|t| t.replaced.is_some()) {
+            return Err(CommandError::Invalid(format!("'{name}' has replaced modeled threads: restore them before a repair")));
         }
         let Some(facets) = model::facets_of(world, &entity) else {
             return Err(CommandError::Invalid(format!("'{name}' has no geometry to repair")));

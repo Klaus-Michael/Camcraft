@@ -276,7 +276,7 @@ fn path_rules_enter_the_stamp_only_when_set() {
     let src = SrcRef::Entity("plate".into());
     let st = |p: PlasmaOp| operation::current_stamp(&world, TORCH, &src, &OpParams::PlasmaProfile(p), "Plasma1", None).expect("stamps");
     let corner = |feed: f64| PathRules {
-        corner: Some(CornerRule { angle: 100.0, feed, before: 1.0, after: 1.0, thc_lock: true }),
+        corner: Some(CornerRule { angle: 100.0, feed, before: 1.0, after: 1.0, thc_lock: true, dwell: None }),
         ..PathRules::default()
     };
     let plain = st(plasma_op());
@@ -284,6 +284,12 @@ fn path_rules_enter_the_stamp_only_when_set() {
     let half = st(PlasmaOp { rules: corner(0.5), ..plasma_op() });
     assert_ne!(plain, half, "setting a rule must read the cut stale");
     assert_ne!(half, st(PlasmaOp { rules: corner(0.4), ..plasma_op() }), "a rule's factor is in the stamp");
+    // #5053: the dwell enters only when set; a rule without one keeps
+    // the stamp it had before the dwell existed (the same rule text).
+    let rule = corner(0.5).corner.expect("a rule");
+    assert_eq!(format!("{rule:?}"), "CornerRule { angle: 100.0, feed: 0.5, before: 1.0, after: 1.0, thc_lock: true }");
+    let dwell = PathRules { corner: Some(CornerRule { dwell: Some(0.5), ..rule }), ..PathRules::default() };
+    assert_ne!(half, st(PlasmaOp { rules: dwell, ..plasma_op() }), "a dwell is in the stamp");
 }
 
 /// #4585: the tabs are in the op's stamp - a tab edit reads the cached

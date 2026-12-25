@@ -130,7 +130,7 @@ fn interleaved_manual_edit_is_not_owned_by_ai_turn() {
 }
 
 #[test]
-fn new_document_discards_queued_ai_call_and_stops_worker() {
+fn new_document_parks_the_running_chat_and_drops_its_call_in_the_new_tab() {
     let mut st = ShellUi::blank().state;
     queue_tool(&mut st);
     let old_sender = st.ai_mcp_tx.clone();
@@ -141,16 +141,17 @@ fn new_document_discards_queued_ai_call_and_stops_worker() {
         0,
         "queued old-document call must not edit New"
     );
-    assert!(!st.ai_chat.is_running(), "New must stop the old worker");
+    assert!(!st.ai_chat.is_running(), "the new tab has no active worker");
+    assert_eq!(st.document_count(), 2, "the old chat remains in its parked tab");
     let (req, _) = camcraft_app::mcp::Request::pair("stale");
     assert!(
-        old_sender.send(req).is_err(),
-        "the old document's inbox must be disconnected"
+        old_sender.send(req).is_ok(),
+        "the application inbox stays live for the active tab"
     );
 }
 
 #[test]
-fn open_document_discards_queued_ai_call_and_stops_worker() {
+fn opening_the_same_document_activates_it_without_replacing_the_chat() {
     let path =
         std::env::temp_dir().join(format!("camcraft-2094-open-{}.camproj", std::process::id()));
     let mut st = ShellUi::blank().state;
@@ -159,18 +160,15 @@ fn open_document_discards_queued_ai_call_and_stops_worker() {
     queue_tool(&mut st);
     let old_sender = st.ai_mcp_tx.clone();
     st.run(CommandKind::OpenProjectFile(path.clone()));
-    assert!(st.status.starts_with("opened"), "{}", st.status);
+    assert!(st.status.starts_with("project is already open"), "{}", st.status);
+    assert_eq!(st.document_count(), 1, "a duplicate Open creates no tab");
     crate::mcp_host::pump(&mut st);
-    assert_eq!(
-        st.history.done_len(),
-        0,
-        "queued old-document call must not edit Open"
-    );
-    assert!(!st.ai_chat.is_running(), "Open must stop the old worker");
+    assert_eq!(st.history.done_len(), 1, "the existing document still owns its call");
+    assert!(st.ai_chat.is_running(), "the duplicate Open leaves the chat live");
     let (req, _) = camcraft_app::mcp::Request::pair("stale");
     assert!(
-        old_sender.send(req).is_err(),
-        "Open must disconnect the old inbox"
+        old_sender.send(req).is_ok(),
+        "the existing document keeps the application inbox"
     );
     std::fs::remove_file(path).expect("remove fixture");
 }

@@ -1,0 +1,425 @@
+{
+  "control": "miyano-fanuc-lathe",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 04, 05, 06, 07, 08, 09, 12) must not share a block (verified ncfacts claims, miyano-fanuc-lathe p.333).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G32",
+          "G90",
+          "G92",
+          "G94"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G25",
+          "G26"
+        ],
+        [
+          "G22",
+          "G23"
+        ],
+        [
+          "G66",
+          "G67"
+        ]
+      ],
+      "id": "MIYANO-FANUC-LATHE-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 333
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G96 and G97). The control does not alarm: it keeps the last one, which may not be the mode you meant."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G70 needs the word P (verified ncfacts claim, miyano-fanuc-lathe p.400).",
+      "id": "MIYANO-FANUC-LATHE-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which block starts the shape, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 400
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "The finishing cycle G70 names the first block of the finished shape with P. Without P the control does not know where the shape starts and alarms."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "G70 needs the word Q (verified ncfacts claim, miyano-fanuc-lathe p.400).",
+      "id": "MIYANO-FANUC-LATHE-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which block ends the shape, so no fix can be suggested safely; add the Q word.",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 400
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "The finishing cycle G70 names the last block of the finished shape with Q. Without Q the control does not know where the shape ends and alarms."
+    },
+    {
+      "any_of": [
+        "C"
+      ],
+      "fact": "G07.1/G107 needs the word C (verified ncfacts claim, miyano-fanuc-lathe p.209).",
+      "id": "MIYANO-FANUC-LATHE-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the cylinder radius, or whether the mode is to end, so no fix can be suggested safely; add the C word.",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 209
+      },
+      "triggers": [
+        "G07.1",
+        "G107"
+      ],
+      "why": "Cylindrical interpolation (G07.1, G107) is switched on with the cylinder radius in C and off with C0. Without C the control cannot tell which is meant."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G51.2 needs the word P (verified ncfacts claim, miyano-fanuc-lathe p.438).",
+      "id": "MIYANO-FANUC-LATHE-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the speed ratio, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 438
+      },
+      "triggers": [
+        "G51.2"
+      ],
+      "why": "Polygon turning G51.2 gives the spindle side of the speed ratio with P. Without P the ratio is not known and the polygon cannot be cut."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "G51.2 needs the word Q (verified ncfacts claim, miyano-fanuc-lathe p.438).",
+      "id": "MIYANO-FANUC-LATHE-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the speed ratio and direction, so no fix can be suggested safely; add the Q word.",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 438
+      },
+      "triggers": [
+        "G51.2"
+      ],
+      "why": "Polygon turning G51.2 gives the revolving tool side of the speed ratio, and its direction, with Q. Without Q the ratio is not known and the polygon cannot be cut."
+    },
+    {
+      "any_of": [
+        "B"
+      ],
+      "fact": "G500/G501 needs the word B (verified ncfacts claim, miyano-fanuc-lathe p.520).",
+      "id": "MIYANO-FANUC-LATHE-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value the cycle needs, so no fix can be suggested safely; add the B word.",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 520
+      },
+      "triggers": [
+        "G500",
+        "G501"
+      ],
+      "why": "The maker cycles G500 and G501 need their B word. Without it the control stops with a program format alarm."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "G510/G511/G520/G521/G555 needs the word Q (verified ncfacts claim, miyano-fanuc-lathe p.508).",
+      "id": "MIYANO-FANUC-LATHE-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the order in which the axes may move safely, so no fix can be suggested; add the Q word.",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 508
+      },
+      "triggers": [
+        "G510",
+        "G511",
+        "G520",
+        "G521",
+        "G555"
+      ],
+      "why": "The maker positioning cycles G510, G511, G520, G521 and G555 need Q, the order in which the axes move. Without Q the control alarms."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "M03/M04 needs the word S (verified ncfacts claim, miyano-fanuc-lathe p.82).",
+      "id": "MIYANO-FANUC-LATHE-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the spindle speed, so no fix can be suggested safely; add an S word.",
+      "scope": "modal",
+      "source": {
+        "doc": "Miyano-LX-21i-TB",
+        "page": 82
+      },
+      "triggers": [
+        "M03",
+        "M04"
+      ],
+      "why": "The first spindle start (M03, M04) needs a spindle speed S, in its block or before it. Without one the spindle has no speed to run at."
+    },
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (miyano-fanuc-lathe p.361): M15 same_block: must be programmed with T code; M16 same_block: must be programmed with T code; M15 same_block: Program with T-code; M16 same_block: Program with T-code.",
+      "id": "MIYANO-FANUC-LATHE-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 361
+      },
+      "suggest": [
+        {
+          "fix": "Put M15 or M16 in the block of the T word it is meant for.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "M15",
+        "M16"
+      ],
+      "why": "M15 and M16 act only on the tool change of their own block (they are not modal). Without a T word in the block they do nothing, and the turret indexes the way you did not mean at the next tool change."
+    },
+    {
+      "codes": [
+        "G20",
+        "G21"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (miyano-fanuc-lathe p.320): G20 same_block: must be alone before coordinate system setup; G21 same_block: must be alone before coordinate system setup; G20 same_block: separate block before coordinate setting at program start; G21 same_block: separate block before coordinate setting at program start.",
+      "id": "MIYANO-FANUC-LATHE-11",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 320
+      },
+      "suggest": [
+        {
+          "fix": "Put G20 or G21 alone in a block at the start of the program.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Inch or metric input (G20, G21) is set in a block of its own at the start of the program, before the coordinate system is set. With other G codes in the block the units may change while those codes are read."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (miyano-fanuc-lathe p.340): G92 same_block: do not combine with M, S, or T functions.",
+      "first": [
+        "M",
+        "S",
+        "T"
+      ],
+      "id": "MIYANO-FANUC-LATHE-12",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "X",
+        "U"
+      ],
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 340
+      },
+      "suggest": [
+        {
+          "fix": "Give the M, S and T commands in blocks before the G92 block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "triggers": [
+        "G92"
+      ],
+      "why": "The threading cycle G92 must not carry M, S or T words. A spindle, speed or tool command in the cycle block can change the spindle or tool while the thread is cut, and the thread is spoiled."
+    },
+    {
+      "codes": [
+        "G74",
+        "G75",
+        "G76"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (miyano-fanuc-lathe p.120): G74 conflicts_with: tool nose radius compensation; G75 conflicts_with: tool nose radius compensation; G76 conflicts_with: tool nose radius compensation.",
+      "id": "MIYANO-FANUC-LATHE-13",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "Miyano-LX-21i-TB",
+        "page": 120
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the cycle.",
+          "trade_off": "A lead-out move is needed before the block."
+        }
+      ],
+      "why": "Tool nose radius compensation does not act in the face grooving, grooving and threading cycles (G74, G75, G76). With G41 or G42 still on, the cycle runs on the uncompensated path while the program looks compensated."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (miyano-fanuc-lathe p.301): O limit: 4-digit number (format O4); O limit: 4 digits (O4).",
+      "id": "MIYANO-FANUC-LATHE-14",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 301
+      },
+      "suggest": [
+        {
+          "fix": "Give the program a number from 1 to 9999.",
+          "trade_off": "Calls of this program (M98 P) must use the new number."
+        }
+      ],
+      "why": "Program numbers on this control are whole numbers of at most four digits. A longer or broken number is not accepted.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (miyano-fanuc-lathe p.301): N limit: maximum 4-digit number (format N4); N limit: 4 digits (N4).",
+      "id": "MIYANO-FANUC-LATHE-15",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 301
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 9999, or leave the N words out.",
+          "trade_off": "Jumps, searches and cycle P and Q words that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers of at most four digits. A longer or broken number is not accepted.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (miyano-fanuc-lathe p.302): M limit: 3-digit number (format M3); M limit: 3 digits (M3).",
+      "id": "MIYANO-FANUC-LATHE-16",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999,
+      "min": 0,
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 302
+      },
+      "suggest": [
+        {
+          "fix": "Use the M code of this machine for the function, with at most three digits.",
+          "sure": false,
+          "trade_off": "The machine's own list of M codes must be checked."
+        }
+      ],
+      "why": "An M code on this control is a whole number of at most three digits. A longer number, or one with a decimal point, is not an M code the control knows.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (miyano-fanuc-lathe p.302): T limit: 4-digit number (format T4); T limit: 4 digits (T4).",
+      "id": "MIYANO-FANUC-LATHE-17",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "Miyano-BND-51SY2-0i-TD",
+        "page": 302
+      },
+      "suggest": [
+        {
+          "fix": "Write the tool call as four digits: two for the tool, two for the offset (T0101).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A tool call on this control is four digits, the tool and its offset number (T0101). A longer number or one with a decimal point does not name a tool and offset the control knows.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (miyano-fanuc-lathe p.16): P needs_decimal_point: forbidden; P limit: 8 digits (P53); P limit: 8-digit number (format P53).",
+      "id": "MIYANO-FANUC-LATHE-18",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "source": {
+        "doc": "Miyano-LX-21i-TB",
+        "page": 16
+      },
+      "suggest": [
+        {
+          "fix": "Write P as a whole number; for a dwell in seconds use U or X with a decimal point (G04 U2.5).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "P takes no decimal point on this control. A dwell is written in milliseconds as a whole number (G04 P2500 for 2.5 seconds); P2.5 is refused or read as a much shorter time.",
+      "word": "P"
+    }
+  ],
+  "title": "Miyano lathes with FANUC 0i-TD and 21i-TB/18i-TB controls (generated from ncfacts)"
+}

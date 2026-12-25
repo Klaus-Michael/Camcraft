@@ -18,9 +18,7 @@ pub(super) fn program_order<'a>(t: &'a Toolpath, out: &mut Vec<Record>) -> Vec<(
     spans.sort_by_key(|c| c.first);
     for c in &t.comps {
         if !c.is_sane(&t.moves) {
-            out.push(Record::Warn {
-                text: "control compensation: a compensated span did not chain onto its moves - refused".into(),
-            });
+            out.push(Record::warn("control compensation: a compensated span did not chain onto its moves - refused"));
         }
     }
     let mut si = 0usize;

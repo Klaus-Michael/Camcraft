@@ -108,5 +108,8 @@ pub(super) fn plunge_depth(
         if let Some(mm) = worst {
             warns.push(Warning::PlungeTooDeep { at: i, mm, limit_mm: limit });
         }
+        if rest.law_failed() {
+            return;
+        }
     }
 }

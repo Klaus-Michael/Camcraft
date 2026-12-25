@@ -138,8 +138,25 @@ fn l4_holds_for_a_named_entry_fallback() {
 /// and L5 on the stand-in cases.
 #[test]
 fn the_entry_stage_passes_l4_and_l5() {
+    use camcraft_pathkernel::entry::{EntryChoice, MaterialChoice};
     let p = || Planners { entry: Box::new(super::entry_stage::stage()), ..good() };
-    for c in [square_case().unwrap(), super::standins::island_case().unwrap()] {
+    for mut c in [square_case().unwrap(), super::standins::island_case().unwrap()] {
+        // The stand-in rings are spaced by STEP = 0.8 mm, so the helix's flat
+        // circle at level depth needs a radius under 0.4 mm to clear them (#4629).
+        let e = c.recipe.entry();
+        let narrow = EntryChoice::new(e.asked(), e.approach(), e.holes().to_vec())
+            .unwrap()
+            .with_material(MaterialChoice::new(3.0, Some(0.35)).unwrap());
+        c.recipe = camcraft_pathkernel::Recipe::new(
+            *c.recipe.plane(),
+            c.recipe.axis(),
+            c.recipe.guide(),
+            c.recipe.load(),
+            c.recipe.order(),
+            c.recipe.link(),
+            narrow,
+        )
+        .unwrap();
         let r = run(&p(), &c, Default::default());
         assert!(r.is_ok(), "{}: {:?}", c.name, r.as_ref().err());
         assert_held(&super::l5_entry::check_l5(&r, &c));

@@ -172,11 +172,13 @@ fn a_wrong_token_is_refused_and_the_window_goes_on_serving() {
     assert_eq!(err.exit_code(), 1);
     assert!(lines.is_empty(), "no line of a refused client reached the app: {lines:?}");
 
-    // A hello that is not JSON at all is refused the same way.
+    // A hello that is not JSON at all, or lacks the challenge proof, is refused.
     let wrong_hello = json!({ "camcraft_link": 1 }).to_string();
-    assert!(link::hello_matches(wrong_hello.as_bytes(), &entry.token).is_none());
-    assert!(link::hello_matches(b"GET / HTTP/1.1", &entry.token).is_none());
-    assert!(link::hello_matches(link::hello_line(&entry.token, "test-nonce").as_bytes(), &entry.token).is_some());
+    assert!(link::hello_matches_challenge(wrong_hello.as_bytes(), &entry.token, "server-nonce").is_none());
+    assert!(link::hello_matches_challenge(b"GET / HTTP/1.1", &entry.token, "server-nonce").is_none());
+    let good_hello = link::hello_line_with_challenge(&entry.token, "test-nonce", "server-nonce");
+    assert!(link::hello_matches_challenge(good_hello.as_bytes(), &entry.token, "server-nonce").is_some());
+    assert!(link::hello_matches_challenge(good_hello.as_bytes(), &entry.token, "other-nonce").is_none());
 
     // The window still serves a client with the right token.
     let good_dir = dir.clone();
@@ -263,6 +265,8 @@ fn false_server_on_stale_entry_is_refused_with_no_tool_calls_sent() {
     // False server thread: accepts connection, sends generic HELLO_OK without proving token
     let false_server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept");
+        let _ = writeln!(stream, "{}", link::challenge_line("false-server-nonce"));
+        let _ = stream.flush();
         let mut reader = std::io::BufReader::new(stream.try_clone().expect("clone"));
         let mut line = String::new();
         reader.read_line(&mut line).expect("read hello");

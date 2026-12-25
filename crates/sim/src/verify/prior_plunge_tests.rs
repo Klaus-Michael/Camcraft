@@ -43,6 +43,7 @@ fn dive_at(x: f64) -> Toolpath {
         breaks: Vec::new(),
         plasma: None,
         skipped: 0,
+        lost: Vec::new(),
     }
 }
 

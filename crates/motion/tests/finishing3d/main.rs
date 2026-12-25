@@ -19,7 +19,13 @@ mod finish3d_overhang_and_chord;
 mod finish3d_pass_start;
 mod finish3d_waterlines;
 mod link_clear;
+mod lost_coverage_kind;
+mod march_chord_cap;
 mod refusal_ghost_frames;
+mod run_end_chord;
 mod scallop_ceiling;
+mod scallop_cusp;
 
+mod march_chord_bend;
+mod ramp_outer_wall_entry;
 mod refused_waterline_entry;

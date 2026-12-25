@@ -101,10 +101,9 @@ pub(super) fn tangency(
         let exempt = cone::exempt(cx, &radius, m, r, &rims);
         let (tight, plain) = ((r - leave - cx.tightened(cx.gouge_tol)).max(0.0), (r - leave - cx.gouge_tol).max(0.0));
         let floor_of = |l: &Loop| cone::floor_of(l, &exempt, &rims, plain, tight);
-        let section = cx.model.map(|f| rest.islands_at(f, m.from.z.min(m.to.z) + lift));
+        let section = cx.model.map(|f| rest.islands_at(f, m.from.z.min(m.to.z) + lift, i));
         if let Some(None) = section {
-            warns.push(Warning::Gouge { at: i }); // cannot prove the slice
-            continue;
+            return; // #7677: stand down for the path; Rest records the failed slice
         }
         let section = section.flatten();
         let on_relief = !zones.is_empty() && m.arc.is_none() && {

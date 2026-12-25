@@ -27,8 +27,8 @@ fn schema() -> Value {
 
 fn duplicate_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let source = req_str(a, "name")?;
-    let cmd = DuplicateTool::new(&env.world, source).map_err(cmd_err)?;
+    let cmd = DuplicateTool::new(env.session.world(), source).map_err(cmd_err)?;
     let (name, number) = (cmd.name().to_string(), cmd.number());
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "source": source, "tool": name, "number": number }))
 }

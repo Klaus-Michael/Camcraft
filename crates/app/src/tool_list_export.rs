@@ -2,7 +2,9 @@
 //! tool-crib import, plain text for the bench. One row per tool, in the
 //! order the tools first enter the spindle ([`crate::tool_list::for_setup`],
 //! the same walk the post makes): T number, name, size, kind, holder and
-//! the operations using it.
+//! the operations using it. The holder cell reads the tool's body
+//! ([`crate::tool_holder_read`], #8036): a library holder by name, a drawn
+//! profile, an imported body, a component stack, else the holder cylinder.
 //!
 //! A pure read of the world - the UI picks a path and writes the string,
 //! nothing enters the history (the setup-sheet law). Lengths are mm with
@@ -18,6 +20,7 @@ use flecs_ecs::prelude::World;
 
 use crate::model;
 use crate::setup_sheet::mm;
+use crate::tool_holder_read;
 use crate::tool_numbers;
 
 /// One exported tool row, the formatted cells.
@@ -39,7 +42,8 @@ pub fn rows(world: &World, ctx: Option<&str>) -> Vec<ExportRow> {
     crate::tool_list::for_setup(world, ctx)
         .into_iter()
         .map(|row| {
-            let tool = model::find_by_name(world, &row.tool).and_then(|e| model::tool_of(world, &e));
+            let entity = model::find_by_name(world, &row.tool);
+            let tool = entity.as_ref().and_then(|e| model::tool_of(world, e));
             let ops = row
                 .ops
                 .iter()
@@ -52,21 +56,15 @@ pub fn rows(world: &World, ctx: Option<&str>) -> Vec<ExportRow> {
                 number: tool_numbers::number_of(world, &row.tool).map_or_else(|| "?".to_owned(), |n| n.to_string()),
                 size: tool.as_ref().map_or_else(|| "missing".to_owned(), |t| mm(t.diameter)),
                 kind: tool.as_ref().map_or_else(String::new, |t| t.kind.to_string()),
-                holder: tool.as_ref().map_or_else(String::new, |t| holder(t.holder_d, t.holder_len)),
+                holder: match (&entity, &tool) {
+                    (Some(e), Some(t)) => tool_holder_read::of(world, e, t).cell(),
+                    _ => String::new(),
+                },
                 name: row.tool,
                 ops,
             }
         })
         .collect()
-}
-
-/// The holder cell: `D x L` in mm, `none` when the tool states none.
-fn holder(d: f64, len: f64) -> String {
-    if d.is_finite() && len.is_finite() && d > 0.0 && len > 0.0 {
-        format!("{} x {}", mm(d), mm(len))
-    } else {
-        "none".to_owned()
-    }
 }
 
 /// The setup's tool list as CSV: a header line, then one line per tool;
@@ -109,13 +107,16 @@ pub fn text(world: &World, ctx: Option<&str>) -> String {
         out.push_str("(no operation in this setup uses a tool)\n");
         return out;
     }
+    // The Holder column is at least 20 wide and grows to its longest cell:
+    // a library holder's full name is never cut.
+    let hw = rows.iter().map(|r| r.holder.chars().count()).fold(20, usize::max);
     out.push_str(&format!(
-        "{:<4} {:<16} {:>12} {:<16} {:<20} {}\n",
+        "{:<4} {:<16} {:>12} {:<16} {:<hw$} {}\n",
         HEADER[0], HEADER[1], HEADER[2], HEADER[3], HEADER[4], HEADER[5]
     ));
     for r in &rows {
         out.push_str(&format!(
-            "{:<4} {:<16} {:>12} {:<16} {:<20} {}\n",
+            "{:<4} {:<16} {:>12} {:<16} {:<hw$} {}\n",
             r.number,
             r.name,
             r.size,

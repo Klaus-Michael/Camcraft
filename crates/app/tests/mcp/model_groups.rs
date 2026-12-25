@@ -137,8 +137,105 @@ fn live_group_tools_appear_in_the_reference_table() {
         "delete_model_group",
         "move_model_to_group",
         "remove_model_from_group",
+        "move_model_group",
+        "rotate_model_group",
     ] {
         assert!(tools.contains(&name), "{name}");
         assert!(reference.contains(&format!("| `{name}` |")), "{name}");
     }
+}
+
+#[test]
+fn mcp_group_transforms_cover_every_axis_setup_and_exact_undo() {
+    let mut client = with_parts("model-groups-transform");
+    client.ok(
+        "create_model_group",
+        json!({ "label": "Sheet parts", "members": ["Left", "Right"] }),
+    );
+    client.ok("add_setup", json!({}));
+    let baseline = job(&mut client)["models"].clone();
+    for (axis, explicit) in [("x", false), ("y", true), ("z", false)] {
+        let mut args = json!({ "name": "Sheet parts", "axis": axis, "distance": 3.25 });
+        if explicit {
+            args["setup"] = json!("Setup1");
+        }
+        let moved = client.ok("move_model_group", args);
+        assert_eq!(moved["group"], json!({ "key": "ModelGroup1", "label": "Sheet parts" }));
+        assert_eq!(moved["setup"], json!("Setup1"));
+        assert_eq!(moved["axis"], json!(axis));
+        assert_eq!(moved["members"].as_array().expect("members").len(), 2);
+        assert!(moved["pivot"].as_array().is_some_and(|pivot| pivot.len() == 3));
+        client.ok("undo", json!({}));
+        assert_eq!(
+            job(&mut client)["models"],
+            baseline,
+            "one undo restores all members for {axis}"
+        );
+    }
+    for (axis, explicit) in [("x", true), ("y", false), ("z", true)] {
+        let mut args = json!({ "name": "ModelGroup1", "axis": axis, "degrees": 20.0 });
+        if explicit {
+            args["setup"] = json!("Setup1");
+        }
+        let rotated = client.ok("rotate_model_group", args);
+        assert_eq!(rotated["axis"], json!(axis));
+        assert_eq!(rotated["degrees"], json!(20.0));
+        client.ok("undo", json!({}));
+        assert_eq!(
+            job(&mut client)["models"],
+            baseline,
+            "one undo restores all rotations for {axis}"
+        );
+    }
+}
+
+#[test]
+fn mcp_group_transforms_report_followers_warnings_and_refuse_atomically() {
+    let mut client = with_parts("model-groups-transform-output");
+    client.ok(
+        "create_model_group",
+        json!({ "label": "Pair", "members": ["Left", "Right"] }),
+    );
+    client.ok("set_stock", json!({ "from_model": "Left" }));
+    client.ok("add_fixture", json!({ "model": "Clamp" }));
+    let before = job(&mut client);
+    let moved = client.ok(
+        "move_model_group",
+        json!({ "name": "Pair", "axis": "z", "distance": -2.0 }),
+    );
+    assert!(
+        moved["following_stock"]
+            .as_array()
+            .is_some_and(|stock| stock.len() == 1),
+        "{moved}"
+    );
+    assert!(
+        moved["warnings"].as_array().is_some_and(|warnings| !warnings.is_empty()),
+        "{moved}"
+    );
+    client.ok("undo", json!({}));
+    let restored = job(&mut client);
+    assert_eq!(restored["models"], before["models"]);
+    assert_eq!(restored["setups"], before["setups"]);
+    assert_eq!(restored["model_groups"], before["model_groups"]);
+
+    let stable = job(&mut client);
+    let refused = client.refused(
+        "rotate_model_group",
+        json!({ "name": "Pair", "axis": "around", "degrees": 30.0 }),
+    );
+    assert!(refused.contains("axis"), "{refused}");
+    assert_eq!(job(&mut client), stable, "a refusal enters no history or write");
+
+    client.ok(
+        "create_model_group",
+        json!({ "label": "Empty", "members": [] }),
+    );
+    let invalid = job(&mut client);
+    let refused = client.refused(
+        "move_model_group",
+        json!({ "name": "Empty", "axis": "x", "distance": 5.0 }),
+    );
+    assert!(refused.contains("no members"), "{refused}");
+    assert_eq!(job(&mut client), invalid);
 }

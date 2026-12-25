@@ -17,16 +17,16 @@ pub const SLOW_BINARIES: &[&str] = &[
 /// Crate dirs in dependency order. kernel builds a C chain (truck dev-dep) and its debug suites take
 /// about 3 min: batch runs them since #1702, so the post-merge gate finds a kernel failure before a cut.
 pub const BATCH_CRATES: &[&str] = &[
-    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n",
+    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "nclint",
 ];
 pub const ALL_CRATES: &[&str] = &[
     "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
-    "i18n", "ui",
+    "i18n", "nclint", "ui",
 ];
 /// A touch to a shared crate (or the workspace manifest) makes quick a batch.
 pub const SHARED: &[&str] = &["geometry", "cl"];
 pub const CLIPPY: &[&str] = &[
-    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "ui",
+    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "nclint", "ui",
 ];
 pub const J: &str = "6";
 pub const T: &str = "--test-threads=6";
@@ -46,6 +46,8 @@ pub struct Step {
     pub site: Option<crate::site_step::Missing>,
     /// An xtask check run in-process, not a cargo command (#6886: the boundary ratchet, `boundary::not_cargo`).
     pub internal: bool,
+    /// Per-step environment variables applied to cargo or direct execution (#7825).
+    pub env: Vec<(&'static str, String)>,
 }
 
 impl Step {
@@ -57,11 +59,20 @@ impl Step {
             expect_fail: None,
             site: None,
             internal: false,
+            env: Vec::new(),
         }
     }
     pub fn with(mut self, more: &[String]) -> Step {
         self.args.extend(more.iter().cloned());
         self
+    }
+    pub fn with_env(mut self, key: &'static str, value: impl Into<String>) -> Step {
+        self.env.push((key, value.into()));
+        self
+    }
+    /// Leading `KEY=VALUE ` prefix for dry-run and command logs; empty when `env` is empty.
+    pub fn env_prefix(&self) -> String {
+        self.env.iter().map(|(k, v)| format!("{k}={v} ")).collect()
     }
 }
 
@@ -170,9 +181,12 @@ pub fn debug_build_crate(d: &str) -> Step {
     )
 }
 
-pub fn clippy() -> Step {
+/// The clippy step of the crate dirs `dirs`: `--all-targets` and `-D warnings`, under the one name
+/// that `--only clippy` selects in each tier. Batch and release lint all of `CLIPPY`; quick lints the
+/// crates its diff touches (#7702), so a green quick record covers the warnings a reviewer would find.
+pub fn clippy_for(dirs: &[&str]) -> Step {
     let mut args: Vec<String> = vec!["clippy".into(), "-j".into(), J.into()];
-    for d in CLIPPY {
+    for &d in dirs {
         args.push("-p".into());
         args.push(pkg(d));
     }
@@ -180,6 +194,10 @@ pub fn clippy() -> Step {
         args.push(a.into());
     }
     Step::new("clippy -D warnings", &[], "").with(&args)
+}
+
+pub fn clippy() -> Step {
+    clippy_for(CLIPPY)
 }
 
 pub fn batch(root: &Path) -> Plan {
@@ -206,26 +224,46 @@ pub fn batch(root: &Path) -> Plan {
 }
 
 /// Crate dirs whose `#[ignore]`d tests run in release (the heavy lanes).
-pub const HEAVY_CRATES: &[&str] = &["kernel", "geometry", "motion", "app"];
+pub const HEAVY_CRATES: &[&str] = &["kernel", "geometry", "pathkernel", "post", "sim", "motion", "app"];
 
 /// True when the integration binary `b` can hold an `#[ignore]`d test. The entry file and each module
-/// file it declares are read (`suites::sources`), for a flat suite (`tests/<b>.rs`) and a directory suite
-/// (`tests/<b>/main.rs`) alike (#3186, #3706). A file that names `ignore`, or pulls in files the module
-/// walk does not follow (`include!`, `#[path]`, `#[cfg_attr(.., path = ..)]`), makes the binary heavy.
-/// A binary with no ignored test has nothing for a heavy step to run, so it gets none (one cargo start
-/// each); the test `heavy_steps_skip_only_binaries_without_ignored_tests` pins that no binary is skipped
-/// by mistake. Unreadable source, a module walk error, a declared module whose file is absent, or a `mod`
-/// token the walk could not read counts as heavy: the gate never drops a binary by accident.
+/// file it declares (including resolved single-line `#[path = "..."] mod ...;` files) are read
+/// (`suites::sources_and_missing`), for a flat suite (`tests/<b>.rs`) and a directory suite
+/// (`tests/<b>/main.rs`) alike (#3186, #3706, #7384). Code containing an `#[ignore]` or
+/// `#[cfg_attr(..., ignore|path = ...)]` attribute, or `include!`, makes the binary heavy. Comments,
+/// strings and identifiers naming `ignore` do not. A binary with no ignored test has nothing for a
+/// heavy step to run, so it gets none (one cargo start each); the test
+/// `heavy_steps_skip_only_binaries_without_ignored_tests` pins that no binary is skipped by mistake.
+/// Unreadable source, a module walk error, a declared module whose file is absent, an unhandled
+/// `#[path]` or a `mod` token the walk could not read counts as heavy: the gate never drops a binary
+/// by accident.
 fn may_run_ignored(root: &Path, d: &str, b: &str) -> bool {
     let entry = crate::suites::entry(root, d, b);
-    let Ok(path_attr) = crate::scan::re(r"#\s*!?\s*\[\s*(?:path\b|cfg_attr\b[^\]]*\bpath\s*=)") else {
+    let Ok(cfg_path) = crate::scan::re(r"#\s*!?\s*\[\s*cfg_attr\b[^\]]*\bpath\s*=") else {
         return true;
     };
-    let heavy_text = |t: &str| t.contains("ignore") || t.contains("include!") || path_attr.is_match(t);
+    let Ok(ignore_attr) = crate::scan::re(r"#\s*\[\s*(?:ignore\b|cfg_attr\b[^\]]*\bignore\b)") else {
+        return true;
+    };
     let Ok((sources, missing)) = crate::suites::sources_and_missing(&entry) else { return true };
     missing > 0
         || sources.is_empty()
-        || sources.iter().any(|s| std::fs::read_to_string(&s.path).map_or(true, |t| heavy_text(&t)))
+        || sources.iter().any(|s| {
+            std::fs::read_to_string(&s.path).map_or(true, |t| text_may_run_ignored(&t, &cfg_path, &ignore_attr))
+        })
+}
+
+fn text_may_run_ignored(t: &str, cfg_path: &regex::Regex, ignore_attr: &regex::Regex) -> bool {
+    if !t.contains("ignore") && !t.contains("include!") && !t.contains("cfg_attr") {
+        return false;
+    }
+    let mut lex = crate::braces::Lex::default();
+    let mut code = String::with_capacity(t.len());
+    for line in t.lines() {
+        code.push_str(&crate::braces::code(line, &mut lex));
+        code.push('\n');
+    }
+    code.contains("include!") || cfg_path.is_match(&code) || ignore_attr.is_match(&code)
 }
 
 /// The heavy lanes as one step for each test target (#1714): one release build of the heavy crates
@@ -335,11 +373,15 @@ pub fn release_with(root: &Path, snapshots: bool) -> Plan {
         "ui",
     ));
     // The docs-picture goldens (#525, #854) live in the gpu_render integration binary, which `--lib`
-    // above does not reach: run its `--ignored snapshot` test(s) here too.
-    plan.steps.push(Step::new(
-        "ui gpu_render snapshot lane (debug --ignored)",
-        &["test", "-j", J, "-p", &p, "--test", "gpu_render", "--no-fail-fast", "--", T, "--ignored", "snapshot"],
-        "ui",
-    ));
+    // above does not reach: run its `--ignored snapshot` test(s) here too. Require a GPU adapter
+    // (#7825) so a host without one fails the lane instead of reporting a skipped pass.
+    plan.steps.push(
+        Step::new(
+            "ui gpu_render snapshot lane (debug --ignored)",
+            &["test", "-j", J, "-p", &p, "--test", "gpu_render", "--no-fail-fast", "--", T, "--ignored", "snapshot"],
+            "ui",
+        )
+        .with_env("CAMCRAFT_REQUIRE_GPU", "1"),
+    );
     plan
 }

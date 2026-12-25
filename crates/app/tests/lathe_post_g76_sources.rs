@@ -38,6 +38,7 @@ fn flank_area() -> ThreadInfeed {
         repeat_each_depth: false,
         dips: Default::default(),
         starts: 1,
+        taper: 0.0,
     }
 }
 

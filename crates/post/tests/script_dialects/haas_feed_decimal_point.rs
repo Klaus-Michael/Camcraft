@@ -106,6 +106,8 @@ pub(super) fn cycle(n: usize, kind: &str, dwell: &str) -> String {
     } else {
         "Rapid X 30000 Y 10000 Z 1000\n"
     };
+    // #3482: a tap states no peck here; a peck on a tap is the chip-break tap.
+    let q = if kind.ends_with("TAP") { 0 } else { 4000 };
     format!(
         "PARAM OperationName Cycle{n}
 PARAM ToolDiameter 6.000000
@@ -117,7 +119,7 @@ TOOL {t} TOOL-{n}
 SECTION
 Rapid X 30000 Y 10000 Z 10000
 Rapid X 30000 Y 10000 Z 1000
-CYCLE {kind} X 30000 Y 10000 Z -8000 R 1000 ENTRY 3000 Q 4000 P {dwell} F 60000 AT 2
+CYCLE {kind} X 30000 Y 10000 Z -8000 R 1000 ENTRY 3000 Q {q} P {dwell} F 60000 AT 2
 Plunge X 30000 Y 10000 Z -8000 F 60000
 {out}Rapid X 30000 Y 10000 Z 10000
 ENDSECTION

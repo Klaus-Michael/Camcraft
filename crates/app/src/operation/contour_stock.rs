@@ -26,6 +26,22 @@ pub(super) fn allowance(world: &World, setup: Option<&str>) -> Option<f64> {
         .then_some(chord)
 }
 
+/// #2658: the stock solid a whole-model contour reads, so a new outline's
+/// ring starts where the stock stands in its reach. Only a stock whose
+/// mesh error is proven (`allowance`), and not a setup entered with
+/// carried stock (its block is the carry's); under a tilt, in the
+/// plane's frame. Any other case gives `None`, which keeps #2597's law.
+pub(super) fn whole_model_solid(
+    facets: Option<&[Triangle]>,
+    allowance: Option<f64>,
+    carried: bool,
+    frame: Option<&crate::cl::TiltedFrame>,
+) -> Option<crate::machining2d::StockSolid> {
+    let (s, e) = facets.zip(allowance).filter(|_| !carried)?;
+    let local = frame.map_or_else(|| s.to_vec(), |f| f.local_facets(s));
+    crate::machining2d::StockSolid::new(local, e)
+}
+
 /// The dive cover of a setup entered with carried stock (#5438, third
 /// review of #5461): the facets the cover hulls and its mesh allowance.
 ///
@@ -56,8 +72,12 @@ pub(super) fn carried_cover(
     let origin = allowance(world, incoming.origin.as_deref());
     let allowance = declared.zip(origin).map(|(declared, origin)| declared.max(origin));
     let base = judged.map(<[Triangle]>::to_vec).or_else(|| {
-        crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-            .and_then(|e| crate::model::world_facets(world, &e))
+        if crate::setup_stock::has_declared_stock(world, setup) {
+            crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
+                .and_then(|e| crate::model::world_facets(world, &e))
+        } else {
+            crate::setup_stock::effective_stock_facets(world, setup)
+        }
     });
     let (lo, hi) = incoming.block;
     let facets = base.map(|mut facets| {
@@ -130,4 +150,20 @@ fn placed_incoming(world: &World, setup: Option<&str>, origin: Option<&str>) -> 
     let hi = Point3::new(hi.x + pad, hi.y + pad, hi.z + pad);
     let bounded = |p: Point3| p.is_finite() && [p.x, p.y, p.z].iter().all(|v| v.abs() < COVER_COORD_LIMIT);
     (bounded(lo) && bounded(hi)).then_some((lo, hi))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #2658: the whole-model contour reads the stock only where its mesh
+    /// error is proven and no carried stock enters the setup.
+    #[test]
+    fn the_whole_model_solid_needs_a_proven_mesh_error_and_no_carried_stock() {
+        let block = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0)).facets;
+        assert!(whole_model_solid(Some(&block), Some(0.0), false, None).is_some());
+        assert!(whole_model_solid(Some(&block), None, false, None).is_none(), "unproven mesh error");
+        assert!(whole_model_solid(Some(&block), Some(0.0), true, None).is_none(), "carried stock");
+        assert!(whole_model_solid(None, Some(0.0), false, None).is_none(), "no stock");
+    }
 }

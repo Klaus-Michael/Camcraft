@@ -91,6 +91,8 @@ fn found(solid: usize, start: usize, f: &ThreadFind, mesh: &MachiningMesh) -> Fo
         hand: f.helix.as_ref().map(|h| if h.hand == Hand::Left { ScanHand::Left } else { ScanHand::Right }),
         flank_deg: f.helix.as_ref().map(|h| h.flank_deg),
         turns: f.helix.as_ref().map(|h| h.turns),
+        root_width_mm: f.helix.as_ref().map(|h| h.root_width_mm),
+        crest_width_mm: f.helix.as_ref().map(|h| h.crest_width_mm),
         causes: f.causes.iter().map(|c| cause_name(*c).to_owned()).collect(),
         not_replaceable,
         unverified,

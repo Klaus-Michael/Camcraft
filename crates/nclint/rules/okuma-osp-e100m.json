@@ -1,0 +1,459 @@
+{
+  "control": "okuma-osp-e100m",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups G-group 1, G-group 3, G-group 4, G-group 5, G-group 6, G-group 7, G-group 8, G-group 9, G-group 10, G-group 11, G-group 12, G-group 13, G-group 14, G-group 15) must not share a block (verified ncfacts claims, okuma-osp-e100m p.246).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G60"
+        ],
+        [
+          "G10",
+          "G11"
+        ],
+        [
+          "G15",
+          "G16"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G22",
+          "G23"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G43",
+          "G44"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G53",
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G73",
+          "G74",
+          "G76",
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G89",
+          "G274",
+          "G284"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G61",
+          "G64"
+        ],
+        [
+          "G20",
+          "G21"
+        ]
+      ],
+      "id": "OKUMA-OSP-E100M-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 246
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91, or G41 and G42). The control alarms or keeps only one, so the program may run in the wrong mode."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.62): M same_block: at most one M code per block.",
+      "id": "OKUMA-OSP-E100M-02",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 62
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M code to its own block.",
+          "trade_off": "One more block; the commands run one after the other, not together."
+        }
+      ],
+      "why": "The control takes one M code in a block. A second one is not run, so a coolant or spindle command may not happen."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.62): S same_block: at most one S code per block.",
+      "id": "OKUMA-OSP-E100M-03",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "S",
+      "max": 1,
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 62
+      },
+      "suggest": [
+        {
+          "fix": "Keep one S word in the block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The control takes one S word in a block. With two, only one spindle speed is used and it may not be the one you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.62): T same_block: at most one T code per block.",
+      "id": "OKUMA-OSP-E100M-04",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 62
+      },
+      "suggest": [
+        {
+          "fix": "Keep one T word in the block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The control takes one T word in a block. With two, only one tool is selected, and the wrong tool can be loaded."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.16): G limit: 0 to 399; G needs_decimal_point: no.",
+      "id": "OKUMA-OSP-E100M-05",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 399,
+      "min": 0,
+      "no_safe_suggestion": "The meant G code cannot be known from the block, so no fix can be suggested safely; write the G code of the control's list.",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 16
+      },
+      "why": "G codes on this control are whole numbers from 0 to 399, written without a decimal point. A larger number or a fraction is not a G code of the control.",
+      "word": "G"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.16): M limit: 0 to 511; M needs_decimal_point: no.",
+      "id": "OKUMA-OSP-E100M-06",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 511,
+      "min": 0,
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 16
+      },
+      "suggest": [
+        {
+          "fix": "Write the M code as a whole number without a decimal point.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "M codes on this control are whole numbers from 0 to 511, written without a decimal point. `M3.` or a larger number is not accepted.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.16): N limit: 00000 to 99999; N needs_decimal_point: no.",
+      "id": "OKUMA-OSP-E100M-07",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 0,
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 16
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 99999, or leave the N words out.",
+          "trade_off": "Branches that name a sequence must be changed too."
+        }
+      ],
+      "why": "A numeric sequence name has at most five digits and no decimal point. A longer or broken number is not accepted.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.16): O limit: 0000 to 9999; O needs_decimal_point: no.",
+      "id": "OKUMA-OSP-E100M-08",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 16
+      },
+      "suggest": [
+        {
+          "fix": "Give the program a name of at most four digits.",
+          "trade_off": "Calls of this program (CALL O) must use the new name."
+        }
+      ],
+      "why": "A numeric program name has at most four digits and no decimal point. A longer number is not accepted.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.49): R conflicts_with: I, J, K; G02 in_modal_group: G-group 1; G03 in_modal_group: G-group 1.",
+      "first": [
+        "R"
+      ],
+      "id": "OKUMA-OSP-E100M-09",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 49
+      },
+      "suggest": [
+        {
+          "fix": "Keep either R or the centre words I, J, K, and remove the other.",
+          "trade_off": "R cannot give an arc of more than 180 degrees as one block in every case; I, J, K can."
+        }
+      ],
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "An arc is given either by its radius R or by its centre I, J, K, not both. With both in one block the control alarms."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "G15/G16 needs the word H (verified ncfacts claim, okuma-osp-e100m p.54).",
+      "id": "OKUMA-OSP-E100M-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which work coordinate system is meant, so no fix can be suggested safely; add the H word.",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 54
+      },
+      "triggers": [
+        "G15",
+        "G16"
+      ],
+      "why": "G15 and G16 select a work coordinate system, and H gives its number. Without H the control does not know which system to use."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G30 needs the word P (verified ncfacts claim, okuma-osp-e100m p.35).",
+      "id": "OKUMA-OSP-E100M-11",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which home position is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 35
+      },
+      "triggers": [
+        "G30"
+      ],
+      "why": "G30 returns to a home position, and P gives its number. Without P the control does not know which position to go to."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G73/G74/G76/G81/G82/G83/G84/G85/G86/G87/G89 needs the word R (verified ncfacts claim, okuma-osp-e100m p.108).",
+      "id": "OKUMA-OSP-E100M-12",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the safe start level above the part, so no fix can be suggested safely; add the R word.",
+      "scope": "modal",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 108
+      },
+      "triggers": [
+        "G73",
+        "G74",
+        "G76",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G89"
+      ],
+      "why": "A fixed cycle needs its R point level, given in the cycle block or before it. Without R the control does not know where the feed into the hole starts."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G73/G74/G76/G81/G82/G83/G84/G85/G86/G87/G89 needs the word F (verified ncfacts claim, okuma-osp-e100m p.108).",
+      "id": "OKUMA-OSP-E100M-13",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "The feed depends on the tool and the material, so no fix can be suggested safely; add the F word.",
+      "scope": "modal",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 108
+      },
+      "triggers": [
+        "G73",
+        "G74",
+        "G76",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G89"
+      ],
+      "why": "A fixed cycle needs a feed rate, given in the cycle block or before it. Without F the control alarms."
+    },
+    {
+      "codes": [
+        "G30",
+        "G41",
+        "G42",
+        "G43",
+        "M06"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.113): fixed-cycle conflicts_with: G30; fixed-cycle conflicts_with: G41; fixed-cycle conflicts_with: G42; fixed-cycle conflicts_with: G43; fixed-cycle conflicts_with: M06.",
+      "id": "OKUMA-OSP-E100M-14",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 113
+      },
+      "state": "canned_cycle",
+      "suggest": [
+        {
+          "fix": "Cancel the cycle with G80 before the block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A home return G30, cutter compensation G41/G42, the 3D offset G43 and a tool change M06 are not allowed while a fixed cycle is active. The control alarms, or the tool moves in the middle of the hole pattern."
+    },
+    {
+      "codes": [
+        "G15",
+        "G16",
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.54): G15 conflicts_with: cutter-radius-compensation; G16 conflicts_with: cutter-radius-compensation; G92 conflicts_with: cutter-radius-compensation.",
+      "id": "OKUMA-OSP-E100M-15",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 54
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the block.",
+          "trade_off": "The approach with compensation must be programmed again after the change."
+        }
+      ],
+      "why": "Changing or setting the work coordinate system (G15, G16, G92) is not allowed while cutter radius compensation is on. The control alarms, or the offset path is computed in two systems."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.100): G41 conflicts_with: G44; G42 conflicts_with: G44; G44 conflicts_with: G41; G44 conflicts_with: G42.",
+      "groups": [
+        [
+          "G41",
+          "G44"
+        ],
+        [
+          "G42",
+          "G44"
+        ]
+      ],
+      "id": "OKUMA-OSP-E100M-16",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 100
+      },
+      "suggest": [
+        {
+          "fix": "Use either the 3D offset or cutter radius compensation, and remove the other code.",
+          "trade_off": "The path must be computed for the offset you keep."
+        }
+      ],
+      "why": "The 3D tool offset G44 and cutter radius compensation G41/G42 cannot be on together. In one block the control alarms."
+    },
+    {
+      "codes": [
+        "G62"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100m p.52): G62 same_block: must not contain any other commands.",
+      "id": "OKUMA-OSP-E100M-17",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Okuma-4292-E-R3",
+        "page": 52
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "G62 is programmed in a block of its own. With another G code in the block the control alarms, or the other code is not run."
+    }
+  ],
+  "title": "Okuma OSP-E100M machining centre control (generated from ncfacts)"
+}

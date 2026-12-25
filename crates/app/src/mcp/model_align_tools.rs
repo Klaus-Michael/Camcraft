@@ -58,10 +58,10 @@ fn align_model_to_z_plane(env: &mut Env, a: &Map<String, Value>) -> Result<Value
     let setup = opt_str(a, "setup")?;
     // The command names an unknown model or setup; check them before the
     // pick is parsed, so the refusal names the true cause.
-    if model::find_by_name(&env.world, name).is_none() {
+    if model::find_by_name(env.session.world(), name).is_none() {
         return Err(format!("no model named '{name}'"));
     }
-    if let Some(s) = setup.filter(|s| !crate::setup::exists(&env.world, s)) {
+    if let Some(s) = setup.filter(|s| !crate::setup::exists(env.session.world(), s)) {
         return Err(format!("no setup named '{s}'"));
     }
     // One pick object; an array is passed on so the command refuses more than one by name.
@@ -71,16 +71,16 @@ fn align_model_to_z_plane(env: &mut Env, a: &Map<String, Value>) -> Result<Value
         None => Value::Null,
     };
     let picks = picks_of(env, Some(&face), "face")?;
-    let cmd = AlignModelToZPlane::new(&env.world, name, setup, &picks, ModelLay { dir, place }).map_err(cmd_err)?;
+    let cmd = AlignModelToZPlane::new(env.session.world(), name, setup, &picks, ModelLay { dir, place }).map_err(cmd_err)?;
     // `execute` takes the command, so read its report first.
     let followers: Vec<String> = cmd.following_stock().map(str::to_owned).collect();
     let (pose, used, target) = (cmd.pose(), cmd.setup().map(str::to_owned), cmd.target_normal());
     let warning = cmd.warning().map(str::to_owned);
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let stock: Vec<Value> = followers
         .iter()
         .map(|s| {
-            let at = model::find_by_name(&env.world, s).and_then(|e| model::transform_of(&env.world, &e)).unwrap_or_default();
+            let at = model::find_by_name(env.session.world(), s).and_then(|e| model::transform_of(env.session.world(), &e)).unwrap_or_default();
             let mut view = loc_view(&at);
             view["name"] = json!(s);
             view

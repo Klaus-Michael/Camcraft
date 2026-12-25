@@ -44,15 +44,19 @@ pub mod parting;
 pub mod parting_law;
 pub mod prof;
 pub mod profile;
+mod crest;
 mod radial_picks;
 pub use radial_picks::{with_radial_picks, RadialCut};
 pub mod revolve;
+mod revolve_blade;
 pub mod start_exit;
 pub mod start_exit_blade;
 pub mod stock;
 pub mod thread;
 mod thread_cycle;
 mod thread_dips;
+mod thread_form;
+pub mod thread_taper;
 pub mod thread_law;
 
 pub use blade::{
@@ -82,6 +86,13 @@ pub use start_exit_blade::{with_blade_picks, BladePickLaw};
 pub use stock::StockEnv;
 pub use infeed::{DepthSchedule, InfeedMethod, ThreadInfeed};
 pub use thread_dips::{ThreadDips, MIN_DIP_HEIGHT};
-pub use thread::{helical_refusal, insert_fits_pitch, insert_pitch_refusal, thread, thread_in, thread_planned_in, ThreadParams};
+pub use thread::{
+    helical_refusal, insert_fits_pitch, insert_pitch_refusal, thread, thread_in,
+    thread_planned_in, thread_planned_with_form_in, ThreadParams, ThreadToolForm,
+};
 pub use thread_cycle::{cycle_infeed_band, part_band_clear};
-pub use thread_law::{thread_hand_warnings, thread_warnings, thread_warnings_excess};
+pub use thread_taper::{PIPE_TAPER, MAX_TAPER};
+pub use thread_law::{
+    thread_hand_warnings, thread_warnings, thread_warnings_excess, thread_warnings_with_form,
+    thread_warnings_with_form_excess,
+};

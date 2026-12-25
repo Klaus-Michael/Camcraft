@@ -154,3 +154,76 @@ fn a_choice_line_centres_its_label_on_its_segments() {
         assert!((label.center().y - seg.center().y).abs() <= 1.0, "wrapped={wrapped}: label {label:?} against segment {seg:?}");
     }
 }
+
+/// #7695 (review): the chosen segment reads at the body tier on every kit
+/// theme. The row sets the kit's `primary` flag only where the pair the
+/// widget paints for it (`on_accent` on `form_primary`) reads at the
+/// floor; where it does not, the row keeps the kit's pale chosen pair
+/// (`selected_ink` on `selected_bg`) until the kit picks a readable ink
+/// itself (#6159). This test walks every built-in kit theme and reads the
+/// pair the widget would paint for it, so a theme table that drops below
+/// the floor fails here and not on a machine.
+#[test]
+fn the_chosen_segment_reads_at_the_body_tier_on_every_kit_theme() {
+    crate::egui_app::theme_files::install();
+    let themes = crate::egui_app::theme_files::kit_themes();
+    assert!(themes.len() >= 24, "the kit themes are installed: {}", themes.len());
+    // The default `dark` and `light` are not in that list.
+    let (dark, light) = (solidcraft_theme::Tokens::dark(), solidcraft_theme::Tokens::light());
+    assert!(!super::segments::primary_flag(&dark), "the blue reads 3.54:1 in dark: the pale pair stays");
+    assert!(super::segments::primary_flag(&light), "light draws the blue");
+    let mut blue = 0;
+    let mut low = Vec::new();
+    for (id, t) in [("dark", &dark), ("light", &light)].into_iter().chain(themes.iter().map(|k| (k.id.as_str(), &k.kit))) {
+        let flag = super::segments::primary_flag(t);
+        let (ink, fill) = if flag { (t.on_accent, t.form_primary) } else { (t.selected_ink, t.selected_bg) };
+        let r = crate::egui_app::contrast::ratio(ink, fill);
+        if flag { blue += 1; }
+        if r < crate::egui_app::contrast::BODY {
+            let pair = if flag { "blue" } else { "pale" };
+            low.push(format!("{id}: {pair} {r:.2}:1"));
+        }
+    }
+    assert!(blue > 0, "no kit theme keeps the blue - the flag would be dead");
+    assert!(low.is_empty(), "kit themes whose chosen segment reads under the body tier: {low:?}");
+}
+
+/// Whether the light theme's blue is painted, at full strength or faded as
+/// egui fades a disabled widget, in what `add` draws.
+fn paints_blue(add: impl Fn(&mut egui::Ui) + 'static) -> bool {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            solidcraft_theme::set_dark(self.0);
+        }
+    }
+    let _back = Back(solidcraft_theme::is_dark());
+    let mut h = Harness::builder().with_size(PANE).build_ui(move |ui| {
+        solidcraft_theme::set_dark(false);
+        add(ui);
+    });
+    h.run();
+    let blue = solidcraft_theme::Tokens::light().form_primary;
+    let faded = h.ctx.global_style().visuals.disable(blue);
+    h.output().shapes.iter().any(|c| matches!(&c.shape, egui::Shape::Rect(r) if r.fill == blue || r.fill == faded))
+}
+
+fn left_hand(ui: &mut egui::Ui, why: Option<&str>) {
+    let opts = [Seg::new(Hand::Right, "Right hand"), Seg::new(Hand::Left, "Left hand").off(why)];
+    kit_segments(ui, "Hand", &mut { Hand::Left }, &opts, Look::Fill);
+}
+
+/// The kit draws a disabled option in `form_dim`, 1.01:1 to 2.51:1 on the
+/// blue. So a chosen option that is not available, or one in a disabled
+/// row, keeps the pale pair.
+#[test]
+fn a_disabled_chosen_segment_is_not_painted_blue() {
+    assert!(paints_blue(|ui| left_hand(ui, None)), "an available chosen option is blue in light");
+    // The control: the kit's own flag paints the blue under a disabled option.
+    assert!(paints_blue(|ui| {
+        let config = solidcraft_ui_kit::Segments { enabled: &[true, false], primary: true, ..Default::default() };
+        solidcraft_ui_kit::segmented(ui, &mut 1, &["Right hand", "Left hand"], config);
+    }), "the faded blue is seen");
+    assert!(!paints_blue(|ui| left_hand(ui, Some("Not with this cutter."))), "the chosen option is not available");
+    assert!(!paints_blue(|ui| { ui.add_enabled_ui(false, |ui| left_hand(ui, None)); }), "the row is disabled");
+}

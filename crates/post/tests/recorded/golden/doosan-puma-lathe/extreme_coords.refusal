@@ -1,0 +1,9 @@
+; doosan-puma-lathe.cps refused extreme_coords: 8 warning(s), the program is never released
+warning: machine file does not state G-code system - state G-code system A (parameter 3401 bits 6-7; MT p. 22)
+warning: machine file does not state units (mm or inch) - required for integer-only words (MT p. 20)
+warning: machine file does not state DPI setting (parameter 3401 bit 0: 0 or 1; MT p. 20)
+warning: machine file does not state least input increment (0.001mm, 0.0001mm, 0.0001in, or 0.00001in; MT p. 20)
+warning: machine file does not state T-word digit count (4 or 5; MT p. 38)
+warning: machine file does not state spindle P-word scheme (none or P11; TC p. 11; TT p. 18)
+warning: machine file does not state extended work offset count (0, 48, or 300; TC p. 72)
+warning: machine file does not state G76 format (two-block only; TC p. 51, p. 54)

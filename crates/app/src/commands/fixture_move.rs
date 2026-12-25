@@ -7,9 +7,11 @@
 use flecs_ecs::prelude::World;
 
 use super::fixture::{check_location, require_writable};
+use super::turn_places::BodyMoves;
 use crate::commands::{Command, CommandError};
 use crate::fixture;
 use crate::model;
+use crate::plate::RiderMove;
 use crate::schema::{FixtureDef, Location};
 
 /// Move a fixture: the same rigid placement any model receives, named
@@ -18,11 +20,11 @@ use crate::schema::{FixtureDef, Location};
 /// calls workholding.
 pub struct MoveFixture {
     name: String,
-    prev: Location,
     next: Location,
     warning: Option<String>,
-    /// #819: the fixtures standing on a moved plate, carried with it.
-    carried: Vec<crate::plate::RiderMove>,
+    /// The fixtures standing on a moved plate, carried with it (#819), then
+    /// the fixture itself; with the places on them (#8605).
+    moves: BodyMoves,
     /// #819: a fixture placed on a plate and then moved by hand leaves
     /// its grid location: the marker before and after.
     unmount: Option<(FixtureDef, FixtureDef)>,
@@ -45,7 +47,7 @@ impl MoveFixture {
     /// they land (#826: a locate checks them like a move).
     #[must_use]
     pub(crate) fn rider_warnings(&self, world: &World) -> Vec<String> {
-        self.carried.iter().filter_map(|m| crate::fixture_clash::after_fixture_move(world, &m.name, m.after)).collect()
+        self.riders().iter().filter_map(|m| crate::fixture_clash::after_fixture_move(world, &m.name, m.after)).collect()
     }
 
     /// The move a `LocateFixture` makes: no check here, the locate runs
@@ -57,7 +59,8 @@ impl MoveFixture {
         }
         let next = check_location(location, &format!("'{name}'"))?;
         let prev = model::transform_of(world, &entity).unwrap_or_default();
-        let carried = crate::plate::mount::carry(world, name, crate::plate::mount::delta(prev, next), &[]);
+        let mut moves = crate::plate::mount::carry(world, name, crate::plate::mount::delta(prev, next), &[]);
+        moves.push(RiderMove { name: name.to_owned(), before: prev, after: next });
         let unmount = fixture::def_of(world, &entity).filter(|d| d.plate.mount.is_some()).map(|d| {
             let mut off = d.clone();
             off.plate.mount = None;
@@ -65,10 +68,9 @@ impl MoveFixture {
         });
         Ok(MoveFixture {
             name: name.to_string(),
-            prev,
             next,
             warning: None,
-            carried,
+            moves: BodyMoves::new(world, moves)?,
             unmount,
         })
     }
@@ -79,30 +81,32 @@ impl MoveFixture {
         self.warning.as_deref()
     }
 
+    fn riders(&self) -> &[RiderMove] {
+        self.moves.list().split_last().map_or(&[], |(_, riders)| riders)
+    }
+
     /// The fixtures a moved plate carries with it (#819), by name.
     pub fn carried(&self) -> impl Iterator<Item = &str> {
-        self.carried.iter().map(|m| m.name.as_str())
+        self.riders().iter().map(|m| m.name.as_str())
     }
 }
 
 impl Command for MoveFixture {
     fn apply(&self, world: &World) {
-        if let Some(entity) = model::find_by_name(world, &self.name) {
-            model::set_transform(world, &entity, self.next);
-            if let Some((_, off)) = &self.unmount {
-                entity.entity_view(world).set(off.clone());
-            }
+        if let Some(entity) = model::find_by_name(world, &self.name)
+            && let Some((_, off)) = &self.unmount
+        {
+            entity.entity_view(world).set(off.clone());
         }
-        crate::plate::mount::write(world, &self.carried, true);
+        self.moves.write(world, true);
     }
 
     fn invert(&self, world: &World) {
-        if let Some(entity) = model::find_by_name(world, &self.name) {
-            model::set_transform(world, &entity, self.prev);
-            if let Some((on, _)) = &self.unmount {
-                entity.entity_view(world).set(on.clone());
-            }
+        if let Some(entity) = model::find_by_name(world, &self.name)
+            && let Some((on, _)) = &self.unmount
+        {
+            entity.entity_view(world).set(on.clone());
         }
-        crate::plate::mount::write(world, &self.carried, false);
+        self.moves.write(world, false);
     }
 }

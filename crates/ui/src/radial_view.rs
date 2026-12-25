@@ -1,188 +1,174 @@
-//! The rotary kinds' radial heights in the viewport (#2774): on a turned
-//! part a height is a RADIUS about the fitted rotation axis, so the
-//! viewport draws it as a RING standing on that axis - the same line the
+//! The rotary kinds' radius heights in the viewport (#2774, #8007): on a
+//! turned part a height is a RADIUS about the rotation axis, so the viewport
+//! draws it as a see-through CYLINDER about that axis - the same line the
 //! generators pose about - and never as a rectangle at a world Z.
 //!
-//! The ring set follows the open operation's DRAFT parameters, like the
-//! height planes beside it: spinning a radius walks its ring before Apply
-//! commits it. A radial height whose source is not there (a stock radius
-//! with no stock) draws nothing: the panel row says why, and the gate
-//! refuses by name - the viewport never draws a circle at a guessed radius.
+//! Two families: Rotary Contour, Parallel and Offset state up to four
+//! radii that the tool TIP keeps (`operation::radial_fields`); Rotary Flow
+//! and Guided store Clearance and Retract as heights that resolve to
+//! BALL-CENTER radii (`operation::ball_center_fields`), and their name tags
+//! say so. A slot of the first family that states no radius keeps the Z-plane
+//! law, and its plane draws.
 //!
-//! Provenance: our own display of the domain model's radial heights; a
-//! circle about a line is elementary geometry. No vendor material consulted.
+//! The set follows the open operation's DRAFT parameters, like the height
+//! planes beside it: spinning a radius walks its cylinder before Apply
+//! commits it. A radius whose source or axis is not there draws nothing: the
+//! panel row says why, and the gate refuses by name - the viewport never
+//! draws a cylinder at a guessed radius.
+//!
+//! Provenance: our own display of the domain model's radius heights. No
+//! vendor material consulted.
 
-use camcraft_app::geometry::Point3;
-use camcraft_app::operation::{self, RadialHeight};
+use std::sync::Arc;
+
+use camcraft_app::operation::{self, OpParams};
 
 use crate::egui_app::ground_ink::{Overlay, overlay};
-use crate::height_memo;
-use crate::interact::{self, CLEARANCE_RGB, RETRACT_RGB};
+use crate::height_memo::{self, RadialView};
+use crate::interact::{self, CLEARANCE_RGB};
+use crate::radial_cylinder::{self, Cylinder, Drawn};
 use crate::state::State;
 
-/// The four radial slots' names, in the order `radial_fields` returns them.
+/// The four radial slots' names, in the order `radial_fields` returns them:
+/// the names of the Z planes they stand in for.
 const NAMES: [&str; 4] = ["Clearance", "Retract", "Top", "Bottom"];
 
-/// The name each radial slot carries in the viewport and the panel row.
-/// A kind that stores no slot for one of them never draws or edits it.
-pub(crate) fn name_of(slot: usize) -> &'static str {
-    NAMES[slot.min(NAMES.len() - 1)]
-}
+/// The least distance a cylinder runs past each end of the stock, mm.
+const MARGIN: f64 = 2.0;
 
-/// The colour the ring wears: the two rapid levels keep the palette of the
-/// Z planes they stand in for, the two cut levels the region's and the
-/// cut's.
+/// The colour a slot wears: that of the Z plane it stands in for.
 fn rgb_of(slot: usize) -> [f32; 3] {
     match slot {
         0 => CLEARANCE_RGB,
-        1 => RETRACT_RGB,
+        1 => overlay(Overlay::Retract),
         2 => overlay(Overlay::Region),
         _ => overlay(Overlay::Cut),
     }
 }
 
-/// The open operation's radial slots, or `None` for a kind that has none.
-/// A slot that is `None` keeps the Z-plane law, and its plane draws.
-pub(crate) fn draft(state: &State) -> Option<[Option<RadialHeight>; 4]> {
-    operation::radial_fields(&state.op_ui.params)
+/// The place of a height's name in the panel's order.
+pub(crate) fn slot_of(name: &str) -> usize {
+    NAMES.iter().position(|n| *n == name).unwrap_or(NAMES.len())
 }
 
-/// One radial height of the open draft, resolved to a radius and standing
-/// on the axis it is measured about.
-pub(crate) struct RadialMark {
-    pub rgb: [f32; 3],
-    /// The radius, in millimetres, about the axis.
+/// Whether `params` states the height `name` as a radius, so that no flat
+/// plane stands for it.
+pub(crate) fn is_radius(params: &OpParams, name: &str) -> bool {
+    let slot = slot_of(name);
+    match operation::radial_fields(params) {
+        Some(fields) => fields.get(slot).is_some_and(Option::is_some),
+        None => slot < 2 && operation::ball_center_fields(params).is_some(),
+    }
+}
+
+/// One radius height of the open draft, resolved.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RadiusHeight {
+    slot: usize,
+    /// The radius about the axis, mm.
     pub radius: f64,
-    /// A point on the axis the ring stands on, in world coordinates.
-    pub on_axis: [f64; 3],
-    /// The axis' unit direction.
-    pub dir: [f64; 3],
+    /// The radius is the ball center's, not the tool tip's.
+    pub ball_center: bool,
 }
 
-/// A unit vector standing off `d`. The shortest component of `d` picks the
-/// helper, so any direction gets a perpendicular, never a degenerate one.
-fn off_axis(d: [f64; 3]) -> [f64; 3] {
-    let helper = if d[0].abs() <= d[1].abs() && d[0].abs() <= d[2].abs() {
-        [1.0, 0.0, 0.0]
-    } else if d[1].abs() <= d[2].abs() {
-        [0.0, 1.0, 0.0]
-    } else {
-        [0.0, 0.0, 1.0]
-    };
-    let u = [
-        helper[1] * d[2] - helper[2] * d[1],
-        helper[2] * d[0] - helper[0] * d[2],
-        helper[0] * d[1] - helper[1] * d[0],
-    ];
-    let len = (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt();
-    if !len.is_finite() || len < 1e-12 {
-        return [0.0; 3];
+impl RadiusHeight {
+    pub(crate) fn name(&self) -> &'static str {
+        NAMES[self.slot.min(NAMES.len() - 1)]
     }
-    [u[0] / len, u[1] / len, u[2] / len]
-}
 
-/// The ring's orthonormal basis in the plane standing square to `dir`:
-/// `u` a unit perpendicular of `dir`, `v` the unit `dir × u` - already the
-/// second perpendicular, NEVER passed back through `off_axis` (which picks
-/// another helper and turns `v` into a direction the ring's plane does not
-/// contain: an X axis rang its points along a line through ±sqrt(2)·r, a
-/// Z axis laid its second vector along the axis itself).
-fn ring_basis(dir: [f64; 3]) -> ([f64; 3], [f64; 3]) {
-    let u = off_axis(dir);
-    let v = [
-        dir[1] * u[2] - dir[2] * u[1],
-        dir[2] * u[0] - dir[0] * u[2],
-        dir[0] * u[1] - dir[1] * u[0],
-    ];
-    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    let v = if len.is_finite() && len > 1e-12 { [v[0] / len, v[1] / len, v[2] / len] } else { [0.0; 3] };
-    (u, v)
-}
-
-/// One ring's chords: `SEGMENTS` points on the circle of `radius` about
-/// `on_axis`, in the plane standing square to `dir` - the orthonormal
-/// basis of [`ring_basis`], so every point stands IN the plane at the
-/// stated radius, on any axis.
-fn ring_points(on_axis: [f64; 3], dir: [f64; 3], radius: f64) -> Vec<[f64; 3]> {
-    let (u, v) = ring_basis(dir);
-    let step = std::f64::consts::TAU / SEGMENTS as f64;
-    (0..SEGMENTS)
-        .map(|i| {
-            let (s, c) = (step * i as f64).sin_cos();
-            [
-                on_axis[0] + (u[0] * c + v[0] * s) * radius,
-                on_axis[1] + (u[1] * c + v[1] * s) * radius,
-                on_axis[2] + (u[2] * c + v[2] * s) * radius,
-            ]
-        })
-        .collect()
-}
-
-/// The open operation's radial heights, resolved against the source's and
-/// the setup stock's radii about the judged axis - the SAME axis generation
-/// turns about (a stated axis first, the free fit otherwise, #2772).
-/// Nothing to resolve, no fittable axis, or a height whose source is
-/// missing: that ring is not drawn - the panel names the reason and the
-/// gate refuses.
-pub(crate) fn marks(state: &State) -> Vec<RadialMark> {
-    let Some(fields) = draft(state) else {
-        return Vec::new();
-    };
-    if !fields.iter().any(Option::is_some) {
-        return Vec::new();
+    pub(crate) fn rgb(&self) -> [f32; 3] {
+        rgb_of(self.slot)
     }
-    let setup = interact::shown_setup(state);
-    let src = state.op_ui.src();
-    let Some(view) =
-        height_memo::radial_axis(&state.world, setup.as_deref(), &src, camcraft_app::rotary_stated::op_stated(&state.op_ui.params))
-    else {
-        return Vec::new();
-    };
-    let d = view.dir;
-    let mut out = Vec::new();
-    for (slot, h) in fields.into_iter().enumerate() {
-        let Some(h) = h else { continue };
-        let Ok(radius) = operation::resolve_one(name_of(slot), h, view.part_rho, view.stock_rho) else {
-            continue;
-        };
-        if !radius.is_finite() || radius <= 0.0 {
-            continue;
+
+    /// The name tag in the 3D view.
+    fn tag(&self) -> &'static str {
+        match (self.ball_center, self.slot) {
+            (true, 0) => "Clearance (ball center)",
+            (true, 1) => "Retract (ball center)",
+            _ => self.name(),
         }
-        out.push(RadialMark {
-            rgb: rgb_of(slot),
-            radius,
-            on_axis: view.origin,
-            dir: d,
-        });
     }
+}
+
+/// The axis the open draft turns about, as its own kind judges it.
+fn axis(state: &State) -> Option<RadialView> {
+    let setup = interact::shown_setup(state);
+    height_memo::radial_axis_of(&state.world, setup.as_deref(), &state.op_ui.src(), &state.op_ui.params)
+}
+
+/// The radius heights of the open operation, in the panel's order: the
+/// numbers that generation moves to, through the same resolvers.
+pub(crate) fn heights(state: &State) -> Vec<RadiusHeight> {
+    if !crate::interact_heights::operation_shown(state) {
+        return Vec::new();
+    }
+    let params = &state.op_ui.params;
+    let mut out = Vec::new();
+    if let Some((clearance, retract)) = operation::ball_center_fields(params) {
+        let (setup, src) = (interact::shown_setup(state), state.op_ui.src());
+        for (slot, h) in [Some(clearance), retract].into_iter().enumerate() {
+            let radius = h.and_then(|h| height_memo::height(&state.world, setup.as_deref(), Some(&src), None, h).ok());
+            out.extend(radius.map(|radius| RadiusHeight { slot, radius, ball_center: true }));
+        }
+    } else if let Some(fields) = operation::radial_fields(params).filter(|f| f.iter().any(Option::is_some))
+        && let Some(view) = axis(state)
+    {
+        for (slot, h) in fields.into_iter().enumerate() {
+            let radius = h.and_then(|h| operation::resolve_one(NAMES[slot], h, view.part_rho, view.stock_rho).ok());
+            out.extend(radius.map(|radius| RadiusHeight { slot, radius, ball_center: false }));
+        }
+        // The links hop at the lower of the two (the generators' own `min`).
+        if let [RadiusHeight { slot: 0, radius: clear, .. }, RadiusHeight { slot: 1, radius: hop, .. }, ..] = &mut out[..] {
+            *hop = hop.min(*clear);
+        }
+    }
+    out.retain(|h| h.radius.is_finite() && h.radius >= 0.0);
     out
 }
 
-/// Chords per ring: enough for the circle to read round at any zoom this
-/// overlay reaches, few enough to stay far under the overlay cap.
-const SEGMENTS: usize = 32;
-
-/// The rings as overlay geometry: one circle each, standing on the judged
-/// axis at its radius, in world coordinates.
-pub(crate) fn ring_lines(state: &State) -> Vec<[f32; 6]> {
-    let marks = marks(state);
-    if marks.is_empty() {
+/// The cylinders of [`heights`]: each about the judged axis, from one margin
+/// before the setup stock's first station to one after its last (the model's
+/// with no stock). No axis, or a zero radius, draws nothing.
+fn cylinders(state: &State) -> Vec<(RadiusHeight, Cylinder)> {
+    let heights = heights(state);
+    if heights.is_empty() {
         return Vec::new();
     }
-    let mut out = Vec::new();
-    for m in &marks {
-        let points = ring_points(m.on_axis, m.dir, m.radius);
-        for i in 0..points.len() {
-            let a = points[i];
-            let b = points[(i + 1) % points.len()];
-            interact::push_line(
-                &mut out,
-                Point3::new(a[0], a[1], a[2]),
-                Point3::new(b[0], b[1], b[2]),
-                m.rgb,
-            );
-        }
-    }
+    let Some((view, (lo, hi))) = axis(state).and_then(|v| Some((v, v.span?))) else {
+        return Vec::new();
+    };
+    let pad = crate::interact_heights::tool_pad(state).max(MARGIN);
+    let about = |h: RadiusHeight| Cylinder {
+        rgb: h.rgb(),
+        radius: h.radius,
+        on_axis: view.origin,
+        dir: view.dir,
+        span: (lo - pad, hi + pad),
+    };
+    heights.into_iter().filter(|h| h.radius > 0.0).map(|h| (h, about(h))).collect()
+}
+
+/// What the scene draws: the lines go to the overlay, the fill to the
+/// region pass.
+pub(crate) fn drawn(state: &State) -> Arc<Drawn> {
+    radial_cylinder::drawn(cylinders(state).into_iter().map(|(_, c)| c).collect())
+}
+
+/// The name tags of the flat planes and of the cylinders. A cylinder's tag
+/// stands at the screen-right edge of its end circles, as a plane's does at
+/// its corners, and follows the camera.
+pub(crate) fn height_labels(state: &State, aspect: f64) -> Vec<([f32; 2], [f32; 3], &'static str)> {
+    let mut out = crate::height_marks::labels(state, aspect);
+    let mvp = state.cam.mvp(aspect);
+    out.extend(cylinders(state).into_iter().filter_map(|(h, c)| {
+        let right = c
+            .ends()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| interact::project_uv(&mvp, p))
+            .max_by(|a, b| a[0].total_cmp(&b[0]))?;
+        Some((right.map(|v| v.clamp(0.0, 1.0)), h.rgb(), h.tag()))
+    }));
     out
 }
 

@@ -50,8 +50,9 @@ fn params(tab_count: u32, pick: Point2) -> ContourParams {
         blend_turns: false,
         blend_radius: None,
         links: Links::PLANAR,
-        picks: PathPicks { start: vec![PathPick::xy(pick)], exit: Vec::new() },
+        picks: PathPicks { start: vec![PathPick::xy(pick)], exit: Vec::new(), tabs: Vec::new() },
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

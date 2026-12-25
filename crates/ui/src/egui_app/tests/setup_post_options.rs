@@ -215,7 +215,7 @@ fn wcs_rotation_on_the_document_post_page_is_undoable() {
         .build_ui_state(frame, ShellUi::seeded());
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), SetupPage::Post));
     h.run_steps(3);
-    assert!(h.query_by_label("WCS rotation").is_some(), "document post page shows WCS rotation picker");
+    assert!(h.query_all_by_label("WCS rotation").next().is_some(), "document post page shows WCS rotation picker");
     assert_eq!(setup_post_options::document(&h.state().state.world).wcs_rotation, WcsRotationOutput::Bake);
 
     super::setup_mount_pages::pick(&mut h, "Bake into XY (table coordinates)", "Control rotation (G68 / ROT)");

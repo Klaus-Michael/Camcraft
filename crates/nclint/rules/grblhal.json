@@ -1,0 +1,338 @@
+{
+  "control": "grblhal",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.2): G0 in_modal_group: G1; G1 in_modal_group: G1; G17 in_modal_group: G2; G18 in_modal_group: G2; G19 in_modal_group: G2; G2 in_modal_group: G1; G20 in_modal_group: G6; G21 in_modal_group: G6; G3 in_modal_group: G1; G33 in_modal_group: G1; G33.1 in_modal_group: G1; G38.2 in_modal_group: G1; G38.3 in_modal_group: G1; G38.4 in_modal_group: G1; G38.5 in_modal_group: G1; G40 in_modal_group: G7; G41 in_modal_group: G7; G41.1 in_modal_group: G7; G42 in_modal_group: G7; G42.1 in_modal_group: G7; G43 in_modal_group: G8; G43.1 in_modal_group: G8; G49 in_modal_group: G8; G50 in_modal_group: G11; G51 in_modal_group: G11; G54 in_modal_group: G12; G55 in_modal_group: G12; G56 in_modal_group: G12; G57 in_modal_group: G12; G58 in_modal_group: G12; G59 in_modal_group: G12; G59.1 in_modal_group: G12; G59.2 in_modal_group: G12; G59.3 in_modal_group: G12; G65 in_modal_group: G16; G66 in_modal_group: G16; G67 in_modal_group: G16; G80 in_modal_group: G1; G81 in_modal_group: G1; G82 in_modal_group: G1; G83 in_modal_group: G1; G84 in_modal_group: G1; G85 in_modal_group: G1; G86 in_modal_group: G1; G89 in_modal_group: G1; G90 in_modal_group: G3; G91 in_modal_group: G3; G93 in_modal_group: G5; G94 in_modal_group: G5; G95 in_modal_group: G5; G98 in_modal_group: G10; G99 in_modal_group: G10; M0 in_modal_group: M4; M1 in_modal_group: M4; M2 in_modal_group: M4; M3 in_modal_group: M7; M30 in_modal_group: M4; M4 in_modal_group: M7; M5 in_modal_group: M7; M7 in_modal_group: M8; M8 in_modal_group: M8; M9 in_modal_group: M8; M98 in_modal_group: G16; M99 in_modal_group: M4; M7 conflicts_with: M8 in same block; M8 conflicts_with: M7 in same block.",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G33",
+          "G33.1",
+          "G38.2",
+          "G38.3",
+          "G38.4",
+          "G38.5",
+          "G5",
+          "G5.1",
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G89"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G41.1",
+          "G42",
+          "G42.1"
+        ],
+        [
+          "G43",
+          "G43.1",
+          "G49"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59",
+          "G59.1",
+          "G59.2",
+          "G59.3"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G65",
+          "G66",
+          "G67",
+          "M98"
+        ],
+        [
+          "M3",
+          "M4",
+          "M5"
+        ],
+        [
+          "M7",
+          "M8",
+          "M9"
+        ],
+        [
+          "M0",
+          "M1",
+          "M2",
+          "M30",
+          "M99"
+        ]
+      ],
+      "id": "GRBLHAL-01",
+      "kind": "same_group",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 2
+      },
+      "why": "Two codes of one modal group (motion, plane, distance, feed mode, units, cutter compensation, tool length, work offset, canned-cycle return, scaling, subprogram call, spindle, coolant, stop) must not be in one block."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.4): G4 requires_word: P.",
+      "id": "GRBLHAL-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 4
+      },
+      "triggers": [
+        "G4"
+      ],
+      "why": "A dwell G4 needs its P word, the dwell time."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.6): G10 requires_word: P; G10 L2 requires_word: P.",
+      "id": "GRBLHAL-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 6
+      },
+      "triggers": [
+        "G10"
+      ],
+      "why": "G10 with L1, L2, L10, L11 or L20 needs its P word: the tool number or the work coordinate system. The engine cannot read the L value, so G10 L0 (reload the tool table, no P needed) is a known false positive."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.12): G73 requires_word: Z, R, Q; G81 requires_word: Z, R; G82 requires_word: Z, R, P; G83 requires_word: Z, R, Q; G85 requires_word: Z, R; G86 requires_word: Z, R; G89 requires_word: Z, R, P.",
+      "id": "GRBLHAL-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 12
+      },
+      "triggers": [
+        "G73",
+        "G81",
+        "G82",
+        "G83",
+        "G85",
+        "G86",
+        "G89"
+      ],
+      "why": "A drilling canned cycle needs its final depth Z in the block that calls it."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.12): G73 requires_word: Z, R, Q; G81 requires_word: Z, R; G82 requires_word: Z, R, P; G83 requires_word: Z, R, Q; G85 requires_word: Z, R; G86 requires_word: Z, R; G89 requires_word: Z, R, P.",
+      "id": "GRBLHAL-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 12
+      },
+      "triggers": [
+        "G73",
+        "G81",
+        "G82",
+        "G83",
+        "G85",
+        "G86",
+        "G89"
+      ],
+      "why": "A drilling canned cycle needs its retract plane R in the block that calls it."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.12): G82 requires_word: Z, R, P; G89 requires_word: Z, R, P.",
+      "id": "GRBLHAL-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 12
+      },
+      "triggers": [
+        "G82",
+        "G89"
+      ],
+      "why": "A cycle with a dwell at the bottom (G82, G89) needs its dwell time P."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.12): G73 requires_word: Z, R, Q; G83 requires_word: Z, R, Q.",
+      "id": "GRBLHAL-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 12
+      },
+      "triggers": [
+        "G73",
+        "G83"
+      ],
+      "why": "A peck cycle (G73, G83) needs its peck depth Q."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.3): G1 note: requires active F feed rate.",
+      "id": "GRBLHAL-08",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 3
+      },
+      "triggers": [
+        "G1"
+      ],
+      "when": "motion",
+      "why": "A G1 feed move needs a feed rate that was set earlier or in the block."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K",
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.4): G2 takes_word: I, J, K; G2 takes_word: R; G3 takes_word: I, J, K; G3 takes_word: R.",
+      "id": "GRBLHAL-09",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 4
+      },
+      "triggers": [
+        "G2",
+        "G3"
+      ],
+      "when": "motion",
+      "why": "An arc takes its centre offsets (I, J, K) or a radius R; an arc move with neither has no centre."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z",
+        "A",
+        "B",
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.11): G53 requires_word: axes; G92 requires_word: axes; G38.2 requires_word: axes; G38.3 requires_word: axes; G38.4 requires_word: axes; G38.5 requires_word: axes.",
+      "id": "GRBLHAL-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 11
+      },
+      "triggers": [
+        "G53",
+        "G92",
+        "G38.2",
+        "G38.3",
+        "G38.4",
+        "G38.5"
+      ],
+      "why": "G53 (machine coordinates, page 11), G92 (page 14) and the probing moves G38.2 to G38.5 (page 8) need at least one axis word, the target or the new value."
+    },
+    {
+      "codes": [
+        "G53"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.11): G53 same_block: must be combined with G0 or G1.",
+      "id": "GRBLHAL-11",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 11
+      },
+      "state": "arc_motion",
+      "why": "G53 must be combined with G0 or G1; it is not allowed with an arc mode."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.19): M62 requires_word: P; M63 requires_word: P; M64 requires_word: P; M65 requires_word: P.",
+      "id": "GRBLHAL-12",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 19
+      },
+      "triggers": [
+        "M62",
+        "M63",
+        "M64",
+        "M65"
+      ],
+      "why": "The digital output codes M62 to M65 need P, the output pin number."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (grblhal p.12): G65 requires_word: P; G66 requires_word: P; M98 requires_word: P.",
+      "id": "GRBLHAL-13",
+      "kind": "requires_word",
+      "source": {
+        "doc": "grblHAL documentation",
+        "page": 12
+      },
+      "triggers": [
+        "M98",
+        "G65",
+        "G66"
+      ],
+      "why": "A macro call (G65, G66, page 12) or subprogram call (M98, page 21) needs its P word, the identifier."
+    }
+  ],
+  "title": "grblHAL (generated from ncfacts)"
+}

@@ -20,9 +20,12 @@ use solidcraft_ui_kit::{Action, PageSwitch};
 use super::library_view::place;
 use crate::state::{SetupPage, State, UiTarget};
 
+pub(super) mod actions;
 pub(super) mod detail;
-pub(super) mod library;
+pub(crate) mod library;
+pub(super) mod marks;
 pub(super) mod rows;
+mod rows_filter;
 
 /// The window's pages.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,9 +47,9 @@ const HOST: &str = "machines-window";
 /// The window's size at most, and the room it leaves around it.
 const MAX_SIZE: Vec2 = vec2(1254.0, 900.0);
 const AROUND: Vec2 = vec2(48.0, 84.0);
-/// The width of the "This setup" column: the form it had in Properties
-/// reads badly at the window's whole width.
-pub(crate) const SETUP_W: f32 = 520.0;
+/// The width of the "This setup" column: kit rows have a label column, and
+/// wider than this a value runs far from its label, and at 1280 px it would reach the Properties leaf.
+pub(crate) const SETUP_W: f32 = 600.0;
 /// The one line that Properties keeps where the machine page was.
 pub(crate) const IN_WINDOW: &str = "The machine of a setup is chosen in the Machines window.";
 
@@ -81,11 +84,6 @@ fn window_id() -> Id {
     Id::unique(HOST)
 }
 
-/// Bring the open window in front of the others.
-pub(super) fn to_front(ctx: &egui::Context) {
-    ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, window_id()));
-}
-
 /// Draw the window when it is open. The title row's close, the footer's
 /// Close, or Escape while it is the top window, closes it; nothing is queued
 /// then. The footer's primary action and its file actions belong to the
@@ -116,7 +114,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         |ui| {
             if on_library && let Ok(mut s) = cell.try_borrow_mut() {
                 super::kit_window::primary_hint(ui, || gate.hint());
-                library::file_actions(ui, &mut s, HOST);
+                actions::file_actions(ui, &mut s, HOST);
             }
         },
     );
@@ -153,7 +151,7 @@ fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
             place(ui, "machines-setup", column, |ui| {
                 super::kit_window::wrap_text(ui);
                 ScrollArea::vertical().id_salt("machines_window_setup").auto_shrink([false, false]).show(ui, |ui| {
-                    super::setup_pages::machine_body(ui, state, (!setup.is_empty()).then_some(setup));
+                    solidcraft_ui_kit::scope(ui, |ui| super::setup_pages::machine_body(ui, state, (!setup.is_empty()).then_some(setup)));
                 });
             });
         }

@@ -68,6 +68,7 @@ fn params(tool: f64, side: Side, lead: Lead, climb: bool) -> ContourParams {
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

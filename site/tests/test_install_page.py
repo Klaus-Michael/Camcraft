@@ -47,6 +47,13 @@ class InstallPageTests(unittest.TestCase):
             with self.subTest(note=note):
                 self.assertTrue(before(README, note, what))
 
+    def test_readme_rust_version_matches_the_workspace(self):
+        cargo = (ROOT / "Cargo.toml").read_text()
+        match = re.search(r'(?m)^rust-version = "([^"]+)"', cargo)
+        self.assertIsNotNone(match)
+        version = match.group(1)
+        self.assertRegex(README, rf"Rust {re.escape(version)} or newer")
+
     def test_removed_readme_formats_are_on_site_page(self):
         for item in ("DEB", "RPM", "TAR.GZ", "AppImage", "snap install --dangerous",
                      "flatpak install --user", "flatpak run io.github.NeoTech.Camcraft",

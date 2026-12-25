@@ -9,18 +9,18 @@ use camcraft_app::{model, tools, world::new_world};
 use serde_json::{json, Value};
 
 fn spec() -> FaceToSizeSpec {
-    FaceToSizeSpec {
-        name: None,
-        tool: CUTTER.into(),
-        stock: Some([80.0, 60.0, 20.0]),
-        top_z: 0.0,
-        final_z: -1.5,
-        stepdown: 0.5,
-        stepover: 6.0,
-        climb: true,
-        feed: 900.0,
-        plunge_feed: 250.0,
-    }
+    FaceToSizeSpec::new(
+        None,
+        CUTTER.into(),
+        Some([80.0, 60.0, 20.0]),
+        0.0,
+        -1.5,
+        0.5,
+        6.0,
+        true,
+        900.0,
+        250.0,
+    )
 }
 
 #[test]
@@ -35,12 +35,12 @@ fn face_to_size_command_refuses_nonfinite_numbers_by_name_without_changing_the_w
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut s = spec();
             match field {
-                "top Z" => s.top_z = value,
-                "final Z" => s.final_z = value,
-                "depth per pass" => s.stepdown = value,
-                "stepover" => s.stepover = value,
-                "feed" => s.feed = value,
-                "plunge feed" => s.plunge_feed = value,
+                "top Z" => s.set_top_z(value),
+                "final Z" => s.set_final_z(value),
+                "depth per pass" => s.set_stepdown(value),
+                "stepover" => s.set_stepover(value),
+                "feed" => s.set_feed(value),
+                "plunge feed" => s.set_plunge_feed(value),
                 _ => unreachable!("listed scalar"),
             }
             let why = FaceToSize::new(&world, &s).expect_err("non-finite input must be refused").to_string();
@@ -52,7 +52,9 @@ fn face_to_size_command_refuses_nonfinite_numbers_by_name_without_changing_the_w
     for axis in 0..3 {
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut s = spec();
-            s.stock.as_mut().expect("stock size")[axis] = value;
+            let mut size = s.stock().expect("stock size");
+            size[axis] = value;
+            s.set_stock(Some(size));
             let why = FaceToSize::new(&world, &s).expect_err("non-finite stock must be refused").to_string();
             assert!(why.contains("stock size") && why.contains("must be three numbers more than 0"), "axis {axis}={value}: {why}");
             assert_eq!(names(), before, "axis {axis}={value}: no entity changes");

@@ -190,7 +190,8 @@ pub fn probe_seed(world: &World, setup: Option<&str>, sel: &GeoSel) -> Result<Pr
     match &sel.feature {
         FeatureSel::Face(id) => face_seed(&cx, *id),
         FeatureSel::Chain(id) => {
-            let chain = crate::model::resolve_chain(&cx.features, *id)
+            let chain = model::find_by_name(world, &sel.entity)
+                .and_then(|e| crate::pick::resolve_chain_of(world, &e, &cx.features, *id))
                 .ok_or("the picked edge is no longer in the model - re-pick it")?;
             if chain.closed {
                 super::probe_pick_round::rim_seed(&cx, &chain)

@@ -113,7 +113,7 @@ pub enum SdfTool {
     /// Bull nose (M13.1): a cylinder of `r` to `flank` whose bottom
     /// edge is rounded by `corner` - the rounded-rectangle profile
     /// revolved (`field_bull`), the dexel's `cut_bull` atom made a
-    /// solid. `0 < corner <= r`, `flank >= corner`.
+    /// solid. `corner > 0`, `flank >= corner`. Larger corners meet the axis above the programmed bottom.
     BullNose { r: f64, corner: f64, flank: f64 },
     /// Dovetail head (#1444, #4004): bottom radius `r - corner`, corner
     /// radius `corner` (widest radius `r` at height `corner`), narrowing

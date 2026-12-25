@@ -124,11 +124,10 @@ impl Follow {
             );
             return;
         }
-        // Built here, never from the features caches: the content digest
-        // of `model::features_of_local` is order-free, so a cache hit can
-        // carry another mesh's facet order, and the record would then name
-        // the wrong facets. The ids come out the same (they hash positions,
-        // never indexes), so the stored picks still match.
+        // Built here, not from the features caches: the record names facets
+        // by position, and this read needs no memo. The ids come out the
+        // same (they hash positions in space, never indexes), so the stored
+        // picks still match.
         let (fa, fb) = (
             feature::features_of_facets(old_facets),
             feature::features_of_facets(new_facets),

@@ -48,7 +48,7 @@ fn convicted_in(moves: Vec<crate::cl::Move>, bar_top: f64) -> Vec<Warning> {
         plunge_feed: 80.0,
         picks: Default::default(),
     };
-    let path = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
+    let path = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
     let (part, stock) = (cylinder(6.0, -16.0, 16.0), cylinder(10.0, -16.0, bar_top));
     let cx = Meridian { part: &part, stock: Some(&stock), nose: 0.8, margin: 0.01, z_tol: 1e-6, drills: &[], band: 0.0, body: None, ahead: &[], outward: None };
     let mut warns = Vec::new();
@@ -105,7 +105,7 @@ fn a_single_groove_at_the_bars_end_is_judged_across_its_band() {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0,
+        skipped: 0, lost: Vec::new(),
     };
     let (part, stock) = (cylinder(11.0, -60.0, 10.0), cylinder(12.5, -60.0, 12.0));
     let judge = |band: f64| {
@@ -169,7 +169,7 @@ fn a_ten_mm_bar_with_its_nose_on_the_axis_in_an_eleven_mm_pilot_is_convicted() {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
+            skipped: 0, lost: Vec::new(),
         };
         let cx = Meridian {
             part: &part,
@@ -221,7 +221,7 @@ fn stepped_bar(r: f64, wall: f64, pilot: f64) -> Vec<Warning> {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0,
+        skipped: 0, lost: Vec::new(),
     };
     let cx = Meridian {
         part: &part,
@@ -290,7 +290,7 @@ fn a_banded_rapid_just_under_an_earlier_face_cut_is_convicted() {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
+            skipped: 0, lost: Vec::new(),
         };
         let cx = Meridian {
             part: &part,
@@ -356,7 +356,7 @@ fn the_margin_generation_hands_the_law_shrinks_with_a_coarse_models_excess() {
     };
     let (part, stock) = (cylinder(6.0, -16.0, 16.0), cylinder(10.0, -16.0, 16.0));
     let hit = |r: f64, excess: f64| {
-        let path = Toolpath { moves: vec![mv(MoveKind::Rapid, p(r, 0.0, 25.0), p(r, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
+        let path = Toolpath { moves: vec![mv(MoveKind::Rapid, p(r, 0.0, 25.0), p(r, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
         let margin = tightened(GOUGE_TOL, excess);
         let cx = Meridian { part: &part, stock: Some(&stock), nose: 0.8, margin, z_tol: 1e-6, drills: &[], band: 0.0, body: None, ahead: &[], outward: None };
         let mut warns = Vec::new();

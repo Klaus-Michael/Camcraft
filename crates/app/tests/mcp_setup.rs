@@ -4,7 +4,9 @@
 //! fixture findings read back as data - every step undoable, every bad
 //! input a tool error.
 //!
-//! Gate map (M4.4): covers app::mcp::setup_tools (set_program, #258), app::mcp::fixture_tools,
+//! Gate map (M4.4): covers app::mcp::setup_tools (set_program, #258),
+//! app::mcp::setup_probe_tools (#6645), app::commands::setup_probe (#6645),
+//! app::mcp::fixture_tools,
 //! app::mcp::align_tools (#557, #555), app::commands::stock_source_only
 //! (#1094),
 //! app::posting (fixture_findings).
@@ -502,3 +504,6 @@ mod mcp_setup_post;
 
 #[path = "setups/mcp_setup_stock_source.rs"]
 mod mcp_setup_stock_source;
+
+#[path = "setups/mcp_probe_work_offset.rs"]
+mod mcp_probe_work_offset;

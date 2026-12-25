@@ -1,7 +1,7 @@
 //! The B-rep face table of a STEP model (#6594): the exact surface of each
 //! facet's face and the exact curve of each edge (`geometry::brep_faces`),
-//! held beside the facets in the world. Read-only for now: the holes, the
-//! edge rides and the checks do not use it yet.
+//! held beside the facets in the world. The hole centres read it (S2), and
+//! the exact chamfer and trace rides read it through [`read_of`] (S3a).
 //!
 //! Provenance: our own ECS helper in the `source_faces` pattern (#3915). No
 //! HSMWorks material consulted.
@@ -32,11 +32,31 @@ use crate::geometry::brep_faces::BrepFaces as Table;
 use crate::model;
 use crate::schema::BrepFaces;
 
+thread_local! {
+    static VALIDATED: model::tiling::Cache<Table> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn tiles(record: &Arc<Table>, len: usize) -> bool {
+    VALIDATED.with(|cache| model::tiling::valid(cache, record, len, Table::tiles))
+}
+
 /// Land or clear the face table of `entity`'s facets. Call it after
 /// `model::set_facets` and any `model::set_rev`: the table keeps the
 /// revision and the facet count that stand now. A table that does not tile
 /// the facets is dropped with a logged note; `None` clears it.
 pub fn set(world: &World, entity: &Entity, table: Option<&Arc<Table>>) {
+    land(world, entity, table, false);
+}
+
+/// [`set`] for a table that the STEP reader made in this session
+/// (`ImportModel`, `UpdateModel`): the only landing that an exact ride may
+/// trust ([`read_of`]). A table from a project file, a copy or an undo is
+/// landed with [`set`]: it serves every readout, and no ride.
+pub(crate) fn set_read(world: &World, entity: &Entity, table: Option<&Arc<Table>>) {
+    land(world, entity, table, true);
+}
+
+fn land(world: &World, entity: &Entity, table: Option<&Arc<Table>>, read: bool) {
     let view = entity.entity_view(world);
     let len = model::facets_of(world, entity).map_or(0, |f| f.len());
     match table {
@@ -45,6 +65,7 @@ pub fn set(world: &World, entity: &Entity, table: Option<&Arc<Table>>) {
                 rev: model::rev_of(world, entity),
                 len,
                 table: Arc::clone(t),
+                read: read.then(|| t.digest()),
             });
         }
         Some(t) => {
@@ -69,6 +90,15 @@ pub fn of(world: &World, entity: &Entity) -> Option<Arc<Table>> {
     let len = model::facets_of(world, entity).map_or(0, |f| f.len());
     entity
         .entity_view(world)
-        .try_get::<&BrepFaces>(|s| (s.rev == rev && s.len == len && s.table.tiles(len)).then(|| Arc::clone(&s.table)))
+        .try_get::<&BrepFaces>(|s| (s.rev == rev && s.len == len && tiles(&s.table, len)).then(|| Arc::clone(&s.table)))
         .flatten()
+}
+
+/// [`of`] with the table's digest, only for a table that was read from a
+/// STEP file in this session ([`set_read`]): what a project file says about
+/// an edge never reaches a ride (#6594 S3a).
+#[must_use]
+pub fn read_of(world: &World, entity: &Entity) -> Option<(Arc<Table>, u64)> {
+    let digest = entity.entity_view(world).try_get::<&BrepFaces>(|s| s.read).flatten()?;
+    of(world, entity).map(|t| (t, digest))
 }

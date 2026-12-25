@@ -1,0 +1,212 @@
+{
+  "control": "yasnac-lx3",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 04, 06, 10, 13) must not share a block (verified ncfacts claims, yasnac-lx3 p.33).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G22",
+          "G23"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42",
+          "G43",
+          "G44"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G150",
+          "G151"
+        ]
+      ],
+      "id": "YASNAC-LX3-01",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 33
+      },
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G96 and G97); only one of them can be meant."
+    },
+    {
+      "codes": [
+        "G29",
+        "G68",
+        "G69",
+        "G74",
+        "G76"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (yasnac-lx3 p.102): G74 note: tool nose radius compensation causes error; G76 note: tool nose radius compensation causes error; G29 note: error in tool radius compensation or canned cycle mode; G68 note: must be specified with tool nose radius compensation cancelled; G69 note: must be specified with tool nose radius compensation cancelled.",
+      "id": "YASNAC-LX3-02",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 102
+      },
+      "state": "cutter_comp",
+      "why": "G29, G68, G69, G74 and G76 cannot be commanded while tool nose radius compensation G41/G42 is on; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G51"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (yasnac-lx3 p.72): G51 note: must be specified on a single block.",
+      "id": "YASNAC-LX3-03",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 72
+      },
+      "why": "G51 (return to the origin of the position display) must stand alone in its block."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (yasnac-lx3 p.39): G11 conflicts_with: X and Z in same block; G12 conflicts_with: X and Z in same block; G11 note: single axis; G12 note: single axis.",
+      "first": [
+        "X",
+        "U"
+      ],
+      "id": "YASNAC-LX3-04",
+      "kind": "words_together",
+      "second": [
+        "Z",
+        "W"
+      ],
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 39
+      },
+      "triggers": [
+        "G11",
+        "G12"
+      ],
+      "why": "Beveling G11 and rounding G12 move one axis only; both axes (X or U with Z or W) in one block are a format error."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (yasnac-lx3 p.149): G111 conflicts_with: C and P together.",
+      "first": [
+        "C"
+      ],
+      "id": "YASNAC-LX3-05",
+      "kind": "words_together",
+      "second": [
+        "P"
+      ],
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 149
+      },
+      "triggers": [
+        "G111"
+      ],
+      "why": "The first corner of G111 is a bevel (C) or a round (P); both in one block raise an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (yasnac-lx3 p.149): G111 conflicts_with: D and Q together.",
+      "first": [
+        "D"
+      ],
+      "id": "YASNAC-LX3-06",
+      "kind": "words_together",
+      "second": [
+        "Q"
+      ],
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 149
+      },
+      "triggers": [
+        "G111"
+      ],
+      "why": "The second corner of G111 is a bevel (D) or a round (Q); both in one block raise an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (yasnac-lx3 p.144): G111 note: X and U cannot be used together.",
+      "first": [
+        "X"
+      ],
+      "id": "YASNAC-LX3-07",
+      "kind": "words_together",
+      "second": [
+        "U"
+      ],
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 144
+      },
+      "triggers": [
+        "G111"
+      ],
+      "why": "G111 takes its X end point as X or as the increment U, not both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (yasnac-lx3 p.144): G111 note: X and U cannot be used together.",
+      "first": [
+        "Z"
+      ],
+      "id": "YASNAC-LX3-08",
+      "kind": "words_together",
+      "second": [
+        "W"
+      ],
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 144
+      },
+      "triggers": [
+        "G111"
+      ],
+      "why": "G111 takes its Z end point as Z or as the increment W, not both."
+    },
+    {
+      "any_of": [
+        "I",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (yasnac-lx3 p.113): G73 note: I and K zero or not designated causes alarm.",
+      "id": "YASNAC-LX3-09",
+      "kind": "requires_word",
+      "nonzero": true,
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 113
+      },
+      "triggers": [
+        "G73"
+      ],
+      "why": "The pattern repeating cycle G73 needs its roughing allowance in I or K; with both missing or zero the control raises an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (yasnac-lx3 p.11): N limit: 1-9999.",
+      "id": "YASNAC-LX3-10",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "TOE-C843-9.20D",
+        "page": 11
+      },
+      "why": "A sequence number N is a whole number from 1 to 9999.",
+      "word": "N"
+    }
+  ],
+  "title": "Yasnac LX3 lathe (generated from ncfacts)"
+}

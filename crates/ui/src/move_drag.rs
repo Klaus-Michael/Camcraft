@@ -13,16 +13,15 @@
 //! geometry text); the constant-on-screen handle is the usual CAD gizmo
 //! convention. No vendor material consulted.
 
-use std::sync::Arc;
-
-use camcraft_app::geometry::{Point3, Triangle, transform_point};
-use camcraft_app::schema::Location;
-use camcraft_app::model;
-use camcraft_app::setup_align;
-use flecs_ecs::prelude::Entity;
+use camcraft_app::commands::ModelGroupTransformPlan;
 
 use crate::interact::{project_uv, ray_at};
-use crate::state::{CommandKind, State, UiTarget};
+use crate::state::{CommandKind, ModelGroupAction, State};
+pub use crate::transform_target::CenterCache;
+#[cfg(test)]
+pub(crate) use crate::transform_target::one_part;
+pub(crate) use crate::transform_target::{document_target, shown_center};
+use crate::transform_target::{self, TransformTarget};
 
 /// How long an arm looks on screen, logical px, whatever the zoom.
 pub(crate) const ARM_PX: f64 = 70.0;
@@ -39,6 +38,9 @@ const AXES: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 pub struct BodyDrag {
     /// The part being dragged.
     pub name: String,
+    /// Exact group plan captured at press; `None` means the old one-model
+    /// target. It rejects stale release state before any command writes.
+    pub group: Option<ModelGroupTransformPlan>,
     /// 0 = X, 1 = Y, 2 = Z of the shown (active setup's) frame.
     pub axis: usize,
     /// The gizmo centre at press, shown frame - the axis line's anchor.
@@ -70,86 +72,17 @@ pub(crate) struct Handles {
     pub name: String,
     pub center: [f64; 3],
     pub len: f64,
+    pub group: Option<ModelGroupTransformPlan>,
 }
 
 /// The one body the handles may grab: Move mode on, exactly one selected,
 /// shown part (not a fixture, the stock or a work offset - those have their
 /// own pages and commands).
-fn draggable(state: &State) -> Option<(String, Entity)> {
+fn draggable(state: &State) -> Option<TransformTarget> {
     if !state.move_handles {
         return None;
     }
-    one_part(state)
-}
-
-/// The one selected, shown part - the body a Move or a Rotate handle grabs
-/// (#1198 b, #2047). None for no selection, several, a fixture or the stock.
-pub(crate) fn one_part(state: &State) -> Option<(String, Entity)> {
-    if matches!(state.pane_target(), UiTarget::ModelGroup(_)) {
-        return None;
-    }
-    let mut picked = model::model_entities(&state.world).into_iter().filter(|(name, e)| {
-        setup_align::is_part(&state.world, e)
-            && state.selection.is_selected(&state.world, e)
-            && !state.hidden_in_view(name)
-    });
-    let one = picked.next()?;
-    picked.next().is_none().then_some(one)
-}
-
-/// The shown bounding-box centre of the handled body (Move or Rotate), kept between frames
-/// (#2238 frame-cost law: a still frame walks no facets). The key is the
-/// input itself: the entity, the facet `Arc` (held, so its address cannot
-/// be reused; a geometry change replaces it) and the shown pose bit for bit
-/// (a move, an undo or a setup switch changes it). View cache - never
-/// truth, never saved.
-#[derive(Default)]
-pub struct CenterCache {
-    key: Option<(Entity, Arc<[Triangle]>, [u64; 7])>,
-    center: Option<[f64; 3]>,
-    /// How many times the facets were walked (the counter test reads it).
-    pub computes: u64,
-}
-
-fn pose_bits(loc: &Location) -> [u64; 7] {
-    let [a, b, c, d] = loc.rot.map(f64::to_bits);
-    [loc.pos.x.to_bits(), loc.pos.y.to_bits(), loc.pos.z.to_bits(), a, b, c, d]
-}
-
-/// The body's bounding-box centre where the viewport draws it, from the
-/// cache when its input is unchanged.
-pub(crate) fn shown_center(state: &State, entity: &Entity) -> Option<[f64; 3]> {
-    let tris = model::facets_of(&state.world, entity)?;
-    let loc = setup_align::view_pose(&state.world, entity)?;
-    let id = *entity;
-    let bits = pose_bits(&loc);
-    let mut cache = state.move_center.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((k_id, k_tris, k_bits)) = &cache.key
-        && *k_id == id
-        && Arc::ptr_eq(k_tris, &tris)
-        && *k_bits == bits
-    {
-        return cache.center;
-    }
-    let center = walk_center(&tris, &loc);
-    cache.computes = cache.computes.saturating_add(1);
-    cache.key = Some((id, tris, bits));
-    cache.center = center;
-    center
-}
-
-fn walk_center(tris: &[Triangle], loc: &Location) -> Option<[f64; 3]> {
-    let mut lo = [f64::INFINITY; 3];
-    let mut hi = [f64::NEG_INFINITY; 3];
-    for p in tris.iter().flat_map(|t| [t.a, t.b, t.c]) {
-        let q = transform_point(p, loc.pos, loc.rot);
-        for (i, v) in [q.x, q.y, q.z].into_iter().enumerate() {
-            lo[i] = lo[i].min(v);
-            hi[i] = hi[i].max(v);
-        }
-    }
-    let c = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5];
-    c.iter().all(|v| v.is_finite()).then_some(c)
+    transform_target::grabbable(state)
 }
 
 pub(crate) fn aspect(state: &State) -> Option<f64> {
@@ -173,16 +106,16 @@ pub(crate) fn px_per_mm(state: &State, at: [f64; 3]) -> Option<f64> {
 
 /// The handles to draw, or None when nothing may be dragged.
 pub(crate) fn handles(state: &State) -> Option<Handles> {
-    let Some((name, entity)) = draggable(state) else {
+    let Some(target) = draggable(state) else {
         // Rotate shares the centre; keep it only while a shown part can use it.
-        if !state.rotate_handles || one_part(state).is_none() {
-            let mut cache = state.move_center.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            cache.key = None;
-            cache.center = None;
+        if !state.rotate_handles || transform_target::grabbable(state).is_none() {
+            transform_target::clear(state);
         }
         return None;
     };
-    let mut center = shown_center(state, &entity)?;
+    let name = target.name().to_owned();
+    let group = target.group_plan().cloned();
+    let mut center = target.center();
     if let Some(d) = state.body_drag.as_ref().filter(|d| d.name == name) {
         let o = d.offset();
         for i in 0..3 {
@@ -190,7 +123,7 @@ pub(crate) fn handles(state: &State) -> Option<Handles> {
         }
     }
     let len = ARM_PX / px_per_mm(state, center)?;
-    Some(Handles { name, center, len })
+    Some(Handles { name, center, len, group })
 }
 
 pub(crate) fn to_px(state: &State, uv: [f32; 2]) -> [f32; 2] {
@@ -282,7 +215,15 @@ pub(crate) fn press(state: &mut State, p: [f32; 2]) -> bool {
     let Some(axis) = ball_at(state, p) else { return false };
     let Some(h) = handles(state) else { return false };
     let Some(start_t) = axis_t(state, p, h.center, axis) else { return false };
-    state.body_drag = Some(BodyDrag { name: h.name, axis, origin: h.center, start_t, raw_delta: 0.0, delta: 0.0 });
+    state.body_drag = Some(BodyDrag {
+        name: h.name,
+        group: h.group,
+        axis,
+        origin: h.center,
+        start_t,
+        raw_delta: 0.0,
+        delta: 0.0,
+    });
     crate::egui_app::viewport_bar::controls::sync_move_drag(state, axis, 0.0);
     true
 }
@@ -339,7 +280,16 @@ pub(crate) fn release(state: &mut State) {
     let Some(d) = state.body_drag.take() else { return };
     if d.delta.is_finite() && d.delta.abs() > MIN_MOVE_MM {
         crate::egui_app::viewport_bar::controls::sync_move_drag(state, d.axis, d.delta);
-        state.pending.push_back(CommandKind::MoveModelBy { delta: d.offset(), name: d.name });
+        match d.group {
+            Some(group) => state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::MoveBy {
+                    group,
+                    axis: d.axis,
+                    distance: d.delta,
+                },
+            )),
+            None => state.pending.push_back(CommandKind::MoveModelBy { delta: d.offset(), name: d.name }),
+        }
     } else {
         crate::egui_app::viewport_bar::controls::clear_live_draft(state, true);
     }
@@ -357,7 +307,15 @@ pub(crate) fn cancel(state: &mut State) -> bool {
 /// The preview offset for `name` while it is being dragged (shown frame).
 #[must_use]
 pub(crate) fn preview_offset(state: &State, name: &str) -> Option<[f64; 3]> {
-    state.body_drag.as_ref().filter(|d| d.name == name).map(BodyDrag::offset)
+    state
+        .body_drag
+        .as_ref()
+        .filter(|drag| {
+            drag.group
+                .as_ref()
+                .map_or(drag.name == name, |group| group.members().iter().any(|member| member == name))
+        })
+        .map(BodyDrag::offset)
 }
 
 /// The bar's readout while dragging: "X +12.500 mm".
@@ -380,23 +338,4 @@ pub(crate) fn shown_delta(delta: [f64; 3], u: camcraft_app::units::Unit) -> Stri
         .map(|(a, v)| format!("{a} {}", camcraft_app::units::len_signed(v, u, 3)))
         .collect();
     if parts.is_empty() { "by nothing".to_string() } else { format!("by {} {}", parts.join(", "), u.suffix()) }
-}
-
-/// The move the drain applies: the shown-frame `delta` brought back into
-/// the document frame (an aligned setup shows the part turned), added to
-/// the part's stored position; the rotation is kept bit for bit.
-#[must_use]
-pub(crate) fn document_target(
-    state: &State,
-    entity: &Entity,
-    delta: [f64; 3],
-) -> Option<camcraft_app::schema::Location> {
-    let prev = model::transform_of(&state.world, entity).unwrap_or_default();
-    let shown = Point3::new(delta[0], delta[1], delta[2]);
-    let d = match camcraft_app::setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
-        Some(a) => camcraft_app::geometry::quat_rotate_point(camcraft_app::geometry::quat_conjugate(a.rot), shown),
-        None => shown,
-    };
-    let pos = Point3::new(prev.pos.x + d.x, prev.pos.y + d.y, prev.pos.z + d.z);
-    [pos.x, pos.y, pos.z].iter().all(|v| v.is_finite()).then_some(camcraft_app::schema::Location { pos, rot: prev.rot })
 }

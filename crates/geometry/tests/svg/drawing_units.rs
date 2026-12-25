@@ -6,11 +6,11 @@
 //! presets.
 //! Provenance: hand-built drawings from the Autodesk DXF group codes and the W3C SVG grammar.
 
+use camcraft_geometry::dxf;
 use camcraft_geometry::drawing::{
-    Drawing, DrawingTolerances, Entity2D, LayeredEntity, ResolvedUnits, UnitError, UnitPolicy,
-    resolve_units, scale_to_mm,
+    Drawing, DrawingTolerances, Entity2D, LayeredEntity, ResolvedUnits, Unit, UnitError, UnitPolicy,
+    Units, resolve_units, scale_to_mm,
 };
-use camcraft_geometry::dxf::{self, Unit, Units};
 use camcraft_geometry::dxf_profile::extruded_from_dxf_with_units;
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::sketch_data::{SketchData, SketchError, SourceUnits};

@@ -68,6 +68,9 @@ use crate::geometry::Point3;
 use crate::schema::FixtureDef;
 use crate::{machine, model, setup};
 
+// #1973: the turning chain of an operation lives in `fixture_turning`.
+pub use crate::fixture_turning::{chain_links, chain_turning, chain_turning_of, off_origin, turning_chain_at, turning_chain_of};
+
 /// The marker component of a fixture entity, if it wears one.
 #[must_use]
 pub fn def_of(world: &World, entity: &Entity) -> Option<FixtureDef> {
@@ -308,6 +311,16 @@ pub fn rotary_axis_of(
     Some(camcraft_sim::verify::RotaryAxis { origin: ax.origin, dir: [ax.dir.x, ax.dir.y, ax.dir.z] })
 }
 
+/// #8085: the machine `setup` mounts (#388: the op's own setup's) posts a
+/// turn of the part about X the short way round - the fact the steel
+/// sweep needs to cross the pose law's B seam the short way
+/// (`verify::Workholding::a_turn_short`). Read from the machine
+/// definition, the rotaries a post script sees; no machine is false.
+#[must_use]
+pub fn a_turn_short_of(world: &World, setup: Option<&str>) -> bool {
+    crate::machine::of_setup(world, setup).1.as_ref().is_some_and(crate::machine::tilt_chain::posts_a_turn_short)
+}
+
 /// Every name that occupies the context: the tagged models, then the
 /// table's virtual name when the machine states one. The fixtures page
 /// and the setup sheet draw this list; the commands treat the table row
@@ -321,3 +334,6 @@ pub fn list(world: &World, declared: Option<&str>) -> Vec<String> {
     out
 }
 
+#[cfg(test)]
+#[path = "fixture_a_turn_tests.rs"]
+mod a_turn_tests;

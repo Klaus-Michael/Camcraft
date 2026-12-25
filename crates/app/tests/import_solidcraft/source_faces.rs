@@ -60,26 +60,25 @@ fn record(facets: usize) -> Arc<SourceFaces> {
 
 /// A model `name` of `mesh` landed with `faces`.
 fn land(world: &World, h: &mut History, name: &str, mesh: Mesh, faces: Arc<SourceFaces>) {
-    let mut cmd = ImportModel::from_mesh(name, mesh);
-    cmd.source_faces = Some(faces);
+    let cmd = ImportModel::from_mesh(name, mesh).with_source_faces(Some(faces));
     h.execute(world, cmd);
 }
 
 #[test]
 fn a_solidcraft_import_lands_its_face_names() {
     let cmd = ImportModel::new(&testdata("hole_on_pocket_wall.sc")).expect("the design imports");
-    let held = match &cmd.source_faces {
-        Some(r) => Arc::clone(r),
-        None => panic!("a format-10 design carries its names: {:?}", cmd.notes),
+    let held = match cmd.source_faces() {
+        Some(r) => r,
+        None => panic!("a format-10 design carries its names: {:?}", cmd.notes()),
     };
     assert_eq!(held.names.len(), 13);
-    assert!(held.tiles(cmd.mesh.facets.len()));
+    assert!(held.tiles(cmd.mesh().facets.len()));
     assert!(
-        !cmd.notes.iter().any(|n| n.contains("face names")),
+        !cmd.notes().iter().any(|n| n.contains("face names")),
         "{:?}",
-        cmd.notes
+        cmd.notes()
     );
-    let name = cmd.name.clone();
+    let name = cmd.name().to_string();
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, cmd);
@@ -101,8 +100,8 @@ fn stl_obj_and_step_models_have_no_face_names() {
     let mut h = History::default();
     for file in ["cube.stl", "box.obj", "box.step"] {
         let cmd = ImportModel::new(&testdata(file)).expect("the model imports");
-        assert!(cmd.source_faces.is_none(), "{file}");
-        let name = cmd.name.clone();
+        assert!(cmd.source_faces().is_none(), "{file}");
+        let name = cmd.name().to_string();
         h.execute(&world, cmd);
         assert!(names(&world, &name).is_none(), "{file}");
     }

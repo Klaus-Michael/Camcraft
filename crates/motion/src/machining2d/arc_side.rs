@@ -18,7 +18,58 @@
 //! Provenance: circle-through-two-points family and the power of a
 //! point (elementary plane geometry); no vendor material consulted.
 
-use crate::geo2d::Point2;
+use crate::geo2d::{Point2, Region};
+
+use super::arcs::{Seg, fit_arcs, fit_arcs_sided};
+
+/// The side of a ring walk `w` on which the cutter-centre area `center`
+/// lies (#5440, shared with the 2D rings by #7126): `Some(true)` when the
+/// area is left of travel at the walk's first chord, `None` when both or
+/// neither side of it are in the area (an inner ring, a degenerate walk).
+pub(crate) fn area_left(center: &Region, w: &[Point2]) -> Option<bool> {
+    let (a, b) = (*w.first()?, *w.get(1)?);
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let l = dx.hypot(dy);
+    if l.is_nan() || l <= 1e-9 {
+        return None;
+    }
+    let (h, m) = (0.05, Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5));
+    let left = center.contains(Point2::new(m.x - dy / l * h, m.y + dx / l * h));
+    let right = center.contains(Point2::new(m.x + dy / l * h, m.y - dx / l * h));
+    (left != right).then_some(left)
+}
+
+/// A ring's arc fit (#7126): an arc on the edge of the cutter-centre area
+/// is fitted again on the area's side only, so no arc passes a ring vertex
+/// toward the wall. The two-sided fit spent up to half of `tol` there, and
+/// a meshed wall whose chord excess takes more than the other half of the
+/// verifier's allowance was then held as a gouge at stock to leave 0.
+/// The side is read on each arc's own run of vertices, not once for the
+/// pass: one pass can run along a wall with the area on its left, link
+/// across, and run along another wall with the area on its right. A run
+/// with the area on both sides (an inner ring) keeps its two-sided arc.
+/// Every arc ends on a pass vertex, so the runs chain exactly.
+pub(crate) fn ring_fit(pass: &[Point2], tol: f64, center: &Region) -> Vec<Seg> {
+    let mut out = Vec::new();
+    let mut at = 0usize;
+    for seg in fit_arcs(pass, tol) {
+        match &seg {
+            Seg::Line(qs) => at += qs.len(),
+            Seg::Arc { to, .. } => {
+                let end = pass.iter().skip(at + 1).position(|q| q == to).map(|k| at + 1 + k);
+                if let Some(run) = end.and_then(|e| pass.get(at..=e)) {
+                    at += run.len() - 1;
+                    if let Some(side) = run.windows(2).find_map(|w| area_left(center, w)) {
+                        out.extend(fit_arcs_sided(run, tol, Some(side)));
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push(seg);
+    }
+    out
+}
 
 /// How far a vertex may stand on the part side of a fitted arc before
 /// the fit counts it (#1579), in mm. Far above the rounding noise of a

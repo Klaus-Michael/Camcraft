@@ -31,8 +31,8 @@ impl RenameTool {
         if let Some(err) = super::reserved(world, to) {
             return Err(err);
         }
-        if to.chars().any(char::is_control) {
-            return Err(CommandError::Invalid(format!("tool name '{}' has a control character", to.escape_debug())));
+        if let Some(why) = camcraft_tools::tool_name::refusal(to) {
+            return Err(CommandError::Invalid(why));
         }
         let Some(entity) = model::find_by_name(world, from) else {
             return Err(CommandError::NotFound(from.to_string()));

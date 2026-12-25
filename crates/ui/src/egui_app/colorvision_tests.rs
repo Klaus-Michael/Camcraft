@@ -73,10 +73,12 @@ fn off_is_the_house_look_exactly() {
     assert_eq!(off.rest, [0.98, 0.72, 0.20]);
     assert_eq!(off.gouge, [0.90, 0.18, 0.14]);
     assert_eq!(off.unjudged, [0.45, 0.46, 0.48]);
-    assert_eq!(off.select_hot, [0.98, 0.72, 0.20]);
-    assert_eq!(off.select_warm, [0.55, 0.35, 0.05]);
+    // #7557: the selection is no longer the rest amber; it is SolidCraft's
+    // `sel_face` (76, 127, 203) and `sel_edge` (0, 127, 255).
+    assert_eq!(colorvision::ink(off.select_hot), egui::Color32::from_rgb(76, 127, 203));
+    assert_eq!(colorvision::ink(off.select_warm), egui::Color32::from_rgb(0, 127, 255));
     assert_eq!(off.feed, [0.20, 0.85, 0.35]);
-    assert_eq!(off.rapid, [0.30, 0.50, 0.95]);
+    assert_eq!(off.rapid, [0.95, 0.95, 0.95], "#7557: apart from the selection blue");
     assert_eq!(off.plunge, [0.92, 0.30, 0.25]);
     assert_eq!(colorvision::ink(off.rest), egui::Color32::from_rgb(250, 184, 51));
     assert_eq!(colorvision::ink(off.gouge), egui::Color32::from_rgb(230, 46, 36));

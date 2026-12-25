@@ -1,4 +1,4 @@
-; HSMW-CL v2 scale=0.001mm moves=443
+; HSMW-CL v2 scale=0.001mm moves=451
 START 0 0 10000
 Rapid 13709 15400 10000
 Rapid 13709 15400 2000
@@ -9,9 +9,13 @@ Arc 13709 15400 -2000 F1000000 I14770 J14339 S1
 Feed 10277 15980 -2000 F1000000
 Feed 10246 16000 -2000 F1000000
 Feed 41985 16000 -2000 F1000000
-Arc 46000 11929 -2000 F1000000 I41994 J11993 S-1
+Arc 44643 14999 -2000 F1000000 I41964 J11914 S-1
+Arc 45988 12282 -2000 F1000000 I42000 J12000 S-1
+Feed 46000 11929 -2000 F1000000
 Feed 46000 -11985 -2000 F1000000
-Arc 41929 -16000 -2000 F1000000 I41993 J-11994 S-1
+Arc 44999 -14643 -2000 F1000000 I41914 J-11964 S-1
+Arc 42282 -15988 -2000 F1000000 I42000 J-12000 S-1
+Feed 41929 -16000 -2000 F1000000
 Feed 10246 -16000 -2000 F1000000
 Feed 10277 -15980 -2000 F1000000
 Rapid 10277 -15980 2000
@@ -230,9 +234,13 @@ Arc -13709 -15400 -2000 F1000000 I-14770 J-14339 S1
 Feed -10277 -15980 -2000 F1000000
 Feed -10246 -16000 -2000 F1000000
 Feed -41985 -16000 -2000 F1000000
-Arc -46000 -11929 -2000 F1000000 I-41994 J-11993 S-1
+Arc -44643 -14999 -2000 F1000000 I-41964 J-11914 S-1
+Arc -45988 -12282 -2000 F1000000 I-42000 J-12000 S-1
+Feed -46000 -11929 -2000 F1000000
 Feed -46000 11985 -2000 F1000000
-Arc -41929 16000 -2000 F1000000 I-41993 J11994 S-1
+Arc -44999 14643 -2000 F1000000 I-41914 J11964 S-1
+Arc -42282 15988 -2000 F1000000 I-42000 J12000 S-1
+Feed -41929 16000 -2000 F1000000
 Feed -10246 16000 -2000 F1000000
 Feed -10277 15980 -2000 F1000000
 Rapid -10277 15980 2000
@@ -445,4 +453,4 @@ Feed -10277 15980 -2000 F1000000
 Rapid -10277 15980 10000
 ; note: Pass start Outside: the outer edge of this area is a wall in the stock, not the open stock edge, so each level starts with a cut of the full tool width along that wall
 ; note: entry: Pass starts at Outside: the Helix entry is used as selected, but Arc is recommended, because an Arc entry starts in the air outside the stock where it fits and never plunges into the material
-; note: arc output: of 6 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 2 would cross another feed - those stay chords
+; note: arc output: of 10 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 2 would cross another feed - those stay chords

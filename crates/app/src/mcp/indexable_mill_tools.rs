@@ -85,7 +85,7 @@ fn create_indexable_mill(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
             _ => return Err(format!("\"seats\" must be a whole number from 1 to {MAX_SEATS}, got {v}")),
         },
     };
-    let cmd = CreateIndexableMill::new_with_lead(&env.world, name, body, Some(insert), seats, &[], lead).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = CreateIndexableMill::new_with_lead(env.session.world(), name, body, Some(insert), seats, &[], lead).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({ "tool": name, "body": body.component.id(), "insert": insert.component.id(), "seats": seats }))
 }

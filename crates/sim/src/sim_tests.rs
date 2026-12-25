@@ -202,3 +202,114 @@ fn a_letters_nest_and_a_one_turn_pose_keep_their_letters() {
     assert_eq!(sc.segs[0].rot, Some(([0.0; 3], [20.0, 0.0, 0.0])), "{:?}", sc.segs[0].rot);
     assert!((sc.segs[0].rl - 60.0 * 20.0 / 2000.0).abs() < 1e-9, "{}", sc.segs[0].rl);
 }
+
+fn assert_axis_separated(legs: &[ConnectorLeg]) {
+    assert!(!legs.is_empty());
+    for (idx, leg) in legs.iter().enumerate() {
+        let has_xy = (leg.to.x - leg.from.x).abs() > 1e-9 || (leg.to.y - leg.from.y).abs() > 1e-9;
+        let has_z = (leg.to.z - leg.from.z).abs() > 1e-9;
+        assert!(
+            !(has_xy && has_z),
+            "connector leg {idx} combined XY and Z: {:?} -> {:?}",
+            leg.from,
+            leg.to
+        );
+    }
+    for pair in legs.windows(2) {
+        assert_eq!(pair[0].to, pair[1].from, "connector legs must chain cleanly");
+    }
+}
+
+#[test]
+fn connector_never_combines_xy_and_z_motion() {
+    let tr = Traverse::default();
+    let mut a = Toolpath::default();
+    a.moves.push(Move::new(MoveKind::Feed, p(0.0, 0.0, 5.0), p(10.0, 0.0, 5.0), Some(1000.0)));
+    let mut b = Toolpath::default();
+    b.moves.push(Move::new(MoveKind::Feed, p(50.0, 20.0, 15.0), p(60.0, 20.0, 15.0), Some(1000.0)));
+    let sc = script([("A", &a), ("B", &b)], &tr);
+    assert_eq!(sc.segs.len(), 3);
+    assert_eq!(sc.connectors, [1]);
+    let legs = sc.connector_legs(1).expect("connector legs recorded");
+    assert_eq!(legs.len(), 2);
+    assert_axis_separated(legs);
+    // Going up: first leg lifts Z, second leg moves XY.
+    assert!((legs[0].to.x - 10.0).abs() < 1e-9 && (legs[0].to.z - 15.0).abs() < 1e-9);
+    assert!((legs[1].to.x - 50.0).abs() < 1e-9 && (legs[1].to.z - 15.0).abs() < 1e-9);
+    assert!((sc.segs[1].secs - (legs[0].secs + legs[1].secs)).abs() < 1e-12);
+    let c0 = sc.cum[0];
+    let mid_lift = sc.at(c0 + 0.5 * legs[0].secs).pos;
+    assert!((mid_lift.x - 10.0).abs() < 1e-9 && (mid_lift.z - 10.0).abs() < 1e-9);
+    let mid_xy = sc.at(c0 + legs[0].secs + 0.5 * legs[1].secs).pos;
+    assert!((mid_xy.x - 30.0).abs() < 1e-9 && (mid_xy.z - 15.0).abs() < 1e-9);
+}
+
+#[test]
+fn going_down_connector_moves_xy_before_dropping_z() {
+    let tr = Traverse::default();
+    let mut a = Toolpath::default();
+    a.moves.push(Move::new(MoveKind::Feed, p(0.0, 0.0, 15.0), p(10.0, 0.0, 15.0), Some(1000.0)));
+    let mut b = Toolpath::default();
+    b.moves.push(Move::new(MoveKind::Feed, p(50.0, 20.0, 5.0), p(60.0, 20.0, 5.0), Some(1000.0)));
+    let sc = script([("A", &a), ("B", &b)], &tr);
+    assert_eq!(sc.segs.len(), 3);
+    assert_eq!(sc.connectors, [1]);
+    let legs = sc.connector_legs(1).expect("connector legs recorded");
+    assert_eq!(legs.len(), 2);
+    assert_axis_separated(legs);
+    // Going down: first leg moves XY at Z=15, second leg drops Z at (50, 20).
+    assert_eq!(legs[0].from, p(10.0, 0.0, 15.0));
+    assert_eq!(legs[0].to, p(50.0, 20.0, 15.0));
+    assert_eq!(legs[1].to, p(50.0, 20.0, 5.0));
+    let c0 = sc.cum[0];
+    let mid_xy = sc.at(c0 + 0.5 * legs[0].secs).pos;
+    assert!((mid_xy.x - 30.0).abs() < 1e-9 && (mid_xy.y - 10.0).abs() < 1e-9 && (mid_xy.z - 15.0).abs() < 1e-9);
+    let mid_drop = sc.at(c0 + legs[0].secs + 0.5 * legs[1].secs).pos;
+    assert!((mid_drop.x - 50.0).abs() < 1e-9 && (mid_drop.y - 20.0).abs() < 1e-9 && (mid_drop.z - 10.0).abs() < 1e-9);
+}
+
+#[test]
+fn connector_lifts_to_higher_opening_clearance_before_xy() {
+    let tr = Traverse::default();
+    let mut a = Toolpath::default();
+    // Opens at clearance Z15, plunges to Z8, and cuts without retracting.
+    a.moves.push(Move::new(MoveKind::Plunge, p(0.0, 0.0, 15.0), p(0.0, 0.0, 8.0), Some(300.0)));
+    a.moves.push(Move::new(MoveKind::Feed, p(0.0, 0.0, 8.0), p(25.0, 10.0, 8.0), Some(1000.0)));
+
+    // Case 1: next op starts at the exact same cutting depth Z8.
+    let mut b_same = Toolpath::default();
+    b_same.moves.push(Move::new(MoveKind::Feed, p(25.0, 4.0, 8.0), p(-5.0, 4.0, 8.0), Some(1000.0)));
+    let sc = script([("A", &a), ("B", &b_same)], &tr);
+    assert_eq!(sc.segs.len(), 4);
+    assert_eq!(sc.connectors, [2]);
+    let legs = sc.connector_legs(2).expect("connector legs recorded");
+    assert_eq!(legs.len(), 3);
+    assert_axis_separated(legs);
+    assert_eq!(legs[0].from, p(25.0, 10.0, 8.0));
+    assert_eq!(legs[0].to, p(25.0, 10.0, 15.0));
+    assert_eq!(legs[1].to, p(25.0, 4.0, 15.0));
+    assert_eq!(legs[2].to, p(25.0, 4.0, 8.0));
+    let mid_xy = sc.at(sc.cum[1] + legs[0].secs + 0.5 * legs[1].secs).pos;
+    assert!((mid_xy.z - 15.0).abs() < 1e-9, "traverse must hold clearance Z15, got {}", mid_xy.z);
+
+    // Case 2: next op opens at Z12 (higher than cut Z8, lower than A's Z15).
+    let mut b_low_open = Toolpath::default();
+    b_low_open.moves.push(Move::new(MoveKind::Plunge, p(-5.0, 4.0, 12.0), p(-5.0, 4.0, 8.0), Some(300.0)));
+    let sc2 = script([("A", &a), ("B", &b_low_open)], &tr);
+    let legs2 = sc2.connector_legs(2).expect("connector legs recorded");
+    assert_eq!(legs2.len(), 3);
+    assert_axis_separated(legs2);
+    assert_eq!(legs2[0].to, p(25.0, 10.0, 15.0));
+    assert_eq!(legs2[1].to, p(-5.0, 4.0, 15.0));
+    assert_eq!(legs2[2].to, p(-5.0, 4.0, 12.0));
+
+    // Case 3: next op opens higher (Z18 > A's Z15) -> lifts to Z18.
+    let mut b_high_open = Toolpath::default();
+    b_high_open.moves.push(Move::new(MoveKind::Plunge, p(-5.0, 4.0, 18.0), p(-5.0, 4.0, 8.0), Some(300.0)));
+    let sc3 = script([("A", &a), ("B", &b_high_open)], &tr);
+    let legs3 = sc3.connector_legs(2).expect("connector legs recorded");
+    assert_eq!(legs3.len(), 2);
+    assert_axis_separated(legs3);
+    assert_eq!(legs3[0].to, p(25.0, 10.0, 18.0));
+    assert_eq!(legs3[1].to, p(-5.0, 4.0, 18.0));
+}

@@ -4,7 +4,7 @@ use super::round_profile::iso;
 use super::tangent_profile::prepare;
 use super::tests::punch;
 use super::*;
-use camcraft_geometry::dxf::{LayeredPrimitive, Primitive};
+use camcraft_geometry::drawing::{Entity2D as Primitive, LayeredEntity as LayeredPrimitive};
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::sketch_chains::{ChainOptions, chain};
 use camcraft_geometry::wire_round_profile::{TangentProfile, WireProfile};

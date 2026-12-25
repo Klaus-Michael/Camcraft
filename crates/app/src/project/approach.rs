@@ -67,6 +67,10 @@ pub struct ApproachDto {
     pub lead_height: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overlap: Option<f64>,
+    /// #7479: Rotary Offset's lead-out arc at each level end: written only
+    /// when on; absent is the straight lift, every earlier file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_exit_arc: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub axis_start: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -220,6 +224,7 @@ fn build_approach_dto(a: &Approach, diff_against: Option<&Approach>) -> Approach
         ext_out: num(a.ext_out, diff_against.map(|d| d.ext_out)),
         lead_height: num(a.lead_height, diff_against.map(|d| d.lead_height)),
         overlap: num(a.overlap, diff_against.map(|d| d.overlap)),
+        level_exit_arc: flag(a.level_exit_arc, diff_against.map(|d| d.level_exit_arc)),
         axis_start: flag(a.axis_start, diff_against.map(|d| d.axis_start)),
         axis_tol: num(a.axis_tol, diff_against.map(|d| d.axis_tol)),
         arc_xy: flag(a.arc_xy, diff_against.map(|d| d.arc_xy)),
@@ -271,6 +276,7 @@ pub fn approach_from_dto(d: Option<&ApproachDto>) -> Approach {
         ext_out: d.ext_out.unwrap_or(a.ext_out),
         lead_height: d.lead_height.unwrap_or(a.lead_height),
         overlap: d.overlap.unwrap_or(a.overlap),
+        level_exit_arc: d.level_exit_arc.unwrap_or(a.level_exit_arc),
         axis_start: d.axis_start.unwrap_or(a.axis_start),
         axis_tol: d.axis_tol.unwrap_or(a.axis_tol),
         arc_xy: d.arc_xy.unwrap_or(a.arc_xy),
@@ -298,6 +304,8 @@ pub fn approach_from_dto(d: Option<&ApproachDto>) -> Approach {
         tool_flute: f64::INFINITY,
         // #2004: runtime only - the generation lays the stock top over it.
         stock_top: None,
+        // #4131: runtime only - generation sets this for a tilted frame.
+        rapid_at_stock_cap: false,
         // #1559: runtime only - the generation lays the carried top over it.
         material_top: None,
         stay_down_closed: false,

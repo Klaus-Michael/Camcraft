@@ -4,7 +4,7 @@
 //! date". The post gate's own verdict stays `OpStatus::Ok`.
 //! Provenance: our own tests of the Prime Directive's "incomplete" mark.
 //!
-//! Gate map (#5942): covers ui::operation_state, app::operation (skipped_of).
+//! Gate map (#5942, #7072): covers ui::operation_state, app::operation (skipped_of, lost_of).
 
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
@@ -69,4 +69,41 @@ fn a_current_path_with_skipped_stretches_reads_incomplete_with_the_count() {
     assert_eq!((st.word, st.skipped), (Word::Incomplete, 3), "{st:?}");
     assert_eq!(st.headline(), "Incomplete");
     assert_eq!(st.incomplete_line().as_deref(), Some("Incomplete: 3 edge stretches skipped"));
+}
+
+/// #7072: a current path with a lost-coverage note reads "Incomplete" with
+/// that note (what was not cut and where); a note of kind information
+/// alone keeps the path "Up to date" or "Review" by its own rule.
+#[test]
+fn a_current_path_with_a_lost_coverage_note_reads_incomplete_with_the_note() {
+    let state = generated();
+    let e = model::find_by_name(&state.world, "Face1").expect("operation entity");
+    let tp = model::toolpath_of(&state.world, &e).expect("a generated path");
+
+    let mut info = tp.path.clone();
+    info.notes.push("an information note".to_owned());
+    e.entity_view(&state.world).set(Toolpath::new(info, tp.warnings.clone()));
+    let st = OperationState::of(&state.world, &e);
+    assert_ne!(st.word, Word::Incomplete, "{st:?}");
+    assert!(st.lost.is_empty());
+
+    let lost = "rings: 14 ring entries refused - what hides there stands as rest, reported not cut";
+    let mut path = tp.path.clone();
+    path.notes.push(lost.to_owned());
+    path.lost.push(lost.to_owned());
+    e.entity_view(&state.world).set(Toolpath::new(path.clone(), tp.warnings.clone()));
+    assert_eq!(camcraft_app::operation::status_of(&state.world, &e), OpStatus::Ok, "the gate verdict stays Ok");
+    let st = OperationState::of(&state.world, &e);
+    assert_eq!((st.word, st.skipped, st.lost.len()), (Word::Incomplete, 0, 1), "{st:?}");
+    assert_eq!(st.headline(), "Incomplete");
+    // #6176: the op page names the count; the note text is for the Issues card.
+    assert_eq!(st.incomplete_line().as_deref(), Some("Incomplete: 1 lost-coverage note - see Issues"));
+    assert_eq!(st.incomplete_detail(), Some(format!("Incomplete: {lost}")));
+
+    // Skipped stretches and a lost note: the line says both.
+    path.skipped = 1;
+    e.entity_view(&state.world).set(Toolpath::new(path, tp.warnings.clone()));
+    let st = OperationState::of(&state.world, &e);
+    assert_eq!(st.incomplete_line().as_deref(), Some("Incomplete: 1 edge stretch skipped; 1 lost-coverage note - see Issues"));
+    assert_eq!(st.incomplete_detail(), Some(format!("Incomplete: 1 edge stretch skipped; {lost}")));
 }

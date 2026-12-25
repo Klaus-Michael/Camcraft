@@ -15,7 +15,6 @@ use crate::links::{Link, TOO_LONG, helix_turns};
 use crate::plunge_law;
 use crate::ring_zig::MIN_ARC_CHORD;
 
-use super::super::arcs::ARC_FIT_TOL;
 use super::super::descent::{Cuts, Hel};
 use super::super::face::GenError;
 use super::super::levels::{Cert, Motion, WalkState, run_level_walks, walk_one_level};
@@ -23,7 +22,8 @@ use super::super::ring_links::{
     CROSSES_CUT, CUTS_PART, HITS_FIXTURE, NO_AREA, RingLinks, SWATH, UNCUT_STOCK,
 };
 use super::super::{Lead, PASS_START_NOTE, PassStart};
-use super::{CircularParams, circular_exit, ring_chords, ring_levels, ring_loop, ring_walk};
+use super::circular_picks::Seat;
+use super::{CircularParams, circular_exit, circular_picks, ring_levels};
 
 /// Analytic cutter-center disk geometry carried by flat Circular's `RingLinks`
 /// so ring-to-ring links and helix entries join every ring tangentially (#5872).
@@ -49,28 +49,13 @@ pub(super) fn walk(
     last: usize,
     room: Option<&Region>,
     motion: Motion,
+    seat: &Seat,
 ) -> Result<(), GenError> {
     let forced = p.pass_start != PassStart::Auto;
     // A flat ring's ladder reads neither its index nor its radius.
     let zs = ring_levels(p, 0, rc).map_err(|e| e.with_ghost_moves(b.moves()))?;
-    let (mut passes, mut runs) = (Vec::new(), Vec::new());
-    for index in 0..=last {
-        let k = if p.pass_start == PassStart::Inside { last - index } else { index };
-        let rho = rc - p.stepover * k as f64;
-        if rho <= 0.0 {
-            continue;
-        }
-        // #5872: alternate the start ray (+X, -X, +X, ...) by emitted ring
-        // order so consecutive rings connect by a tangent half-circle arc.
-        let phase = if passes.len().is_multiple_of(2) {
-            0
-        } else {
-            ring_chords(rho, ARC_FIT_TOL) / 2
-        };
-        let ring = ring_loop(p.center, rho, p.climb, phase);
-        runs.push(ring_walk(p.center, &ring, p.climb));
-        passes.push(ring);
-    }
+    let rings = circular_picks::rings(p, rc, last, seat);
+    let (passes, runs) = (&rings.passes, &rings.runs);
     if zs.is_empty() || passes.is_empty() {
         return Ok(());
     }
@@ -92,19 +77,27 @@ pub(super) fn walk(
     });
     let motion = motion.with_ring_links(Some(links));
     // `validate` refused every other shape by name.
-    let Some(Lead::Perpendicular { length }) = p.links.approach.lead_out else {
-        run_level_walks(b, &passes, &zs, &motion, Some(&runs), cert.as_ref(), cert.as_ref());
-        return Ok(());
+    let lead = match p.links.approach.lead_out {
+        Some(Lead::Perpendicular { length }) => Some(length),
+        _ => None,
     };
-    // A lead-out is stated: each level's way out comes before its lift, so
-    // the levels are walked here (`run_level_walks`, the way out between).
+    if lead.is_none() && !rings.has_exit() {
+        run_level_walks(b, passes, &zs, &motion, Some(runs), cert.as_ref(), cert.as_ref());
+        return Ok(());
+    }
+    // A lead-out is stated, or an exit pick changes the last level: the
+    // levels are walked here (`run_level_walks`, the way out between).
     // Levels linked at depth lead out in the plane too and lift at feed after
     // the last one; a link that cannot stay down feeds that lift (#6797).
     let stays = motion.links.level == Link::KeepDown;
     let mut ws = WalkState::new(motion.top_z);
     for (i, &z) in zs.iter().enumerate() {
-        walk_one_level(b, z, &passes, Some(&runs), &motion, cert.as_ref(), cert.as_ref(), None, &mut ws);
-        ws.st.feed_up = circular_exit::leave(b, p, length, rc, z, &motion, !stays || i + 1 == zs.len());
+        let finale = i + 1 == zs.len();
+        let (lp, lr) = rings.level(finale);
+        walk_one_level(b, z, &lp, Some(&lr), &motion, cert.as_ref(), cert.as_ref(), None, &mut ws);
+        if let Some(length) = lead {
+            ws.st.feed_up = circular_exit::leave(b, p, length, rc, z, &motion, !stays || finale);
+        }
     }
     ws.finish(b, &motion);
     Ok(())

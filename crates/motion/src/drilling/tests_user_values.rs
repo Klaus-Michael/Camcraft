@@ -26,7 +26,7 @@ fn axial<'a>(tool: &'a Tool, holes: &'a [Hole], r_z: f64, cycle: CycleChoice) ->
         feed: 300.0,
         plunge_feed: 100.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 

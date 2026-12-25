@@ -28,7 +28,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::axis::Axis;
-use super::rotary_flow_frame::chord_turn_fits;
+use super::rotary_flow_frame::{chord_dev, chord_turn_fits};
 use super::rotary_flow_guard::seg_clearance;
 use super::rotary_flow_probe::{mesh_dist, near};
 use super::rotary_flow_unwrap::{Basis, Unwrapped, lerp_at};
@@ -299,6 +299,7 @@ pub(super) fn flow_pass(
             &mut out,
         )?;
     }
+    walk.merge_frozen(&mut out);
     Ok(out)
 }
 
@@ -318,12 +319,12 @@ pub(super) struct Walk<'a> {
 
 impl Walk<'_> {
     /// The swept-ball clearance of the chord `p0 -> p1`.
-    fn sweep(&self, p0: Point3, p1: Point3) -> f64 {
+    pub(super) fn sweep(&self, p0: Point3, p1: Point3) -> f64 {
         seg_clearance(p0, p1, self.facets, self.boxes, self.r + self.tol + 1e-6)
     }
 
     /// Walk one span: accept its endpoint when the midpoint station
-    /// sits within `tol` of the chord AND the chord's swept ball keeps
+    /// sits within `tol` of the chord ([`chord_dev`]) AND the chord's swept ball keeps
     /// `r + tol / 2` off the part AND, under a `frame` whose station
     /// radial is the cut pose, the pose turn fits (#7169), else bisect.
     /// At the depth cap a span whose sweep still clears the bare ball
@@ -356,14 +357,8 @@ impl Walk<'_> {
         }
         let xm = 0.5 * (x0 + x1);
         let pm = (self.at)(xm)?;
-        let mid = Point3::new(
-            0.5 * (p0.x + p1.x),
-            0.5 * (p0.y + p1.y),
-            0.5 * (p0.z + p1.z),
-        );
-        let d = pm - mid;
         let turns = chord_turn_fits(frame, p0, p1, self.r, self.tol);
-        if turns && d.dot(d).sqrt() <= self.tol && self.sweep(p0, p1) >= self.r + 0.5 * self.tol {
+        if turns && chord_dev(frame, p0, p1, pm) <= self.tol && self.sweep(p0, p1) >= self.r + 0.5 * self.tol {
             out.centers.push(p1);
             return Ok(());
         }

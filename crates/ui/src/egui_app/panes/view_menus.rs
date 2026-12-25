@@ -33,7 +33,7 @@ pub(in crate::egui_app) const COLOUR_VISION: &str = "Colour vision";
 /// open, its row greyed), then Panel setups… and Reset layout.
 pub(super) fn panels(rows: &mut Rows, state: &State) -> Vec<Item> {
     let mut out = Vec::new();
-    for row in layout::ROWS {
+    for row in layout::ROWS.into_iter().filter(|r| layout::listed(*r, state.debug_op_graph)) {
         let label = dots(layout::row_label(row));
         match row {
             ViewRow::Viewport => {

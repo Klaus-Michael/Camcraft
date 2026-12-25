@@ -228,7 +228,7 @@ pub fn parallel_seamed(facets: &[Triangle], p: &Finish3DParams, seam: &RasterSea
     let r = p.tool_diameter * 0.5;
     let sups = build_sups(facets, r);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    let ends = raster_pass_seamed(&mut b, p, r, &sups, (1.0, 0.0), false, p.tolerance, seam, None)?;
+    let ends = raster_pass_seamed(&mut b, p, r, &sups, (1.0, 0.0), false, p.tolerance, seam, None, None)?;
     if ends.is_none()
         && let Some((role, q)) = seam.start.map(|q| (PickRole::Start, q)).or(seam.exit.map(|q| (PickRole::Exit, q)))
     {

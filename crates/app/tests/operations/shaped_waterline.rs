@@ -90,7 +90,7 @@ fn finish_between(pattern: FinishPattern, stepdown: Option<f64>, top: f64, botto
         pass_start: Default::default(),
         stepover: None,
         tolerance: 0.01,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(20.0),
         retract_z: None,
         top_z: Height::fixed(top),
@@ -108,6 +108,7 @@ fn finish_between(pattern: FinishPattern, stepdown: Option<f64>, top: f64, botto
         gap_link: GapLink::Jump,
         waterlines: true,
         stepdown,
+        holder_tilt: None,
         picks: Default::default(),
         boundary_pass: false,
         boundary_feed: None,
@@ -386,6 +387,29 @@ fn the_stepdown_is_stated_for_a_flat_tool_and_refused_for_a_ball() {
             panic!("{tool}: generation must refuse");
         };
         assert!(err.to_string().contains(want), "{tool}: {err}");
+        let e = model::find_by_name(&world, "WL").expect("op");
+        assert!(model::toolpath_of(&world, &e).is_none(), "{tool}: no path is left behind");
+    }
+}
+
+/// #5623: the holder tilt turns the tool about a ball's centre. A flat end
+/// mill and a bull-nose have none, so a stated tilt is refused by name at
+/// generation and leaves no path - never dropped from the cut unsaid.
+#[test]
+fn a_holder_tilt_is_refused_for_a_flat_tool_and_a_bull_nose_by_name() {
+    for tool in ["EM-0600-4FL", "BB-0600-R1"] {
+        let (world, mut h) = world_with(tool);
+        let mut params = finish(FinishPattern::Waterline, Some(1.0));
+        if let OpParams::Finish3D { holder_tilt, .. } = &mut params {
+            *holder_tilt = Some(30.0);
+        }
+        let made = CreateOperation::new(&world, "WL", tool, SrcRef::Entity("step".into()), params);
+        h.execute(&world, made.expect("created"));
+        let Err(err) = GenerateOperation::new(&world, "WL") else {
+            panic!("{tool}: generation must refuse the tilt");
+        };
+        let msg = err.to_string();
+        assert!(msg.contains(tool) && msg.contains("holder tilt") && msg.contains("ball-nose"), "{tool}: {msg}");
         let e = model::find_by_name(&world, "WL").expect("op");
         assert!(model::toolpath_of(&world, &e).is_none(), "{tool}: no path is left behind");
     }

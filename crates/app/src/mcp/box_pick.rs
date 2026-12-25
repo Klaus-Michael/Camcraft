@@ -64,13 +64,13 @@ fn pick_in_box(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(Value::Bool(t)) => *t,
         Some(v) => return Err(format!("\"through\" must be true or false, got {v}")),
     };
-    let found = box_select_top(&env.world, corners, mode, kinds, through);
+    let found = box_select_top(env.session.world(), corners, mode, kinds, through);
     if found.is_empty() {
         let seen = if through { "" } else { "visible " };
         return Err(format!("no {seen}{what} in the box - nothing picked, nothing changed"));
     }
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     let mut items: Vec<GeoSel> = match (&op.src, replace) {
         (SrcRef::Selection(items), false) => items.clone(),
         _ => Vec::new(),
@@ -85,12 +85,12 @@ fn pick_in_box(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     if added == 0 && !replace {
         return Err(format!("every {what} in the box is already picked in '{key}' - nothing changed"));
     }
-    kind_door(&env.world, op.params.kind().info().label, &op.params, &items)?;
-    let cmd = SetOperationGeometry::new(&env.world, &key, items).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    kind_door(env.session.world(), &op.params, &items)?;
+    let cmd = SetOperationGeometry::new(env.session.world(), &key, items).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
     let mut view = geometry_view(env, &key)?;
     if let Value::Object(m) = &mut view {
-        m.insert("boxed".into(), json!(picks_view(&env.world, &found)));
+        m.insert("boxed".into(), json!(picks_view(env.session.world(), &found)));
         m.insert("added".into(), json!(added));
     }
     Ok(view)

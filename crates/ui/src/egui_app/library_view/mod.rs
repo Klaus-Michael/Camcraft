@@ -13,6 +13,7 @@ use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Column, Segments, Table, named_control, search_field, segmented, table_custom};
 
 pub(crate) mod sort;
+pub(crate) mod star;
 
 /// A page at least this wide stands its detail beside the list; a narrower
 /// one (a dock pane) stands it under the list.
@@ -124,7 +125,9 @@ impl Browse {
 }
 
 fn filter(ui: &mut Ui, sources: &[&str], browse: &mut Browse) {
-    let config = Segments { intrinsic: true, ..Default::default() };
+    // #7695 (review): the source filter takes the same guarded flag as
+    // every other choice row, so the page does not keep a second look.
+    let config = Segments { intrinsic: true, primary: super::layout::choice_primary(ui, true), ..Default::default() };
     if named_control(ui, SOURCE, |ui| segmented(ui, &mut browse.source, sources, config)) {
         browse.show_hits();
     }

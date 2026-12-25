@@ -18,14 +18,14 @@ use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "set_work_material", description: "State the document's workpiece material (the Cutting data page's pick): material is aluminium_6061, mild_steel, stainless_304, grey_cast_iron, brass, plastics_pom, softwood, hardwood, mdf, plywood, acrylic, hdpe or copper, or null to clear it. Re-stating the current material, or an unknown word, is refused by name. One undoable step.", schema: s_material, run: set_work_material },
-    Tool { name: "set_stock_material", description: "State the workpiece material of the active setup's stock (#2015): a material word as set_work_material takes, or null to clear it. It picks the row of each tool's cutting data the setup's operations are seeded from (the stock's material, else the document's, else the tool's Unknown row): every operation of the setup takes the feed of a row naming the material and the row's stepdown / stepover, in the same undoable step. Tools' spindle rpm follow the document material. Refused by name with no stock, or when the stock already states it.", schema: s_material, run: set_stock_material },
-    Tool { name: "suggest_cutting_data", description: "The feeds-and-speeds table's suggestion for an operation's tool on the stated material, as data; writes nothing: material, tool material, cutting speed (m/min), feed per tooth (mm), chip-thinning factor, spindle rpm, feed (mm/min) and the machine clamps applied. A Drill operation with a drill, spot drill or center drill answers per revolution (#897): feed_per_rev, the diameter it was read at, and the plunge feed. Refused by name when no material is stated or the table cannot speak for the tool.", schema: s_op, run: suggest_cutting_data },
+    Tool { name: "set_stock_material", description: "State the workpiece material of the active setup's stock (#2015): a material word as set_work_material takes, or null to clear it. It picks the row of each tool's cutting data the setup's operations are seeded from (the stock's material, else the document's, else the tool's Unknown row): every operation of the setup takes the feed of a row naming the material and the row's stepdown / stepover, in the same undoable step. Each operation runs the spindle speed of its tool's row for the material in force on its setup (#8143), unless it states its own. Refused by name with no stock, or when the stock already states it.", schema: s_material, run: set_stock_material },
+    Tool { name: "suggest_cutting_data", description: "The feeds-and-speeds table's suggestion for an operation's tool on the material in force for its setup (the stock's, else the document's), as data; writes nothing: material, tool material, cutting speed (m/min), feed per tooth (mm), chip-thinning factor, spindle rpm, feed (mm/min) and the machine clamps applied. A Drill operation with a drill, spot drill or center drill answers per revolution (#897): feed_per_rev, the diameter it was read at, and the plunge feed. Refused by name when no material is stated (stock or document) or the table cannot speak for the tool.", schema: s_op, run: suggest_cutting_data },
     Tool { name: "apply_cutting_data", description: "Apply suggest_cutting_data's numbers: the operation's feed and its tool's spindle speed, as one undoable step (the Cutting data page's Apply). Refused by name when no material is stated, the kind has no milling feed, or the operation already runs the suggestion.", schema: s_op, run: apply_cutting_data },
 ];
 
 /// The work material as the project file words it (`null` when none).
 pub(super) fn material_view(env: &Env) -> Value {
-    json!(cutting::material_of(&env.world).map(WorkMaterial::word))
+    json!(cutting::material_of(env.session.world()).map(WorkMaterial::word))
 }
 
 fn view(s: &Suggestion) -> Value {
@@ -48,8 +48,8 @@ fn view(s: &Suggestion) -> Value {
 
 fn set_work_material(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let next = material_arg("set_work_material", args)?;
-    let cmd = SetWorkMaterial::new(&env.world, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetWorkMaterial::new(env.session.world(), next).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({ "work_material": material_view(env) }))
 }
 
@@ -67,15 +67,15 @@ fn material_arg(tool: &str, args: &Map<String, Value>) -> Result<Option<WorkMate
 
 fn set_stock_material(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let next = material_arg("set_stock_material", args)?;
-    let cmd = SetStockMaterial::new(&env.world, next).map_err(cmd_err)?;
+    let cmd = SetStockMaterial::new(env.session.world(), next).map_err(cmd_err)?;
     let (stock, seeded) = (cmd.stock_name().to_owned(), cmd.seeded());
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "stock": stock, "stock_material": next.map(WorkMaterial::word), "operations_seeded": seeded }))
 }
 
 fn suggest_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(args, "operation")?;
-    let s = cutting::suggest(&env.world, name)?;
+    let s = cutting::suggest(env.session.world(), name)?;
     let mut out = view(&s);
     out["operation"] = json!(name);
     Ok(out)
@@ -83,10 +83,10 @@ fn suggest_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Valu
 
 fn apply_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(args, "operation")?;
-    let cmd = ApplyCuttingData::new(&env.world, name).map_err(cmd_err)?;
+    let cmd = ApplyCuttingData::new(env.session.world(), name).map_err(cmd_err)?;
     let mut out = view(cmd.suggestion());
     out["operation"] = json!(name);
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(out)
 }
 

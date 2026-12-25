@@ -143,6 +143,7 @@ impl Stock {
             return Err(StockError::Invalid(ROTARY_COLUMN_REFUSAL.into()));
         };
         check_ops(ops)?;
+        super::taper_tip::field_refusal(ops)?;
         let shank = spanning_flank(f);
         let reach = Some(f.bounds());
         let mut stats = RotaryChordStats::default();

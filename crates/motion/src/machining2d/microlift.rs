@@ -99,11 +99,30 @@ pub(super) fn profile(a: Point2, ret: &Return) -> Vec<(Point2, f64)> {
     out
 }
 
+/// The plunge law's two hands for the returns' axial descents (the
+/// review of #8527): the fallback descends as the plain join does, at
+/// the plunge feed, and its landing is proved before anything posts.
+/// `land` reads the moves already posted and returns true where the
+/// full tool disc at the lead, down to the plane, is not proved
+/// against them - the law cannot prove the landing and the named
+/// refusal stays; `descend` posts the plain join's dive: its own
+/// plunge feed and its own guards. Provenance: this crate's plunge
+/// law (`plunge_law`, `descent_dive`, `machining3d::descent`).
+pub(crate) struct PlungeLaw<'l> {
+    pub land: &'l (dyn Fn(&PathBuilder, Point2) -> bool + 'l),
+    pub descend: &'l (dyn Fn(&mut PathBuilder, Point2) + 'l),
+}
+
 /// Feed from where the tool stands on plane `z` along [`profile`] onto
-/// the next pass's start on plane `z`.
+/// the next pass's start on plane `z`. The plain join's own descent
+/// carries the fallback: the planar dive at the plunge feed, and the
+/// full-disc landing law over the material top.
 pub(super) fn link(b: &mut PathBuilder, ret: &Return, z: f64, mat_top: f64, m: &Motion) {
     let hz = crate::fed_retract::switch_z(&m.links.approach, mat_top, m.hop_z);
-    link_at_retract(b, ret, z, m.hop_z, m.feed, hz, m.links.approach.retract_feed);
+    let land = |pb: &PathBuilder, e: Point2| crate::plunge_law::disc_into_solid(pb, e, z, mat_top, m.tool_r());
+    let descend = |pb: &mut PathBuilder, e: Point2| super::descent_dive::feed_down(pb, e, z, mat_top, m, m.plunge_feed);
+    let law = PlungeLaw { land: &land, descend: &descend };
+    link_at_retract(b, ret, z, m.hop_z, m.feed, hz, m.links.approach.retract_feed, &law);
 }
 
 fn push_prof(b: &mut PathBuilder, prof: &[(Point2, f64)], z: f64, hop_z: f64, feed: f64, high: bool, ret_lift: (f64, Option<f64>)) {
@@ -136,11 +155,13 @@ fn try_prof(b: &mut PathBuilder, prof: &[(Point2, f64)], z: f64, hop_z: f64, fee
 
 /// [`link`] on bare numbers: the hop plane a `high` return rides and
 /// the cutting feed (the 3-D ladder's per-level port, `machining3d::hsm`).
-pub(crate) fn link_at(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: f64) {
-    link_at_retract(b, ret, z, hop_z, feed, hop_z, None);
+/// `law` is the caller's plain-join descent (the review of #8527).
+pub(crate) fn link_at(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: f64, law: &PlungeLaw) {
+    link_at_retract(b, ret, z, hop_z, feed, hop_z, None, law);
 }
 
-fn link_at_retract(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: f64, hz: f64, retract_feed: Option<f64>) {
+#[allow(clippy::too_many_arguments)] // the review of #8527 adds the caller's plain-join law beside the link's own numbers
+fn link_at_retract(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: f64, hz: f64, retract_feed: Option<f64>, law: &PlungeLaw) {
     let at = b.at();
     let Some(end) = ret.down.last().or(ret.via.last()).or(ret.up.last()).copied() else {
         return;
@@ -160,7 +181,7 @@ fn link_at_retract(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: 
         let hop = hop_z.max(z + 0.1);
         crate::fed_retract::lift_up(b, hop, hz, retract_feed);
         b.push(MoveKind::Rapid, Point3::new(end.x, end.y, hop), None);
-        b.push(MoveKind::Plunge, Point3::new(end.x, end.y, z), Some(feed));
+        (law.descend)(b, end);
         return;
     }
     let lift = match gap {
@@ -176,115 +197,37 @@ fn link_at_retract(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: 
     if try_prof(b, &prof, z, hop_z, feed, adjusted.high, (hz, retract_feed)) {
         return;
     }
-    if !adjusted.high {
-        // A low return proves feeds over cleared stock, not a rapid's
-        // whole landing disc. Only the planner's `LinkLaw::high` has
-        // that proof; changing the flag here would bypass it. Neither
-        // a rapid onto the lead nor an axial fallback is proved here.
+    if adjusted.high {
+        let hop = hop_z.max(z + lift);
+        crate::fed_retract::lift_up(b, hop, hz, retract_feed);
+        b.push(MoveKind::Rapid, Point3::new(end.x, end.y, hop), None);
+        (law.descend)(b, end);
+        return;
+    }
+    // Issue #8419 (the review of #8527): a crossing low return falls
+    // back to a full retract for that one return instead of refusing
+    // the operation - the shape the planner's plain join rides (the
+    // 3-D ladder's `None` join) and the proved high return takes:
+    // lift to the retract plane, rapid across to the lead, and back
+    // down as the plain join descends - at the plunge feed, through
+    // the plain join's own dive with its guards. The retract plane
+    // (`hop_z`, the caller's retract-or-clearance plane) carries the
+    // traverse above the part; a low return's own scaled lift is no
+    // proved landing plane and never rides the traverse. The landing
+    // is tested, not the crossing: the full tool disc at the lead
+    // down to the plane against the moves already posted. Where the
+    // law cannot prove the landing, the named refusal stays and
+    // nothing posts - an unproved post is never emitted.
+    let hop = hop_z.max(z + lift);
+    if (law.land)(b, end) {
         b.note_once(crate::approach::MICROLIFT_REFUSAL);
         return;
     }
-    let hop = hop_z.max(z + lift);
     crate::fed_retract::lift_up(b, hop, hz, retract_feed);
     b.push(MoveKind::Rapid, Point3::new(end.x, end.y, hop), None);
-    b.push(MoveKind::Plunge, Point3::new(end.x, end.y, z), Some(feed));
+    (law.descend)(b, end);
 }
 
 #[cfg(test)]
-mod tests {
-    use super::link_at;
-    use crate::cl::{MoveKind, PathBuilder};
-    use crate::geo2d::Point2;
-    use crate::geometry::Point3;
-    use crate::machining2d::adaptive::Return;
-    use crate::verify::crossed_pairs;
-
-    #[test]
-    fn microlift_link_stays_below_prior_level_and_avoids_entry_crossings() {
-        let run_case = |prior_from: f64, prior_to: f64, z_lvl: f64, lift: f64| {
-            let mut b = PathBuilder::new(Point3::new(-10.0, 0.0, 5.0));
-            b.push(MoveKind::Rapid, Point3::new(-10.0, 0.0, prior_from), None);
-            b.push(MoveKind::Feed, Point3::new(10.0, 0.0, prior_to), Some(500.0));
-            if (z_lvl - prior_to).abs() > 1e-9 {
-                b.push(MoveKind::Rapid, Point3::new(0.0, -10.0, 5.0), None);
-                b.push(MoveKind::Plunge, Point3::new(0.0, -10.0, z_lvl), Some(150.0));
-            }
-            b.push(MoveKind::Feed, Point3::new(0.0, -5.0, z_lvl), Some(500.0));
-            let ret = Return {
-                lift,
-                high: false,
-                up: vec![Point2::new(0.0, -3.0)],
-                via: vec![Point2::new(0.0, 3.0)],
-                down: vec![Point2::new(0.0, 5.0)],
-            };
-            link_at(&mut b, &ret, z_lvl, 5.0, 500.0);
-            b.push(MoveKind::Feed, Point3::new(0.0, 10.0, z_lvl), Some(500.0));
-            let path = b.finish();
-            crossed_pairs(&path, 0.01)
-        };
-
-        // Case 1: stepdown=0.30, lift=0.30 reaches exact prior plane z=0.0
-        assert!(run_case(0.0, 0.0, -0.30, 0.30).is_empty(), "stepdown=0.30");
-        // Case 2: stepdown=0.50 with escalated lift=0.60 over prior ramp/level
-        // [0.0, 0.30] and planar cut at -0.15 must scale strictly below -0.15.
-        {
-            let mut b = PathBuilder::new(Point3::new(-10.0, 0.0, 5.0));
-            b.push(MoveKind::Rapid, Point3::new(-10.0, 0.0, 0.0), None);
-            b.push(MoveKind::Feed, Point3::new(10.0, 0.0, 0.0), Some(500.0));
-            b.push(MoveKind::Feed, Point3::new(10.0, 0.0, 0.30), Some(500.0));
-            b.push(MoveKind::Feed, Point3::new(-10.0, 0.0, 0.0), Some(500.0));
-            b.push(MoveKind::Rapid, Point3::new(-10.0, -4.0, 5.0), None);
-            b.push(MoveKind::Plunge, Point3::new(-10.0, -4.0, -0.15), Some(150.0));
-            b.push(MoveKind::Feed, Point3::new(10.0, -4.0, -0.15), Some(500.0));
-            b.push(MoveKind::Rapid, Point3::new(0.0, -10.0, 5.0), None);
-            b.push(MoveKind::Plunge, Point3::new(0.0, -10.0, -0.50), Some(150.0));
-            b.push(MoveKind::Feed, Point3::new(0.0, -5.0, -0.50), Some(500.0));
-            let ret = Return {
-                lift: 0.60,
-                high: false,
-                up: vec![Point2::new(0.0, -3.0)],
-                via: vec![Point2::new(0.0, 3.0)],
-                down: vec![Point2::new(0.0, 5.0)],
-            };
-            let before = b.moves_len();
-            link_at(&mut b, &ret, -0.50, 5.0, 500.0);
-            let path = b.finish();
-            let c = crossed_pairs(&path, 0.01);
-            assert!(c.is_empty(), "escalated lift 0.60 at z=-0.50 vs prior z=0.0/-0.15: {c:?}");
-            let link_feeds: Vec<_> = path.moves[before..].iter().filter(|m| m.kind == MoveKind::Feed).collect();
-            assert!(
-                link_feeds.iter().any(|m| m.to.z > -0.45) && link_feeds.iter().all(|m| m.to.z < -0.15 - 1e-6),
-                "scaled lift stayed strictly between -0.50 and prior -0.15: {link_feeds:?}"
-            );
-        }
-        // Case 3: A crossing low return has no proved rapid landing.
-        // Refuse it rather than promoting it or substituting a plunge.
-        {
-            let ramp_crossing_y = |y: f64| {
-                let mut b = PathBuilder::new(Point3::new(-10.0, y, 5.0));
-                b.push(MoveKind::Rapid, Point3::new(-10.0, y, 0.50), None);
-                b.push(MoveKind::Feed, Point3::new(10.0, y, 0.0), Some(500.0));
-                b.push(MoveKind::Rapid, Point3::new(0.0, -10.0, 5.0), None);
-                b.push(MoveKind::Plunge, Point3::new(0.0, -10.0, 0.0), Some(150.0));
-                b.push(MoveKind::Feed, Point3::new(0.0, -5.0, 0.0), Some(500.0));
-                let ret = Return {
-                    lift: 0.30,
-                    high: false,
-                    up: vec![Point2::new(0.0, -3.0)],
-                    via: vec![Point2::new(0.0, 3.0)],
-                    down: vec![Point2::new(0.0, 5.0)],
-                };
-                let before = b.moves_len();
-                link_at(&mut b, &ret, 0.0, 5.0, 500.0);
-                let path = b.finish();
-                assert!(crate::approach::refusal(&path).is_some(), "the crossing return refuses the operation");
-                assert_eq!(path.moves.len(), before, "the refused return posts no unproved entry");
-                crossed_pairs(&path, 0.01)
-            };
-            assert!(ramp_crossing_y(-10.0 / 3.0).is_empty(), "same-level ramp crossing up leg");
-            assert!(ramp_crossing_y(4.25).is_empty(), "same-level ramp crossing down leg");
-        }
-        // Case 4: Tiny gap (0.01 mm) too thin for safe low lift -> must retract cleanly
-        assert!(run_case(0.0, 0.0, -0.01, 0.30).is_empty(), "tiny gap 0.01");
-    }
-}
+#[path = "microlift_tests.rs"]
+mod tests;

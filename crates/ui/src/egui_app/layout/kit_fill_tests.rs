@@ -175,7 +175,13 @@ fn a_filled_field_after_a_toggle_takes_typing() {
     let mut h = Harness::builder().with_size(PANE).build_ui_state(
         |ui, f: &mut Form| {
             let mut v = (!f.auto).then_some(f.value);
-            super::super::auto_opt(ui, "Break-through", "Default", &mut v, "1 mm", 1.0, |ui, x| fields::num(ui, Unit::Millimeters, x));
+            // #6888: the seed comes from the app's law, as every page's does.
+            let seed = camcraft_app::operation::auto_seed(
+                camcraft_app::operation::OpType::Drill,
+                camcraft_app::operation::AutoField::BreakThrough,
+                camcraft_app::operation::SeedInputs::new(),
+            );
+            super::super::auto_opt(ui, "Break-through", "Default", &mut v, "1 mm", seed, |ui, x| fields::num(ui, Unit::Millimeters, x));
             super::super::hint(ui, "how far a through hole runs past the part bottom");
             f.auto = v.is_none();
             f.value = v.unwrap_or(f.value);

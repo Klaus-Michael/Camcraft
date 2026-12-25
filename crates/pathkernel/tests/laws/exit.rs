@@ -10,6 +10,8 @@ use camcraft_pathkernel::entry::{
     EntryPlanner, Exit, Heights, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, MaterialChoice,
     Proof, RAPID_IN_MATERIAL, UNPROVED_LEAD_OUT, named, needs_fallback,
 };
+use camcraft_pathkernel::guide::{Curve, Family};
+use camcraft_pathkernel::plan::Cut;
 use camcraft_pathkernel::{PlanePoint, Region, Verdict};
 
 fn room() -> Area {
@@ -94,4 +96,34 @@ fn the_stage_choices_refuse_bad_values_by_name() {
     let m = MaterialChoice::new(5.0, Some(1.0)).unwrap();
     assert_eq!((m.angle(), m.helix_radius()), (5.0, Some(1.0)));
     assert_eq!(MaterialChoice::default().angle(), 3.0);
+}
+
+#[test]
+fn the_exit_leads_out_only_over_ground_cut_at_the_depth_of_its_end() {
+    // #4556: the lead-out feeds at the depth where the last cut ends. A
+    // cut that steps down row by row (y = 20 to 10, 0.5 deeper each row)
+    // sweeps an area in the plane, but only its last row and its last
+    // stretch are cut down to that depth: the arc into the upper rows
+    // would cut up to 2.5 mm of stock. The tool goes straight up.
+    let s: &dyn EntryPlanner = &stage();
+    let r = pocket(40.0, 40.0, false);
+    let mut xyz: Vec<(f64, f64, f64)> = Vec::new();
+    for k in 0..6 {
+        let (y, d) = (20.0 - 2.0 * f64::from(k), -0.5 * f64::from(k));
+        let (a, b) = if k % 2 == 0 { (10.0, 30.0) } else { (30.0, 10.0) };
+        xyz.extend([(a, y, d), (b, y, d)]);
+    }
+    xyz.push((10.0, 12.0, -2.5));
+    let pts = xyz.iter().map(|&(x, y, d)| PlanePoint::new(p(x, y), d).unwrap()).collect();
+    let stepped = Cut::new(Curve::new(pts, None, false, 0, Family::Ring).unwrap(), None).unwrap();
+    let x = s.exit(&stepped, &r, &Region::empty()).unwrap();
+    assert_eq!(x.lead_out(), None, "no lead-out over the upper rows");
+    assert!(x.fallback().is_some(), "the straight retract names why");
+    // The same rows all at the depth of the end: the lead-out has room.
+    let flat = xyz.iter().map(|&(x, y, _)| PlanePoint::new(p(x, y), -2.5).unwrap()).collect();
+    let flat = Cut::new(Curve::new(flat, None, false, 0, Family::Ring).unwrap(), None).unwrap();
+    assert!(s.exit(&flat, &r, &Region::empty()).unwrap().lead_out().is_some(), "a lead-out over rows cut at its depth");
+    // A helix cut: its upper turns are no room for the lead-out either.
+    let hole = super::guide_laws::hole_region(camcraft_pathkernel::MaterialSide::Inside).unwrap();
+    assert_eq!(s.exit(&super::link_rule::helix_cut(), &hole, &Region::empty()).unwrap().lead_out(), None);
 }

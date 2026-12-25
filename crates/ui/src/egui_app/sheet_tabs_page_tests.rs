@@ -140,3 +140,28 @@ fn the_suppressed_tab_rows_edit_the_draft_only_with_automatic_tabs() {
     h.run();
     assert!(draft(&mut h).expect("tabs on").suppress.is_empty(), "no automatic tabs: the list empties");
 }
+
+/// #5319: with tabs on, the Passes tab offers the viewport's tab pick as
+/// a pick button under the tab rows; a press arms it (the button reads
+/// as toggled on and names the stop), a second press stops it. With
+/// tabs off there is nothing to pick and no button.
+#[test]
+fn each_sheet_profile_passes_tab_offers_pick_tabs_only_with_tabs_on() {
+    use egui::accesskit::Toggled;
+    use egui_kittest::kittest::NodeT;
+    for kind in KINDS {
+        let mut h = page(kind, None);
+        h.state_mut().op_tab = super::op_tabs::SEC_PASSES;
+        h.run();
+        assert!(h.query_by_label("Pick tabs").is_none(), "{kind:?}: no tabs, no tab pick");
+        let tabs = JetTabsOp { width: 2.0, auto: Some(AutoTabs::Count(4)), ..JetTabsOp::default() };
+        let mut h = page(kind, Some(tabs));
+        h.state_mut().op_tab = super::op_tabs::SEC_PASSES;
+        h.run();
+        assert_eq!(h.get_by_label("Pick tabs").accesskit_node().toggled(), Some(Toggled::False), "{kind:?}");
+        press(&mut h, "Pick tabs");
+        assert_eq!(h.get_by_label("Stop picking tabs").accesskit_node().toggled(), Some(Toggled::True), "{kind:?}: armed");
+        press(&mut h, "Stop picking tabs");
+        assert!(h.query_by_label("Pick tabs").is_some(), "{kind:?}: stopped");
+    }
+}

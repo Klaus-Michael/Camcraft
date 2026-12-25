@@ -10,7 +10,7 @@ use crate::egui_app::machine_file_editor::Prompt;
 fn a_sheet_machine_takes_a_marking_head_refuses_bad_codes_and_saves() {
     let dir = user_dir("marking_head");
     let mut h = harness_with_user_dir(Some(dir.clone()));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     select_row(&mut h, "Tormach 1300PL");
     act(&mut h, "Duplicate");

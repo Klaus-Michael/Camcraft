@@ -1,8 +1,7 @@
 //! #5959: each kind of kit menu row of the app bar runs what the old row
 //! ran - Help > Tips and Keyboard shortcuts, the kit Help button's User
-//! guide, View > Panels > Panel setups… and Reset layout, a Theme row in
-//! force, the More menu's Home row - and the pointer on
-//! another bar title opens that menu while one is open.
+//! guide, File settings and Quit, and Home. The File and Help popups do not
+//! leave the old menu-bar controls in the title bar.
 //! Gate map: covers ui::egui_app::panes (menu_rows, menu_bar, app_bar,
 //! app_bar_row).
 //! Provenance: our own tests over our own menus; no vendor material.
@@ -50,7 +49,12 @@ fn pick_new(h: &mut H, role: Role, label: &str, before: &[i32]) {
 fn pick(h: &mut H, title: &str, via: Option<&str>, row: &str) {
     let before_via = via.map(|v| tops(h, Role::Button, v)).unwrap_or_default();
     let before = tops(h, Role::Button, row);
-    h.get_by_role_and_label(Role::Button, &format!("{title} menu")).click();
+    let title = if title == "Help" {
+        panes::HELP.to_owned()
+    } else {
+        format!("{title} menu")
+    };
+    h.get_by_role_and_label(Role::Button, &title).click();
     if let Some(v) = via {
         pick_new(h, Role::Button, v, &before_via);
     }
@@ -86,66 +90,90 @@ fn the_help_button_user_guide_row_opens_the_guide() {
 }
 
 #[test]
-fn view_panels_rows_open_panel_setups_and_reset_the_layout() {
+fn the_file_menu_settings_row_opens_settings() {
     let mut h = shell_harness();
     h.run();
-    pick(&mut h, "View", Some("Panels"), "Panel setups\u{2026}");
-    assert!(run_until(&mut h, |h| h.state().state.panel_setups_open), "View > Panels > Panel setups… opens the window");
-    h.state_mut().state.panel_setups_open = false;
-    // Reset layout files the View door's reset request: the Machines pane,
-    // closed by default, stays closed after a reset.
-    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::Machines));
-    assert!(run_until(&mut h, |h| h.state().state.panels_open.get(crate::state::Panel::Machines)), "the Machines pane opens");
-    pick(&mut h, "View", Some("Panels"), "Reset layout");
+    pick(&mut h, "File", None, "Settings\u{2026}");
+    assert!(run_until(&mut h, |h| h.state().state.settings.open), "File > Settings opens the window");
+}
+
+/// File > Quit uses the same dirty-document guard as the caption Close.
+#[test]
+fn the_file_menu_quit_asks_before_discarding() {
+    let mut h = shell_harness();
+    h.run();
+    pick(&mut h, "File", None, "Quit");
     assert!(
-        run_until(&mut h, |h| !h.state().state.panels_open.get(crate::state::Panel::Machines)),
-        "View > Panels > Reset layout restores the default panes"
+        run_until(&mut h, |h| h.state().state.unsaved_prompt.is_some()),
+        "Quit asks before it discards generated work"
     );
 }
 
-/// A pick of the theme in force changes nothing.
+#[test]
+fn the_ribbon_panels_door_keeps_setups_and_reset() {
+    let mut h = shell_harness();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Panels").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::MenuItem, "Panel setups...").click();
+    assert!(run_until(&mut h, |h| h.state().state.panel_setups_open), "Panels > Panel setups opens the window");
+    h.state_mut().state.panel_setups_open = false;
+    h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
+    assert!(run_until(&mut h, |h| h.state().state.panels_open.get(crate::state::Panel::AiChat)), "the AI Chat pane opens");
+    h.get_by_role_and_label(Role::Button, "Panels").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::MenuItem, "Reset layout").click();
+    assert!(
+        run_until(&mut h, |h| !h.state().state.panels_open.get(crate::state::Panel::AiChat)),
+        "Panels > Reset layout restores the default panes"
+    );
+}
+
+/// The persistent Home button opens the Start page.
+#[test]
+fn the_home_button_opens_the_home_page() {
+    let mut h = shell_harness();
+    h.set_size(egui::Vec2::new(420.0, 768.0));
+    h.run_steps(4);
+    assert!(!crate::egui_app::home::is_open(&mut h.state_mut().state), "Home is closed at the start");
+    h.get_by_role_and_label(Role::Button, crate::egui_app::home::HOME).click();
+    assert!(run_until(&mut h, |h| h.state().state.home_page.is_some()), "Home opens the Start page");
+}
+
 #[test]
 fn a_pick_of_the_theme_in_force_queues_nothing() {
     let mut h = shell_harness();
     h.run();
     let theme = camcraft_app::commands::theme_of(&h.state().state.session_prefs);
     let done = h.state().state.history.done_len();
-    let before = tops(&h, Role::CheckBox, "Dark");
-    h.get_by_role_and_label(Role::Button, "View menu").click();
-    let flyout = tops(&h, Role::Button, "Theme");
-    pick_new(&mut h, Role::Button, "Theme", &flyout);
-    pick_new(&mut h, Role::CheckBox, "Dark", &before);
+    h.get_by_role_and_label(Role::Button, "Theme").click();
+    assert!(run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Dark").is_some()));
+    h.get_by_role_and_label(Role::CheckBox, "Dark").click();
     h.run_steps(3);
     assert_eq!(camcraft_app::commands::theme_of(&h.state().state.session_prefs), theme, "the theme stays");
     assert_eq!(h.state().state.history.done_len(), done, "no command ran");
 }
 
-/// At 420 px Home is behind More: its Home row opens the Home page.
+/// The File popup closes when Help opens.
 #[test]
-fn the_more_menu_home_row_opens_the_home_page() {
-    let mut h = shell_harness();
-    h.set_size(egui::Vec2::new(420.0, 768.0));
-    h.run_steps(4);
-    assert!(!crate::egui_app::home::is_open(&mut h.state_mut().state), "Home is closed at the start");
-    let before = tops(&h, Role::Button, crate::egui_app::home::HOME);
-    h.get_by_role_and_label(Role::Button, panes::MORE).click();
-    pick_new(&mut h, Role::Button, crate::egui_app::home::HOME, &before);
-    assert!(run_until(&mut h, |h| h.state().state.home_page.is_some()), "More > Home opens the Home page");
-}
-
-/// While one bar menu is open, the pointer on another title opens that
-/// menu and closes the first.
-#[test]
-fn the_pointer_on_another_title_switches_the_open_menu() {
+fn opening_help_closes_the_file_popup() {
     let mut h = shell_harness();
     h.run();
-    let paste = tops(&h, Role::Button, "Paste");
-    let panels = tops(&h, Role::Button, "Panels");
-    h.get_by_role_and_label(Role::Button, "Edit menu").click();
-    let edit_open = |h: &H| tops(h, Role::Button, "Paste").iter().any(|t| !paste.contains(t));
-    assert!(run_until(&mut h, edit_open), "Edit opens");
-    h.get_by_role_and_label(Role::Button, "View menu").hover();
-    let view_open = |h: &H| tops(h, Role::Button, "Panels").iter().any(|t| !panels.contains(t));
-    assert!(run_until(&mut h, view_open), "the pointer on View opens View");
-    assert!(!edit_open(&h), "and Edit closes");
+    let before_quit = tops(&h, Role::Button, "Quit");
+    let before_tips = tops(&h, Role::Button, "Tips");
+    h.get_by_role_and_label(Role::Button, panes::FILE_MENU).click();
+    assert!(
+        run_until(&mut h, |h| tops(h, Role::Button, "Quit")
+            .iter()
+            .any(|top| !before_quit.contains(top))),
+        "File opens"
+    );
+    h.get_by_role_and_label(Role::Button, panes::HELP).click();
+    assert!(
+        run_until(&mut h, |h| tops(h, Role::Button, "Tips")
+            .iter()
+            .any(|top| !before_tips.contains(top))),
+        "Help opens"
+    );
+    assert_eq!(tops(&h, Role::Button, "Quit"), before_quit, "File closes");
 }

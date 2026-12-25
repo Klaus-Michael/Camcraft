@@ -1,11 +1,19 @@
 //! The `camcraft-sim` program as a library (#2586): the `cl` subcommand
 //! (a CLFile cut in a stock box, moved from the sim crate) and the
 //! `check` subcommand (a posted 3-axis G-code file judged against a
-//! machine file, a post manifest, the stock and the tools).
+//! machine file, a post manifest, the stock and the tools), and the play
+//! seed of such a file (#2587). `viewer` is what a window shows of a
+//! check; `window` draws it (feature `window`).
 //! Provenance: our own command line over the sim, post and gcode crates.
 
+pub mod bundle_cmd;
 pub mod check;
 pub mod cl_cmd;
+pub mod play_seed;
+pub mod playback;
+pub mod viewer;
+#[cfg(feature = "window")]
+pub mod window;
 
 /// The exit code of a run: 0 each check ran and passed, 1 bad input,
 /// 2 a check failed, 3 one or more checks were not judged.
@@ -18,10 +26,13 @@ const USAGE: &str = "\
 camcraft-sim - CamCraft simulation (headless)
 
 USAGE:
+    camcraft-sim --bundle <dir>
     camcraft-sim cl [OPTIONS] <file.cl> <x0> <y0> <z0> <x1> <y1> <z1> <tool-diameter>
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
                        [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
                        [--start x,y,z]
+    camcraft-sim check <file.nc> --job <directory|project> (--post <file.cps> | --dialect <name>)
+                       [--setup <name>] [--machine <file.mch>] [--wcs G54=x,y,z]... [--start x,y,z]
 
     camcraft-sim cl --help       the CLFile stock simulation
     camcraft-sim check --help    the G-code check
@@ -37,6 +48,7 @@ EXIT:
 #[must_use]
 pub fn run(args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
+        Some("--bundle") => bundle_cmd::run(args),
         Some("cl") => cl_cmd::run(&args[1..]),
         Some("check") => check::run(&args[1..]),
         Some("-h" | "--help") => {

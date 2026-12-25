@@ -18,6 +18,9 @@ use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use super::*;
 use crate::viewport::{Camera, View3D};
 
+// #8033: the spiral link styles' levels, in the shell.
+mod spiral;
+
 const SHOT: (u32, u32) = (1200, 760);
 
 #[ignore = "screenshot capture for #7470, run by hand with CAMCRAFT_7470_LADDER_OUT set"]
@@ -126,6 +129,7 @@ fn shot(stepdown: Option<f64>) -> Vec<u8> {
         stock_to_leave: 0.0,
         stepdown,
         max_passes: None,
+        pass_lead: camcraft_app::multiaxis::RotaryLead::None,
     };
     let picks = SrcRef::Selection(items.into_iter().map(|(_, g)| g).collect());
     h.execute(&state.world, CreateOperation::new(&state.world, "OP", "BN-0600", picks, params).expect("create"));

@@ -38,6 +38,7 @@ struct Find {
     page: Option<Id>,
     seen: u64,
     claimed: Option<(Id, u64)>,
+    single_draw: bool,
 }
 
 fn key() -> Id {
@@ -60,7 +61,14 @@ fn end(ctx: &Context, f: Find, why: &str) {
 /// Ask the property page to focus the row labelled `label`.
 pub fn request(ctx: &Context, label: &'static str) {
     let frame = ctx.cumulative_frame_nr();
-    store(ctx, Find { label, frame, page: None, seen: frame, claimed: None });
+    store(ctx, Find { label, frame, page: None, seen: frame, claimed: None, single_draw: false });
+}
+
+/// Show a refusal's row once, even when its control does not claim focus.
+pub fn request_row(ctx: &Context, label: &'static str, target: &str) {
+    let frame = ctx.cumulative_frame_nr();
+    let page = Some(Id::unique(target));
+    store(ctx, Find { label, frame, page, seen: frame, claimed: None, single_draw: true });
 }
 
 /// #7414: ask page `target` (not the operation page) to focus the row
@@ -70,7 +78,7 @@ pub fn request_on(ctx: &Context, label: &'static str, target: &str) {
     let frame = ctx.cumulative_frame_nr();
     // Not seen yet: a row answers only after its page announced itself.
     let seen = frame.saturating_sub(1);
-    store(ctx, Find { label, frame, page: Some(Id::unique(target)), seen, claimed: None });
+    store(ctx, Find { label, frame, page: Some(Id::unique(target)), seen, claimed: None, single_draw: false });
 }
 
 /// #7414: [`on_page`] for a page that answers only its own requests
@@ -89,7 +97,10 @@ pub fn on_page(ctx: &Context, target: &str) -> Option<&'static str> {
     let mut f = open(ctx)?;
     let now = ctx.cumulative_frame_nr();
     let page = Id::unique(target);
-    if now.saturating_sub(f.seen) > PAGE_GAP || f.page.is_some_and(|p| p != page) {
+    if now.saturating_sub(f.seen) > PAGE_GAP
+        || f.page.is_some_and(|p| p != page)
+        || (f.single_draw && now.saturating_sub(f.frame) > PAGE_GAP)
+    {
         end(ctx, f, "its page was left");
         return None;
     }
@@ -115,6 +126,12 @@ pub fn take(ctx: &Context, label: &str) -> bool {
     let now = ctx.cumulative_frame_nr();
     if f.label != label || f.page.is_none() || f.seen != now {
         return false;
+    }
+    if f.single_draw {
+        end(ctx, f, "the refusal row was drawn");
+        #[cfg(test)]
+        HITS.with(|h| h.set(h.get() + 1));
+        return true;
     }
     let Some((id, at)) = f.claimed else {
         return true;
@@ -143,6 +160,17 @@ pub fn claimed(ctx: &Context, id: Id) {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static HITS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Show field requests that a row took on this thread (#6442).
+#[cfg(test)]
+pub fn hits() -> u64 {
+    HITS.with(std::cell::Cell::get)
+}
+
 /// The number of open requests (0 or 1); for the leak pin.
 #[cfg(test)]
 pub fn open_requests(ctx: &Context) -> usize {
@@ -152,3 +180,41 @@ pub fn open_requests(ctx: &Context) -> usize {
 #[cfg(test)]
 #[path = "field_find_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    /// One egui pass; the texture deltas are cleared as egui asks.
+    fn pass(ctx: &Context) {
+        ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
+    }
+
+    /// `passes` frames after the request, is it still taken?
+    fn taken_after(passes: usize) -> bool {
+        let ctx = Context::default();
+        pass(&ctx);
+        request_row(&ctx, "Stepdown", "A");
+        for _ in 0..passes {
+            pass(&ctx);
+        }
+        assert_eq!(on_page(&ctx, "A"), None);
+        take(&ctx, "Stepdown")
+    }
+
+    #[test]
+    fn a_request_is_fresh_for_three_frames_and_not_a_fourth() {
+        assert!(taken_after(3), "three frames later it is still taken");
+        assert!(!taken_after(4), "four frames later it is stale");
+    }
+
+    #[test]
+    fn a_stale_or_used_request_leaves_no_slot() {
+        let ctx = Context::default();
+        request_row(&ctx, "Stepdown", "A");
+        assert_eq!(open_requests(&ctx), 1);
+        assert!(!take(&ctx, "Other"), "another label does not take it");
+        assert!(take(&ctx, "Stepdown"));
+        assert_eq!(open_requests(&ctx), 0, "a used request is removed");
+    }
+}

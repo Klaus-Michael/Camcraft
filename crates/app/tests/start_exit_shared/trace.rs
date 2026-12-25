@@ -47,7 +47,7 @@ fn trace_params(start: Pick, exit: Pick) -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         tilt: None,
-        picks: PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() }.into(),
+        picks: PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect(), tabs: Vec::new() }.into(),
         edge: None,
     }
 }

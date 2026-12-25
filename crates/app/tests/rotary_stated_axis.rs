@@ -13,9 +13,9 @@
 //! - a stated line the model's faces disagree with refuses by name,
 //!   never a silent fall back to the fit: a revolve placed off the
 //!   line is told its own axis and the acts that fix it, and the
-//!   reporter's helical rotor on a stated A keeps the radial kinds
-//!   locked (the radial drop, a separate slice of this issue, is the
-//!   coming answer for that work);
+//!   reporter's helical rotor on a stated A is planned by Rotary
+//!   Parallel's wrap passes and Rotary Contour's rings, its rest named
+//!   and the post blocked by the verify (#7175);
 //! - the anchor is the work offset's own position: a moved offset
 //!   moves the stated line with it, and the refusal says so;
 //! - nothing stated keeps today's free fit and its own refusal words
@@ -137,6 +137,7 @@ fn parallel(stated_axis: Option<[f64; 3]>) -> OpParams {
 /// #3674 ran the moved part at 100.
 fn parallel_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
     OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         stepover: Some(2.0),
@@ -157,6 +158,8 @@ fn parallel_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         stated_axis,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 
@@ -169,6 +172,7 @@ fn contour(stated_axis: Option<[f64; 3]>) -> OpParams {
 /// so its case stands higher.
 fn contour_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
     OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         clearance_z: Height::fixed(clearance),
@@ -190,15 +194,9 @@ fn contour_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
     }
 }
 
-/// Every vertex of `facets` moved by `off`: a common model or WCS
-/// translation (the review of PR #3674).
-fn moved(facets: &[Triangle], off: [f64; 3]) -> Vec<Triangle> {
-    let at = |p: Point3| Point3::new(p.x + off[0], p.y + off[1], p.z + off[2]);
-    facets
-        .iter()
-        .map(|t| Triangle::new(at(t.a), at(t.b), at(t.c)))
-        .collect()
-}
+#[path = "rotary_stated_axis/moved.rs"]
+mod moved_facets; // #7472: split out (the 400-line law).
+use moved_facets::moved;
 
 /// [`world_on`] with the box stock moved to `stock` as well - a
 /// common translation of the whole setup (the review of PR #3674
@@ -229,7 +227,7 @@ fn offset(stated_axis: Option<[f64; 3]>) -> OpParams {
     OpParams::RotaryOffset {
         links: camcraft_app::links::Links::ROUGH3D,
         tolerance: 0.1,
-        stepover: 4.0,
+        stepover: 3.5,
         stock_to_leave: 0.5,
         clearance_z: Height::fixed(25.0),
         top_z: Height::fixed(16.0),
@@ -357,21 +355,8 @@ fn the_millturns_stated_c_carries_the_standing_bar() {
     assert_eq!([read.origin.x, read.origin.y], [0.0, 0.0], "anchored through the work offset origin");
 }
 
-#[test]
-fn the_screw_rotor_on_a_stated_line_is_refused_by_name() {
-    // The reporter's part: clamped ON the stated A line, its lobes
-    // helical. The radial raster would gouge on helical lobes (the
-    // decision doc's law), so the disagreement refusal keeps the kind
-    // locked - the radial drop, a separate slice of this issue, is the
-    // coming answer. No path is cached.
-    let world = world_on(screw(2.0), parallel(None), Some(MICROARC));
-    let err = generate(&world).expect_err("the radial kinds stay locked on helical lobes");
-    assert!(err.contains("disagree with the stated rotary line (A)"), "{err}");
-    assert!(err.contains("share no rotation axis"), "{err}");
-    assert!(err.contains("not supported yet (#2772)"), "{err}");
-    let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(model::toolpath_of(&world, &e).is_none(), "no path is cached for a refused op");
-}
+#[path = "rotary_stated_axis/screw_rotor.rs"]
+mod screw_rotor;
 
 #[test]
 fn the_screw_rotor_without_a_stated_line_keeps_the_old_refusal() {
@@ -485,110 +470,6 @@ fn a_common_translation_does_not_defeat_the_stated_line_judge() {
     }
 }
 
-#[test]
-fn the_stated_axis_round_trips_the_project_file() {
-    // v81 (#2772): the op's stated direction saves, opens and reads
-    // back whole; a v77 file (no key) opens as unstated, following the
-    // machine, else the fit.
-    let world = world_on(bar(0), parallel(Some([0.0, 1.0, 0.0])), None);
-    let out = std::env::temp_dir().join(format!("camcraft_stated_axis_{}.camproj", std::process::id()));
-    project::save(&world, &out).expect("save");
-    let text = std::fs::read_to_string(&out).expect("the saved document");
-    let _ = std::fs::remove_file(&out);
-    assert!(text.contains("stated_axis"), "the stated direction is written: {text}");
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&text).expect("json")["version"],
-        serde_json::json!(project::PROJECT_VERSION),
-        "the file states the current version"
-    );
-    let read_back = |text: &str| {
-        let back = camcraft_app::world::new_world();
-        project::open(&back, text).expect("open");
-        let e = model::find_by_name(&back, "OP").expect("op");
-        let op = model::operation_of(&back, &e).expect("operation");
-        match op.params {
-            OpParams::RotaryParallel { stated_axis, .. } => stated_axis,
-            _ => panic!("the op kept its kind"),
-        }
-    };
-    assert_eq!(read_back(&text), Some([0.0, 1.0, 0.0]), "the stated direction survives the round trip");
-    // A v77 file (the key pried out of the saved document) opens as
-    // unstated: absent means follow the machine, else the fit.
-    let mut old: serde_json::Value = serde_json::from_str(&text).expect("json");
-    old["version"] = serde_json::json!(77);
-    for e in old["entities"].as_array_mut().expect("entities") {
-        if e["kind"] == "operation" {
-            e["operation"]["params"]["rotary_parallel"]
-                .as_object_mut()
-                .expect("the op's params")
-                .remove("stated_axis");
-        }
-    }
-    assert_eq!(read_back(&serde_json::to_string(&old).expect("json")), None, "absent is unstated");
-}
-
-#[test]
-fn a_v77_file_opens_and_a_newer_file_is_refused() {
-    // The v81 rule (#2772, reviewed in PR #3674): an older reader -
-    // upstream's v78, and its v79 tip-form build - must refuse this
-    // file rather than drop a stated axis and turn the part about one
-    // the user never named. A v77 file steps up unchanged.
-    const { assert!(project::PROJECT_VERSION >= 81, "the stated rotation axis needs a distinct version older readers refuse") };
-    let world = world_on(bar(0), parallel(None), Some(MICROARC));
-    let out = std::env::temp_dir().join(format!("camcraft_stated_version_{}.camproj", std::process::id()));
-    project::save(&world, &out).expect("save");
-    let text = std::fs::read_to_string(&out).expect("the saved document");
-    let _ = std::fs::remove_file(&out);
-    let saved: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(saved["version"], serde_json::json!(project::PROJECT_VERSION), "{text}");
-    let mut future = saved.clone();
-    future["version"] = serde_json::json!(project::NEWEST_PROJECT_VERSION + 1);
-    let back = camcraft_app::world::new_world();
-    let raw = serde_json::to_string(&future).expect("json");
-    let err = project::open(&back, &raw).expect_err("a future version is refused");
-    assert!(err.to_string().contains("unsupported project version"), "{err}");
-}
-
-#[test]
-fn a_stated_axis_on_every_rotary_kind_needs_the_new_reader() {
-    // The old-reader boundary, one op of each rotary kind (the review
-    // of PR #3674): a file whose op states a rotation axis says v81,
-    // a version upstream's v78 reader - and its v79 tip-form build -
-    // refuses rather than drop the statement and re-save the op about
-    // an axis the user never named.
-    const { assert!(project::PROJECT_VERSION >= 81, "the stated rotation axis needs a distinct version older readers refuse") };
-    for (kind, params) in [
-        ("rotary_contour", contour(Some([1.0, 0.0, 0.0]))),
-        ("rotary_parallel", parallel(Some([1.0, 0.0, 0.0]))),
-        ("rotary_offset", offset(Some([1.0, 0.0, 0.0]))),
-    ] {
-        let world = world_on(bar(0), params, None);
-        let out = std::env::temp_dir().join(format!("camcraft_stated_kind_{}_{}.camproj", kind, std::process::id()));
-        project::save(&world, &out).expect("save");
-        let text = std::fs::read_to_string(&out).expect("the saved document");
-        let _ = std::fs::remove_file(&out);
-        assert!(text.contains("stated_axis"), "{kind}: the stated direction is written: {text}");
-        let saved: serde_json::Value = serde_json::from_str(&text).expect("json");
-        assert_eq!(saved["version"], serde_json::json!(project::PROJECT_VERSION), "{kind}: {text}");
-        assert!(
-            saved["version"].as_u64().is_some_and(|v| v >= 81),
-            "{kind}: a v79 reader must refuse a file that states a rotation axis"
-        );
-        // This build reopens its own file whole.
-        let back = camcraft_app::world::new_world();
-        project::open(&back, &text).expect("open");
-        let e = model::find_by_name(&back, "OP").expect("op");
-        let op = model::operation_of(&back, &e).expect("operation");
-        let read = match op.params {
-            OpParams::RotaryContour { stated_axis, .. }
-            | OpParams::RotaryParallel { stated_axis, .. }
-            | OpParams::RotaryOffset { stated_axis, .. } => stated_axis,
-            _ => panic!("{kind}: the op kept its kind"),
-        };
-        assert_eq!(read, Some([1.0, 0.0, 0.0]), "{kind}: the stated direction survives the round trip");
-    }
-}
-
 /// #4687: the laid bar's window. A height that names a world plane
 /// (the defaults, TopOfModel / BottomOfModel) names no station and
 /// leaves the bar whole; a Fixed pair is the stations and clips.
@@ -630,3 +511,6 @@ fn a_laid_bar_with_fixed_heights_is_roughed_between_them() {
     assert!(lo >= -9.0 - 1e-6 && hi <= 13.0 + 1e-6 && lo > -12.0 && hi < 12.0, "cuts left the window +- the ball radius: {lo}..{hi}");
     assert!(notes.iter().any(|n| n.contains("height window")), "{notes:?}");
 }
+
+#[path = "rotary_stated_axis/project_file.rs"]
+mod project_file;

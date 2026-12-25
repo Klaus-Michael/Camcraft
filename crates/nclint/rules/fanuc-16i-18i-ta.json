@@ -1,0 +1,422 @@
+{
+  "control": "fanuc-16i-18i-ta",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.21): G1 requires_word: F.",
+      "id": "FANUC-16I-18I-TA-01",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the feed rate, so no fix can be suggested safely; add the F word.",
+      "scope": "modal",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 21
+      },
+      "triggers": [
+        "G1"
+      ],
+      "when": "motion",
+      "why": "A cutting move G1 needs a feed rate in its block or in an earlier one."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.11): X and U conflicts_with: same axis in one block; G0 requires_word: X or Z; G1 requires_word: X or Z.",
+      "first": [
+        "X"
+      ],
+      "id": "FANUC-16I-18I-TA-02",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "U"
+      ],
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 11
+      },
+      "suggest": [
+        {
+          "fix": "Keep one of the two words.",
+          "trade_off": "Check which target was meant."
+        }
+      ],
+      "triggers": [
+        "G0",
+        "G1"
+      ],
+      "when": "motion",
+      "why": "X and U are the absolute and the incremental word of the same axis, so they cannot be in one block."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.11): Z and W conflicts_with: same axis in one block; G0 requires_word: X or Z; G1 requires_word: X or Z.",
+      "first": [
+        "Z"
+      ],
+      "id": "FANUC-16I-18I-TA-03",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "W"
+      ],
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 11
+      },
+      "suggest": [
+        {
+          "fix": "Keep one of the two words.",
+          "trade_off": "Check which target was meant."
+        }
+      ],
+      "triggers": [
+        "G0",
+        "G1"
+      ],
+      "when": "motion",
+      "why": "Z and W are the absolute and the incremental word of the same axis, so they cannot be in one block."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.39): G41 conflicts_with: circular interpolation movement; G42 conflicts_with: circular interpolation movement.",
+      "id": "FANUC-16I-18I-TA-04",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 39
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Switch compensation in a G00 or G01 block.",
+          "trade_off": "The path needs a straight lead-in or lead-out move."
+        }
+      ],
+      "why": "Tool nose radius compensation cannot be started in a block with a circular move."
+    },
+    {
+      "any_of": [
+        "X",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.42): G53 same_block: must be with X or Z axis coordinate.",
+      "id": "FANUC-16I-18I-TA-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the X or Z word.",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 42
+      },
+      "triggers": [
+        "G53"
+      ],
+      "why": "G53 must have an X or Z coordinate in its block."
+    },
+    {
+      "codes": [
+        "G52",
+        "G107",
+        "G112"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.124): G112 same_block: must be programmed alone in a block; G107 same_block: must be in a block on its own; G52 same_block: no other functions allowed in same block.",
+      "id": "FANUC-16I-18I-TA-06",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 124
+      },
+      "suggest": [
+        {
+          "fix": "Give the code a block of its own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "G52, G107 and G112 stand alone in their block."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.106): M303 same_block: S word required in same block; M304 same_block: S word required in same block.",
+      "id": "FANUC-16I-18I-TA-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the S word.",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 106
+      },
+      "triggers": [
+        "M303",
+        "M304"
+      ],
+      "why": "M303 and M304 need the spindle speed S in the same block."
+    },
+    {
+      "any_of": [
+        "Z",
+        "W"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.112): G83 requires_word: Z and F; Z and W conflicts_with: same axis in one block.",
+      "id": "FANUC-16I-18I-TA-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the Z word.",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 112
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "The drilling cycle G83 needs Z, the bottom of the hole."
+    },
+    {
+      "any_of": [
+        "X",
+        "U"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.115): G87 requires_word: X and F; X and U conflicts_with: same axis in one block.",
+      "id": "FANUC-16I-18I-TA-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the X word.",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 115
+      },
+      "triggers": [
+        "G87"
+      ],
+      "why": "The drilling cycle G87 needs X, the bottom of the hole."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.112): G83 requires_word: Z and F; G87 requires_word: X and F.",
+      "id": "FANUC-16I-18I-TA-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the feed rate, so no fix can be suggested safely; add the F word.",
+      "scope": "modal",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 112
+      },
+      "triggers": [
+        "G83",
+        "G87"
+      ],
+      "why": "The drilling cycles G83 and G87 need a feed rate."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.83): G84 takes_word: F.",
+      "id": "FANUC-16I-18I-TA-11",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the F word.",
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 83
+      },
+      "triggers": [
+        "G84"
+      ],
+      "why": "G84 needs the word F: the pitch of the tap. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.83): G84 takes_word: Z.",
+      "id": "FANUC-16I-18I-TA-12",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the Z word.",
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 83
+      },
+      "triggers": [
+        "G84"
+      ],
+      "why": "G84 needs the word Z: the end point of the tapping. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.60): G70 takes_word: P.",
+      "id": "FANUC-16I-18I-TA-13",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the P word.",
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 60
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "G70 needs the word P: the first block number of the profile. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.60): G70 takes_word: Q.",
+      "id": "FANUC-16I-18I-TA-14",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the Q word.",
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 60
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "G70 needs the word Q: the last block number of the profile. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "A"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.64): G174 takes_word: A; G176 takes_word: A.",
+      "id": "FANUC-16I-18I-TA-15",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the A word.",
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 64
+      },
+      "triggers": [
+        "G174",
+        "G176"
+      ],
+      "why": "These codes need the word A: the angle of the first groove wall. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "B"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.64): G174 takes_word: B; G176 takes_word: B.",
+      "id": "FANUC-16I-18I-TA-16",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the B word.",
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 64
+      },
+      "triggers": [
+        "G174",
+        "G176"
+      ],
+      "why": "These codes need the word B: the angle of the second groove wall. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.64): G174 takes_word: C; G176 takes_word: C.",
+      "id": "FANUC-16I-18I-TA-17",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the C word.",
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 64
+      },
+      "triggers": [
+        "G174",
+        "G176"
+      ],
+      "why": "These codes need the word C: the tool width. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.65): G174 takes_word: D; G176 takes_word: D.",
+      "id": "FANUC-16I-18I-TA-18",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the D word.",
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 65
+      },
+      "triggers": [
+        "G174",
+        "G176"
+      ],
+      "why": "These codes need the word D: the choice of chamfer or radius at the corners. The manual's word list marks it as required."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.8): N limit: 0 to 9999.",
+      "id": "FANUC-16I-18I-TA-19",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 8
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "Block numbers run from 0 to 9999.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-ta p.8): O limit: 1 to 9999.",
+      "id": "FANUC-16I-18I-TA-20",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "FANUC 21i/18i/16i-TA Concise guide",
+        "page": 8
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "Program numbers run from 1 to 9999.",
+      "word": "O"
+    }
+  ],
+  "title": "FANUC Series 21i/18i/16i-TA lathe (generated from ncfacts)"
+}

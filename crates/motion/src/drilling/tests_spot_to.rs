@@ -31,7 +31,7 @@ fn params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice) -> CyclePar
         feed: 300.0,
         plunge_feed: 100.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 

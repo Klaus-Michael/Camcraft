@@ -9,22 +9,23 @@ use crate::stock_sim::DEV_TOL;
 use crate::verify::excess_floor_for;
 use flecs_ecs::prelude::World;
 
-/// The coarsest model an operation is judged against, by name: the
+/// The reduced-fidelity models an operation is judged against: the
 /// entities its source names (one entity, or every entity of a
 /// selection) and the setup's stock - the collision laws read clearance
 /// against it (#904; `operation::material::judged_material` is the same
 /// pair at generation).
-fn op_coarse(world: &World, op: &Operation) -> Option<Coarse> {
+fn op_sources(world: &World, op: &Operation) -> Vec<Coarse> {
     let mut names = vec![crate::setup::stock_entity_name(world, op.setup.as_deref())];
     match &op.src {
         SrcRef::Stock => {}
         SrcRef::Entity(n) => names.push(n.clone()),
         SrcRef::Selection(items) => names.extend(items.iter().map(|g| g.entity.clone())),
     }
-    let sources: Vec<_> = names
-        .iter()
-        .filter_map(|n| coarse_source(world, n))
-        .collect();
+    names.iter().filter_map(|n| coarse_source(world, n)).collect()
+}
+
+/// The coarsest of `sources`.
+fn worst(sources: Vec<Coarse>) -> Option<Coarse> {
     let file_tolerance = sources.iter().all(|s| s.3);
     sources
         .into_iter()
@@ -35,11 +36,23 @@ fn op_coarse(world: &World, op: &Operation) -> Option<Coarse> {
         })
 }
 
+/// The coarsest model that nothing holds `op` to, for a kind with no law of
+/// its own. #6594 S3a: a ride that is proved on the exact edges is held to
+/// the true edges of the models it rides, so only the floor still judges
+/// those. The proof says nothing of a stock that is another model.
+fn unproved(world: &World, name: &str, op: &Operation) -> Option<Coarse> {
+    let mut sources = op_sources(world, op);
+    if let Ok(ridden) = crate::operation::exact_ride::judge(world, name, op) {
+        sources.retain(|s| !ridden.models.contains(&s.0));
+    }
+    worst(sources)
+}
+
 /// Why `op` cannot be verified against the model it is judged on, or
 /// `None` when it can (full fidelity, or tightened verdicts).
 #[must_use]
 pub fn op_problem(world: &World, name: &str, op: &Operation) -> Option<String> {
-    let (model, chord, hole, file_tolerance, cause) = op_coarse(world, op)?;
+    let (model, chord, hole, file_tolerance, cause) = worst(op_sources(world, op))?;
     if is_unknown(chord) {
         return Some(format!(
             "{name}: model '{model}' was {}",
@@ -50,9 +63,12 @@ pub fn op_problem(world: &World, name: &str, op: &Operation) -> Option<String> {
         "surfaces are approximated to within {}",
         within(world, chord)
     );
-    if !fidelity_law::excess_aware(&op.params) {
+    if !fidelity_law::excess_aware(&op.params)
+        && let Some((model, chord, _, file_tolerance, cause)) = unproved(world, name, op)
+    {
         return Some(format!(
-            "{name}: model '{model}' was imported at reduced fidelity ({said}) and this kind of operation cannot be verified against it; {}",
+            "{name}: model '{model}' was imported at reduced fidelity (surfaces are approximated to within {}) and this kind of operation cannot be verified against it; {}",
+            within(world, chord),
             advice_with_tolerance(cause, file_tolerance)
         ));
     }

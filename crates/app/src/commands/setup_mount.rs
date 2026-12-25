@@ -104,6 +104,15 @@ impl SetSetupMachine {
         next: Option<(String, Option<Machine>)>,
     ) -> Result<Self, CommandError> {
         let def = def_of(world, setup)?;
+        Self::for_def(world, setup, &def, next)
+    }
+
+    pub(super) fn for_def(
+        world: &World,
+        setup: &str,
+        def: &SetupDef,
+        next: Option<(String, Option<Machine>)>,
+    ) -> Result<Self, CommandError> {
         if let Some((_, Some(m))) = &next {
             validate_machine(m)?;
         }
@@ -124,8 +133,13 @@ impl SetSetupMachine {
             }));
         }
         let post_prev = (def.post.clone(), def.post_source);
-        let post_next = mount_post(world, &def, next.as_ref())?;
-        Ok(Self { setup: setup.to_owned(), prev: def.machine, next, post_prev, post_next })
+        let post_next = mount_post(world, def, next.as_ref())?;
+        Ok(Self { setup: setup.to_owned(), prev: def.machine.clone(), next, post_prev, post_next })
+    }
+
+    pub(super) fn apply_to_def(&self, def: &mut SetupDef) {
+        def.machine = self.next.clone();
+        (def.post, def.post_source) = self.post_next.clone();
     }
 
     /// Mount a shipped library machine by NAME (the `LoadMachine::builtin`
@@ -164,11 +178,7 @@ impl SetSetupMachine {
 
 impl Command for SetSetupMachine {
     fn apply(&self, world: &World) {
-        let (next, post) = (self.next.clone(), self.post_next.clone());
-        write(world, &self.setup, |d| {
-            d.machine = next;
-            (d.post, d.post_source) = post;
-        });
+        write(world, &self.setup, |d| self.apply_to_def(d));
     }
 
     fn invert(&self, world: &World) {

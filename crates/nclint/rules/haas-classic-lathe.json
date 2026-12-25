@@ -1,0 +1,434 @@
+{
+  "control": "haas-classic-lathe",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 04, 06, 07, 09, 10) must not share a block (verified ncfacts claims, haas-classic-lathe p.30).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G32",
+          "G90",
+          "G92",
+          "G94"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G112",
+          "G113"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89",
+          "G95",
+          "G184",
+          "G186"
+        ],
+        [
+          "G98",
+          "G99"
+        ]
+      ],
+      "id": "HAAS-CLASSIC-LATHE-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Haas-Lathe-ProgrammingWorkbook",
+        "page": 30
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other: two motion modes or turning cycles (G00 to G03, G32, G90, G92, G94), two planes, two units, two compensation sides or two drilling cycles. The control alarms or keeps only one, so the block may run in a mode you did not mean."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-lathe p.180): G02 conflicts_with: R combined with I or K.",
+      "first": [
+        "R"
+      ],
+      "id": "HAAS-CLASSIC-LATHE-02",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "K"
+      ],
+      "source": {
+        "doc": "Haas-96-8700",
+        "page": 180
+      },
+      "suggest": [
+        {
+          "fix": "Keep I/K and remove R.",
+          "trade_off": "I/K are exact for any arc; the numbers are harder to read."
+        },
+        {
+          "fix": "Keep R and remove I/K.",
+          "trade_off": "Easier to read; the sign of R picks the short or the long arc."
+        }
+      ],
+      "triggers": [
+        "G02"
+      ],
+      "when": "motion",
+      "why": "An arc is given by its radius R or by its centre I/K, not both. With both in one block the control alarms or picks one, and the arc may be a different one than you meant."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G04 needs the word P (verified ncfacts claim, haas-classic-lathe p.54).",
+      "id": "HAAS-CLASSIC-LATHE-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Haas-Lathe-ProgrammingWorkbook",
+        "page": 54
+      },
+      "suggest": [
+        {
+          "fix": "Add the dwell time as P (P1.5 is 1.5 seconds; P1500 without a point is 1500 milliseconds).",
+          "trade_off": "A longer dwell costs cycle time."
+        }
+      ],
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 takes its time from the P word. Without P the dwell has no length and the control alarms."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G70/G71/G72/G73 needs the word P (verified ncfacts claim, haas-classic-lathe p.91).",
+      "id": "HAAS-CLASSIC-LATHE-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows where the contour starts, so no fix can be suggested safely; add the P word with the first block number of the contour.",
+      "source": {
+        "doc": "Haas-Lathe-ProgrammingWorkbook",
+        "page": 91
+      },
+      "triggers": [
+        "G70",
+        "G71",
+        "G72",
+        "G73"
+      ],
+      "why": "The finishing and roughing cycles G70 to G73 read the contour from the blocks between P and Q. P names the first block of the contour; without it the control has no contour to cut and alarms."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "G70/G71/G72/G73 needs the word Q (verified ncfacts claim, haas-classic-lathe p.91).",
+      "id": "HAAS-CLASSIC-LATHE-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows where the contour ends, so no fix can be suggested safely; add the Q word with the last block number of the contour.",
+      "source": {
+        "doc": "Haas-Lathe-ProgrammingWorkbook",
+        "page": 91
+      },
+      "triggers": [
+        "G70",
+        "G71",
+        "G72",
+        "G73"
+      ],
+      "why": "The finishing and roughing cycles G70 to G73 read the contour from the blocks between P and Q. Q names the last block of the contour; without it the control does not know where the contour ends and alarms."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G81/G82/G83/G84/G85/G86/G87/G88/G89 needs the word R (verified ncfacts claim, haas-classic-lathe p.216).",
+      "id": "HAAS-CLASSIC-LATHE-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Haas-96-8700",
+        "page": 216
+      },
+      "suggest": [
+        {
+          "fix": "Add the R plane to the cycle block, a small distance off the face.",
+          "trade_off": "A larger R is safer but costs cutting time in the air."
+        }
+      ],
+      "triggers": [
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G88",
+        "G89"
+      ],
+      "why": "A drilling, tapping or boring cycle needs the R plane, where the feed starts, in the block that starts it. Without R the control alarms or starts the feed at a height left from earlier."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-lathe p.69): G40 conflicts_with: G02 or G03 in cancel block; G41 conflicts_with: G02 or G03 in activation block; G42 conflicts_with: G02 or G03 in activation block.",
+      "id": "HAAS-CLASSIC-LATHE-07",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Haas-Lathe-ProgrammingWorkbook",
+        "page": 69
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Switch compensation on or off in a G00 or G01 block.",
+          "trade_off": "The lead-in or lead-out must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Tool nose compensation is switched on (G41/G42) and off (G40) with a straight move. Doing it in an arc block (G02 or G03) is not allowed; the control alarms or the tool enters or leaves the contour in the wrong place."
+    },
+    {
+      "codes": [
+        "G70",
+        "G71",
+        "G72",
+        "G73"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-lathe p.86): G70 conflicts_with: active G41 or G42 prior to cycle call; G71 conflicts_with: active G41 or G42 prior to cycle call; G72 conflicts_with: active G41 or G42 prior to cycle call; G73 conflicts_with: active G41 or G42 prior to cycle call.",
+      "id": "HAAS-CLASSIC-LATHE-08",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Haas-Lathe-ProgrammingWorkbook",
+        "page": 86
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the cycle; program G41 or G42 inside the contour blocks if the cycle needs it.",
+          "trade_off": "Compensation must be switched on again for a contour after the cycle."
+        }
+      ],
+      "why": "The finishing and roughing cycles G70 to G73 must not be called while tool nose compensation is on: it is switched on inside the contour blocks instead. The control alarms or the path is offset wrongly."
+    },
+    {
+      "any_of": [
+        "F",
+        "E"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-lathe p.222): G76 requires_word: F or E; G90 requires_word: F or E; G92 requires_word: F or E; G94 requires_word: F or E.",
+      "id": "HAAS-CLASSIC-LATHE-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Haas-96-8700",
+        "page": 222
+      },
+      "suggest": [
+        {
+          "fix": "Add the lead or feed as F (or E for more digits) to the cycle block.",
+          "trade_off": "For a thread the value must be the pitch on the drawing."
+        }
+      ],
+      "triggers": [
+        "G76",
+        "G90",
+        "G92",
+        "G94"
+      ],
+      "why": "The thread cycles G76 and G92 take the lead of the thread, and the turning and facing cycles G90 and G94 their feed, from an F or E word in the block. Without one the control alarms, or a thread is cut with a lead left from an earlier block."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "M03/M04 needs the word S (verified ncfacts claim, haas-classic-lathe p.25).",
+      "id": "HAAS-CLASSIC-LATHE-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "Haas-Lathe-ProgrammingWorkbook",
+        "page": 25
+      },
+      "suggest": [
+        {
+          "fix": "Give S with the spindle speed in this block or before it.",
+          "trade_off": "The speed must suit the tool and the material; take it from your cutting data."
+        }
+      ],
+      "triggers": [
+        "M03",
+        "M04"
+      ],
+      "why": "Spindle start M03 or M04 needs a speed from an S word. With no S given the spindle does not turn at a speed you chose, and the cut may start with the spindle at the wrong speed."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M97/M98 needs the word P (verified ncfacts claim, haas-classic-lathe p.64).",
+      "id": "HAAS-CLASSIC-LATHE-11",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which subprogram is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Haas-96-8700",
+        "page": 64
+      },
+      "triggers": [
+        "M97",
+        "M98"
+      ],
+      "why": "A subprogram call M97 (local) or M98 (separate program) needs P with the block or program number to call. Without P the control does not know where to go."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G65 needs the word P (verified ncfacts claim, haas-classic-lathe p.160).",
+      "id": "HAAS-CLASSIC-LATHE-12",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which macro is meant, so no fix can be suggested safely; add the P word with the macro program number.",
+      "source": {
+        "doc": "Haas-96-8700",
+        "page": 160
+      },
+      "triggers": [
+        "G65"
+      ],
+      "why": "A macro call G65 names the macro program to run with its P word. Without P the control does not know which program to call and alarms."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-lathe p.218): G83 conflicts_with: Q combined with I, J, K.",
+      "first": [
+        "Q"
+      ],
+      "id": "HAAS-CLASSIC-LATHE-13",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "source": {
+        "doc": "Haas-96-8700",
+        "page": 218
+      },
+      "suggest": [
+        {
+          "fix": "Keep Q for even pecks, or I, J and K for shrinking pecks, and remove the other.",
+          "trade_off": "Even pecks are simpler; shrinking pecks clear chips better in deep holes."
+        }
+      ],
+      "triggers": [
+        "G83"
+      ],
+      "why": "The peck drilling cycle G83 takes its peck either as one depth Q or as a set of pecks I, J and K, not both. With both the control alarms or uses one, and the pecks may be deeper than you meant."
+    },
+    {
+      "codes": [
+        "G100",
+        "G101",
+        "G102"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-lathe p.226): G100 same_block: must appear without any other G-codes; G101 same_block: must appear without any other G-codes; G102 same_block: must appear without any other G-codes.",
+      "id": "HAAS-CLASSIC-LATHE-14",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Haas-96-8700",
+        "page": 226
+      },
+      "suggest": [
+        {
+          "fix": "Put G100, G101 or G102 in a block of its own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Mirror image on and off (G100, G101) and G102 are written without any other G code in the block. With another G code the control alarms, or the other code runs before the mirror is set."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-lathe p.38): motion-commands needs_decimal_point: no; omitted decimal uses 0.0001 in or 0.001 mm.",
+      "id": "HAAS-CLASSIC-LATHE-15",
+      "impact": "will_fail",
+      "kind": "decimal_point",
+      "source": {
+        "doc": "Haas-Lathe-ProgrammingWorkbook",
+        "page": 38
+      },
+      "suggest": [
+        {
+          "fix": "Write a decimal point after every whole X, Z, U or W value (X2.).",
+          "trade_off": "Longer program text; no cost on the machine."
+        }
+      ],
+      "why": "The control reads a whole number without a decimal point in the smallest unit, so X2 moves to 0.0002 in (or 0.002 mm) instead of 2. The move is wrong by a factor of 1000 or 10000 and the part is scrapped.",
+      "words": [
+        "X",
+        "Z",
+        "U",
+        "W"
+      ]
+    },
+    {
+      "codes": [
+        "G74",
+        "G75",
+        "G76",
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-lathe p.89): G74 conflicts_with: tool nose compensation (G41, G42); G75 conflicts_with: tool nose compensation (G41, G42); G76 conflicts_with: tool nose compensation (G41, G42); G92 conflicts_with: tool nose compensation (G41, G42).",
+      "id": "HAAS-CLASSIC-LATHE-16",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "Haas-96-8700",
+        "page": 89
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the cycle.",
+          "trade_off": "Compensation must be switched on again for a contour after the cycle."
+        }
+      ],
+      "why": "The grooving cycles G74 and G75 and the thread cycles G76 and G92 do not use tool nose compensation. With G41 or G42 on, the cycle runs without the offset you programmed, so the cut is not where you meant."
+    }
+  ],
+  "title": "Haas lathe, classic control (generated from ncfacts)"
+}

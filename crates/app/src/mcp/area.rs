@@ -33,7 +33,7 @@ pub(super) fn area_view(w: &World, a: &AreaControls) -> Value {
         "corner": match a.corner { CornerStyle::Round => "round", CornerStyle::Sharp => "sharp" },
         "extension": fnum(a.extension),
         "extra": a.extra.iter().map(|b| {
-            let mode = match b.mode { BoundaryMode::Include => "include", BoundaryMode::Exclude => "exclude" };
+            let mode = b.mode.word();
             match &b.shape {
                 BoundaryShape::Picks(p) => json!({ "mode": mode, "from": "picks", "picks": picks_view(w, p) }),
                 BoundaryShape::Stock => json!({ "mode": mode, "from": "stock" }),
@@ -75,10 +75,11 @@ fn extra_of(env: &Env, v: &Value) -> Result<ExtraBoundary, String> {
         return Err(format!("an extra boundary is an object, got {v}"));
     };
     only_keys(m, &["mode", "from", "picks"], "an extra boundary")?;
-    let mode = match word(m, "mode", &["include", "exclude"])? {
+    let mode = match word(m, "mode", &["include", "exclude", "limit"])? {
         Some("exclude") => BoundaryMode::Exclude,
+        Some("limit") => BoundaryMode::Limit,
         Some(_) => BoundaryMode::Include,
-        None => return Err("an extra boundary needs \"mode\": include or exclude".into()),
+        None => return Err("an extra boundary needs \"mode\": include, exclude or limit".into()),
     };
     let shape = match word(m, "from", &["picks", "stock", "silhouette"])?.unwrap_or("picks") {
         "stock" | "silhouette" if m.get("picks").is_some_and(|p| !p.is_null()) => {
@@ -144,11 +145,11 @@ fn controls_of(env: &Env, v: &Value) -> Result<AreaControls, String> {
 pub(super) fn set_operation_area(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "operation")?)?;
     let mut area = controls_of(env, a.get("area").ok_or("\"area\" is required")?)?;
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     area.do_not_touch = op.area.do_not_touch;
-    let cmd = EditOperationParams::with_area(&env.world, &key, op.params, area).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    let cmd = EditOperationParams::with_area(env.session.world(), &key, op.params, area).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
     let mut out = super::pick::geometry_view(env, &key)?;
     // #3631: the containment moves the pocket's region: its fit is said again.
     super::edit::clearance_warning(env, &key, &mut out);
@@ -169,10 +170,10 @@ pub(super) fn s_set_area() -> Value {
                     "outer_offset": { "type": "number", "description": "Grow (+) or shrink (-) only the outer boundary of an open boundary (its stock side), mm; a closed area ignores it." },
                     "corner": { "type": "string", "enum": ["round", "sharp"] },
                     "extension": { "type": "number", "minimum": 0, "description": "Extend past exterior edges, mm; 0 is off." },
-                    "extra": { "type": "array", "description": "Extra include / exclude boundaries.", "items": {
+                    "extra": { "type": "array", "description": "Extra include / exclude / limit boundaries. A limit (2D Contour only) shapes no area: the contour cuts its rings only inside it - a ring it crosses is cut open there, and each stretch inside is cut on its air side as an open run with its leads past both ends; open runs are trimmed to it. Draw the limit past the cut you want by the overlap (for example across the joint of two setups).", "items": {
                         "type": "object",
                         "properties": {
-                            "mode": { "type": "string", "enum": ["include", "exclude"] },
+                            "mode": { "type": "string", "enum": ["include", "exclude", "limit"] },
                             "from": { "type": "string", "enum": ["picks", "stock", "silhouette"], "description": "Default picks." },
                             "picks": pick_list_schema("The boundary's features (from: picks): model faces or edge chains, or the closed sketch chains or layers of a placed DXF profile.")
                         },

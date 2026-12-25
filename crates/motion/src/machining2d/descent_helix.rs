@@ -27,7 +27,13 @@ pub(super) fn plan_helix(
     m: &Motion,
 ) -> Result<Hel, &'static str> {
     if let Some(disk) = m.ring_links.as_ref().and_then(|rl| rl.circular) {
-        return super::circular::circular_flat::plan_helix(&disk, e, z, from, pitch_of, m);
+        // The tangent law joins the orbit onto a ring start `e`; at the
+        // disc centre - a bore's sweep-pass start (#3756) - it has no
+        // tangent by definition, and the room law below places it.
+        let rho = (e.x - disk.center.x).hypot(e.y - disk.center.y);
+        if rho > 1e-12 {
+            return super::circular::circular_flat::plan_helix(&disk, e, z, from, pitch_of, m);
+        }
     }
     let room: &Region = l.cen.room();
     let mut why = "the widened disc fits nowhere at this level";

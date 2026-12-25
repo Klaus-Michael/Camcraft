@@ -1,0 +1,584 @@
+{
+  "control": "mazak-eia-iso-lathe",
+  "cycles": [
+    "G88.2"
+  ],
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 04, 07, 12, 13, 14, 15, 16, 17, 19, 20, 21, 23, 25) must not share a block (verified ncfacts claims, mazak-eia-iso-lathe p.32).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G01.1",
+          "G02",
+          "G03",
+          "G34"
+        ],
+        [
+          "G16",
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G22",
+          "G23"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42",
+          "G46"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G61.1",
+          "G62",
+          "G64"
+        ],
+        [
+          "G66",
+          "G67"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G68.5",
+          "G69.5"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G07.1",
+          "G12.1",
+          "G13.1"
+        ],
+        [
+          "G120",
+          "G121"
+        ],
+        [
+          "G122",
+          "G123"
+        ],
+        [
+          "G50.2",
+          "G51.2",
+          "G113",
+          "G114.3"
+        ],
+        [
+          "G122.1",
+          "G123.1"
+        ]
+      ],
+      "id": "MAZAK-EIA-ISO-LATHE-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 32
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G96 and G97). The control alarms or keeps only one, so the program may run in the wrong mode."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso-lathe p.103): M limit: up to 4 M-codes per block; M limit: 3 digits, up to 4 per block (M3 x 4).",
+      "id": "MAZAK-EIA-ISO-LATHE-02",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 4,
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 103
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M codes to their own blocks.",
+          "trade_off": "One more block; the commands run one after the other, not together."
+        }
+      ],
+      "why": "The control takes up to four M codes in a block. A fifth one is not accepted."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso-lathe p.108): T limit: 1 T-code per block; T same_block: only one T word allowed per block.",
+      "id": "MAZAK-EIA-ISO-LATHE-03",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 108
+      },
+      "suggest": [
+        {
+          "fix": "Keep one T word in the block, and change tools in separate blocks.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The control takes one T word in a block. With two, the turret indexes to one of them only, and the wrong tool may cut."
+    },
+    {
+      "codes": [
+        "G07.1",
+        "G12.1",
+        "G13.1",
+        "G50.2"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso-lathe p.61): G12.1 same_block: must be commanded in an independent block; G13.1 same_block: must be commanded in an independent block; G07.1 same_block: must be commanded in an independent block; G50.2 same_block: must be commanded alone in its block.",
+      "id": "MAZAK-EIA-ISO-LATHE-04",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 61
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own before or after it.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Polar coordinate interpolation (G12.1, G13.1), cylindrical interpolation (G07.1) and the end of polygon machining (G50.2) are written in a block of their own. With another G code in the block the control alarms, or the mode changes at a point you did not mean."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G65/G66/M96 needs the word P (verified ncfacts claim, mazak-eia-iso-lathe p.218).",
+      "id": "MAZAK-EIA-ISO-LATHE-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which program is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 218
+      },
+      "triggers": [
+        "G65",
+        "G66",
+        "M96"
+      ],
+      "why": "A macro call (G65, G66) or an interrupt call (M96) names the program to run with its P word. Without P the control does not know which program to call and alarms."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19",
+        "G30.1",
+        "G31",
+        "G74",
+        "G75",
+        "G76",
+        "G83",
+        "G84",
+        "G84.2",
+        "G85",
+        "G87",
+        "G88",
+        "G88.2",
+        "G89"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso-lathe p.143): tool-nose-radius-comp conflicts_with: plane change (G17/G18/G19), G31, G74-G76, G81-G89; G30.1 conflicts_with: active tool offset and tool nose radius compensation; G17 in_modal_group: 02; G18 in_modal_group: 02; G19 in_modal_group: 02; G18 power_on_default: yes; G31 in_modal_group: 00; G74 in_modal_group: 09; G75 in_modal_group: 09; G76 in_modal_group: 09; G83 in_modal_group: 09; G84 in_modal_group: 09; G84.2 in_modal_group: 09; G85 in_modal_group: 09; G87 in_modal_group: 09; G88 in_modal_group: 09; G88.2 in_modal_group: 09; G89 in_modal_group: 09.",
+      "id": "MAZAK-EIA-ISO-LATHE-06",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 143
+      },
+      "start_plane": "G18",
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the block.",
+          "trade_off": "A lead-out move is needed before the block."
+        }
+      ],
+      "why": "A plane change, a skip move (G31), a reference point return (G30.1), a grooving or threading cycle (G74 to G76) or a hole machining cycle (G83 to G89, G84.2, G88.2) is not allowed while tool nose radius compensation G41/G42 is on. The control alarms, or the cycle runs on an offset path."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso-lathe p.198): hole-machining-cycle conflicts_with: group 01 G-code in same block; G00 in_modal_group: 01; G01 in_modal_group: 01; G02 in_modal_group: 01; G03 in_modal_group: 01; G01.1 in_modal_group: 01; G32 in_modal_group: 01; G33 in_modal_group: 01; G33 in_modal_group: 01; G34 in_modal_group: 01; G83 in_modal_group: 09; G84 in_modal_group: 09; G84.2 in_modal_group: 09; G85 in_modal_group: 09; G87 in_modal_group: 09; G88 in_modal_group: 09; G88.2 in_modal_group: 09; G89 in_modal_group: 09.",
+      "groups": [
+        [
+          "G83",
+          "G00"
+        ],
+        [
+          "G83",
+          "G01"
+        ],
+        [
+          "G83",
+          "G01.1"
+        ],
+        [
+          "G83",
+          "G02"
+        ],
+        [
+          "G83",
+          "G03"
+        ],
+        [
+          "G83",
+          "G32"
+        ],
+        [
+          "G83",
+          "G33"
+        ],
+        [
+          "G83",
+          "G34"
+        ],
+        [
+          "G84",
+          "G00"
+        ],
+        [
+          "G84",
+          "G01"
+        ],
+        [
+          "G84",
+          "G01.1"
+        ],
+        [
+          "G84",
+          "G02"
+        ],
+        [
+          "G84",
+          "G03"
+        ],
+        [
+          "G84",
+          "G32"
+        ],
+        [
+          "G84",
+          "G33"
+        ],
+        [
+          "G84",
+          "G34"
+        ],
+        [
+          "G84.2",
+          "G00"
+        ],
+        [
+          "G84.2",
+          "G01"
+        ],
+        [
+          "G84.2",
+          "G01.1"
+        ],
+        [
+          "G84.2",
+          "G02"
+        ],
+        [
+          "G84.2",
+          "G03"
+        ],
+        [
+          "G84.2",
+          "G32"
+        ],
+        [
+          "G84.2",
+          "G33"
+        ],
+        [
+          "G84.2",
+          "G34"
+        ],
+        [
+          "G85",
+          "G00"
+        ],
+        [
+          "G85",
+          "G01"
+        ],
+        [
+          "G85",
+          "G01.1"
+        ],
+        [
+          "G85",
+          "G02"
+        ],
+        [
+          "G85",
+          "G03"
+        ],
+        [
+          "G85",
+          "G32"
+        ],
+        [
+          "G85",
+          "G33"
+        ],
+        [
+          "G85",
+          "G34"
+        ],
+        [
+          "G87",
+          "G00"
+        ],
+        [
+          "G87",
+          "G01"
+        ],
+        [
+          "G87",
+          "G01.1"
+        ],
+        [
+          "G87",
+          "G02"
+        ],
+        [
+          "G87",
+          "G03"
+        ],
+        [
+          "G87",
+          "G32"
+        ],
+        [
+          "G87",
+          "G33"
+        ],
+        [
+          "G87",
+          "G34"
+        ],
+        [
+          "G88",
+          "G00"
+        ],
+        [
+          "G88",
+          "G01"
+        ],
+        [
+          "G88",
+          "G01.1"
+        ],
+        [
+          "G88",
+          "G02"
+        ],
+        [
+          "G88",
+          "G03"
+        ],
+        [
+          "G88",
+          "G32"
+        ],
+        [
+          "G88",
+          "G33"
+        ],
+        [
+          "G88",
+          "G34"
+        ],
+        [
+          "G88.2",
+          "G00"
+        ],
+        [
+          "G88.2",
+          "G01"
+        ],
+        [
+          "G88.2",
+          "G01.1"
+        ],
+        [
+          "G88.2",
+          "G02"
+        ],
+        [
+          "G88.2",
+          "G03"
+        ],
+        [
+          "G88.2",
+          "G32"
+        ],
+        [
+          "G88.2",
+          "G33"
+        ],
+        [
+          "G88.2",
+          "G34"
+        ],
+        [
+          "G89",
+          "G00"
+        ],
+        [
+          "G89",
+          "G01"
+        ],
+        [
+          "G89",
+          "G01.1"
+        ],
+        [
+          "G89",
+          "G02"
+        ],
+        [
+          "G89",
+          "G03"
+        ],
+        [
+          "G89",
+          "G32"
+        ],
+        [
+          "G89",
+          "G33"
+        ],
+        [
+          "G89",
+          "G34"
+        ]
+      ],
+      "id": "MAZAK-EIA-ISO-LATHE-07",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 198
+      },
+      "suggest": [
+        {
+          "fix": "Put the positioning move in its own block before the cycle block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A hole machining cycle (G83 to G89, with the synchronous tapping cycles G84.2 and G88.2) must not share a block with a move or threading code of group 01 (G00 to G03, G01.1, G32 to G34). The control runs the move and ignores the cycle, whichever comes first, so no hole is made."
+    },
+    {
+      "codes": [
+        "G10"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso-lathe p.150): G10 conflicts_with: fixed cycles and subprogram call commands; G10 conflicts_with: other NC commands and active fixed cycles.",
+      "id": "MAZAK-EIA-ISO-LATHE-08",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 150
+      },
+      "state": "canned_cycle",
+      "suggest": [
+        {
+          "fix": "Cancel the cycle with G80 before G10.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "Data setting G10 is not allowed while a fixed cycle is active. The control alarms, or the data is set in the middle of the cycle."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso-lathe p.27): N limit: 5 digits (N5); decimal-point-input needs_decimal_point: not allowed on nine addresses: T, S, P, O, N, M, L, H, D.",
+      "id": "MAZAK-EIA-ISO-LATHE-09",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 0,
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 27
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 99999, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers of at most five digits, without a decimal point. A longer or broken number is not accepted.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso-lathe p.105): S limit: 0 to 99999 (S5-digit analog); decimal-point-input needs_decimal_point: not allowed on nine addresses: T, S, P, O, N, M, L, H, D.",
+      "id": "MAZAK-EIA-ISO-LATHE-10",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 0,
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 105
+      },
+      "suggest": [
+        {
+          "fix": "Write the spindle speed as a whole number without a decimal point (S1200).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The spindle speed (or surface speed with G96) is a whole number of at most five digits, without a decimal point. A decimal point is not allowed on S.",
+      "word": "S"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-eia-iso-lathe p.27): M limit: 3 digits, up to 4 per block (M3 x 4); decimal-point-input needs_decimal_point: not allowed on nine addresses: T, S, P, O, N, M, L, H, D.",
+      "id": "MAZAK-EIA-ISO-LATHE-11",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999,
+      "min": 0,
+      "source": {
+        "doc": "Mazak-C734PBT018E",
+        "page": 27
+      },
+      "suggest": [
+        {
+          "fix": "Use the M code of this machine for the function, with at most three digits.",
+          "sure": false,
+          "trade_off": "The machine's own list of M codes must be checked."
+        }
+      ],
+      "why": "An M code is a whole number of at most three digits, without a decimal point. A longer number is not accepted.",
+      "word": "M"
+    }
+  ],
+  "title": "Mazak MAZATROL turning control, EIA/ISO programs (generated from ncfacts)"
+}

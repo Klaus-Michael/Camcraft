@@ -157,6 +157,61 @@ fn a_sloped_part_is_still_sectioned_at_every_plane() {
     assert_eq!(slab, plane);
 }
 
+/// #7515: a plane that the island cache evicted is sliced again and gives
+/// the same answers. Laws (b), (c) and (d) on a ramp of 200 planes beside
+/// the pyramid, then rapids at a low Z: one over the kerf, one through the
+/// uncut stock and one through the pyramid.
+#[test]
+fn evicted_sections_are_sliced_again_and_no_finding_moves() {
+    let (region, tool, model) = (square(0.0, 0.0, 100.0, 100.0), tool(), pyramid());
+    let cx = VerifyContext {
+        region: &region,
+        stock: Some(&region),
+        model: Some(&model),
+        tool: &tool,
+        mode: Mode::Area,
+        stock_top_z: 10.0,
+        clearance_z: 30.0,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        ..Default::default()
+    };
+    let mut moves = ramp(200, 36.0);
+    // Along the foot of the pyramid, 1 mm into it: the shank meets it too.
+    moves.push(feed((90.0, 36.0, 1.0), (90.0, 42.0, 1.0)));
+    moves.push(feed((90.0, 42.0, 1.0), (50.0, 42.0, 1.0)));
+    moves.push(feed((50.0, 42.0, 1.0), (12.0, 42.0, 1.0)));
+    let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    for (a, b) in [
+        (p(12.0, 42.0, 1.0), p(12.0, 42.0, 9.5)),
+        (p(12.0, 42.0, 9.5), p(12.0, 36.0, 9.5)),
+        (p(12.0, 36.0, 9.5), p(12.0, 50.0, 9.5)),
+        (p(12.0, 50.0, 3.0), p(88.0, 50.0, 3.0)),
+    ] {
+        moves.push(Move::new(MoveKind::Rapid, a, b, None));
+    }
+    let path = Toolpath { moves, ..Toolpath::default() };
+    let cutter = super::Cutter::judged(cx.tool, cx.cutter);
+    let run = |budget: usize| {
+        let rest = Rest::new(&path, &cx, cx.gouge_tol, &[]).with_island_budget(budget);
+        let mut w = Vec::new();
+        section::tangency(&path, &cx, &rest, 0.0, cx.gouge_tol, &mut w);
+        band_reach_counted(&path, &cx, &rest, cx.gouge_tol, &mut w);
+        super::rapids::rapids_in_stock(&path, &cx, &rest, &cutter, &mut w);
+        (w, rest.sliced(), rest.island_evictions())
+    };
+    let (whole, once, none) = run(usize::MAX);
+    assert_eq!(none, 0, "no limit, no eviction");
+    assert!(shank_hits(&whole) > 0, "law (c) has a word: {whole:?}");
+    assert!(whole.contains(&Warning::RapidInStock { at: 206 }), "law (d) has a word: {whole:?}");
+    for budget in [0, 64, 400] {
+        let (bounded, sliced, evictions) = run(budget);
+        assert!(evictions > 0, "budget {budget}: the cache evicts");
+        assert!(sliced > once, "budget {budget}: {sliced} slices, {once} with no limit");
+        assert_eq!(bounded, whole, "budget {budget}: the findings and their order must not move");
+    }
+}
+
 #[test]
 fn the_gouge_law_probes_a_wall_only_where_a_move_stands_near_it() {
     use super::section::wall::PROBES;

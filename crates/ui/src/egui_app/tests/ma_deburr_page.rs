@@ -50,7 +50,7 @@ fn the_geometry_tab_states_the_stock_and_part_law() {
     let h = page(super::super::op_tabs::SEC_GEO);
     let text = structural::painted(&h);
     assert!(
-        text.iter().any(|(t, _)| t.contains("Stock must be the source model") && t.contains("no other part")),
+        text.iter().any(|(t, _)| t.contains("Stock must be the source model") && t.contains("Other parts in the setup are checked too")),
         "the page says the law before the refusal: {text:?}"
     );
 }

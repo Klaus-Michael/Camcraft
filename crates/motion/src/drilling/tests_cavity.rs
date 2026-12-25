@@ -288,3 +288,21 @@ fn a_stepped_cavity_narrower_than_the_top_bore_does_not_extend_the_bottom_bore()
     assert_eq!(cross[0].radius, 2.5);
     assert!(!cross[0].through, "{cross:?}");
 }
+
+#[test]
+fn a_double_counterbore_folds_into_one_stepped_hole_and_keeps_only_its_widest_ring() {
+    // #7645: D6.6 through, D11 x 6.5 and D15 x 2 from the top of a 12 mm
+    // plate. The fold keeps the narrow bore and the widest ring; the D11
+    // step is in neither, so a pick must read the whole span between them.
+    let mesh = stepped_plate(&[(7.5, 10.0, 12.0), (5.5, 5.5, 10.0), (3.3, 0.0, 5.5)]);
+    let holes = recognize(&mesh);
+    assert_eq!(holes.len(), 1, "{holes:?}");
+    let h = holes[0];
+    assert_eq!((h.radius, h.entry_z, h.floor_z), (3.3, 12.0, 0.0), "{h:?}");
+    assert!(h.through && h.stepped, "{h:?}");
+    let rings = super::recognize_counterbores(&mesh);
+    assert_eq!(rings.len(), 1, "{rings:?}");
+    let c = rings[0];
+    assert_eq!((c.radius, c.entry_z, c.floor_z, c.hole_radius), (7.5, 12.0, 10.0, 3.3), "{c:?}");
+    assert!(c.at_mouth, "{c:?}");
+}

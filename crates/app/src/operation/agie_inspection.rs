@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::sketch_chains::ChainClearance;
 use camcraft_post::agie_setup::{INSPECTION_RECEIPT, InspectionProfile};
 use flecs_ecs::prelude::World;

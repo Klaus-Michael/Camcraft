@@ -64,14 +64,22 @@ impl Taper {
         self.standoff + self.flange_t
     }
 
-    /// The radius of the taper between the flange and the gauge line:
-    /// the gauge diameter grown by the 7/24 cone over the standoff, so
-    /// it is never smaller than the cone it stands for.
+    /// Enclose the exposed cone at its widest end, next to the flange.
     #[must_use]
     pub fn standoff_r(&self) -> f64 {
+        if self.name == SF32.name {
+            return self.gauge_d * 0.5 + self.standoff * 7.5725_f64.to_radians().tan();
+        }
         (self.gauge_d + self.standoff * 7.0 / 24.0) * 0.5
     }
 }
+
+/// SF32, owner's section (mm). Inside the spindle the 7.5725° half-angle
+/// cone reaches about Z−42.9, with Ø20.6 relief near Z−10 to −18 and
+/// a Ø18 drawbar stub to about Z−54 (overall 55.8). Those features are
+/// above the gauge line and never add to stick-out or collision bands.
+/// The exposed flange and bodies use the SK30 envelope.
+pub const SF32: Taper = Taper { name: "SF32", gauge_d: 30.800, ..SK30 };
 
 /// JIS B 6339 / MAS 403 BT30.
 pub const BT30: Taper = Taper { name: "BT30", ring: "flange", gauge_d: 31.75, flange_d: 46.0, standoff: 2.0, flange_t: 20.0 };
@@ -129,6 +137,8 @@ pub enum Clamp {
     /// An ER collet chuck: the nut on the nose, a body as wide as the
     /// nut up to the flange.
     Er(ErSize),
+    /// Integral keyless jaws with a continuous round-shank range (mm).
+    DrillChuck { min_shank: f64, max_shank: f64, nose_d: f64, body_d: f64 },
     /// A Weldon side-lock holder: a plain body of `body_d` around a
     /// `bore` for the tool's shank.
     Weldon { bore: f64, body_d: f64 },
@@ -172,6 +182,10 @@ impl HolderEntry {
     #[must_use]
     pub fn name(&self) -> String {
         match (self.taper, self.clamp) {
+            (t, Clamp::DrillChuck { min_shank, max_shank, .. }) => {
+                let mount = t.map_or(String::new(), |t| format!("{} ", t.name));
+                format!("{mount}{DRILL_CHUCK} {min_shank}-{max_shank} mm")
+            }
             (Some(t), Clamp::Er(er)) => format!("{} {}", t.name, er.name),
             (Some(t), Clamp::Weldon { .. }) => format!("{} Weldon {}", t.name, self.label),
             (Some(t), Clamp::Shrink { .. }) => format!("{} Shrink {}", t.name, self.label),
@@ -189,6 +203,7 @@ impl HolderEntry {
     #[must_use]
     pub fn body_r(&self) -> f64 {
         match self.clamp {
+            Clamp::DrillChuck { body_d, .. } => body_d * 0.5,
             Clamp::Er(er) => er.nut_d * 0.5,
             Clamp::Weldon { body_d, .. } => body_d * 0.5 + WELDON_SCREW,
             Clamp::Shrink { body_d, .. } => body_d * 0.5 + SHRINK_MARGIN,
@@ -213,6 +228,7 @@ impl HolderEntry {
     pub fn min_gauge(&self) -> f64 {
         let front = self.taper.map_or(0.0, |t| t.front_face());
         match self.clamp {
+            Clamp::DrillChuck { .. } => front + chuck::NOSE + MIN_BODY + chuck::BACK.max(self.flare_len()),
             Clamp::Er(er) => front + er.nut_len + MIN_BODY.max(self.flare_len()),
             Clamp::Weldon { .. } => front + MIN_BODY.max(self.flare_len()),
             Clamp::Shrink { .. } | Clamp::Hydraulic { .. } => front + MIN_BODY,
@@ -223,6 +239,10 @@ impl HolderEntry {
     /// collet range, a Weldon bore its own size.
     pub fn fits_shank(&self, shank_d: f64) -> Result<(), LibraryError> {
         let (ok, takes) = match self.clamp {
+            Clamp::DrillChuck { min_shank, max_shank, .. } => (
+                crate::connection_code::ConnectionCode::jaw_fit(min_shank, max_shank, shank_d),
+                format!("a round shank Ø{min_shank}-{max_shank} mm"),
+            ),
             Clamp::Er(er) => (
                 shank_d >= er.min_bore - 1e-9 && shank_d <= er.max_bore + 1e-9,
                 format!("{} collets, Ø{}-{} mm", er.name, er.min_bore, er.max_bore),
@@ -262,6 +282,7 @@ impl HolderEntry {
         // its body up to the gauge line.
         let (front, fr) = self.taper.map_or((gauge, 0.0), |t| (gauge - t.front_face(), t.flange_d * 0.5));
         let mut pts = match self.clamp {
+            Clamp::DrillChuck { nose_d, max_shank, .. } => chuck::envelope(nose, nose_d * 0.5, r, front, fr, max_shank),
             Clamp::Shrink { nose_d, .. } => shrink::envelope(nose, nose_d * 0.5 + SHRINK_MARGIN, r, front, fr),
             // One straight body from the nose face: the shrink envelope
             // with its nose already as wide as its body.
@@ -295,64 +316,13 @@ impl HolderEntry {
     }
 }
 
-/// The standalone chucks' default gauge lengths (mm, nose face to the
-/// body's back face), ER11 to ER40: typical straight-shank chuck heads,
-/// rounded up - a longer body draws more steel, never less. ER50 has
-/// no standalone chuck: the zip with [`ER_SIZES`] stops at ER40.
-const STANDALONE_GAUGE: [f64; 6] = [30.0, 40.0, 45.0, 50.0, 55.0, 65.0];
+#[path = "holder_library_entries.rs"]
+mod entries;
+pub use entries::library;
 
-/// Every built-in holder, in the editor's order: by taper, ER chucks
-/// then Weldon holders.
-#[must_use]
-pub fn library() -> Vec<HolderEntry> {
-    let er = |taper: Option<Taper>, er: &ErSize, gauge_len: f64| HolderEntry {
-        taper,
-        clamp: Clamp::Er(*er),
-        gauge_len,
-        label: "",
-    };
-    let sizes = |from: &str, to: &str| {
-        let at = |n: &str| ER_SIZES.iter().position(|e| e.name == n).unwrap_or(0);
-        ER_SIZES.get(at(from)..=at(to)).unwrap_or(&[]).iter()
-    };
-    let weldon = |taper: Taper, b: &Bore, gauge_len: f64| HolderEntry {
-        taper: Some(taper),
-        clamp: Clamp::Weldon { bore: b.1, body_d: b.2 },
-        gauge_len,
-        label: b.0,
-    };
-    let mut v = Vec::new();
-    v.extend(sizes("ER16", "ER32").map(|e| er(Some(BT30), e, 60.0)));
-    // BT30's 46 mm flange: the 16 mm and 1/2 in bores are the largest a
-    // BT30 side-lock body is built for.
-    v.extend(METRIC_BORES.iter().filter(|b| b.1 <= 16.0).map(|b| weldon(BT30, b, 60.0)));
-    v.extend(INCH_BORES.iter().filter(|b| b.1 <= 12.7).map(|b| weldon(BT30, b, 60.0)));
-    v.extend(sizes("ER16", "ER32").map(|e| er(Some(BT40), e, 70.0)));
-    // ER40's Ø63 nut is the BT40 flange's width: a longer default gauge.
-    v.extend(sizes("ER40", "ER40").map(|e| er(Some(BT40), e, 80.0)));
-    // #3919: the Ø78 ER50 nut stands wider than the flange.
-    v.extend(sizes("ER50", "ER50").map(|e| er(Some(BT40), e, 100.0)));
-    v.extend(METRIC_BORES.iter().chain(INCH_BORES.iter()).map(|b| weldon(BT40, b, 63.0)));
-    v.extend(sizes("ER32", "ER32").map(|e| er(Some(CAT40), e, 70.0)));
-    v.extend(sizes("ER50", "ER50").map(|e| er(Some(CAT40), e, 100.0)));
-    v.extend(INCH_BORES.iter().chain(METRIC_BORES.iter()).map(|b| weldon(CAT40, b, 63.5)));
-    // #792: the standalone straight-shank chucks, nose face to the
-    // body's back face (where the shank goes into the spindle).
-    v.extend(ER_SIZES.iter().zip(STANDALONE_GAUGE).map(|(e, g)| er(None, e, g)));
-    // #794: the Tormach TTS holders.
-    v.extend(tts::entries());
-    // #3919: the DIN 69871 SK and router ISO30 holders, then HSK.
-    v.extend(din::entries());
-    v.extend(hsk::entries());
-    v.extend(fifty::entries());
-    v.extend(cat30::entries());
-    // #3919: the hydraulic expansion chucks, before the shrink-fit ones.
-    v.extend(hydraulic::entries());
-    // #3919: the shrink-fit chucks, taper by taper, after every ER and
-    // Weldon entry.
-    v.extend(shrink::entries());
-    v
-}
+#[path = "holder_library_chuck.rs"]
+mod chuck;
+pub use chuck::{DRILL_CHUCK, DRILL_CHUCK_SIZES, DrillChuckSize};
 
 /// One taper's entries (#3919): each ER size at its default gauge
 /// length, then each Weldon bore at `weldon_gauge`.
@@ -366,8 +336,11 @@ fn family<'a>(taper: Taper, ers: &[(ErSize, f64)], bores: impl Iterator<Item = &
 /// case and spacing ignored).
 pub fn find(name: &str) -> Result<HolderEntry, LibraryError> {
     let key = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
-    let want = key(name);
-    library().into_iter().find(|e| key(&e.name()) == want).ok_or_else(|| LibraryError::Unknown(name.to_owned()))
+    // Every fit and live review re-resolves the reference. The shipped
+    // table is immutable, including its canonical entry names.
+    static INDEX: std::sync::OnceLock<std::collections::HashMap<String, HolderEntry>> = std::sync::OnceLock::new();
+    INDEX.get_or_init(|| library().into_iter().map(|e| (key(&e.name()), e)).collect())
+        .get(&key(name)).copied().ok_or_else(|| LibraryError::Unknown(name.to_owned()))
 }
 
 #[path = "holder_library_tts.rs"]

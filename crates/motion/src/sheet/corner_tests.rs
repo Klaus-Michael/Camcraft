@@ -162,7 +162,7 @@ fn a_reversed_cut_a_sliver_and_a_start_on_a_corner_are_read_right() {
     assert!(path.notes.iter().any(|n| n.contains("takes no corner loop at X100.000 Y0.000 - the corner turns 175.4 degrees")), "{:?}", path.notes);
     // A plasma start pick on a corner: that corner keeps its round join.
     let part = Region::new(square()).unwrap();
-    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(100.0, 100.0))], exit: Vec::new() };
+    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(100.0, 100.0))], exit: Vec::new(), tabs: Vec::new() };
     let path = plasma_profile_picked(&square(), &[], &part, &torch(loops_of(5.0, 60.0, LoopShape::Triangle)), &picks).unwrap();
     assert_eq!(loop_count(&path, "contour C0"), 3, "{:?}", path.notes);
     assert!(path.notes.iter().any(|n| n.contains("takes no corner loop at X100.000 Y100.000 - the cut starts on that corner")), "{:?}", path.notes);
@@ -296,7 +296,7 @@ fn a_plasma_exit_pick_inside_the_overcut_is_refused_by_name() {
     let pick = |x: f64, y: f64| vec![PathPick::xy(Point2::new(x, y))];
     // The outline runs clockwise: from (50, 100) along the top to the right.
     let picked = |exit: (f64, f64)| {
-        let picks = PathPicks { start: pick(50.0, 100.0), exit: pick(exit.0, exit.1) };
+        let picks = PathPicks { start: pick(50.0, 100.0), exit: pick(exit.0, exit.1), tabs: Vec::new() };
         plasma_profile_picked(&plate, &[], &part, &torch(over), &picks).map_err(|e| e.to_string())
     };
     let why = picked((60.0, 100.0)).unwrap_err();

@@ -1,0 +1,228 @@
+{
+  "control": "mitsubishi-m800-lathe",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 06, 07, 12, 13, 17, 20) must not share a block (verified ncfacts claims, mitsubishi-m800-lathe p.43).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G32",
+          "G33"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42",
+          "G46"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61.1",
+          "G62"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G43.1",
+          "G44.1",
+          "G47.1"
+        ]
+      ],
+      "id": "MITSUBISHI-M800-LATHE-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Mitsubishi-IB-1501275",
+        "page": 43
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G96 and G97). The control does not alarm: it keeps the last one, which may not be the mode you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800-lathe p.329): T limit: one T command per block.",
+      "id": "MITSUBISHI-M800-LATHE-02",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "Mitsubishi-IB-1501275",
+        "page": 329
+      },
+      "suggest": [
+        {
+          "fix": "Keep one T word in the block, and change tools in separate blocks.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The control takes one T word in a block. With two, the turret indexes to one of them only, and the wrong tool may cut."
+    },
+    {
+      "codes": [
+        "G07.1",
+        "G188",
+        "G189"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800-lathe p.159): G07.1 same_block: must be commanded alone without other G codes; G188 same_block: must be commanded alone in a block with no other addresses; G189 same_block: must be commanded alone in a block with no other addresses.",
+      "id": "MITSUBISHI-M800-LATHE-03",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Mitsubishi-IB-1501275",
+        "page": 159
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own before or after it.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Cylindrical interpolation (G07.1) and the flexible synchronization codes G188 and G189 are written in a block of their own. With another G code in the block the control alarms."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G0.5 needs the word P (verified ncfacts claim, mitsubishi-m800-lathe p.241).",
+      "id": "MITSUBISHI-M800-LATHE-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows whether the overlap is to be switched on or off, so no fix can be suggested safely; add P1 or P0.",
+      "source": {
+        "doc": "Mitsubishi-IB-1501275",
+        "page": 241
+      },
+      "triggers": [
+        "G0.5"
+      ],
+      "why": "Rapid traverse block overlap G0.5 is switched on and off by its P word (P1 on, P0 off). Without P the control cannot tell which is meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800-lathe p.495): G83 same_block: group 01 G code in same block cancels fixed cycle; G00 in_modal_group: 01; G01 in_modal_group: 01; G02 in_modal_group: 01; G03 in_modal_group: 01.",
+      "groups": [
+        [
+          "G83",
+          "G00"
+        ],
+        [
+          "G83",
+          "G01"
+        ],
+        [
+          "G83",
+          "G02"
+        ],
+        [
+          "G83",
+          "G03"
+        ]
+      ],
+      "id": "MITSUBISHI-M800-LATHE-05",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Mitsubishi-IB-1501275",
+        "page": 495
+      },
+      "suggest": [
+        {
+          "fix": "Put the positioning move in its own block before the cycle block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A move code of group 01 (G00 to G03) in the block of a drilling cycle G83 cancels the cycle: the control makes the move and drills no hole, without an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800-lathe p.32): O limit: up to 8 digits.",
+      "id": "MITSUBISHI-M800-LATHE-06",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "source": {
+        "doc": "Mitsubishi-IB-1501275",
+        "page": 32
+      },
+      "suggest": [
+        {
+          "fix": "Give the program a number of at most eight digits.",
+          "trade_off": "Calls of this program (M98 P) must use the new number."
+        }
+      ],
+      "why": "Program numbers on this control are whole numbers of at most eight digits. A longer or broken number is not accepted.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800-lathe p.33): N limit: up to 8 digits (M8) or 6 digits (C80); N needs_decimal_point: invalid (integer only).",
+      "id": "MITSUBISHI-M800-LATHE-07",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "source": {
+        "doc": "Mitsubishi-IB-1501275",
+        "page": 33
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks with whole numbers of at most eight digits, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers of at most eight digits (six on the C80), without a decimal point. A longer or broken number is not accepted.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800-lathe p.271): M limit: 8-digit integer 0 to 99999999; M needs_decimal_point: invalid (integer only).",
+      "id": "MITSUBISHI-M800-LATHE-08",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "source": {
+        "doc": "Mitsubishi-IB-1501275",
+        "page": 271
+      },
+      "suggest": [
+        {
+          "fix": "Write the M code as a whole number without a decimal point (M08).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "An M code is a whole number without a decimal point. The control drops a fraction, so M3.5 runs as M3 and a function you did not mean may start.",
+      "word": "M"
+    }
+  ],
+  "title": "Mitsubishi M800/M80 lathe control (generated from ncfacts)"
+}

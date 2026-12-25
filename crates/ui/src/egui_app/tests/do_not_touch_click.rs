@@ -156,3 +156,7 @@ mod do_not_touch_slot;
 // #5371: so do the 2D Chamfer's.
 #[path = "do_not_touch_chamfer.rs"]
 mod do_not_touch_chamfer;
+
+// #7407: the rotary finishes show the protected rows on their Geometry tab.
+#[path = "do_not_touch_rotary.rs"]
+mod do_not_touch_rotary;

@@ -93,18 +93,19 @@ pub(super) const EDGE_BEAM: &str = "with no pierce on the plate (a hole or an op
 /// operation's lengths, the seed of an override's own length; `edge`
 /// says what an edge start does at the plate edge for this profile
 /// (`EDGE_TORCH`, `EDGE_JET`, `EDGE_BEAM`).
-pub(super) fn lead_plan_rows(ui: &mut Ui, u: Unit, id: &str, leads: &mut LeadPlan, lead_in: f64, lead_out: f64, edge: &str) {
+#[allow(clippy::too_many_arguments)] // flat page args, same shape as the editors
+pub(super) fn lead_plan_rows(ui: &mut Ui, u: Unit, kind: OpType, id: &str, leads: &mut LeadPlan, lead_in: f64, lead_out: f64, edge: &str) {
     style_rows(ui, &format!("{id}.lead_in_style"), "Lead-in", &mut leads.style_in);
     style_rows(ui, &format!("{id}.lead_out_style"), "Lead-out", &mut leads.style_out);
     check_row(ui, "Corner start", &mut leads.corner_start);
     check_row(ui, "Edge start", &mut leads.edge_start);
     hint(ui, &format!("an angled lead turns from the cut's tangent to the scrap side (0 to 180 degrees); a corner start begins each contour at an outside corner with room for the leads; an edge start leads each outer contour in from off the plate, {edge}"));
-    override_rows(ui, u, id, &mut leads.contours, lead_in, lead_out);
+    override_rows(ui, u, kind, id, &mut leads.contours, lead_in, lead_out);
     sequence_rows(ui, &mut leads.order);
 }
 
 /// One row set for each contour override, then the add button.
-fn override_rows(ui: &mut Ui, u: Unit, id: &str, rows: &mut Vec<ContourLead>, lead_in: f64, lead_out: f64) {
+fn override_rows(ui: &mut Ui, u: Unit, kind: OpType, id: &str, rows: &mut Vec<ContourLead>, lead_in: f64, lead_out: f64) {
     let mut remove = None;
     for (i, c) in rows.iter_mut().enumerate() {
         let k = i + 1;
@@ -112,8 +113,10 @@ fn override_rows(ui: &mut Ui, u: Unit, id: &str, rows: &mut Vec<ContourLead>, le
         contour_row(ui, &format!("{what} contour"), &mut c.contour);
         own_style_rows(ui, &format!("{id}.override.{k}.in"), &format!("{what} lead-in"), &mut c.style_in);
         own_style_rows(ui, &format!("{id}.override.{k}.out"), &format!("{what} lead-out"), &mut c.style_out);
-        auto_opt(ui, &format!("{what} lead-in length"), "Operation's", &mut c.lead_in, &format!("{} {}", units::len(lead_in, u, 1), u.suffix()), lead_in, |ui, v| num(ui, u, v));
-        auto_opt(ui, &format!("{what} lead-out length"), "Operation's", &mut c.lead_out, &format!("{} {}", units::len(lead_out, u, 1), u.suffix()), lead_out, |ui, v| num(ui, u, v));
+        let seed_in = auto_seed(kind, AutoField::LeadIn, SeedInputs::new().lead(lead_in));
+        auto_opt(ui, &format!("{what} lead-in length"), "Operation's", &mut c.lead_in, &format!("{} {}", units::len(lead_in, u, 1), u.suffix()), seed_in, |ui, v| num(ui, u, v));
+        let seed_out = auto_seed(kind, AutoField::LeadOut, SeedInputs::new().lead(lead_out));
+        auto_opt(ui, &format!("{what} lead-out length"), "Operation's", &mut c.lead_out, &format!("{} {}", units::len(lead_out, u, 1), u.suffix()), seed_out, |ui, v| num(ui, u, v));
         let mut ci = match c.corner_start {
             None => 0,
             Some(true) => 1,

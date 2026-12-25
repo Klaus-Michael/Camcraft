@@ -3,17 +3,37 @@
 //! Provenance: our own test layout (AGENTS.md "New tests join a directory
 //! suite"); each module keeps its own provenance and Gate map.
 
+mod bundle_cmd;
 mod catalog;
 mod cl_cmd;
 mod exits;
 mod findings;
 mod g10_frame;
+// #2588: `--job`.
+mod job;
+mod job_drill;
+mod job_project;
+mod job_shapes;
 mod linuxcnc_dialect;
 // #4124: the shipped machine files that nest their head under Z.
 mod shipped_nested;
 // #3641: a `.mch` that states a URDF machine model.
 mod urdf;
 mod urdf_mill;
+// #2587: what the window shows, and (feature `window`) the window itself.
+mod viewer;
+// #2587: the 3D playback, with no UI and in the window.
+mod playback;
+// #2587: the machine at the playhead.
+mod machine_pose;
+#[cfg(feature = "window")]
+mod window;
+#[cfg(feature = "window")]
+mod window_contrast;
+#[cfg(feature = "window")]
+mod window_playback;
+#[cfg(feature = "window")]
+mod window_machine;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -61,7 +81,7 @@ G0 X-30. Y0. Z10.\nG0 Z2.\nG1 Z-2. F300.\nG1 X30. F600.\n{extra}G0 Z10.\nM5\nM30
 
 /// The stock and tool arguments that fit [`program`].
 pub const STOCK: &str = "-40,-20,-10,40,20,0";
-pub const TOOLS: &str = "T1=10:flute=20:holder=40x50";
+pub const TOOLS: &str = "T1=10:flute=20:holder=40x50:center-cut";
 
 // #4723: the `--passive-m` flag.
 mod passive_m;
@@ -74,3 +94,9 @@ mod indexed_judge;
 
 // #4784: the `--comp` flag (the stated D reading of a G41/G42 program).
 mod comp_reading;
+
+// #7967: a straight plunge that the tool cannot make.
+mod entry;
+
+// #2587: the play seed of a posted program (no world, no UI).
+mod play_seed;

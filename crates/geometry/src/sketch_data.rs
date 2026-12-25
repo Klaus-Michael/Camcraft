@@ -11,8 +11,10 @@
 //! so a `SketchData` cannot carry chains that its primitives do not give. This module has no
 //! file I/O and no application state.
 
-use crate::dxf::{
-    CURVE_TOLERANCE_MM, Document, ImportSummary, LayeredPrimitive, Limits, Primitive, Unit, Units,
+use crate::dxf::CURVE_TOLERANCE_MM;
+use crate::drawing::{
+    Drawing as Document, Entity2D as Primitive, ImportLimits as Limits, ImportSummary,
+    LayeredEntity as LayeredPrimitive, Unit, Units,
 };
 use crate::geo2d::Point2;
 use crate::sketch_chains::{ChainError, ChainOptions, DEFAULT_JOIN_TOLERANCE, SketchChains, chain};

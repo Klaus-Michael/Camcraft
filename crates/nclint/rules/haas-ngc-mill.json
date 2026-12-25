@@ -1,0 +1,329 @@
+{
+  "control": "haas-ngc-mill",
+  "rule": [
+    {
+      "fact": "A whole value of X, Y, Z needs a decimal point (verified ncfacts claim, haas-ngc-mill p.34).",
+      "id": "HAAS-NGC-MILL-01",
+      "impact": "will_fail",
+      "kind": "decimal_point",
+      "source": {
+        "doc": "Mill-ProgrammingWorkbook-2015",
+        "page": 34
+      },
+      "suggest": [
+        {
+          "fix": "Write a decimal point after every whole X, Y or Z value (X10.).",
+          "trade_off": "Longer program text; no cost on the machine."
+        }
+      ],
+      "why": "The control reads a whole number without a decimal point as the smallest unit, so X10 moves 0.010 mm instead of 10 mm. The move is wrong by a factor of 1000 and the part is scrapped.",
+      "words": [
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-mill p.236): program-format same_block: maximum one M-code per block.",
+      "id": "HAAS-NGC-MILL-02",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "source": {
+        "doc": "96-8210-RevV-2025-12",
+        "page": 236
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M code to its own block.",
+          "trade_off": "One more block; the commands run one after the other, not together."
+        }
+      ],
+      "why": "The control takes one M code in a block. A second one is rejected or ignored, so a coolant or spindle command may not happen."
+    },
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03, 05, 06, 07, 08, 09, 10, 11, 16) must not share a block (verified ncfacts claims, haas-ngc-mill p.351).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42",
+          "G141"
+        ],
+        [
+          "G43",
+          "G44",
+          "G49",
+          "G143",
+          "G234"
+        ],
+        [
+          "G73",
+          "G74",
+          "G76",
+          "G77",
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89",
+          "G153",
+          "G155",
+          "G156",
+          "G161",
+          "G162",
+          "G163",
+          "G164",
+          "G165",
+          "G166",
+          "G169"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G68",
+          "G69"
+        ]
+      ],
+      "id": "HAAS-NGC-MILL-03",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "96-8210-RevV-2025-12",
+        "page": 351
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91). The control alarms or keeps only one, so the program may run in the wrong mode."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G01 needs the word F (verified ncfacts claim, haas-ngc-mill p.238).",
+      "id": "HAAS-NGC-MILL-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "96-8210-RevV-2025-12",
+        "page": 238
+      },
+      "suggest": [
+        {
+          "fix": "Add an F word to this block or an earlier one.",
+          "trade_off": "The feed must suit the tool and the material; take it from your cutting data."
+        }
+      ],
+      "triggers": [
+        "G01"
+      ],
+      "when": "motion",
+      "why": "A G01 cutting move needs a feed rate. Without one the control stops with an alarm, or moves at a feed that was left from an earlier block."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "G43/G44 needs the word H (verified ncfacts claim, haas-ngc-mill p.380).",
+      "id": "HAAS-NGC-MILL-05",
+      "impact": "unsafe",
+      "kind": "requires_word",
+      "nonzero": true,
+      "source": {
+        "doc": "96-8210-RevV-2025-12",
+        "page": 380
+      },
+      "suggest": [
+        {
+          "fix": "Set H to the offset number of the tool that is loaded.",
+          "sure": false,
+          "trade_off": "The offset must have been measured; a wrong number is as bad as none."
+        },
+        {
+          "fix": "Use G49 if the program should run without length compensation.",
+          "sure": false,
+          "trade_off": "Only right when the Z values are already for the spindle gauge line."
+        }
+      ],
+      "triggers": [
+        "G43",
+        "G44"
+      ],
+      "why": "Tool length compensation G43 with H0 (or without H) uses no length offset. The tool tip is then at the wrong height, which can crash the tool into the part or the table."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "G41/G42 needs the word D (verified ncfacts claim, haas-ngc-mill p.249).",
+      "id": "HAAS-NGC-MILL-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8210-RevV-2025-12",
+        "page": 249
+      },
+      "suggest": [
+        {
+          "fix": "Add D with the offset number of the cutter in use.",
+          "sure": false,
+          "trade_off": "The offset must hold the real diameter or radius."
+        }
+      ],
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "Cutter compensation G41/G42 needs a D word to pick the diameter offset. Without it the control alarms, or compensates with the wrong value, and the wall is cut too thick or too thin."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-mill p.41): G02 conflicts_with: mixing I/J/K and R in the same block; G03 conflicts_with: mixing I/J/K and R in the same block.",
+      "first": [
+        "R"
+      ],
+      "id": "HAAS-NGC-MILL-07",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "source": {
+        "doc": "Mill-ProgrammingWorkbook-2015",
+        "page": 41
+      },
+      "suggest": [
+        {
+          "fix": "Keep I/J/K and remove R.",
+          "trade_off": "I/J/K are exact for any arc, including a full circle; the numbers are harder to read."
+        },
+        {
+          "fix": "Keep R and remove I/J/K.",
+          "trade_off": "Easier to read; not valid for a full circle, and the sign of R picks the short or the long arc."
+        }
+      ],
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "An arc is described either by its centre (I/J/K) or by its radius R. With both, the control alarms or picks one, and the arc may be a different one than you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-mill p.39): G02 R limit: cannot program a full 360-degree circle.",
+      "id": "HAAS-NGC-MILL-08",
+      "impact": "will_fail",
+      "kind": "full_circle_r",
+      "source": {
+        "doc": "Mill-ProgrammingWorkbook-2015",
+        "page": 39
+      },
+      "suggest": [
+        {
+          "fix": "Describe the circle with I/J (centre offset from the start point) and remove R.",
+          "trade_off": "You must work out the centre offset."
+        },
+        {
+          "fix": "Split the circle in two half arcs with R.",
+          "trade_off": "Two blocks; a small seam at the split point."
+        }
+      ],
+      "why": "A radius R does not say where the centre is when the end point is the start point, so a full circle cannot be described with R. The control alarms or draws no arc."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "G73/G74/G76/G77/G81/G82/G83/G84/G85/G86/G89 needs the word Z (verified ncfacts claim, haas-ngc-mill p.409).",
+      "id": "HAAS-NGC-MILL-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8210-RevV-2025-12",
+        "page": 409
+      },
+      "suggest": [
+        {
+          "fix": "Add the Z of the hole bottom to the cycle block.",
+          "trade_off": "The depth must clear the part and the fixture."
+        }
+      ],
+      "triggers": [
+        "G73",
+        "G74",
+        "G76",
+        "G77",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G89"
+      ],
+      "why": "A drilling, tapping or boring cycle needs the hole bottom (Z) in the block that starts it. Without Z the control alarms, or drills to a depth left from earlier."
+    },
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-mill p.125): M06 same_block: requires Tnn in same block or previous block.",
+      "id": "HAAS-NGC-MILL-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which tool the operation needs, so no fix can be suggested safely; add the T word of the tool.",
+      "scope": "modal",
+      "source": {
+        "doc": "Mill-ProgrammingWorkbook-2015",
+        "page": 125
+      },
+      "triggers": [
+        "M06"
+      ],
+      "why": "M06 changes the tool, and T says which one. With no T given the control changes to whatever it holds in its modal T, or alarms, so the wrong tool can end up in the spindle."
+    }
+  ],
+  "title": "Haas NGC mill (generated from ncfacts)"
+}

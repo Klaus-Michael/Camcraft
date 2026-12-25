@@ -121,11 +121,19 @@ pub(super) fn attach_cycle(
         DepthSchedule::ConstantDepth => p.infeed.min(height),
         DepthSchedule::ConstantArea => plan.min_depth,
     };
+    // #5565: a tapered record states its diameters at its end, where the
+    // deepest pass ends on the taper line; a straight one, the window's.
+    let (end_root, end_crest) = if plan.taper == 0.0 {
+        (root, ref_top)
+    } else {
+        let r = f.sr(end.to).1;
+        (r, r + height)
+    };
     let mut rec = ThreadCycle {
         start: m0.to,
         end: end.to,
-        major_diameter: 2.0 * ref_top,
-        minor_diameter: 2.0 * root,
+        major_diameter: 2.0 * end_crest,
+        minor_diameter: 2.0 * end_root,
         // #4740: one record a start, each at the thread's lead.
         lead: p.pitch * f64::from(plan.starts.max(1)),
         height,
@@ -142,9 +150,11 @@ pub(super) fn attach_cycle(
         last,
         hand: p.hand,
         start_in_air: false,
+        taper: plan.taper,
     };
     if let Some((band_lo, band_hi)) = cycle_infeed_band(f, &rec, p.insert_width) {
-        let part_clear = revolve::span_max(sg, band_lo, band_hi) <= root + revolve::HAIR;
+        let band_root = super::thread_taper::band_root(f, &rec, band_lo, band_hi);
+        let part_clear = revolve::span_max(sg, band_lo, band_hi) <= band_root + revolve::HAIR;
         let stock_clear = match stock {
             None => true,
             Some(s) => s.s_top.is_finite() && rec.toward_minus_z() && s.s_top <= band_lo + revolve::HAIR,

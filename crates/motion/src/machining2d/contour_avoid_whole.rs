@@ -19,6 +19,7 @@ use super::contour_params::{ContourParams, Side};
 use super::contour_start;
 use super::contour_whole::{SAME_LEVEL, check_unread, first_split, match_pick, stopped, trim_ladder};
 use super::contour_whole_fence::{Planned, room};
+use super::contour_part_gap::say_part_gaps;
 use super::contour_whole_gap::say_gap;
 use super::contour_whole_reach::{plan_band, reach_up};
 use super::contour_whole_say::{
@@ -54,6 +55,7 @@ pub fn contour_whole_bodies_with_avoid(
     if avoid.is_empty() {
         return super::contour_whole::contour_whole_bodies_with(top_region, part, bodies, p, area_at);
     }
+    super::contour_tab_at::not_here(p, "beside 'Do not touch' items")?; // #7882: slice 2
     if p.side == Side::Inside {
         let path = contour_on_bodies_avoid(top_region, part, bodies, p, avoid)?;
         return Ok((path, vec![top_region.clone()]));
@@ -173,6 +175,7 @@ pub fn contour_whole_bodies_with_avoid(
         return Err(stopped(band_limit(ceiling, p.bottom_z, z), b));
     }
     say_gap(&mut sink.lead_notes, &walked, &planned, p)?;
+    say_part_gaps(&mut sink.lead_notes, &walked, p);
     flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
     let cur = b.at();
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);

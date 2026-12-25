@@ -235,9 +235,20 @@ impl<'a> SolidIndex<'a> {
         within && !(upright && mid_in_zone(mid_p, p0, q0, band, allow, reliefs)) && self.inside(mid_p)
     }
 
+    /// The facets whose boxes meet the world box `lo..hi` (#8197).
+    pub(super) fn near(&mut self, lo: [f64; 3], hi: [f64; 3]) -> Vec<u32> {
+        self.gather(lo, hi);
+        self.cand.clone()
+    }
+
+    /// The facet `f` of [`Self::near`].
+    pub(super) fn facet(&self, f: u32) -> Option<&'a Triangle> {
+        self.facets.get(f as usize)
+    }
+
     /// Ray parity up +Z from `p`. A ray that grazes an edge or vertex
     /// is retried a hair aside; three degenerate tries fail closed.
-    fn inside(&mut self, p: Point3) -> bool {
+    pub(super) fn inside(&mut self, p: Point3) -> bool {
         for (dx, dy) in [(0.0, 0.0), (1.37e-7, 0.71e-7), (-0.93e-7, 1.73e-7)] {
             let q = Point3::new(p.x + dx, p.y + dy, p.z);
             self.gather([q.x, q.y, q.z], [q.x, q.y, self.hi[2] + 1.0]);

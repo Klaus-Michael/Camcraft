@@ -76,11 +76,11 @@ fn pick(z: f64, x: f64) -> PathPick {
 }
 
 fn start(p: PathPick) -> PathPicks {
-    PathPicks { start: vec![p], exit: Vec::new() }
+    PathPicks { start: vec![p], exit: Vec::new(), tabs: Vec::new() }
 }
 
 fn exit(p: PathPick) -> PathPicks {
-    PathPicks { start: Vec::new(), exit: vec![p] }
+    PathPicks { start: Vec::new(), exit: vec![p], tabs: Vec::new() }
 }
 
 fn zx(f: &Frame, q: Point3) -> (f64, f64) {
@@ -152,7 +152,7 @@ fn an_exit_pick_over_the_last_plunge_lays_one_feed_and_one_rapid_home() {
 #[test]
 fn a_slanted_move_that_keeps_the_blade_between_the_walls_holds() {
     let facets = grooved();
-    let both = PathPicks { start: vec![pick(-5.3, 9.0)], exit: vec![pick(-5.1, 9.0)] };
+    let both = PathPicks { start: vec![pick(-5.3, 9.0)], exit: vec![pick(-5.1, 9.0)], tabs: Vec::new() };
     with_blade_picks(finish(&facets), &facets, None, &both, &law()).expect("held");
 }
 
@@ -171,7 +171,7 @@ fn a_move_that_takes_a_side_of_the_blade_through_a_wall_is_refused_by_name() {
     says(&why, &["exit point", "from the last pass", "crosses the part", "blade"]);
     // A narrower blade on the same picks: its sides stay between the walls.
     let thin = BladePickLaw { width: 0.4, ..law() };
-    let both = PathPicks { start: vec![pick(-4.0, 9.0)], exit: vec![pick(-6.0, 9.0)] };
+    let both = PathPicks { start: vec![pick(-4.0, 9.0)], exit: vec![pick(-6.0, 9.0)], tabs: Vec::new() };
     with_blade_picks(finish(&facets), &facets, None, &both, &thin).expect("the 0.4 mm blade holds the same picks");
 }
 

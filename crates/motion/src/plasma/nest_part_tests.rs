@@ -45,7 +45,7 @@ fn pair(gap: f64) -> Vec<Loop> {
 
 /// A start pick on the edge of the first part that faces the second.
 fn facing() -> PathPicks {
-    PathPicks { start: vec![PathPick::xy(Point2::new(20.0, 10.0))], exit: vec![] }
+    PathPicks { start: vec![PathPick::xy(Point2::new(20.0, 10.0))], exit: vec![], tabs: Vec::new() }
 }
 
 /// Each pierce and the end of each lit move: (contour, point).

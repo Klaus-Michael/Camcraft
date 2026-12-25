@@ -158,7 +158,7 @@ pub fn post_names() -> Vec<String> {
 pub fn read_machine(path: &std::path::Path) -> std::io::Result<String> {
     match path.to_str().and_then(machine_text) {
         Some(text) => Ok(text),
-        None => std::fs::read_to_string(path),
+        None => crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_BYTES),
     }
 }
 
@@ -167,7 +167,7 @@ pub fn read_machine(path: &std::path::Path) -> std::io::Result<String> {
 pub fn read_post(path: &str) -> std::io::Result<String> {
     match post_text(path) {
         Some(text) => Ok(text),
-        None => std::fs::read_to_string(path),
+        None => crate::data_dir::read_bounded_text(std::path::Path::new(path), crate::data_dir::MAX_BYTES),
     }
 }
 
@@ -226,5 +226,29 @@ mod tests {
         assert!(!machine_names().contains(&"unit-2950-bad.mch".to_owned()));
         assert!(!post_names().contains(&"unit-2950-bad.cps".to_owned()));
         assert!(read_post("unit-2950-bad.cps").is_err());
+    }
+
+    #[test]
+    fn oversized_machine_and_post_files_are_refused_before_reading() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let over = crate::data_dir::MAX_BYTES + 1;
+
+        let big_post = dir.path().join("huge.cps");
+        let f = std::fs::File::create(&big_post).expect("create huge post");
+        f.set_len(over).expect("grow huge post");
+        let err = match read_post(big_post.to_str().expect("utf8")) {
+            Ok(s) => panic!("oversized post must be refused, got {} bytes", s.len()),
+            Err(e) => e,
+        };
+        assert!(err.to_string().contains("byte limit") || err.to_string().contains("huge.cps"), "{err}");
+
+        let big_machine = dir.path().join("huge.mch");
+        let f = std::fs::File::create(&big_machine).expect("create huge machine");
+        f.set_len(over).expect("grow huge machine");
+        let err = match read_machine(&big_machine) {
+            Ok(s) => panic!("oversized machine must be refused, got {} bytes", s.len()),
+            Err(e) => e,
+        };
+        assert!(err.to_string().contains("byte limit") || err.to_string().contains("huge.mch"), "{err}");
     }
 }

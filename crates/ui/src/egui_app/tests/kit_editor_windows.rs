@@ -115,14 +115,14 @@ fn the_tool_shape_editor_closes_by_its_title_row_and_never_by_a_key() {
     press_shell(&mut h, egui::Key::Escape);
     assert!(h.state().state.tool_shape_editor.is_some(), "Enter and Escape leave the shape editor open");
     let title = format!("Tool shape: {TOOL}");
-    let rect = h
+    let win = h
         .query_all_by_role(Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some(title.as_str()))
-        .expect("the shape window")
-        .rect();
-    let close = h
-        .get_all_by_role_and_label(Role::Button, crate::egui_app::layout::KIT_CLOSE)
-        .find(|b| rect.expand(1.0).contains_rect(b.rect()))
+        .expect("the shape window");
+    // #7413: the window's own close, not a pane's under the wider window.
+    let close = win
+        .query_all_by_role_and_label(Role::Button, crate::egui_app::layout::KIT_CLOSE)
+        .next()
         .expect("the kit title row has its close button");
     close.click();
     h.run_steps(3);
@@ -165,16 +165,19 @@ fn a_tool_refusal_stands_in_the_shape_window_above_the_shape() {
     h.state_mut().state.refuse(crate::state::ErrorScope::Tool, "Pinned tool refusal.".to_owned());
     h.run_steps(3);
     let title = format!("Tool shape: {TOOL}");
-    let win = h
+    let node = h
         .query_all_by_role(Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some(title.as_str()))
-        .expect("the shape window")
-        .rect();
-    // #6300: the window's own line is the word; the reason is a row of the card.
-    assert!(
-        h.query_all_by_label_contains("Pinned tool refusal.").map(|n| n.rect()).all(|r| !win.contains_rect(r)),
-        "the reason is not inside the window"
-    );
+        .expect("the shape window");
+    let win = node.rect();
+    // #6300: the window's own line is the word; the reason is a row of the
+    // card. #7413: none of the window's own nodes says the reason, and the
+    // window at its default size stands clear of the reason row, which
+    // stays in sight.
+    assert!(node.query_all_by_label_contains("Pinned tool refusal.").next().is_none(), "the reason is not inside the window");
+    let rows: Vec<egui::Rect> = h.query_all_by_label_contains("Pinned tool refusal.").map(|n| n.rect()).collect();
+    assert!(!rows.is_empty(), "the Issues card shows the reason");
+    assert!(rows.iter().all(|r| !win.intersects(*r)), "the window {win:?} covers the reason row {rows:?}");
     let msg = h
         .query_all_by_label("Refused - see Issues")
         .map(|n| n.rect())

@@ -23,8 +23,8 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     let Some(Value::Object(patch)) = a.get("patch") else {
         return Err("\"patch\" must be an object of tool fields".into());
     };
-    let entity = model::find_by_name(&env.world, name).ok_or_else(|| format!("no tool named '{name}'"))?;
-    let prev = model::tool_of(&env.world, &entity).ok_or_else(|| format!("'{name}' is not a tool"))?;
+    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("no tool named '{name}'"))?;
+    let prev = model::tool_of(env.session.world(), &entity).ok_or_else(|| format!("'{name}' is not a tool"))?;
     if let Some(k) = NOT_HERE.iter().find(|k| patch.contains_key(**k)) {
         return Err(format!("bad tool patch: \"{k}\" is not edited by edit_tool - tool {name} keeps its {k}"));
     }
@@ -75,6 +75,10 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     {
         form.remove("pilot_len");
     }
+    // #6137: a maximum chip load of null (none stated) is written as absent.
+    if checked.get("max_chip_load") == Some(&Value::Null) {
+        checked.remove("max_chip_load");
+    }
     // #4031: a right-hand cutter is written as absent.
     if checked.get("cutter_hand").and_then(Value::as_str) == Some("right") {
         checked.remove("cutter_hand");
@@ -95,13 +99,13 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     if let Some(path) = super::nested_keys::in_lists(&checked, &back, &reads) {
         return Err(format!("bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""));
     }
-    let cmd = ChangeTool::new(&env.world, name, next).map_err(|e| e.to_string())?;
+    let cmd = ChangeTool::new(env.session.world(), name, next).map_err(|e| e.to_string())?;
     let note = cmd.hold_note(); // #6878: the hold's line, as the reply's note
     if !cmd.unchanged() {
         // #7569: an edit that lands on the tool as it is adds no history entry.
-        env.history.execute(&env.world, cmd);
+        env.session.execute(cmd);
     }
-    let now = model::tool_of(&env.world, &entity).map(|t| project::tool_to_json(&t));
+    let now = model::tool_of(env.session.world(), &entity).map(|t| project::tool_to_json(&t));
     Ok(json!({ "tool": name, "definition": now, "note": note }))
 }
 

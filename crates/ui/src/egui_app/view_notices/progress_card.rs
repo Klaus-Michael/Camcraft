@@ -31,6 +31,17 @@ const MIN_WIDTH: f32 = 280.0;
 /// The room kept below the card's top inside the window.
 const MIN_HEIGHT: f32 = 60.0;
 
+/// A card's width over `view`, inside the window.
+pub(super) fn card_width(view: Rect, screen: Rect) -> f32 {
+    (view.width() - 2.0 * PAD).clamp(MIN_WIDTH, MAX_WIDTH).min(screen.width())
+}
+
+/// The kit's toast surface; a card's text sits inside its edge.
+pub(super) fn card_frame(ui: &Ui) -> egui::Frame {
+    let t = solidcraft_theme::Tokens::get();
+    Container::new(ui.ctx(), Surface::Toast).frame(ui.ctx(), t.panel, Side::Left).inner_margin(egui::Margin::symmetric(12, 6))
+}
+
 /// Paint the card at the top centre of `view`, if work runs, and return
 /// its rect. However small the view, the card and its Cancel show: it is
 /// kept inside the window.
@@ -44,12 +55,10 @@ pub(super) fn paint(ui: &mut Ui, view: Rect, state: &mut State) -> Option<Rect> 
     if !view.is_finite() || !screen.is_finite() {
         return None;
     }
-    let width = (view.width() - 2.0 * PAD).clamp(MIN_WIDTH, MAX_WIDTH).min(screen.width());
+    let width = card_width(view, screen);
     let left = (view.center().x - width * 0.5).clamp(screen.left(), (screen.right() - width).max(screen.left()));
     let top = (view.top() + PAD).clamp(screen.top(), (screen.bottom() - MIN_HEIGHT).max(screen.top()));
-    let t = solidcraft_theme::Tokens::get();
-    // The kit's toast surface; its text sits inside the card's edge.
-    let frame = Container::new(ui.ctx(), Surface::Toast).frame(ui.ctx(), t.panel, Side::Left).inner_margin(egui::Margin::symmetric(12, 6));
+    let frame = card_frame(ui);
     let inner = (width - frame.total_margin().sum().x).max(0.0);
     let (mut stop_generation, mut stop_import) = (false, false);
     // Its own layer over the shell: in a view narrower than the card, it

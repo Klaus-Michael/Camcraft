@@ -1,4 +1,4 @@
-; HSMW-CL v2 scale=0.001mm moves=202
+; HSMW-CL v2 scale=0.001mm moves=204
 START 0 0 5000
 Rapid 5106 16917 5000
 Rapid 5106 16917 2000
@@ -20,11 +20,13 @@ Arc 16000 6000 -5000 F707107 I16000 J11000 S1
 Feed 26397 5000 -5000 F707107
 Arc 30464 11000 -5000 F707107 I24004 J11001 S1
 Feed 30464 19000 -5000 F707107
-Arc 26395 25000 -5000 F707107 I24007 J19000 S1
+Arc 30249 20650 -5000 F707107 I23912 J18984 S1
+Arc 26395 25000 -5000 F707107 I24013 J19007 S1
 Feed 13603 25000 -5000 F707107
 Arc 9536 19000 -5000 F707107 I15996 J18999 S1
 Feed 9536 11000 -5000 F707107
-Arc 13605 5000 -5000 F707107 I15993 J11000 S1
+Arc 9751 9350 -5000 F707107 I16088 J11016 S1
+Arc 13605 5000 -5000 F707107 I15987 J10993 S1
 Feed 29179 5000 -5000 F707107
 Arc 31929 11000 -5000 F707107 I23997 J11005 S1
 Feed 31929 19000 -5000 F707107
@@ -206,4 +208,4 @@ Rapid 35000 5455 5000
 ; note: Pass start Inside: the inner edge of this area is an island wall, so each level starts with a cut of the full tool width along the island
 ; note: adaptive: the op feed 1000 mm/min holds chip thinning for an optimal load of 15% of D; the Offset rings cut up to the full tool width, so they run at 707 mm/min
 ; note: entry: a second dive at the pass start (16.000, 6.000) - the link from the entry at (5.106, 16.917) is not proved clear at depth
-; note: arc output: of 20 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 5 would cross another feed - those stay chords
+; note: arc output: of 22 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 5 would cross another feed - those stay chords

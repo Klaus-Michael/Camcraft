@@ -100,9 +100,12 @@
 //! every earlier Adaptive 3-D rough posted, byte for byte.
 
 
+mod coarse_cross;
 mod descent;
+mod ring_feed3d;
 mod descent_place;
 mod descent_retry;
+mod developed_entry;
 mod empty_reason;
 mod entry;
 mod feed;
@@ -112,6 +115,7 @@ mod level_side;
 mod ladder;
 mod level_ctx;
 mod level_columns;
+mod level_exit;
 mod level_seam;
 mod open_side;
 mod params;

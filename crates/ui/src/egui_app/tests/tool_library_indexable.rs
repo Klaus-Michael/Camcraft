@@ -8,7 +8,7 @@ use camcraft_app::model;
 use egui_kittest::kittest::Queryable;
 
 use super::tool_library_components::{lib_dir, shell};
-use super::tool_library_editor::{click_window_button, library_window};
+use super::tool_library_editor::{click_window_button, draft, library_window, tool};
 use crate::egui_app::tool_library_dialog::indexable_mill;
 
 #[test]
@@ -271,4 +271,44 @@ fn the_seat_count_drags_one_seat_for_each_pixel() {
     h.run_steps(2);
     let n = draft_of(&h).seat_count;
     assert!(n >= 20, "a drag of 60 px adds about 50 seats, up to the limit (3 -> {n}); a step of 0.1 adds about 5");
+}
+
+/// #8054: the report's case in the editor. A 50 mm diameter typed on a
+/// mill made from the 25 mm body is refused on Apply with the reason; the
+/// document's tool keeps its diameter, and the draft keeps the typed number.
+#[test]
+fn a_diameter_outside_the_body_range_is_refused_on_apply() {
+    let dir = lib_dir("indexable-diameter");
+    let mut h = shell(&dir);
+    let name = make_mill_25(&mut h);
+    let before = tool(&h, &name);
+    assert_eq!(before.diameter, 25.0);
+    draft(&mut h).diameter = 50.0;
+    h.run_steps(2);
+    click_window_button(&mut h, "Apply");
+    assert_eq!(tool(&h, &name), before, "the refused edit changes nothing");
+    let status = h.state().state.status.clone();
+    assert!(status.starts_with("tool not updated: ") && status.contains("indexable cutter body"), "{status}");
+    assert_eq!(draft(&mut h).diameter, 50.0, "the typed number stays in the draft");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The modal's default mill (the 25 mm shoulder body), open in the editor.
+pub(super) fn make_mill_25(h: &mut super::tool_library_editor::H) -> String {
+    h.state_mut().state.open_tool_library();
+    h.run_steps(2);
+    click_window_button(h, indexable_mill::OPEN);
+    h.run_steps(2);
+    h.get_by_label(indexable_mill::CREATE).click();
+    h.run_steps(2);
+    let name = h
+        .state()
+        .state
+        .tool_names()
+        .into_iter()
+        .find(|n| tool(h, n).indexable.is_some())
+        .expect("the indexable mill is in the document");
+    h.state_mut().state.open_tool_in_library(&name);
+    h.run_steps(3);
+    name
 }

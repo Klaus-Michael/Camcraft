@@ -7,6 +7,7 @@
 
 use super::super::rotary_flow_pass::{CHORD_CAP, boxes_of};
 use super::super::rotary_flow_unwrap::basis;
+use super::rotary_flow_spiral_ring_tests::NO_RINGS;
 use super::rotary_flow_spiral_tests::{ax, cylinder, ring};
 use super::*;
 
@@ -45,7 +46,7 @@ fn one_budget_wind(
     if mirror {
         knots = knots.iter().rev().map(|x| 1.0 - x).collect();
     }
-    let st = |m: usize, u: f64| station_at(&ax, &b, facets, boxes, a, e, drop, m, u, spans, mirror, r, tol);
+    let st = |m: usize, u: f64| station_at(&ax, &b, facets, boxes, a, e, drop, Leg::Rev(m), (m as f64 + u) / spans, u, mirror, r, tol);
     let mut out = own_budget();
     let mut last = st(0, 0.0)?;
     out.centers.push(last);
@@ -81,7 +82,7 @@ fn the_chord_cap_guards_each_revolution_not_the_whole_wind() {
     let drop = RadialDrop::new(&facets, &ax(), 1.0).expect("the radial drop builds");
     let n = CHORD_CAP / 4;
     let (a, e) = (open(ring(n, 10.0, 2.0)), open(ring(n, 10.0, 7.0)));
-    let out = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 5, 5, 1e-6, 1.0, 0.01, false)
+    let out = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 5, 5, 1e-6, 1.0, 0.01, false, NO_RINGS)
         .expect("a wind whose revolutions each fit the chord cap walks");
     assert!(
         out.centers.len() > CHORD_CAP,
@@ -91,7 +92,7 @@ fn the_chord_cap_guards_each_revolution_not_the_whole_wind() {
     // One revolution past the cap on its own is still refused by name:
     // the cap still stops a runaway walk.
     let (a, e) = (ring(CHORD_CAP + 8, 10.0, 2.0), ring(CHORD_CAP + 8, 10.0, 7.0));
-    let err = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 1, 1, 1e-6, 1.0, 0.01, false)
+    let err = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 1, 1, 1e-6, 1.0, 0.01, false, NO_RINGS)
         .err()
         .expect("one revolution past the cap is refused");
     let msg = format!("{err}");
@@ -113,7 +114,7 @@ fn a_wind_under_the_old_cap_is_station_for_station_the_same() {
     let drop = RadialDrop::new(&facets, &ax(), 1.0).expect("the radial drop builds");
     for (n, mirror) in [(24, false), (24, true), (CHORD_CAP / 5, false)] {
         let (a, e) = (ring(n, 10.0, 2.0), ring(n, 10.0, 7.0));
-        let new = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01, mirror)
+        let new = spiral_band(&ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01, mirror, NO_RINGS)
             .expect("the wind walks");
         let old = one_budget_wind(&facets, &boxes, &a, &e, &drop, 4, mirror)
             .expect("the wind is under the old cap");

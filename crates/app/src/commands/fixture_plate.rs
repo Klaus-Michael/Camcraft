@@ -160,7 +160,7 @@ struct Swap {
     name: String,
     prev: FixtureDef,
     next: FixtureDef,
-    moves: Vec<RiderMove>,
+    moves: super::turn_places::BodyMoves,
 }
 
 impl Swap {
@@ -168,7 +168,7 @@ impl Swap {
         if let Some(e) = model::find_by_name(world, &self.name) {
             e.entity_view(world).set(if forward { self.next.clone() } else { self.prev.clone() });
         }
-        mount::write(world, &self.moves, forward);
+        self.moves.write(world, forward);
     }
 }
 
@@ -215,7 +215,7 @@ impl SetPlate {
         let update = UpdateModel::new(world, name, Mesh::from_facets(mesh))?.keeping_plate();
         let mut next = prev.clone();
         next.plate.plate = Some(def);
-        Ok(Self { update, swap: Swap { name: name.to_owned(), prev, next, moves }, warning: crate::fixture_clash::join(warnings) })
+        Ok(Self { update, swap: Swap { name: name.to_owned(), prev, next, moves: super::turn_places::BodyMoves::new(world, moves)? }, warning: crate::fixture_clash::join(warnings) })
     }
 
     /// The by-name warnings of the edit (a rider or the new slab sitting in
@@ -234,7 +234,7 @@ impl SetPlate {
 
     /// The fixtures it re-places, by name.
     pub fn moved(&self) -> impl Iterator<Item = &str> {
-        self.swap.moves.iter().map(|m| m.name.as_str())
+        self.swap.moves.list().iter().map(|m| m.name.as_str())
     }
 }
 
@@ -288,7 +288,7 @@ impl PlaceOnPlate {
         moves.push(RiderMove { name: name.to_owned(), before, after });
         let mut next = prev.clone();
         next.plate.mount = Some(m);
-        Ok(Self { swap: Swap { name: name.to_owned(), prev, next, moves }, location: after })
+        Ok(Self { swap: Swap { name: name.to_owned(), prev, next, moves: super::turn_places::BodyMoves::new(world, moves)? }, location: after })
     }
 
     /// Where the fixture lands (world).
@@ -324,7 +324,7 @@ impl SetPlateGrid {
         let def = detect::grid_from_facets(&facets(world, name)).map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
         let mut next = prev.clone();
         next.plate.plate = Some(def);
-        Ok(Self { swap: Swap { name: name.to_owned(), prev, next, moves: Vec::new() } })
+        Ok(Self { swap: Swap { name: name.to_owned(), prev, next, moves: super::turn_places::BodyMoves::none() } })
     }
 
     /// Stop fixture `name` being a plate. Refused while fixtures stand on it.
@@ -339,7 +339,7 @@ impl SetPlateGrid {
         }
         let mut next = prev.clone();
         next.plate.plate = None;
-        Ok(Self { swap: Swap { name: name.to_owned(), prev, next, moves: Vec::new() } })
+        Ok(Self { swap: Swap { name: name.to_owned(), prev, next, moves: super::turn_places::BodyMoves::none() } })
     }
 
     /// The grid it lands (none when clearing).

@@ -2,6 +2,7 @@
 //! Provenance: the file lookup and recovery contract of #2282 and #2319.
 //! Gate map: covers app::posting::default_machine_checked, app::posting::files::default_mch_text.
 
+use super::scratch::Scratch;
 use camcraft_app::posting::default_machine_checked;
 use std::path::Path;
 use std::process::Command;
@@ -17,17 +18,13 @@ fn a_repaired_default_machine_file_is_read_again_through_the_disk_reader() {
         return;
     }
 
-    // A copied test executable has fresh OnceLocks and reads only the
-    // assets beside it. No process-wide environment or shipped file changes.
-    let root = tempfile::tempdir().expect("isolated install folder");
+    // A linked (or copied) test executable has fresh OnceLocks and reads only
+    // the assets beside it. No process-wide environment or shipped file changes.
+    let root = Scratch::new("2324-disk-recovery");
     // One join per component: "assets/machines" keeps a '/' on Windows (#4120).
     std::fs::create_dir_all(root.path().join("assets").join("machines"))
         .expect("machines folder");
-    let source = std::env::current_exe().expect("test executable");
-    let exe = root
-        .path()
-        .join(source.file_name().expect("executable name"));
-    std::fs::copy(source, &exe).expect("copy test executable");
+    let exe = root.place_exe(&std::env::current_exe().expect("test executable"));
     let output = Command::new(exe)
         .args(["--exact", TEST, "--nocapture", "--test-threads=1"])
         .env(CHILD, "1")

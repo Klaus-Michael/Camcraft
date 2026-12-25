@@ -1,8 +1,6 @@
-//! #5232 (revD slice 6): the application bar. It draws with the kit's bar,
-//! names the document in one tab and the menus by their AccessKit names,
-//! and its quick actions run the same commands as the ribbon cells. Its
-//! named layout test is `layout_window_app_bar`. The revD order, the menu
-//! type and spacing, the tab's close button and fill have a test each.
+//! #7030: the custom application bar, document tabs and native caption
+//! controls. Its quick actions run the same commands as the ribbon cells.
+//! The named layout test is `layout_window_app_bar`.
 //! Gate map: covers ui::egui_app::panes, ui::egui_app::shell.
 //! Provenance: our own tests over our own bar; no vendor material.
 
@@ -18,19 +16,22 @@ fn create_setup(h: &mut H) {
     h.run();
 }
 
-/// The bar shows the app's name, the document's name in its one tab, each
-/// menu by its "<title> menu" name, and its own buttons.
+/// The bar shows the app name, one File menu, the open documents, and its
+/// own controls. The retired top-level menus are absent.
 #[test]
-fn the_app_bar_names_the_document_and_the_menus() {
+fn the_app_bar_names_the_document_and_keeps_only_file() {
     let mut h = shell_harness();
     h.run_steps(3);
     let name = panes::document_name(&h.state().state);
-    assert!(name.trim_start_matches('*') == "Untitled", "a document without a file is Untitled: {name:?}");
+    assert_eq!(name, "Untitled •", "a generated seeded document is dirty and unnamed");
     assert!(h.query_by_role_and_label(Role::Tab, &name).is_some(), "the one tab names the document");
-    for m in panes::Menu::ALL {
-        let label = format!("{} menu", m.title());
-        let menu = h.get_by_role_and_label(Role::Button, &label);
-        assert!(!menu.accesskit_node().is_disabled(), "{} menu is enabled", m.title());
+    let file = h.get_by_role_and_label(Role::Button, panes::FILE_MENU);
+    assert!(!file.accesskit_node().is_disabled(), "File is enabled");
+    for menu in ["Edit", "View", "Operations", "Window"] {
+        assert!(
+            h.query_by_role_and_label(Role::Button, &format!("{menu} menu")).is_none(),
+            "{menu} is no longer a top-level menu"
+        );
     }
     assert_eq!(panes::FILE_MENU, "File menu");
     for b in [super::super::home::HOME, super::super::settings_drop::SETTINGS, panes::HELP, panes::FEEDBACK, "Donate", panes::HIDE_DONATE] {
@@ -44,7 +45,7 @@ fn the_app_bar_names_the_document_and_the_menus() {
     // An edit marks the document as changed in its tab.
     create_setup(&mut h);
     let dirty = panes::document_name(&h.state().state);
-    assert_eq!(dirty, "*Untitled", "an edit gives the tab the unsaved mark");
+    assert_eq!(dirty, "Untitled •", "an edit gives the tab the unsaved mark");
     assert!(h.query_by_role_and_label(Role::Tab, &dirty).is_some(), "the tab shows the unsaved mark");
 }
 
@@ -93,10 +94,8 @@ fn a_quick_action_runs_the_same_command_as_the_ribbon() {
     assert!(ribbon.state().state.history.can_redo(), "the ribbon's Undo leaves the same redo");
 }
 
-/// #1953: the bar's coarse layout at the smallest supported window. The
-/// start zone runs the name, the menus, the quick actions, Home and the
-/// document tab, left to right; Donate, Feedback, Help and Settings sit in
-/// the right half; all are inside the bar, above the ribbon.
+/// #1953: the bar's coarse layout at the supported window. The start zone
+/// runs Home, File, quick actions, document tabs and plus, left to right.
 #[test]
 fn layout_window_app_bar() {
     let mut h = shell_harness();
@@ -112,8 +111,7 @@ fn layout_window_app_bar() {
         assert!(r.left() >= tab.right(), "{b} {r:?} sits right of the document tab {tab:?}; start zone {start:?}");
         all.push(r);
     }
-    // The bar is 36 points; its items (26 points) centre on it. The
-    // kit's own items sit inside it, the panel clips them to it.
+    // The 34-point bar centres its 26-point controls and clips them to it.
     let bar = egui::Rect::from_min_max(egui::pos2(0.0, 8.0), egui::pos2(width, bar_bottom - 1.0));
     for r in &all {
         assert!(r.center().y >= bar.top() && r.center().y <= bar.bottom(), "{r:?} leaves the bar {bar:?}");
@@ -131,27 +129,25 @@ fn rect(h: &H, role: Role, label: &str) -> egui::Rect {
     h.get_by_role_and_label(role, label).rect()
 }
 
-/// The start zone's rects in the revD order: File, the other menus, the
-/// quick actions, Home, then the document tab (returned apart).
+/// The start zone in the approved order: Home, File, quick actions, tabs
+/// and plus. The active tab is returned apart.
 fn start_zone(h: &H) -> (Vec<egui::Rect>, egui::Rect) {
-    let mut start = vec![rect(h, Role::Button, panes::FILE_MENU)];
-    for m in panes::Menu::ALL.iter().filter(|m| **m != panes::Menu::File) {
-        start.push(rect(h, Role::Button, &format!("{} menu", m.title())));
-    }
+    let mut start = vec![
+        rect(h, Role::Button, super::super::home::HOME),
+        rect(h, Role::Button, panes::FILE_MENU),
+    ];
     for q in &panes::QUICK {
         start.push(rect(h, Role::Button, q.name));
     }
-    start.push(rect(h, Role::Button, super::super::home::HOME));
     let tab = rect(h, Role::Tab, &panes::document_name(&h.state().state));
     start.push(tab);
+    start.push(rect(h, Role::Button, panes::NEW_TAB));
     (start, tab)
 }
 
-/// revD, left side: the name, the menus, then Save, Undo and Redo, then the
-/// document tab. Home (a CamCraft function that revD does not show) sits
-/// after the quick actions, before the tab.
+/// The left side follows Home, File, Save, Undo, Redo, tabs and plus.
 #[test]
-fn the_app_bar_left_side_follows_the_revd_order() {
+fn the_app_bar_left_side_follows_the_approved_order() {
     let mut h = shell_harness();
     h.set_size(egui::Vec2::new(1366.0, 768.0));
     h.run_steps(3);
@@ -161,11 +157,9 @@ fn the_app_bar_left_side_follows_the_revd_order() {
     }
     let texts = bar_texts(&h);
     let name = texts.iter().find(|t| t.text == panes::NAME).expect("the painted app name");
-    assert!(name.pos.x + name.width <= start[0].left() + 1.0, "the name {name:?} sits left of the File menu {:?}", start[0]);
-    // The first menu is File and the quick actions are after the last menu.
-    let last_menu = start[panes::Menu::ALL.len() - 1];
+    assert!(name.pos.x + name.width <= start[0].left() + 1.0, "the name {name:?} sits left of Home {:?}", start[0]);
     let first_quick = rect(&h, Role::Button, panes::QUICK[0].name);
-    assert!(last_menu.right() < first_quick.left(), "the quick actions come after the menus");
+    assert!(start[1].right() < first_quick.left(), "the quick actions come after File");
 }
 
 /// revD, right side: Help, then Settings at the edge. The CamCraft extras
@@ -190,7 +184,6 @@ struct Painted {
     text: String,
     pos: egui::Pos2,
     width: f32,
-    size: f32,
 }
 
 /// Every text of the last frame that lies in the bar's rows.
@@ -201,7 +194,6 @@ fn bar_texts(h: &H) -> Vec<Painted> {
                 text: t.galley.text().to_owned(),
                 pos: t.pos,
                 width: t.galley.size().x,
-                size: t.galley.job.sections.first().map_or(0.0, |s| s.format.font_id.size),
             }),
             egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
             _ => {}
@@ -216,30 +208,21 @@ fn bar_texts(h: &H) -> Vec<Painted> {
     out
 }
 
-/// revD: the menu titles are 13 point type, about 28 points apart (text to
-/// text), the File title of the kit's button included.
+/// File remains a visible top-level button in the 34-point row.
 #[test]
-fn the_app_bar_menu_titles_are_13_pt_and_28_pt_apart() {
+fn the_app_bar_keeps_file_as_its_only_top_level_menu() {
     let mut h = shell_harness();
     h.set_size(egui::Vec2::new(1366.0, 768.0));
     h.run_steps(3);
     let texts = bar_texts(&h);
-    let titles: Vec<&Painted> = panes::Menu::ALL
-        .iter()
-        .map(|m| texts.iter().find(|t| t.text == m.title()).unwrap_or_else(|| panic!("{} is painted; painted {texts:?}", m.title())))
-        .collect();
-    for t in &titles {
-        assert!((t.size - panes::MENU_TYPE).abs() < 0.01, "{} is {} pt, not {}: {t:?}", t.text, t.size, panes::MENU_TYPE);
-    }
-    for pair in titles.windows(2) {
-        let gap = pair[1].pos.x - (pair[0].pos.x + pair[0].width);
-        assert!((gap - panes::MENU_GAP).abs() <= 1.5, "{} to {} is {gap} pt apart, want {}", pair[0].text, pair[1].text, panes::MENU_GAP);
+    assert!(texts.iter().any(|text| text.text == "File"), "File is painted");
+    for title in ["Edit", "View", "Operations", "Window"] {
+        assert!(!texts.iter().any(|text| text.text == title), "{title} is not painted as a menu title");
     }
 }
 
-/// revD: the document tab has a close ×. It runs the New command, so a
-/// document with unsaved changes gets the Discard prompt first and keeps its
-/// work until the answer.
+/// The active document tab has a close ×. A document with unsaved changes
+/// gets the Discard prompt first and keeps its work until the answer.
 #[test]
 fn the_document_tab_has_a_close_button_that_asks_before_discarding() {
     let mut h = shell_harness();
@@ -257,39 +240,33 @@ fn the_document_tab_has_a_close_button_that_asks_before_discarding() {
     assert!(h.state().state.history.is_dirty(), "the x kept the unsaved work until the answer");
 }
 
-/// The × on a clean document leaves a clean new document, and a second ×
-/// raises no Discard prompt. (A blank shell: the seeded shell generates
-/// toolpaths in the background, which are edits.)
+/// The × on the last clean document leaves a clean new document, and a
+/// second × raises no Discard prompt. It also opens the Start page.
 #[test]
 fn the_tab_close_button_on_a_clean_document_leaves_a_clean_one() {
     let mut h = Harness::builder().with_size(egui::Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
     h.run_steps(4);
     assert!(!h.state().state.history.is_dirty(), "the blank document starts clean");
     for round in 0..2 {
-        let version = h.state().state.doc_version;
+        let id = h.state().state.document_id();
         h.get_by_role_and_label(Role::Button, panes::CLOSE_TAB).click();
         h.run_steps(4);
-        assert!(h.state().state.doc_version > version, "round {round}: the x ran the New command");
+        assert_ne!(h.state().state.document_id(), id, "round {round}: the x replaced the document");
         assert!(h.state().state.unsaved_prompt.is_none(), "round {round}: a clean document raises no Discard prompt");
         assert!(!h.state().state.history.is_dirty(), "round {round}: the new document is clean");
         assert!(h.query_by_role_and_label(Role::Tab, "Untitled").is_some(), "round {round}: the new document's tab shows");
+        assert!(super::super::home::is_open(&mut h.state_mut().state), "round {round}: closing the last document opens Home");
     }
 }
 
-/// The controls that the bar's app row draws, each by the name of its button
-/// when it is in the row, or of its row in the "More" menu.
-fn row_controls() -> Vec<(String, String)> {
-    let mut v: Vec<(String, String)> = panes::Menu::ALL
-        .iter()
-        .filter(|m| **m != panes::Menu::File)
-        .map(|m| (format!("{} menu", m.title()), m.title().to_owned()))
-        .collect();
-    v.extend(panes::QUICK.iter().map(|q| (q.name.to_owned(), q.name.to_owned())));
-    v.push((super::super::home::HOME.to_owned(), super::super::home::HOME.to_owned()));
-    v
+/// Every persistent left-side control remains visible at a supported width.
+fn row_controls() -> Vec<String> {
+    let mut controls = vec![super::super::home::HOME.to_owned(), panes::FILE_MENU.to_owned()];
+    controls.extend(panes::QUICK.iter().map(|quick| quick.name.to_owned()));
+    controls.push(panes::NEW_TAB.to_owned());
+    controls
 }
 
-/// At a narrow window each control after File is in the bar or in "More".
 fn narrow_bar_keeps_every_control_reachable(width: f32) {
     let mut h = shell_harness();
     h.set_size(egui::Vec2::new(width, 768.0));
@@ -301,29 +278,18 @@ fn narrow_bar_keeps_every_control_reachable(width: f32) {
             r.top() < bar_bottom && r.right() <= width && r.left() >= 0.0
         })
     };
-    let missing: Vec<(String, String)> = row_controls().into_iter().filter(|(bar, _)| !in_bar(&h, bar)).collect();
-    if missing.is_empty() {
-        assert!(width > 700.0, "at {width} px the row must overflow into More");
-        return;
-    }
-    assert!(in_bar(&h, panes::MORE), "{width} px: {missing:?} are not in the bar and there is no More button");
-    h.get_by_role_and_label(Role::Button, panes::MORE).click();
-    h.run_steps(3);
-    for (bar, row) in &missing {
-        assert!(
-            h.query_all_by_role_and_label(Role::Button, row).any(|n| n.rect().top() >= bar_bottom - 1.0),
-            "{width} px: {bar:?} is neither in the bar nor in the More menu"
-        );
+    for control in row_controls() {
+        assert!(in_bar(&h, &control), "{width} px: {control} left the bar");
     }
 }
 
-/// #5232: at 900 px each menu, quick action and Home stays reachable.
+/// At 900 px every persistent control stays reachable.
 #[test]
 fn the_app_bar_keeps_every_control_reachable_at_900_px() {
     narrow_bar_keeps_every_control_reachable(900.0);
 }
 
-/// #5232: at 700 px each menu, quick action and Home stays reachable.
+/// At 700 px every persistent control stays reachable.
 #[test]
 fn the_app_bar_keeps_every_control_reachable_at_700_px() {
     narrow_bar_keeps_every_control_reachable(700.0);
@@ -357,16 +323,18 @@ fn the_document_tab_fill_shows_in_both_themes() {
     assert!(h.output().shapes.iter().any(|s| walk(&s.shape, want, tab)), "no rect of the fill {want:?} at the tab {tab:?} in the light theme");
 }
 
-/// #5232 review: the bar is the revD height of 36 points (the old menu
-/// bar was 24), in both themes. #6191: the Boundary row of the 2D Contour
+/// #7030: the bar is 34 points in both themes. #6191: the Boundary row of the 2D Contour
 /// and 2D Pocket pages and their Generate button stay reachable at the
 /// minimum window (1280 x 720), scroll allowed. Before, this test pinned
 /// the row above the fold at 1366 x 768 (a "no scroll" pin).
 #[test]
 fn layout_window_app_bar_height_and_boundary_row() {
     for t in [theme::Tokens::DARK, theme::Tokens::LIGHT] {
-        let old = (t.control_height + 4.0).max(t.font_row * 1.3 + 6.0).round();
-        assert_eq!(panes::menu_bar_h(&t), old.max(36.0), "the app bar is the revD height of 36 points");
+        assert_eq!(
+            panes::menu_bar_h(&t),
+            camcraft_ui_kit::window_chrome::HEIGHT,
+            "the app bar is the native title-bar height"
+        );
     }
     for pocket in [false, true] {
         let mut h = shell_harness();

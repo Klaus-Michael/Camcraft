@@ -1,0 +1,195 @@
+{
+  "control": "cincinnati-a2100di",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-a2100di p.31): G word same_block: one code per modal group; G0 in_modal_group: interpolation; G1 in_modal_group: interpolation; G2 in_modal_group: interpolation; G3 in_modal_group: interpolation; G17 in_modal_group: plane_select; G18 in_modal_group: plane_select; G19 in_modal_group: plane_select; G70 in_modal_group: units; G71 in_modal_group: units; G60 in_modal_group: positioning_contouring; G61 in_modal_group: positioning_contouring; G60 conflicts_with: G61; G80 in_modal_group: G80 series; G81 in_modal_group: G80 series; G82 in_modal_group: G80 series; G83 in_modal_group: G80 series; G84 in_modal_group: G80 series.",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G60",
+          "G61"
+        ],
+        [
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84"
+        ]
+      ],
+      "id": "CINCINNATI-A2100DI-01",
+      "kind": "same_group",
+      "source": {
+        "doc": "91204426A001",
+        "page": 31
+      },
+      "why": "Only one G code of a modal group (interpolation, plane, inch/metric, positioning/contouring, fixed cycle) may be in a block; two of them contradict each other."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-a2100di p.136): M0 conflicts_with: other program control group M codes; M0 in_modal_group: program control; M2 conflicts_with: other program control group M codes; M2 in_modal_group: program control.",
+      "groups": [
+        [
+          "M0",
+          "M2"
+        ]
+      ],
+      "id": "CINCINNATI-A2100DI-02",
+      "kind": "same_group",
+      "source": {
+        "doc": "91204426A001",
+        "page": 136
+      },
+      "why": "Program stop M0 and program end M2 are both program control codes and cannot share a block."
+    },
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "M6 needs the word T (verified ncfacts claim, cincinnati-a2100di p.141).",
+      "id": "CINCINNATI-A2100DI-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "91204426A001",
+        "page": 141
+      },
+      "triggers": [
+        "M6"
+      ],
+      "why": "A tool change M6 needs a T word naming the next tool."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G93 needs the word F (verified ncfacts claim, cincinnati-a2100di p.74).",
+      "id": "CINCINNATI-A2100DI-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "91204426A001",
+        "page": 74
+      },
+      "triggers": [
+        "G93"
+      ],
+      "why": "In inverse time feed G93 the F word is the inverse of the block time and is not modal; the block that turns G93 on needs one too."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "G81 needs the word Z (verified ncfacts claim, cincinnati-a2100di p.404).",
+      "id": "CINCINNATI-A2100DI-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "91204426A001",
+        "page": 404
+      },
+      "triggers": [
+        "G81"
+      ],
+      "why": "A block that enters the drill cycle G81 needs its Z depth, even when it did not change since the last cycle."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G81 needs the word R (verified ncfacts claim, cincinnati-a2100di p.404).",
+      "id": "CINCINNATI-A2100DI-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "91204426A001",
+        "page": 404
+      },
+      "triggers": [
+        "G81"
+      ],
+      "why": "A block that enters the drill cycle G81 needs its R plane, even when it did not change since the last cycle."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G7.1 needs the word R (verified ncfacts claim, cincinnati-a2100di p.65).",
+      "id": "CINCINNATI-A2100DI-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "91204426A001",
+        "page": 65
+      },
+      "triggers": [
+        "G7.1"
+      ],
+      "why": "The block that turns on cylindrical interpolation G7.1 needs the cylinder radius in an R word."
+    },
+    {
+      "any_of": [
+        "A",
+        "B"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-a2100di p.65): G7.1 requires_word: A or B.",
+      "id": "CINCINNATI-A2100DI-08",
+      "kind": "requires_word",
+      "source": {
+        "doc": "91204426A001",
+        "page": 65
+      },
+      "triggers": [
+        "G7.1"
+      ],
+      "why": "The block that turns on cylindrical interpolation G7.1 must name the rotary axis of the cylinder (A or B)."
+    },
+    {
+      "any_of": [
+        "X",
+        "U",
+        "Y",
+        "V",
+        "Z",
+        "W"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-a2100di p.37): G2 requires_word: X, U, Y, V, Z, or W endpoint; G3 requires_word: X, U, Y, V, Z, or W endpoint.",
+      "id": "CINCINNATI-A2100DI-09",
+      "kind": "requires_word",
+      "source": {
+        "doc": "91204426A001",
+        "page": 37
+      },
+      "triggers": [
+        "G2",
+        "G3"
+      ],
+      "when": "arc",
+      "why": "Every circular interpolation block needs its end point (X, U, Y, V, Z or W)."
+    },
+    {
+      "codes": [
+        "G150",
+        "G151"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-a2100di p.47): G150 conflicts_with: G2 or G3 circular mode active; G151 conflicts_with: G2 or G3 circular mode active.",
+      "id": "CINCINNATI-A2100DI-10",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "91204426A001",
+        "page": 47
+      },
+      "state": "arc_motion",
+      "why": "Scaling cannot be turned on (G151) or off (G150) while circular interpolation G2 or G3 is the active mode; program G0 or G1 first."
+    }
+  ],
+  "title": "Cincinnati A2100Di (generated from ncfacts)"
+}

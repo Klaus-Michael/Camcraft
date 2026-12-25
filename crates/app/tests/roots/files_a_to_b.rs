@@ -83,6 +83,10 @@ mod f0_bore_pass_start;
 mod f0_box_pick;
 #[path = "../break_through.rs"]
 mod f0_break_through;
+#[path = "../brother_hs_wire_post.rs"]
+mod f0_brother_hs_wire_post;
+#[path = "../brother_hs_wire_post_options.rs"]
+mod f0_brother_hs_wire_post_options;
 #[path = "../builtin_accessory.rs"]
 mod f0_builtin_accessory;
 #[path = "../builtin_vise.rs"]

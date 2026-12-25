@@ -81,3 +81,49 @@ fn a_post_names_its_folder_and_the_files_it_can_write() {
     let also = format!("in {} named job_NN_<operation or setups>.<ext>", root().display());
     assert!(lines[2].starts_with("Also writes: ") && lines[2].contains(&also), "{lines:?}");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_grant_is_refused_when_a_symlink_target_changes_after_approval() {
+    let dir = std::env::temp_dir().join(format!("camcraft-8343-link-swap-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let first = dir.join("first.camproj");
+    let second = dir.join("second.camproj");
+    let link = dir.join("target.camproj");
+    std::fs::write(&first, b"one").expect("first");
+    std::fs::write(&second, b"two").expect("second");
+    std::os::unix::fs::symlink(&first, &link).expect("link");
+
+    let mut a = LiveApproval::default();
+    let now = Instant::now();
+    let call = line(1, "save_project", &save(&link.display().to_string()));
+    assert!(text(a.gate(&call, &WIN, now)).contains("approval pending"));
+    assert!(click(&mut a, None, now));
+
+    std::fs::remove_file(&link).expect("unlink");
+    std::os::unix::fs::symlink(&second, &link).expect("relink");
+    let refused = text(a.gate(&call, &WIN, now));
+    assert!(refused.contains("resolved target path changed"), "{refused}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dangling_symlink_is_refused() {
+    let dir = std::env::temp_dir().join(format!("camcraft-8343-link-dangling-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let missing = dir.join("does-not-exist.camproj");
+    let link = dir.join("dangling.camproj");
+    std::os::unix::fs::symlink(&missing, &link).expect("dangling link");
+
+    let err = resolve(&link.display().to_string(), None).expect_err("dangling link must be refused");
+    assert!(err.contains("dangling"), "{err}");
+
+    let mut a = LiveApproval::default();
+    let said = text(a.gate(&line(1, "save_project", &save(&link.display().to_string())), &WIN, Instant::now()));
+    assert!(said.contains("refused") && said.contains("dangling"), "{said}");
+    assert!(a.pending().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

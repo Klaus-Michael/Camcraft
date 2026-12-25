@@ -1,7 +1,7 @@
 //! #874: the machined body carried through a side-on quarter turn - the
 //! level axis re-indexed, the old heights cut into slabs, the turned
-//! faces never read short, and the named refusal of every turn off the
-//! quarter turns.
+//! faces never read short, and every turn off the quarter turns handed
+//! to the tilted carry (#5435).
 //! Provenance: our own fixtures (blocks with a step, a pocket or an
 //! emptied strip) over the rigid-body algebra; no vendor material
 //! consulted.
@@ -11,11 +11,12 @@
 //! FIELD_SIDE_CARRY_REFUSAL; carry: CARRY_TURN_REFUSAL).
 //! Lane shape (M4.4): all tests here run in milliseconds.
 
+use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::{Point3, Triangle, cube};
 use camcraft_sim::stock_sim::{
     Body, CARRY_TURN_REFUSAL, CarriedStock, CarryTurn, DEV_TOL, Dexel, FIELD_BAND, FIELD_SIDE_CARRY_REFUSAL, FieldBody,
-    Lattice, LatticeTurn, SideTurn,
+    Lattice, LatticeTurn, SideTurn, SimOp,
 };
 
 /// A quarter turn about X by -90 degrees: `(x, y, z) -> (x, z, -y)`.
@@ -189,18 +190,22 @@ fn a_clean_block_turned_side_on_reads_no_gouge_and_no_judged_floor() {
 }
 
 #[test]
-fn turns_off_the_quarter_are_refused_by_name() {
+fn turns_off_the_quarter_go_to_the_tilted_carry() {
     for deg in [10f64, 30.0] {
         let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
         for r in [[[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], [[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]]] {
-            assert_eq!(CarryTurn::from_matrix(r, [0.0; 3]).expect_err("off the quarter"), CARRY_TURN_REFUSAL);
+            let turn = CarryTurn::from_matrix(r, [0.0; 3]).expect("a rigid turn");
+            assert!(matches!(turn, CarryTurn::Tilted(_)), "{deg} degrees: {turn:?}");
             assert_eq!(SideTurn::from_matrix(r, [0.0; 3]).expect_err("off the quarter"), CARRY_TURN_REFUSAL);
         }
     }
     // Entries of -1, 0, 1 that are no permutation of the axes.
     let doubled = [[1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
     assert_eq!(SideTurn::from_matrix(doubled, [0.0; 3]).expect_err("no permutation"), CARRY_TURN_REFUSAL);
-    assert_eq!(CarryTurn::from_matrix(doubled, [0.0; 3]).expect_err("no permutation"), CARRY_TURN_REFUSAL);
+    assert_eq!(
+        CarryTurn::from_matrix(doubled, [0.0; 3]).expect_err("no permutation"),
+        "the transform between the setups is not a rigid turn"
+    );
     let mirror = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]];
     let err = CarryTurn::from_matrix(mirror, [0.0; 3]).expect_err("a mirror");
     assert!(err.contains("mirrors"), "{err}");
@@ -248,4 +253,93 @@ fn the_field_engine_refuses_a_side_on_turn_by_name() {
     assert_eq!(field.clone().carry_through(&turn).expect_err("refused"), FIELD_SIDE_CARRY_REFUSAL);
     let flip = CarryTurn::from_matrix(FLIP_X, [0.0, 0.0, 4.0]).expect("flip");
     assert!(field.carry_through(&flip).is_ok(), "a lattice turn is still the field's own");
+}
+
+#[test]
+fn non_multiple_side_turn_block_does_not_overhang_volume_or_bounds() {
+    let cell = 0.396875;
+    let d = Dexel::block(-24.30, -14.75, 24.30, 14.75, 14.075, cell).expect("non-multiple block");
+    let b = Body::on_floor(d, -14.075);
+    let exact_vol = 48.60 * 29.50 * 28.15;
+    for rot in [X_M90, X_P90] {
+        let c = b.carry_side(&side(rot, [0.0; 3])).expect("turned");
+        assert_eq!((c.dex.nx, c.dex.ny), (123, 71));
+        let (blo, bhi) = c.bounds().expect("bounds");
+        assert!(
+            blo.x >= -24.30 - 1e-12 && bhi.x <= 24.30 + 1e-12 && blo.y >= -14.075 - 1e-12 && bhi.y <= 14.075 + 1e-12,
+            "bounds overhang declared blank: {blo:?}..{bhi:?}"
+        );
+        let (hlo, hhi) = c.holding_bounds().expect("holding bounds");
+        assert!(
+            hlo.x >= -24.30 - 1e-12 && hhi.x <= 24.30 + 1e-12 && hlo.y >= -14.075 - 1e-12 && hhi.y <= 14.075 + 1e-12,
+            "holding bounds overhang declared blank: {hlo:?}..{hhi:?}"
+        );
+        assert!(
+            (c.volume() - exact_vol).abs() < 1e-6,
+            "volume {} differs from blank {exact_vol}",
+            c.volume()
+        );
+    }
+}
+
+#[test]
+fn non_multiple_side_turn_perimeter_slivers_and_infinite_floor_bounds() {
+    let cell = 0.396875;
+    let mut stock = CarriedStock::Column(Body::on_floor(
+        Dexel::block(-24.30, -14.75, 24.30, 14.75, 14.075, cell).expect("non-multiple block"),
+        -14.075,
+    ));
+    // Clear the middle so thin 0.50 mm fins remain along X = -24.30..-23.80 and +23.80..+24.30.
+    let clear: Vec<Move> = [-18.8, -12.0, -5.0, 2.0, 9.0, 16.0, 18.8]
+        .into_iter()
+        .map(|x| Move::new(MoveKind::Feed, Point3::new(x, -25.0, -14.075), Point3::new(x, 25.0, -14.075), Some(600.0)))
+        .collect();
+    stock
+        .simulate(&[SimOp { moves: &clear, radius: 5.0, ball: false, cone: None, corner: None }])
+        .expect("pocket perimeter");
+    let turned = stock.carry_through(&CarryTurn::from_matrix(X_M90, [0.0; 3]).expect("side")).expect("turned").into_body().expect("body");
+    let (blo, bhi) = turned.bounds().expect("bounds");
+    assert!(
+        blo.x >= -24.30 - 1e-12 && bhi.x <= 24.30 + 1e-12 && blo.y >= -14.075 - 1e-12 && bhi.y <= 14.075 + 1e-12,
+        "sliver bounds overhang declared blank: {blo:?}..{bhi:?}"
+    );
+    let (hlo, hhi) = turned.holding_bounds().expect("holding bounds");
+    assert!(
+        hlo.x >= -24.30 - 1e-12 && hhi.x <= 24.30 + 1e-12 && hlo.y >= -14.075 - 1e-12 && hhi.y <= 14.075 + 1e-12,
+        "sliver holding bounds overhang declared blank: {hlo:?}..{hhi:?}"
+    );
+    let max_sliver_vol = 2.0 * (0.50 + 0.5 * cell + 1e-6) * 29.50 * 28.15;
+    assert!(
+        turned.volume() <= max_sliver_vol,
+        "sliver volume {} exceeds max clipped bar {max_sliver_vol}",
+        turned.volume()
+    );
+    // Non-finite `lo.z` in History must not produce NaN via Frame::apply(0.0 * inf).
+    let neg_inf = Body::on_floor(Dexel::block(-10.0, -10.0, 10.0, 10.0, 5.0, cell).expect("b"), f64::NEG_INFINITY);
+    assert_eq!(neg_inf.bounds(), None);
+    assert_eq!(neg_inf.holding_bounds(), None);
+}
+
+#[test]
+fn non_multiple_side_turn_stepped_cut_holds_interior_wall_and_clips_blank_edges() {
+    let cell = 0.396875;
+    let mut stock = CarriedStock::Column(Body::on_floor(
+        Dexel::block(-24.30, -14.75, 24.30, 14.75, 14.075, cell).expect("non-multiple block"),
+        -14.075,
+    ));
+    // Cut only +X > 10.0 to floor, leaving an interior cut face at +X = 10.0 and raw blank perimeter on -X / +-Y.
+    let clear_pos_x: Vec<Move> = [15.0, 22.0]
+        .into_iter()
+        .map(|x| Move::new(MoveKind::Feed, Point3::new(x, -25.0, -14.075), Point3::new(x, 25.0, -14.075), Some(600.0)))
+        .collect();
+    stock
+        .simulate(&[SimOp { moves: &clear_pos_x, radius: 5.0, ball: false, cone: None, corner: None }])
+        .expect("step cut");
+    let turned = stock.carry_through(&CarryTurn::from_matrix(X_M90, [0.0; 3]).expect("side")).expect("turned").into_body().expect("body");
+    let (blo, bhi) = turned.bounds().expect("bounds");
+    assert!(blo.x >= -24.30 - 1e-12 && blo.y >= -14.075 - 1e-12 && bhi.y <= 14.075 + 1e-12, "bounds overhang: {blo:?}..{bhi:?}");
+    let (hlo, hhi) = turned.holding_bounds().expect("holding bounds");
+    assert!(hlo.x >= -24.30 - 1e-12 && (hlo.x + 24.30).abs() < 1e-12, "-X blank edge must clamp: {hlo:?}");
+    assert!(hhi.x >= 10.0 - 1e-12 && hhi.x <= 10.0 + cell, "+X cut wall must hold 10.0 within one cell: {hhi:?}");
+    assert!(hlo.y >= -14.075 - 1e-12 && hhi.y <= 14.075 + 1e-12, "Y blank edges must clamp: {hlo:?}..{hhi:?}");
 }

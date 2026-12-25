@@ -6,9 +6,10 @@
 //! no posted line changes.
 //! Provenance: our own tests over our own viewport law; no vendor material.
 
+use camcraft_app::testkit;
 use camcraft_app::commands::ImportModel;
 use camcraft_app::geometry::{Point3, cube};
-use camcraft_app::machine::{self, AxisLimits, Machine};
+use camcraft_app::machine::{AxisLimits, Machine};
 use camcraft_app::{fixture, model, posting, setup};
 
 use crate::egui_app::world;
@@ -76,7 +77,7 @@ fn assert_furniture_at(st: &State, z: f64, why: &str) {
 #[test]
 fn a_loaded_model_has_its_lowest_point_on_the_floor() {
     let mut st = centred_block();
-    machine::set(&st.world, "test.mch", Some(&mill()));
+    testkit::machine(&st.world, "test.mch", Some(&mill()));
     st.show_work_envelope = true;
     let before = poses(&st);
     assert_eq!(low_z(&st, "Block"), -15.0, "the model loads half below world Z=0");
@@ -90,7 +91,7 @@ fn a_loaded_model_has_its_lowest_point_on_the_floor() {
 #[test]
 fn a_created_fixture_stands_on_the_floor_and_lifts_the_model_and_stock() {
     let mut st = centred_block();
-    machine::set(&st.world, "test.mch", Some(&mill()));
+    testkit::machine(&st.world, "test.mch", Some(&mill()));
     st.show_work_envelope = true;
     st.pending.push_back(CommandKind::StockFit { margin: 2.0, shape: 0 });
     st.drain_actions();
@@ -118,7 +119,7 @@ fn a_created_fixture_stands_on_the_floor_and_lifts_the_model_and_stock() {
 #[test]
 fn removing_the_fixture_drops_the_bodies_back_and_undo_redo_restore_each_state() {
     let mut st = centred_block();
-    machine::set(&st.world, "test.mch", Some(&mill()));
+    testkit::machine(&st.world, "test.mch", Some(&mill()));
     st.show_work_envelope = true;
     st.pending.push_back(CommandKind::StockFit { margin: 2.0, shape: 0 });
     st.drain_actions();
@@ -159,7 +160,7 @@ fn removing_the_fixture_drops_the_bodies_back_and_undo_redo_restore_each_state()
 fn the_floor_never_changes_the_posted_records_or_the_checks() {
     let mut st = State::new();
     world::seed(&mut st);
-    machine::set(&st.world, "test.mch", Some(&mill_z(-200.0, 200.0)));
+    testkit::machine(&st.world, "test.mch", Some(&mill_z(-200.0, 200.0)));
     // The record stream the post engine translates (the dialect-golden
     // seam) and the verification gate's findings (the collision, gouge
     // and travel verdicts): both read the stored world.

@@ -153,3 +153,7 @@ pub(super) fn cover(plan: &finishing3d::BoundaryPlan, allow: &Region) -> Result<
         first_raster,
     }))
 }
+
+#[cfg(test)]
+#[path = "finish_window_tests.rs"]
+mod window_tests;

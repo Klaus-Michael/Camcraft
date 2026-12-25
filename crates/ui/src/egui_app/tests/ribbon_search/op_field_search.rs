@@ -9,7 +9,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
-use camcraft_app::operation::{KindInfo, OpType};
+use camcraft_app::operation::{KindInfo, OpParams, OpType};
 
 use crate::egui_app::dialog_tests::{opened, pocket};
 use crate::egui_app::layout::field_find;
@@ -34,6 +34,11 @@ fn shell_at(ty: OpType, size: egui::Vec2) -> H {
         // The open operation is a Pocket; retyping a Pocket to a Pocket would reseed the draft.
         let k = KindInfo::ALL.iter().position(|k| k.ty == ty).expect("the kind");
         state.op_ui.params = crate::operations::retype(&state.op_ui.params, k);
+        // The Face here cuts one level, so its page draws no Stepdown field
+        // (a new Face is staged, #7910).
+        if let OpParams::Face { stepdown, .. } = &mut state.op_ui.params {
+            *stepdown = None;
+        }
     }
     state.op_tab = SEC_PASSES;
     let mut sh = ShellUi::blank();

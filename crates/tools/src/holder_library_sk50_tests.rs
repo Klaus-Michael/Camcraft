@@ -35,7 +35,7 @@ fn sk50_and_er50_match_the_recorded_table() {
 fn the_sk50_and_er50_entries_are_listed() {
     let lib = library();
     let names = |t: &str| -> Vec<String> {
-        lib.iter().filter(|e| e.taper.is_some_and(|x| x.name == t) && !matches!(e.clamp, Clamp::Shrink { .. })).map(HolderEntry::name).collect()
+        lib.iter().filter(|e| e.taper.is_some_and(|x| x.name == t) && !matches!(e.clamp, Clamp::Shrink { .. } | Clamp::DrillChuck { .. })).map(HolderEntry::name).collect()
     };
     let sk50 = names("SK50");
     assert_eq!(sk50.len(), 6 + 11);
@@ -45,7 +45,7 @@ fn the_sk50_and_er50_entries_are_listed() {
         assert!(sk50.iter().any(|n| n == want), "{want}");
     }
     // The shrink-fit chucks (slice 4) keep their own short-series lengths.
-    assert!(lib.iter().filter(|e| e.taper == Some(SK50) && !matches!(e.clamp, Clamp::Shrink { .. })).all(|e| e.gauge_len == 100.0));
+    assert!(lib.iter().filter(|e| e.taper == Some(SK50) && !matches!(e.clamp, Clamp::Shrink { .. } | Clamp::DrillChuck { .. })).all(|e| e.gauge_len == 100.0));
     for t in ["BT40", "CAT40", "SK40", "BT50", "CAT50", "SK50"] {
         assert_eq!(entry(&format!("{t} ER50")).gauge_len, 100.0, "{t}");
     }

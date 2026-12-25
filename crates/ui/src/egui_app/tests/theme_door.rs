@@ -126,7 +126,7 @@ fn machine_and_post_stay_editable_on_their_setup_nodes() {
     harness.run_steps(2);
     crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
     harness.run_steps(2);
-    assert!(harness.query_by_label("Machine library").is_some(), "the machine node carries the machine library");
+    assert!(harness.query_by_label("Change...").is_some(), "the machine node carries the machine library");
     crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
     harness.run_steps(2);
     let post = camcraft_app::posting::post_label(&harness.state().state.world);

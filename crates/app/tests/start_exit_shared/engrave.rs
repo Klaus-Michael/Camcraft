@@ -65,7 +65,7 @@ fn engrave_params(start: Pick, exit: Pick) -> OpParams {
         tilt: None,
         picks: PathPicks {
             start: start.map(pick).into_iter().collect(),
-            exit: exit.map(pick).into_iter().collect(),
+            exit: exit.map(pick).into_iter().collect(), tabs: Vec::new(),
         }
         .into(),
     }

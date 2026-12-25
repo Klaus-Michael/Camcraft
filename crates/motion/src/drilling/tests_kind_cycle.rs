@@ -18,7 +18,7 @@ use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 
 /// Every cycle, in the column order of the tables.
-const CYCLES: [CycleChoice; 12] = [
+const CYCLES: [CycleChoice; 13] = [
     CycleChoice::Auto,
     CycleChoice::Spot,
     CycleChoice::SpotTo { mouth_um: 5000 },
@@ -31,6 +31,7 @@ const CYCLES: [CycleChoice; 12] = [
     CycleChoice::BackBore,
     CycleChoice::Ream,
     CycleChoice::FineBore { shift_x_um: 100, shift_y_um: 0 },
+    CycleChoice::ChipBreakTap,
 ];
 
 /// The column of a cycle. A new cycle does not compile until it has one.
@@ -48,11 +49,12 @@ fn column(c: CycleChoice) -> usize {
         CycleChoice::BackBore => 9,
         CycleChoice::Ream => 10,
         CycleChoice::FineBore { .. } => 11,
+        CycleChoice::ChipBreakTap => 12,
     }
 }
 
 /// The words of each refusal, and its short name in the tables.
-const RULES: [(&str, &str); 10] = [
+const RULES: [(&str, &str); 11] = [
     ("a center drill is not cut yet", "center"),
     ("a tap only taps", "tap-only"),
     ("a spot drill only spots", "spot-only"),
@@ -63,6 +65,8 @@ const RULES: [(&str, &str); 10] = [
     ("are not this cycle's word", "not-radial"),
     ("is not radial-capable", "not-radial"),
     ("is not cut on a cross hole yet", "cross-pilot"),
+    // #3482: the tables state no peck, and a chip-break tap has no Auto one.
+    ("state the peck depth", "no-peck"),
 ];
 
 fn rule(e: &GenError) -> String {
@@ -106,7 +110,7 @@ fn z_params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice, bottom_z:
         feed: 300.0,
         plunge_feed: 100.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 
@@ -171,17 +175,17 @@ fn check(name: &str, want: &str, got: impl Fn(CycleChoice) -> String) {
 #[test]
 fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_z_hole() {
     use ToolKind as K;
-    //          Auto | Spot | Spot to 5 | Drill | Peck | Deep | Tap | FloatingTap | Bore | BackBore | Ream | FineBore
-    let opened = "Tap 2 | FloatingTap 2 | Bore 2 | BackBore 2 | Ream 2 | FineBore 2";
+    //          Auto | Spot | Spot to 5 | Drill | Peck | Deep | Tap | FloatingTap | Bore | BackBore | Ream | FineBore | ChipBreakTap
+    let opened = "Tap 2 | FloatingTap 2 | Bore 2 | BackBore 2 | Ream 2 | FineBore 2 | no-peck";
     let rows = [
         (K::Drill, format!("Peck 2 | Spot 8 | Spot 8.498 | Drill 2 | Peck 2 | Deep 2 | {opened}")),
-        (K::Tap, "Tap 2 | tap-only | no-mouth | tap-only | tap-only | tap-only | Tap 2 | FloatingTap 2 | tap-only | tap-only | tap-only | tap-only".to_string()),
+        (K::Tap, "Tap 2 | tap-only | no-mouth | tap-only | tap-only | tap-only | Tap 2 | FloatingTap 2 | tap-only | tap-only | tap-only | tap-only | no-peck".to_string()),
         (K::Bore, format!("Bore 2 | solid | no-mouth | solid | solid | solid | {opened}")),
         (K::Reamer, format!("Ream 2 | solid | no-mouth | solid | solid | solid | {opened}")),
         (K::Counterbore, format!("Drill 2 | Spot 8 | no-mouth | Drill 2 | Peck 2 | Deep 2 | {opened}")),
-        (K::SpotDrill, format!("spot-only | Spot 8 | Spot 7.5 {}", "| spot-only ".repeat(9))),
-        (K::CenterDrill, format!("center {}", "| center ".repeat(11))),
-        (K::Taper, format!("Spot 8 | Spot 8 | no-mouth {}", "| cone-only ".repeat(9))),
+        (K::SpotDrill, format!("spot-only | Spot 8 | Spot 7.5 {}", "| spot-only ".repeat(10))),
+        (K::CenterDrill, format!("center {}", "| center ".repeat(12))),
+        (K::Taper, format!("Spot 8 | Spot 8 | no-mouth {}", "| cone-only ".repeat(10))),
     ];
     for (kind, want) in rows {
         // No counterbore has a pilot or a lead here: a plain flat face.
@@ -194,14 +198,14 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_z_hole() {
 /// stated Z 6 and its tip 2 mm deeper. No refusal of #897 closes them again.
 #[test]
 fn a_piloted_counterbore_keeps_its_cycles() {
-    let want = "Drill 4 | Spot 4 | two-depths | Drill 4 | Peck 4 | Deep 4 | Tap 4 | FloatingTap 4 | Bore 4 | BackBore 4 | Ream 4 | FineBore 4";
+    let want = "Drill 4 | Spot 4 | two-depths | Drill 4 | Peck 4 | Deep 4 | Tap 4 | FloatingTap 4 | Bore 4 | BackBore 4 | Ream 4 | FineBore 4 | no-peck";
     check("piloted counterbore", want, |c| on_z(&piloted(), c, Some(6.0)));
 }
 
 #[test]
 fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_cross_hole() {
     use ToolKind as K;
-    let closed = "| not-radial ".repeat(6);
+    let closed = "| not-radial ".repeat(7);
     let cell = |auto: &str, spot: &str, deep: &str| format!("{auto} | {spot} | not-radial | {deep} | {deep} | {deep} {closed}");
     for (kind, want) in [
         (K::Drill, cell("cut 8", "cut 2", "cut 8")),

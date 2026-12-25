@@ -162,7 +162,7 @@ impl Ctx<'_> {
 
     /// A finding whose message starts with the quoted source line, cut to 80 characters.
     pub fn finding(&self, rule: RuleId, line: usize, what: &str) -> Finding {
-        Finding { rule, line: line.max(1), message: quote(self.lines, line, what) }
+        Finding { rule, line: line.max(1), message: quote(self.lines, line, what), compared: None }
     }
 
     pub fn stop_reason(&self, line: usize) -> String {

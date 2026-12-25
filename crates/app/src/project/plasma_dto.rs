@@ -9,7 +9,7 @@
 use super::*;
 
 use super::plasma_leads_dto::{ContourLeadDto, LeadKeys, LeadStyleDto};
-use super::plasma_rules_dto::{ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto, SignalSpanDto};
+use super::plasma_rules_dto::{ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto, SignalSpanDto, TorchDwellDto};
 use crate::cl::{ContourRole, Move, PlasmaCut, TorchSpan};
 use crate::operation::{PlasmaComp, PlasmaOp};
 use crate::plasma::PathRules;
@@ -214,6 +214,9 @@ pub struct PlasmaCutDto {
     pub torches: Vec<TorchSpanDto>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub signals: Vec<SignalSpanDto>,
+    /// #5053: the torch dwells. Absent = none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dwells: Vec<TorchDwellDto>,
     /// #4587: the marks of a center punch path. Absent on a cut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marks: Option<MarkSetDto>,
@@ -260,6 +263,7 @@ impl PlasmaCutDto {
                 at: m.at.iter().map(|&i| i as u64).collect(),
             }),
             signals: p.signals.iter().map(SignalSpanDto::from_span).collect(),
+            dwells: p.dwells.iter().map(TorchDwellDto::from_dwell).collect(),
         }
     }
 
@@ -307,6 +311,7 @@ impl PlasmaCutDto {
                 crate::cl::canonical_signals(&mut v);
                 v
             },
+            dwells: self.dwells.iter().map(TorchDwellDto::to_dwell).collect::<Option<Vec<_>>>()?,
         };
         cut.is_sane(moves).then_some(cut)
     }

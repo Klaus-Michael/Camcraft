@@ -137,6 +137,36 @@ notice above applies. The dev-only `egui_kittest` is the unchanged
 crates.io 0.37.0 (MIT OR Apache-2.0); it is not in the shipped binary. The patched winit is Apache-2.0, copyright the winit
 contributors; the Apache License 2.0 text is in the solidcore section below.
 
+## egui-snarl and egui-scale (the Operation graph pane, crates/ui/src/egui_app/operation_graph/ - #7534)
+
+`egui-snarl` 0.13.0 is vendored in `vendor/egui-snarl` (third-party code,
+changes listed in its `PATCHES.md`; no source change). `egui-scale` 0.7.0 is
+the unchanged crates.io crate it uses. Both are licensed MIT OR Apache-2.0;
+we accept the MIT option, text below. The licence files stay in
+`vendor/egui-snarl`.
+
+MIT License
+
+Copyright (c) 2023 Zakarum
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## tracing stack (terminal diagnostics, crates/app/src/logging.rs - #163)
 
 `tracing` and `tracing-subscriber` (with their `tracing-core`,
@@ -540,6 +570,7 @@ each `Cargo.toml` states at the locked version:
 | `zbus-lockstep` / `zbus-lockstep-macros` 0.5.2, `zbus_xml` 5.2.1 | crates.io | MIT |
 | `tiny-skia` / `tiny-skia-path` 0.12.0 | crates.io | BSD-3-Clause (text below) |
 | `solidcraft-look` 0.57.0 (the IBM Plex faces) | SolidCraft git, rev feb7a6ce | (MIT OR Apache-2.0) AND LicenseRef-SolidCraft-Brand AND OFL-1.1 (text below) |
+| `assets/ui/fonts/NotoSansSC-Regular-Subset.ttf` (subset of Noto Sans CJK SC, #853 Part 2; see `OFL.txt`) | Google / Adobe, via system Noto Sans CJK | OFL-1.1 (text below and `assets/ui/fonts/OFL.txt`) |
 | `toml_writer` 1.1.3 (through `solidcraft-look`) | crates.io | MIT OR Apache-2.0 |
 
 The same rev supplies the patched egui 0.37.0 family, `egui_kittest` and

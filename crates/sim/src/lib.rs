@@ -36,6 +36,8 @@ pub mod sim;
 // #2608: the operation steps of the simulation timeline.
 mod sim_steps;
 pub mod solid_rest;
+// #8129: a column of overlapping bodies read as their union.
+mod solid_union;
 pub mod stock_sim;
 // #7121: the stop point of the verifier's plane scan.
 pub mod stop;
@@ -45,6 +47,9 @@ pub use camcraft_cl::cl;
 pub use camcraft_geometry::{geo2d, geometry};
 pub use camcraft_geometry::geometry::{stock, units};
 pub use camcraft_tools::tools;
+pub use camcraft_tools::holder_profile::{HolderBand, HolderStack};
 
 /// Parametric fixture solids and profile interchange.
 pub mod fixture_profile;
+/// Open `camcraft.sim-bundle.v1` headless simulation bundle loader.
+pub mod sim_bundle;

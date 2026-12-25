@@ -46,9 +46,9 @@ fn the_default_budget_imports_exactly_as_before() {
     assert_eq!(step_budget::DEFAULT, 30_000_000, "the default is the cap every import ran under");
     let plain = ImportModel::new(&step_path()).expect("imports");
     let stated = ImportModel::within(&step_path(), Some(step_budget::DEFAULT)).expect("imports");
-    assert_eq!(plain.mesh.facets, stated.mesh.facets, "the same mesh, facet for facet");
-    assert_eq!((plain.coarse_mm, stated.coarse_mm), (None, None));
-    assert_eq!((plain.facet_budget, stated.facet_budget), (None, None), "the default records nothing");
+    assert_eq!(plain.mesh().facets, stated.mesh().facets, "the same mesh, facet for facet");
+    assert_eq!((plain.coarse_mm(), stated.coarse_mm()), (None, None));
+    assert_eq!((plain.facet_budget(), stated.facet_budget()), (None, None), "the default records nothing");
 }
 
 #[test]
@@ -56,18 +56,18 @@ fn a_lowered_budget_flags_and_a_raised_one_clears_through_undo_and_delete() {
     let world = new_world();
     let mut h = History::default();
     let low = ImportModel::within(&step_path(), Some(LOW)).expect("imports at reduced fidelity");
-    let low_chord = low.coarse_mm.expect("a smaller budget flags, never passes silently");
+    let low_chord = low.coarse_mm().expect("a smaller budget flags, never passes silently");
     assert!(low_chord > step::CHORD_CAP, "{low_chord}");
-    assert_eq!(low.facet_budget, Some(LOW));
-    let low_facets = low.mesh.facets.len();
+    assert_eq!(low.facet_budget(), Some(LOW));
+    let low_facets = low.mesh().facets.len();
     h.execute(&world, low.renamed("part"));
     assert_eq!((budget(&world, "part"), chord(&world, "part")), (Some(LOW), Some(low_chord)));
 
     // The same file again, under a raised budget: finer, and full fidelity.
     let high = ImportModel::within(&step_path(), Some(RAISED)).expect("imports");
-    assert!(high.mesh.facets.len() > low_facets, "a raised budget meshes finer");
-    assert_eq!(high.coarse_mm, None, "and clears the flag");
-    let upd = UpdateModel::new(&world, "part", high.mesh).expect("update").with_fidelity(high.coarse_mm).with_budget(high.facet_budget);
+    assert!(high.mesh().facets.len() > low_facets, "a raised budget meshes finer");
+    assert_eq!(high.coarse_mm(), None, "and clears the flag");
+    let upd = UpdateModel::new(&world, "part", high.mesh().clone()).expect("update").with_fidelity(high.coarse_mm()).with_budget(high.facet_budget());
     h.execute(&world, upd);
     assert_eq!((budget(&world, "part"), chord(&world, "part")), (Some(RAISED), None));
     // Undo trades the budget back with the facets; redo forward again.

@@ -16,7 +16,8 @@ use crate::schema::{Facets, GeoSig};
 use super::{facets_of, rev_of};
 
 thread_local! {
-    /// Cap-8 MRU of analyzed meshes, keyed by local-facet content digest.
+    /// Cap-8 MRU of analyzed meshes, keyed by the facets as they stand
+    /// (`facet_key`, #8488: a `Features` names facets by position).
     /// Faces resolve in the LOCAL frame, so transforms never invalidate an
     /// entry; correctness is independent of hits - this is pure fuel for
     /// per-frame hover (M1.5).
@@ -36,9 +37,6 @@ pub fn features_of(world: &World, entity: &Entity) -> Option<std::sync::Arc<Feat
     let tris = facets_of(world, entity)?;
     Some(features_of_shared(&tris))
 }
-
-/// How many live meshes [`features_of_shared`] remembers.
-const SHARED_CAP: usize = 32;
 
 /// One allocation-keyed entry: the mesh (weak) and its features.
 type SharedEntry = (std::sync::Weak<[Triangle]>, std::sync::Arc<Features>);
@@ -79,14 +77,20 @@ pub fn features_of_shared(tris: &std::sync::Arc<[Triangle]>) -> std::sync::Arc<F
         return f;
     }
     let f = features_of_local(tris);
+    remember_features(tris, &f);
+    f
+}
+
+/// A worker may already have built the topology for this exact mesh.
+pub(crate) fn remember_features(tris: &std::sync::Arc<[Triangle]>, f: &std::sync::Arc<Features>) {
+    let key = std::sync::Arc::downgrade(tris);
     SHARED_FEATURES.with(|cache| {
         let mut cache = cache.borrow_mut();
-        if cache.len() >= SHARED_CAP {
-            cache.remove(0);
+        if cache.iter().any(|(w, _)| w.ptr_eq(&key)) {
+            return;
         }
         cache.push((key, f.clone()));
     });
-    f
 }
 
 /// How many content digests [`features_of_local`] took on this thread
@@ -103,7 +107,7 @@ pub fn features_of_local(tris: &[Triangle]) -> std::sync::Arc<Features> {
         return std::sync::Arc::new(Features::default());
     }
     DIGESTS.with(|n| n.set(n.get().saturating_add(1)));
-    let key = feature::digest_of(tris);
+    let key = super::facet_key(tris);
     FEATURES_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {

@@ -25,6 +25,7 @@ afterModes = true;   // reads PARAM AfterOperation (#110)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
 explains = "paren";       // #3530: Explain G-code uses parenthesized comments
+manualLoadTools = true;  // #7144: a tool loaded by hand gets load/unload stops, never T M6
 
 declaredOptions = {
   showSequenceNumbers: {
@@ -49,6 +50,8 @@ declaredOptions = {
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   dwellInMilliseconds: { type: "boolean", title: "Dwell P in milliseconds", group: "Cycles & arcs", description: "No effect: Mach3's \"G04 Dwell param in ms\" setting changes G04 only, and this post writes no G04. A canned-cycle dwell P is always in seconds (#4693)", default: false },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -60,6 +63,9 @@ var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
+var toolManual = false;    // #7144: the coming tool is loaded by hand
+var manualIn = null;       // #7144: the hand-loaded tool in the spindle, until the unload stop
+var manualName = "";
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // cycle words of the open group (modal X Y holes)
 var cycX = 0, cycY = 0, cycR = 0;  // the open group's hole and return plane
@@ -295,7 +301,7 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // RS-274 controls are acted on (LinuxCNC G-code manual, "Comments",
 // "Messages"). A comment whose text would open with one is led by "- ",
 // so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }
@@ -340,6 +346,7 @@ function onOpen() {
   invertedNotes();
   writeHeaderExtras();
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G49", "G80", "G64"]);
+  writeStartProgramLines();
 }
 // The machine's inverted linear axes (#375): the engine has mirrored the
 // stream into the controller's frame, and the header says so, one note
@@ -443,10 +450,11 @@ function onSpindleSpeed() {
   }
 }
 
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
 }
 
 // #616: per-operation smoothing. Mach3's G64 (constant velocity) takes
@@ -483,18 +491,37 @@ function startPreamble() {
   // A touch probe states 0 rpm: no spindle start and no cutting fluid.
   var touchProbe = spindleWait && !(sRpm > 0);
   if (toolWait) {
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
     toolNote();
-    retract();
-    if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
-    xyUnknown = true;        // a manual change may have jogged X and Y
-    if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
-    block(["T" + ni(tNo), "M6"]);
-    // #574 / #6552: a probe states its spindle stopped right after the
-    // change - a user-written M6 macro may leave it turning - before G43
-    // and any move.
-    if (touchProbe) block(["M5"]);
-    block(["G43", "H" + ni(tNo)]);
-    toolWait = false;
+    if (toolManual) {
+      if (manualIn !== tNo) {
+        retract();
+        if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+        xyUnknown = true;
+        if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+        block(["M5"]);
+        spindleOn = false;
+        block(["(LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      xyUnknown = true;
+      block(["G43", "H" + ni(tNo)]);
+      toolWait = false;
+    } else {
+      retract();
+      if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+      xyUnknown = true;        // a manual change may have jogged X and Y
+      if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+      block(["T" + ni(tNo), "M6"]);
+      // #574 / #6552: a probe states its spindle stopped right after the
+      // change - a user-written M6 macro may leave it turning - before G43
+      // and any move.
+      if (touchProbe) block(["M5"]);
+      block(["G43", "H" + ni(tNo)]);
+      toolWait = false;
+    }
   }
   if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
@@ -865,10 +892,21 @@ function endUnitsWord() {
   if (want === "mm" && inch) return "G21";
   return "";
 }
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) retract();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+}
 function onClose() {
   endPreamble();
   retract();
+  unloadManual(false);
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
   block(["M30"]);
 }

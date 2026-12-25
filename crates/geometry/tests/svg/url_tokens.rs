@@ -6,7 +6,7 @@
 //! Provenance: our own tests; the cases are from CSS Syntax Level 3 (4.3.6 url tokens, 4.3.14
 //! the remnants of a bad url) and the review of PR #3061.
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::svg;
 
 const ROOT: &str = r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100""#;

@@ -1,0 +1,61 @@
+{
+  "control": "heidenhain-tnc7",
+  "dialect": "heidenhain_iso",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc7 p.700): % is_a: ISO program header initiator; N99999999 is_a: end-of-program block number.",
+      "id": "HEIDENHAIN-TNC7-01",
+      "impact": "will_fail",
+      "kind": "program_frame",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 User's Manual, Programming and Testing (ID 1358773-24)",
+        "page": 700
+      },
+      "suggest": [
+        {
+          "fix": "Add the % header line and the N99999999 % end block with the program name and the unit (G71 for mm, G70 for inch).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "An ISO program opens with a % header line (program name and unit) and closes with the N99999999 % end block. Without them the control does not take the file as an ISO program."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G24/G25 needs the word R (verified ncfacts claim, heidenhain-tnc7 p.705).",
+      "id": "HEIDENHAIN-TNC7-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says how large the chamfer or the rounding is, so no fix can be suggested safely; add the R word.",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 User's Manual, Programming and Testing (ID 1358773-24)",
+        "page": 705
+      },
+      "triggers": [
+        "G24",
+        "G25"
+      ],
+      "why": "A chamfer G24 or a corner rounding G25 between two straight lines takes its size from the R word. Without R the control has no chamfer length or radius and alarms."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "G98 needs the word L (verified ncfacts claim, heidenhain-tnc7 p.709).",
+      "id": "HEIDENHAIN-TNC7-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which label number the calls use, so no fix can be suggested safely; add the L word.",
+      "source": {
+        "doc": "HEIDENHAIN TNC7 User's Manual, Programming and Testing (ID 1358773-24)",
+        "page": 709
+      },
+      "triggers": [
+        "G98"
+      ],
+      "why": "G98 sets a label, a jump target for a subprogram or a repeat, and the L word gives its number. Without L the label has no number and no call can reach it."
+    }
+  ],
+  "title": "Heidenhain TNC7 (ISO programming, mill, generated from ncfacts)"
+}

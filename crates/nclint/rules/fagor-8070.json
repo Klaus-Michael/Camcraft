@@ -1,0 +1,281 @@
+{
+  "control": "fagor-8070",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8070 p.138): G00 conflicts_with: G01, G02, G03, G33, G63; G01 conflicts_with: G00, G02, G03, G33, G63; G02 conflicts_with: G00, G01, G03, G33, G63; G03 conflicts_with: G00, G01, G02, G33, G63; G33 conflicts_with: G00, G01, G02, G03, G63, G100; G63 conflicts_with: G00, G01, G02, G03, G33.",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G33",
+          "G63"
+        ]
+      ],
+      "id": "FAGOR-8070-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor 8070 programming manual",
+        "page": 138
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other mode has to be set in a block of its own if you need it."
+        }
+      ],
+      "why": "Rapid, linear, arc and thread moves (G00, G01, G02, G03, G33, G63) are alternatives: one block holds one of them. With two the control cannot tell which move is meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8070 p.185): G10 conflicts_with: G11, G12, G13, G14.",
+      "groups": [
+        [
+          "G10",
+          "G11"
+        ],
+        [
+          "G10",
+          "G12"
+        ],
+        [
+          "G10",
+          "G13"
+        ],
+        [
+          "G10",
+          "G14"
+        ]
+      ],
+      "id": "FAGOR-8070-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor 8070 programming manual",
+        "page": 185
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other mode has to be set in a block of its own if you need it."
+        }
+      ],
+      "why": "G10 conflicts with G11, G12, G13 and G14 (the mirror image and the scaling modes of the manual): they must not be in one block."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8070 p.203): G136 conflicts_with: G137; G137 conflicts_with: G136; G138 conflicts_with: G139; G139 conflicts_with: G138; G70 conflicts_with: G71; G71 conflicts_with: G70; G90 conflicts_with: G91; G91 conflicts_with: G90; G200 conflicts_with: G201, G202; G201 conflicts_with: G200, G202; G261 conflicts_with: G262; G264 conflicts_with: G265; G17 conflicts_with: G18, G19, G20; G18 conflicts_with: G17, G19, G20; G19 conflicts_with: G17, G18, G20; G20 conflicts_with: G17, G18, G19; G40 conflicts_with: G41, G42; G41 conflicts_with: G40, G42; G42 conflicts_with: G40, G41.",
+      "groups": [
+        [
+          "G136",
+          "G137"
+        ],
+        [
+          "G138",
+          "G139"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G200",
+          "G201",
+          "G202"
+        ],
+        [
+          "G261",
+          "G262"
+        ],
+        [
+          "G264",
+          "G265"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19",
+          "G20"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "FAGOR-8070-03",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor 8070 programming manual",
+        "page": 203
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other mode has to be set in a block of its own if you need it."
+        }
+      ],
+      "why": "Each of these codes switches a mode that the code beside it switches the other way, so they must not share a block. With both the control cannot tell which mode is meant."
+    },
+    {
+      "codes": [
+        "G30",
+        "G37",
+        "G38"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8070 p.94): G30 same_block: must be alone in block; G37 same_block: must be alone in block; G38 same_block: must be alone in block.",
+      "id": "FAGOR-8070-04",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Fagor 8070 programming manual",
+        "page": 94
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G code to its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "These codes must be programmed in a block of their own. A second G code in the block is not run as the program means it, and the control may alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8070 p.111): T limit: 0 to 4294967294.",
+      "id": "FAGOR-8070-06",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 4294967294,
+      "min": 0,
+      "source": {
+        "doc": "Fagor 8070 programming manual",
+        "page": 111
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole T number from 0 to 4294967294 that the machine has.",
+          "sure": false,
+          "trade_off": "The machine builder defines what each number does."
+        }
+      ],
+      "why": "The word T is a whole number from 0 to 4294967294. Another value is not valid and the control raises an alarm.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8070 p.38): N limit: 0 to 4294967295.",
+      "id": "FAGOR-8070-07",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 4294967295,
+      "min": 0,
+      "source": {
+        "doc": "Fagor 8070 programming manual",
+        "page": 38
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole N number from 0 to 4294967295 that the machine has.",
+          "sure": false,
+          "trade_off": "The machine builder defines what each number does."
+        }
+      ],
+      "why": "The word N is a whole number from 0 to 4294967295. Another value is not valid and the control raises an alarm.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8070 p.116): M limit: up to 7 M functions per block.",
+      "id": "FAGOR-8070-09",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 7,
+      "source": {
+        "doc": "Fagor 8070 programming manual",
+        "page": 116
+      },
+      "suggest": [
+        {
+          "fix": "Split the M functions over two blocks.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block takes up to seven M functions. A block with more is not run as written."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8070 p.118): H limit: up to 7 H functions per block.",
+      "id": "FAGOR-8070-10",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "H",
+      "max": 7,
+      "source": {
+        "doc": "Fagor 8070 programming manual",
+        "page": 118
+      },
+      "suggest": [
+        {
+          "fix": "Split the H functions over two blocks.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block takes up to seven H functions. A block with more is not run as written."
+    },
+    {
+      "fact": "G codes of one modal group (groups acceleration control, constant feedrate mode, corner-mode, feedrate units, hirth-axes, jerk control, spindle speed mode) must not share a block (verified ncfacts claims, fagor-8070 p.106).",
+      "groups": [
+        [
+          "G130",
+          "G131"
+        ],
+        [
+          "G196",
+          "G197"
+        ],
+        [
+          "G05",
+          "G07",
+          "G50"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G170",
+          "G171"
+        ],
+        [
+          "G132",
+          "G133"
+        ],
+        [
+          "G96",
+          "G97"
+        ]
+      ],
+      "id": "FAGOR-8070-11",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Fagor 8070 programming manual",
+        "page": 106
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode has to be set in a block of its own if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G93 and G94, or G96 and G97). The control does not take both, so the program may run in a mode you did not mean."
+    }
+  ],
+  "title": "Fagor CNC 8070 (mill and lathe) (generated from ncfacts)"
+}

@@ -38,7 +38,7 @@ fn ruled(rules: PathRules) -> Toolpath {
 
 fn corners() -> PathRules {
     PathRules {
-        corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true }),
+        corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true, dwell: None }),
         ..PathRules::default()
     }
 }

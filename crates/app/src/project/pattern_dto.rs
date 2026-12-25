@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::pattern_folder::{checked_kind, copy_count};
+use crate::pattern_folder::{PatternReview, PatternTurn, ReviewedMember, checked_kind, copy_count};
 use crate::schema::{PatternDef, PatternKind, PatternOrder};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,6 +51,41 @@ pub struct PatternDto {
     pub setup: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// #8412; absent - the setup holds its part as modelled, or the file is
+    /// of a version that did not know of the turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<PatternDirectionDto>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum PatternDirectionDto {
+    /// The part turned after the direction was stated.
+    Turned,
+    /// The same, and the user reviewed this state after the turn.
+    Reviewed(PatternReviewDto),
+    /// The setup holds its part turned, and the folder is not older.
+    Checked,
+}
+
+/// `PatternReview`. It is only compared with the folder, never used.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PatternReviewDto {
+    pub rot: [f64; 4],
+    pub layout: PatternLayoutDto,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled: Vec<u32>,
+    pub members: Vec<ReviewedMemberDto>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ReviewedMemberDto {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suppressed: bool,
+    pub sources: Vec<([f64; 4], u64)>,
 }
 
 fn is_by_tool(o: &PatternOrderDto) -> bool {
@@ -66,15 +101,48 @@ fn to_kind(layout: &PatternLayoutDto) -> PatternKind {
     }
 }
 
+fn to_layout(kind: &PatternKind) -> PatternLayoutDto {
+    match *kind {
+        PatternKind::Linear { dir, count, spacing } => PatternLayoutDto::Linear { dir, count, spacing },
+        PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 } => {
+            PatternLayoutDto::Grid { dir1, count1, spacing1, dir2, count2, spacing2 }
+        }
+    }
+}
+
+fn to_direction(turn: PatternTurn) -> PatternDirectionDto {
+    turn.reviewed.map_or(PatternDirectionDto::Turned, |r| {
+        PatternDirectionDto::Reviewed(PatternReviewDto {
+            rot: r.rot,
+            layout: to_layout(&r.kind),
+            disabled: r.disabled,
+            members: r.members.into_iter()
+                .map(|ReviewedMember { key, setup, suppressed, sources }| ReviewedMemberDto { key, setup, suppressed, sources })
+                .collect(),
+        })
+    })
+}
+
+fn to_turn(direction: PatternDirectionDto) -> Option<PatternTurn> {
+    let reviewed = match direction {
+        PatternDirectionDto::Checked => return None,
+        PatternDirectionDto::Turned => None,
+        PatternDirectionDto::Reviewed(r) => Some(PatternReview {
+            rot: r.rot,
+            kind: to_kind(&r.layout),
+            disabled: r.disabled,
+            members: r.members.into_iter()
+                .map(|ReviewedMemberDto { key, setup, suppressed, sources }| ReviewedMember { key, setup, suppressed, sources })
+                .collect(),
+        }),
+    };
+    Some(PatternTurn { reviewed })
+}
+
 /// The payload for a folder row, `None` on every other entity.
 pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<PatternDto> {
     crate::pattern_folder::pattern_of(world, entity).map(|p| PatternDto {
-        layout: match p.kind {
-            PatternKind::Linear { dir, count, spacing } => PatternLayoutDto::Linear { dir, count, spacing },
-            PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 } => {
-                PatternLayoutDto::Grid { dir1, count1, spacing1, dir2, count2, spacing2 }
-            }
-        },
+        layout: to_layout(&p.kind),
         order_mode: match p.order_mode {
             PatternOrder::ByTool => PatternOrderDto::ByTool,
             PatternOrder::ByPart => PatternOrderDto::ByPart,
@@ -85,6 +153,8 @@ pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Opt
         label: model::operation_meta_of(world, entity).label,
         setup: p.setup,
         suppressed: p.suppressed,
+        direction: p.turn.map(to_direction)
+            .or_else(|| crate::commands::turn_places::checked(world, entity).then_some(PatternDirectionDto::Checked)),
     })
 }
 
@@ -170,6 +240,7 @@ pub(super) fn apply(world: &World, entity: &flecs_ecs::prelude::Entity, dto: Opt
         kind,
         members: p.members,
         disabled_instances: disabled,
+        turn: p.direction.and_then(to_turn),
     });
     if p.order.is_some() || p.label.is_some() {
         entity.entity_view(world).set(OperationMeta { order: p.order, label: p.label, ..Default::default() });

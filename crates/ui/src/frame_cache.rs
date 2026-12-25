@@ -49,6 +49,13 @@ struct FrameCacheInner {
 #[derive(Default)]
 pub(crate) struct FrameCache {
     inner: Mutex<FrameCacheInner>,
+    /// The candidates of a large mesh are being prepared on a worker.
+    pub(crate) preparing_picks: std::sync::atomic::AtomicBool,
+    /// Since when the hover waits for them.
+    pub(crate) preparing_since: Option<camcraft_app::clock::Instant>,
+    /// For tests: as if the worker still runs.
+    #[cfg(test)]
+    pub(crate) hold_picks: bool,
     /// The path lines turned by the playhead's work turn (#4266).
     pub(crate) turned_lines: TurnedCache<[f32; 6]>,
     /// The model, stock and fill vertices turned by it.
@@ -60,6 +67,8 @@ pub(crate) struct FrameCache {
     /// The ground shadow mesh and the occlusion values (#2834).
     pub(crate) shade: crate::shade_cache::ShadeCache,
     pub(crate) rotary_axis: rotary_axis_cache::RotaryAxisCache,
+    /// The 3D Finish Parallel page's spacing note (#6371).
+    pub(crate) spacing_note: crate::egui_app::finish3d_spacing_row::SpacingNoteCache,
     /// The generated model of the mounted machine and its lines (#6868).
     pub(crate) machine: crate::machine_view::ModelCache,
     /// The earlier operations a rest reading takes its stock from (#6386).
@@ -68,6 +77,8 @@ pub(crate) struct FrameCache {
     pub(crate) drill_tip: drill_tip_cache::DrillTipCache,
     /// Each body's world bounds, for the triad and the floor (#5933).
     pub(crate) extents: crate::body_extent::BodyExtents,
+    /// The Geometry section's chip list (#7693).
+    pub(crate) geo_chips: crate::geo_chip_cache::GeoChipCache,
 }
 
 fn lock_inner(cache: &FrameCache) -> std::sync::MutexGuard<'_, FrameCacheInner> {

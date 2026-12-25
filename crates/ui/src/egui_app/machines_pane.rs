@@ -13,21 +13,18 @@
 //! ephemeral like the dock (never a command, never saved). Since #6570 the
 //! list, its detail and the actions are the Library page of the Machines
 //! window (`machines_window::library`); this file keeps the state, the
-//! catalogue's refresh and the words, and the dock's Machines tab draws that
-//! same page until it retires.
+//! catalogue's refresh and the words. The dock's Machines tab is retired.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-
-use egui::Ui;
 
 use camcraft_app::machine::library::{self, MachineEntry, MachineSource};
 use camcraft_app::machine::{store, Kind};
 use camcraft_app::setup_mount::MachineUse;
 
-use super::library_view::{self, Browse};
+use super::library_view::Browse;
 use super::machine_file_editor::MachineFileEditor;
-use super::machines_window::{self, Page, library as page, rows};
+use super::machines_window::{Page, rows};
 use crate::state::State;
 
 /// The pane's view state.
@@ -146,6 +143,26 @@ pub(crate) fn refresh(state: &mut State) {
         p.set_list(list);
         p.listed_for.clone_from(&p.used.mounted);
         p.open_error = None;
+        seed_stars(state);
+    }
+}
+
+/// UI owner, 19 Dec: a machine file of the user is starred by default. The
+/// files that exist when the catalogue is first read get their star once
+/// (a user who had them under "Mine" still sees them under "Favourites");
+/// the preferences record that this ran, so an unstar later is respected.
+fn seed_stars(state: &mut State) {
+    let ids: Vec<String> = state.machines_pane.list.iter().flat_map(|l| l.iter()).filter(|e| matches!(e.source, library::MachineSource::File(_))).map(|e| e.source.mount_path()).collect();
+    if state.session_prefs.library.seed_machine_stars(ids.iter().map(String::as_str)) {
+        state.persist_prefs();
+    }
+}
+
+/// A machine file was added (created, imported, duplicated or saved as):
+/// star it, as the UI owner decided. The user may unstar it.
+pub(crate) fn star_added(state: &mut State, id: &str) {
+    if state.session_prefs.library.star_machine(id) {
+        state.persist_prefs();
     }
 }
 
@@ -173,44 +190,3 @@ pub(crate) const VIEWED_HINT: &str = "Edit machine shows each refusal in Issues"
 
 /// The primary action's label in a document without setups.
 pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";
-
-/// The dock tab's line while the Machines window is open, and its button.
-pub(crate) const IN_WINDOW: &str = "The Machines window is open.";
-pub(crate) const SHOW_WINDOW: &str = "Show window";
-
-/// The dock's Machines tab: the window's Library page, with its actions in
-/// rows under it (the window has them in its footer). While the window is
-/// open the machines are there, and the tab only leads to it.
-pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
-    if state.machines_pane.window.is_some() {
-        solidcraft_ui_kit::scope(ui, |ui| {
-            solidcraft_ui_kit::text(ui, IN_WINDOW, solidcraft_ui_kit::Text::Note("machines-in-window"));
-            if super::layout::button(ui, SHOW_WINDOW).clicked() {
-                machines_window::to_front(ui.ctx());
-            }
-        });
-        return;
-    }
-    let host = "machines-dock";
-    let editing = state.machines_pane.editor.is_some();
-    let t = solidcraft_theme::Tokens::get();
-    let line = t.control_height + t.form_gap_y;
-    // Two lines of file actions (a narrow pane wraps them), then the primary.
-    let foot = t.space_8 + if editing { line } else { 3.0 * line };
-    let room = ui.available_rect_before_wrap();
-    page::page(ui, state, host, foot);
-    let foot = egui::Rect::from_min_max(egui::pos2(room.left(), (room.bottom() - foot + t.space_8).max(room.top())), room.max);
-    library_view::place(ui, "machines-actions", foot, |ui| {
-        solidcraft_ui_kit::scope(ui, |ui| {
-            if !editing {
-                ui.horizontal_wrapped(|ui| page::file_actions(ui, state, host));
-            }
-            let gate = page::gate(state);
-            let r = super::layout::button_next_step(ui, gate.ready(), true, &gate.label);
-            let hint = |ui: &mut Ui| super::kit_window::hover_words(ui, &gate.hint());
-            if r.on_hover_ui(hint).on_disabled_hover_ui(hint).clicked() {
-                page::assign(state);
-            }
-        });
-    });
-}

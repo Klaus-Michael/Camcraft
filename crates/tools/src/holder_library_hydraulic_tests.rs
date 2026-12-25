@@ -49,13 +49,13 @@ fn the_hsk_a63_hydraulic_rows_match_the_recorded_pages() {
 fn the_hsk_a63_hydraulic_entries_are_listed_and_no_earlier_entry_moves() {
     let lib = library();
     let first = lib.iter().position(|e| matches!(e.clamp, Clamp::Hydraulic { .. })).expect("hydraulic entries");
-    assert_eq!(lib.len(), 463 + 10);
+    assert_eq!(lib.len(), 463 + 10 + 30 + 24);
     assert!(lib[first..first + 10].iter().all(|e| matches!(e.clamp, Clamp::Hydraulic { .. })));
     assert!(lib[..first].iter().all(|e| !matches!(e.clamp, Clamp::Shrink { .. } | Clamp::Hydraulic { .. })));
     assert_eq!(lib[first - 1].taper.map(|t| t.name), Some("CAT30"));
     assert!(matches!(lib[first + 10].clamp, Clamp::Shrink { .. }));
-    // The slice 8 tail is still the last 38 entries.
-    let tail: Vec<String> = lib.iter().rev().take(38).rev().map(HolderEntry::name).collect();
+    // The slice 8 tail is still the last 38 entries before the drill chucks.
+    let tail: Vec<String> = lib[..473].iter().rev().take(38).rev().map(HolderEntry::name).collect();
     assert_eq!(tail.first().map(String::as_str), Some("HSK-A100 Shrink 6 mm"));
     assert_eq!(tail.last().map(String::as_str), Some("HSK-A40 Shrink 16 mm"));
     // Spot rows that existed before, written out.

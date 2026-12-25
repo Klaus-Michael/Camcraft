@@ -35,7 +35,7 @@ impl Server {
     /// operations that the call leaves, and what it generated.
     fn stop_orphan(&mut self) -> Option<Value> {
         let run = self.bg.as_mut()?.running.as_mut().filter(|r| !r.cancelled)?;
-        if model::find_by_name(&self.env.world, &run.current).is_some() {
+        if model::find_by_name(self.env.session.world(), &run.current).is_some() {
             return None;
         }
         run.cancelled = true;
@@ -79,7 +79,7 @@ mod tests {
             refused: Vec::new(),
             cancelled: false,
         };
-        server.bg = Some(Background { events, running: Some(run), next_ticket: 1 });
+        server.bg = Some(Background { events, running: Some(run), program: None, next_ticket: 1 });
         stop
     }
 

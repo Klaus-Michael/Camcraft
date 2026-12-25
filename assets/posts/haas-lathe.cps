@@ -638,7 +638,17 @@ function onParameter(name, value) {
   else if (name === "OriginZ" && has(value)) orgZ = Number(value);
   else if (name === "SurfaceSpeed" && has(value)) sCss = Number(value);
   else if (name === "MaxSpindleSpeed" && has(value)) sMax = Number(value);
-  else if (name === "SpindleDirection") spinRev = String(value || "") === "reverse";
+  else if (name === "SpindleDirection") setDirection(String(value || "") === "reverse");
+}
+
+// #8549: M03 / M04 is written once, as the section opens. A change after
+// that would be lost, so it is refused and the running direction stands.
+function setDirection(rev) {
+  if (sectionOpen && rev !== spinRev) {
+    refuse("spindle direction change to " + (rev ? "M04" : "M03") + " inside an open section - the section's spindle runs " + (spinRev ? "M04" : "M03") + "; state the direction before the section");
+    return;
+  }
+  spinRev = rev;
 }
 
 function onSpindleSpeed() {

@@ -23,7 +23,7 @@ fn plate_outside_contour_whole_model_generates() {
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
     let imp = ImportModel::new(&path).expect("plate imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let loc = Location { pos: Point3::new(22.0, 89.5, -1.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 183.0, dz: 17.0 }, loc).expect("stock"));
@@ -82,7 +82,7 @@ fn plate_outside_contour_keeps_the_radius_at_its_seam_corner() {
         let mut h = History::default();
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
         let imp = ImportModel::new(&path).expect("plate imports");
-        let name = imp.name.clone();
+        let name = imp.name().to_string();
         h.execute(&world, imp);
         let loc = Location { pos: Point3::new(22.0, 89.5, -1.0), ..Default::default() };
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 183.0, dz: 17.0 }, loc).expect("stock"));

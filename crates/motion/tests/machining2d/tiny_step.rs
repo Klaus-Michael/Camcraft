@@ -22,6 +22,7 @@ fn fp(stepover: f64, stepdown: Option<f64>) -> FaceParams {
     FaceParams {
         holes: Default::default(),
         tool_diameter: 6.0,
+        edge_over: [0.0; 2],
         stepover,
         clearance_z: 15.0,
         cut_z: 9.5,
@@ -59,6 +60,7 @@ fn cp(stepdown: f64) -> ContourParams {
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

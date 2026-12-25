@@ -88,6 +88,7 @@ fn params(tab_height: f64) -> ContourParams {
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -203,7 +204,7 @@ fn a_loop_that_cannot_keep_off_the_tabs_below_stands_whole_by_name() {
 fn a_start_point_beside_a_tab_below_is_moved_by_name() {
     // The pick on the block's ring is beside the plate's tab near (20, -4).
     let (u, l) = first();
-    let pick = PathPicks { start: vec![PathPick::xy(Point2::new(20.5, -3.0))], exit: Vec::new() };
+    let pick = PathPicks { start: vec![PathPick::xy(Point2::new(20.5, -3.0))], exit: Vec::new(), tabs: Vec::new() };
     let t = assert_full_tabs(&u, &l, 2.5, &ContourParams { picks: pick, ..params(2.5) });
     assert!(
         t.notes.iter().any(|n| n.starts_with("tabs: the start point (20.500, -3.000) is beside a tab of the band below")),

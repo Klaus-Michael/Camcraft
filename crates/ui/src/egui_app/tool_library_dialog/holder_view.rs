@@ -11,6 +11,7 @@
 //! Provenance: our own view over `holder_library::HolderEntry`; no
 //! HSMWorks material involved.
 
+use crate::egui_app::layout::{button_enabled, checkbox};
 use egui::{RichText, Ui, Vec2};
 
 use camcraft_app::holder_library::{Clamp, HolderEntry};
@@ -61,8 +62,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.weak(format!("holder · used by {}", count(users.len())));
         // #3898: only a holder with a taper is a built-in component.
         let id = format!("{}holder:{}", camcraft_app::component_library::BUILTIN_PREFIX, row.name);
-        if ui
-            .add_enabled(e.taper.is_some(), egui::Button::new(holders::COPY))
+        if button_enabled(ui, e.taper.is_some(), holders::COPY)
             .on_hover_text("a user holder in this document, made from this one, that you can edit (one undo step)")
             .on_disabled_hover_text("a straight-shank chuck states no shank size, so it is not a component")
             .clicked()
@@ -89,7 +89,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.vertical(|ui| {
             let mut show = !hide;
             ui.horizontal(|ui| {
-                ui.checkbox(&mut show, DIMS).on_hover_text("show the dimension lines of the drawing");
+                checkbox(ui, &mut show, DIMS).on_hover_text("show the dimension lines of the drawing");
                 ui.weak(format!("to scale · {}", u.suffix()));
             });
             hide = !show;
@@ -101,7 +101,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         v.holders.hide_dims = hide;
     }
     match ask {
-        Some(Ask::Tool(name)) => state.open_tool_in_library(&name),
+        // #8275: asks first while the editor holds drafts of another tool.
+        Some(Ask::Tool(name)) => super::leave_prompt::open_tool(state, &name),
         Some(Ask::Copy(id)) => state.queue_component(crate::state::ComponentAction::CopyAsUser { id }),
         None => {}
     }
@@ -110,6 +111,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
 /// The shank diameters the holder clamps, from and to.
 pub(crate) fn clamps(e: &HolderEntry) -> (f64, f64) {
     match e.clamp {
+        Clamp::DrillChuck { min_shank, max_shank, .. } => (min_shank, max_shank),
         Clamp::Er(er) => (er.min_bore, er.max_bore),
         Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => (bore, bore),
     }
@@ -128,7 +130,7 @@ fn facts(ui: &mut Ui, e: &HolderEntry, machine: Option<&str>, u: Unit) {
         (_, Some(m)) => format!("the mounted machine takes {m}"),
         (_, None) => "the machine states no taper".to_owned(),
     };
-    let nose = e.body_r() * 2.0;
+    let nose = e.nose_r() * 2.0;
     let sections: [(&str, Vec<(&str, String)>); 3] = [
         ("MACHINE SIDE", vec![("Spindle taper", format!("{taper} ({taper_note})"))]),
         ("TOOL SIDE", vec![("Clamp", holders::clamp_text(e)), ("Clamping range", format!("Ø {} {}", holders::range_text(e, u), u.suffix()))]),

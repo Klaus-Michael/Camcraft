@@ -62,6 +62,38 @@ fn the_fields_set_the_program_through_the_command_and_undo() {
     assert_eq!(posting::program_info(&h.state().world), both, "redo reapplies it");
 }
 
+/// Click the `nth` text field and type `text`, without leaving it.
+fn type_in(h: &mut Harness<'static, State>, nth: usize, text: &str) {
+    h.query_all_by(|n| n.role() == Role::TextInput).nth(nth).expect("the field").click();
+    h.run();
+    h.query_all_by(|n| n.role() == Role::TextInput).nth(nth).expect("focused").type_text(text);
+    h.run();
+}
+
+/// #8224: Escape drops the typed text of each field and keeps the document's
+/// value (egui takes the focus away on Escape; that is no commit). Tab after
+/// the same typing still commits.
+#[test]
+fn escape_drops_the_typed_number_and_comment() {
+    let mut h = Harness::builder().with_size(Vec2::new(500.0, 200.0)).build_ui_state(frame, State::new());
+    h.run();
+    run(h.state_mut(), CommandKind::SetProgramComment("Kept".into()));
+    h.run();
+    let kept = ProgramInfo { number: None, comment: Some("Kept".into()) };
+    for (nth, typed) in [(0, "77"), (1, "Cancelled")] {
+        type_in(&mut h, nth, typed);
+        key(&mut h, Key::Escape, Modifiers::NONE);
+        h.run();
+        assert_eq!(posting::program_info(&h.state().world), kept, "Escape after {typed}: {}", h.state().status);
+        assert!(h.state().pending.is_empty(), "Escape after {typed} queues nothing");
+        let shown = h.query_all_by(|n| n.role() == Role::TextInput).nth(nth).and_then(|n| n.value());
+        assert_eq!(shown.as_deref().unwrap_or_default(), ["", "Kept"][nth], "the field shows the kept value again");
+    }
+    type_in(&mut h, 0, "77");
+    key(&mut h, Key::Tab, Modifiers::NONE);
+    assert_eq!(posting::program_info(&h.state().world).number, Some(77), "Tab commits: {}", h.state().status);
+}
+
 #[test]
 fn a_refused_value_changes_nothing_and_says_why() {
     let mut state = State::new();

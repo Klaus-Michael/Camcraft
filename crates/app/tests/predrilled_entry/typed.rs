@@ -116,12 +116,13 @@ fn with_the_choice_the_pocket_plunges_down_the_typed_hole_at_the_plunge_feed() {
 
 #[test]
 fn a_tool_that_cannot_cut_at_its_centre_keeps_the_asked_helix_over_a_typed_hole() {
-    // The same Ø4 end mill, but not centre-cutting: the plunge law reads
-    // only the path's own cuts, so the typed hole is not plunged.
+    // The same Ø4 end mill, but not centre-cutting: a wrong "the hole
+    // exists" would feed it into solid, so only a hole a drill ahead
+    // proves carries it down (#1449) - the typed hole is not plunged.
     let (world, mut h) = world();
     let mut tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     tool.center_cutting = false;
-    h.execute(&world, AddTool::new(&world, "EM-0400-NC", tool).expect("tool"));
+    h.execute(&world, AddTool::new(&world, "EM-0400-NC", tool.clone()).expect("tool"));
     create(&world, &mut h, "P1", "EM-0400-NC", typed(hole()));
     h.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
     let e = model::find_by_name(&world, "P1").expect("op");
@@ -130,10 +131,25 @@ fn a_tool_that_cannot_cut_at_its_centre_keeps_the_asked_helix_over_a_typed_hole(
     assert!(centre_plunges(t).is_empty(), "no plunge down the typed point: {:?}", t.notes);
     assert!(![16.0, FLOOR].iter().any(|&z| first_entry_is_plunge(t, z)), "{:?}", t.notes);
     assert!(helix_moves(t) > 0, "the asked helix stands: {:?}", t.notes);
-    assert!(noted(t, "the tool is not centre-cutting"), "{:?}", t.notes);
+    assert!(noted(t, "the typed entry point at (0.000, 0.000) is not used"), "{:?}", t.notes);
+    assert!(noted(t, camcraft_app::operation::TYPED_HOLE_NOT_CENTER_CUTTING), "{:?}", t.notes);
     assert!(noted(t, "the asked entry stands"), "{:?}", t.notes);
     assert!(!noted(t, "down the pre-drilled hole"), "{:?}", t.notes);
+    assert!(!noted(t, "rides the user's choice"), "{:?}", t.notes);
     assert!(tp.warnings.iter().all(|w| !w.blocks_post()), "{:?}", tp.warnings);
+    // Under "pre-drilled only" the typed point never stands in for a drill:
+    // with no drill ahead the pocket is refused, never plunged.
+    let (world, mut h) = super::world();
+    h.execute(&world, AddTool::new(&world, "EM-0400-NC", tool).expect("tool"));
+    let mut p = typed(hole());
+    if let Some(l) = p.links_mut() {
+        l.approach.predrilled_only = true;
+    }
+    create(&world, &mut h, "P1", "EM-0400-NC", p);
+    let why = GenerateOperation::new(&world, "P1").err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(why.contains(camcraft_motion::approach::PREDRILLED_ONLY_REFUSAL), "{why}");
+    let e = model::find_by_name(&world, "P1").expect("op");
+    assert!(model::toolpath_of(&world, &e).is_none(), "a refused pocket stores no path");
 }
 
 #[test]
@@ -349,3 +365,5 @@ fn under_a_wcs_yaw_a_typed_point_outside_the_pocket_is_refused_with_its_own_numb
 /// #5781: a project saved before the fix reads Stale and regenerates.
 #[path = "typed_reopen.rs"]
 mod reopen;
+#[path = "not_centre_cutting.rs"]
+mod not_centre_cutting;

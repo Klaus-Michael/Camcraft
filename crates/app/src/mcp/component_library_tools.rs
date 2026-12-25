@@ -145,7 +145,7 @@ fn save_library_component(env: &mut Env, a: &Map<String, Value>) -> Result<Value
     let row = match (opt_str(a, "id")?, a.get("component").filter(|v| !v.is_null())) {
         (Some(_), Some(_)) => return Err("give id or component, not both".to_owned()),
         (None, None) => return Err("give id (a document component) or component (a full component)".to_owned()),
-        (Some(id), None) => ta::component(&env.world, id)
+        (Some(id), None) => ta::component(env.session.world(), id)
             .ok_or_else(|| format!("the document holds no tool component '{}'", id.trim()))?,
         (None, Some(_)) => parse_component(a, "component")?,
     };

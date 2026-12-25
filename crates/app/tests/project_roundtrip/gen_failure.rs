@@ -31,6 +31,10 @@ use flecs_ecs::prelude::World;
 
 const WHY: &str = "Face1: the test refuses it";
 
+// #6442: the field that a refusal names rides the stored record.
+#[path = "gen_failure_field.rs"]
+mod gen_failure_field;
+
 fn face(stepover: f64) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
@@ -168,7 +172,7 @@ fn a_file_without_the_record_loads_as_before_and_writes_no_key() {
 
 #[test]
 fn a_failure_spot_that_is_not_finite_is_refused_on_load() {
-    let bad = project::FailureDto { stamp: 1, message: WHY.into(), at: Some([f64::NAN, 0.0, 0.0]), ahead: false };
+    let bad = project::FailureDto { stamp: 1, message: WHY.into(), at: Some([f64::NAN, 0.0, 0.0]), ahead: false, field: None };
     assert!(bad.to_failure("Face1").is_err());
     let good = project::FailureDto { at: Some([1.0, 2.0, 3.0]), ..bad };
     assert_eq!(good.to_failure("Face1").map(|f| f.at).ok(), Some(Some([1.0, 2.0, 3.0])));

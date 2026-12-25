@@ -154,7 +154,7 @@ fn first_field(world: &World, setup: Option<&str>, dex: &Dexel, band: u32) -> Re
     let (shape, loc) = crate::stock_follow::sim_frame(&shape, model::transform_of(world, &e).unwrap_or_default())?;
     let lat = lattice_of_grid(dex);
     match shape {
-        StockShape::Box { .. } => FieldBody::block(lat, loc.pos.z, dex.stock_z, band),
+        StockShape::Box { .. } => FieldBody::block(lat, loc.pos.z, dex.stock_z, band).map(|f| f.with_blank(dex.blank_xy())),
         StockShape::FromModel { .. } => FieldBody::mesh(lat, &model::world_facets(world, &e).unwrap_or_default(), band),
         StockShape::Cylinder { .. } => return Err(FIELD_CARRY_SHAPE_REFUSAL.into()),
     }
@@ -289,27 +289,36 @@ impl Held {
         body.deviate_with_credits(facets, tol, credit_top, credit_bot).map_err(|e| e.to_string())
     }
 
+    /// True for the plain column grid: the stock the program's moves cut
+    /// in their own frame (#2846, `refine_walls`).
+    pub(crate) fn is_plain_column(&self) -> bool {
+        matches!(self, Held::Plain(Stock::Column(_)))
+    }
+
     /// The verdict (with top and carried underside credits applied before
     /// merging) and the tops the viewer draws (a carried body's `display`:
-    /// a column cut through is air, not a sheet).
+    /// a column cut through is air, not a sheet), with a carried body's
+    /// lowest floor (#7379; a plain grid has none: its floor is its
+    /// stock's bottom).
     pub(crate) fn verdict_with_credits(
         self,
         facets: &[Triangle],
         tol: f64,
         credit_top: impl FnOnce(&mut Deviation, &Dexel),
         credit_bot: impl FnOnce(&mut Deviation, &Dexel, &[Triangle]),
-    ) -> Result<(Deviation, Dexel), String> {
+    ) -> Result<(Deviation, Dexel, Option<f64>), String> {
         match self {
             Held::Plain(Stock::Column(d)) => {
                 let mut dev = crate::stock_sim::deviate(&d, facets, tol).map_err(|e| e.to_string())?;
                 credit_top(&mut dev, &d);
-                Ok((dev, d))
+                Ok((dev, d, None))
             }
             Held::Plain(Stock::Field(_)) => Err(PLAIN_FIELD_REFUSAL.into()),
             Held::Carried(c) => {
                 let body = c.into_body()?;
                 let dev = body.deviate_with_credits(facets, tol, credit_top, credit_bot).map_err(|e| e.to_string())?;
-                Ok((dev, body.display()))
+                let floor = body.bounds().map(|(lo, _)| lo.z);
+                Ok((dev, body.display(), floor))
             }
         }
     }

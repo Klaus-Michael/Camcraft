@@ -101,10 +101,23 @@ pub(super) fn station_radial(ax: &Axis, b: &Basis, w: Point3) -> Option<[f64; 3]
     ])
 }
 
+/// The tool axis the cut stands under at ball centre `w`: the frame's
+/// flat-face law (#7344, `rotary_flow_flat`) inside a flat's zone, the
+/// [`station_radial`] everywhere else.
+pub(super) fn tool_axis(ax: &Axis, b: &Basis, w: Point3) -> Option<[f64; 3]> {
+    b.flats.as_ref().and_then(|law| law.pose(ax, b, w)).or_else(|| station_radial(ax, b, w))
+}
+
+/// Whether the flat-face law (#7344) poses either end of `p0 -> p1`.
+pub(super) fn law_posed(ax: &Axis, b: &Basis, p0: Point3, p1: Point3) -> bool {
+    b.flats.as_ref().is_some_and(|l| l.pose(ax, b, p0).is_some() || l.pose(ax, b, p1).is_some())
+}
+
 /// Whether the chord `p0 -> p1` turns the cut pose within its share of
 /// the budget (#7169): the swept-ball guard charges the drift of the
-/// blend between the two station radials, `r (1 - cos(turn / 2))`, on
-/// top of the ball radius, and the walk's stations stand only `tol` off
+/// blend between the two cut poses ([`tool_axis`]: the station radial,
+/// or the flat-face law of #7344), `r (1 - cos(turn / 2))`, on top of
+/// the ball radius, and the walk's stations stand only `tol` off
 /// the part. Half the budget is the share - the azimuth step of
 /// `densify_sides` (#6076). No frame (a walker whose pose is not the
 /// station radial), or an end with no radial (the emitter refuses that
@@ -119,10 +132,40 @@ pub(super) fn chord_turn_fits(
     let Some((ax, b)) = frame else {
         return true;
     };
-    match (station_radial(ax, b, p0), station_radial(ax, b, p1)) {
+    match (tool_axis(ax, b, p0), tool_axis(ax, b, p1)) {
         (Some(a), Some(c)) => axis_drift(a, c, r) <= 0.5 * tol,
         _ => true,
     }
+}
+
+/// How far the midpoint station `pm` of the chord `p0 -> p1` stands
+/// off it: off the chord's midpoint, as the walk has always read it,
+/// except on a chord the flat-face law freezes (#7344, both ends on
+/// one flat's frozen span), where it is the distance off the chord
+/// itself. A flat's stations all stand on its offset line, but the
+/// blend in `(th, v, rho)` spaces them unevenly along it: the midpoint
+/// read would split a straight chord for its spacing alone.
+pub(super) fn chord_dev(frame: Option<(&Axis, &Basis)>, p0: Point3, p1: Point3, pm: Point3) -> f64 {
+    let frozen = frame.is_some_and(|(ax, b)| b.flats.as_ref().is_some_and(|l| l.frozen(ax, b, p0, p1)));
+    if frozen {
+        return seg_off(p0, p1, pm);
+    }
+    let mid = Point3::new(
+        0.5 * (p0.x + p1.x),
+        0.5 * (p0.y + p1.y),
+        0.5 * (p0.z + p1.z),
+    );
+    let d = pm - mid;
+    d.dot(d).sqrt()
+}
+
+/// The distance of `q` off the segment `p0 -> p1`.
+pub(super) fn seg_off(p0: Point3, p1: Point3, q: Point3) -> f64 {
+    let d = p1 - p0;
+    let l2 = d.dot(d);
+    let t = if l2 > 0.0 { ((q - p0).dot(d) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let off = q - Point3::new(p0.x + d.x * t, p0.y + d.y * t, p0.z + d.z * t);
+    off.dot(off).sqrt()
 }
 
 /// A chord walk under the frame whose station radial is the cut pose
@@ -150,6 +193,37 @@ impl Framed<'_> {
     /// [`Walk::flatten`] under the frame.
     pub(super) fn flatten(&self, x0: f64, p0: Point3, x1: f64, p1: Point3, depth: u32, out: &mut PassOut) -> Result<(), GenError> {
         self.walk.flatten_framed(Some(self.frame), (x0, p0), (x1, p1), depth, out)
+    }
+
+    /// Join each run of walked chords that one flat freezes (#7344) into
+    /// one chord: the walk splits its knot spans in halves, so a flat
+    /// between two round stations comes out as a few frozen pieces.
+    /// A run from station `i` to `j` joins when every station between
+    /// stands on the same flat's frozen span and within `tol` of the
+    /// joined chord, and the joined chord's swept ball keeps the walk's
+    /// own `r + tol / 2`. No flat law leaves the stations as walked.
+    pub(super) fn merge_frozen(&self, out: &mut PassOut) {
+        let (ax, b) = self.frame;
+        let Some(law) = b.flats.as_ref() else {
+            return;
+        };
+        let (c, w) = (&out.centers, self.walk);
+        let joins = |i: usize, j: usize| {
+            law.frozen(ax, b, c[i], c[j])
+                && (i + 1..j).all(|k| law.frozen(ax, b, c[i], c[k]) && seg_off(c[i], c[j], c[k]) <= w.tol)
+                && w.sweep(c[i], c[j]) >= w.r + 0.5 * w.tol
+        };
+        let mut keep = Vec::with_capacity(c.len());
+        let mut i = 0;
+        while i < c.len() {
+            keep.push(c[i]);
+            let mut j = i + 1;
+            while j + 1 < c.len() && joins(i, j + 1) {
+                j += 1;
+            }
+            i = j;
+        }
+        out.centers = keep;
     }
 }
 

@@ -10,7 +10,9 @@
 //!
 //! - **Each op has one owner.** The layer mode decides once, before the
 //!   first cut, which ops the layer cuts (a plain op whose tool and moves
-//!   have a twin); the field cuts every other op and never a layer op.
+//!   have a twin, an upright undercut op as its head and its lifted
+//!   neck, or a turning op about its spindle, #2628); the field cuts
+//!   every other op and never a layer op.
 //!   Every move is cut by exactly one of them, so the max-law picture is
 //!   the whole program's.
 //! - **Opt-in.** The mode is off unless the caller sets a cutter. The
@@ -26,19 +28,45 @@ use std::sync::Arc;
 use super::{FieldPlay, MAX_CHECKPOINTS};
 use crate::play_keys::Keyframes;
 use crate::stock_sim::preview::LatticeMeta;
-use crate::stock_sim::{layer_tool, rotary_pose_tol, simulate_rotary_slice, LayerCutter, LayerPlay, LayerSpan, SdfTool, SimOp};
+use crate::cl::Move;
+use crate::stock_sim::{
+    lathe_layer_tool, layer_tool, rotary_pose_tol, simulate_rotary_slice, undercut_layer_pieces, LayerCutter, LayerPlay, LayerSpan, SdfTool,
+    SimOp,
+};
 
-/// The layer mode's state: the layer and each op's twin tool (`None`:
-/// the field cuts that op).
+/// One piece the layer cuts: op `op`'s moves with `tool`, or with
+/// `lifted` (the undercut's neck: the op's moves raised by the head
+/// height) when it is set.
+struct LayerPiece {
+    op: usize,
+    tool: SdfTool,
+    lifted: Option<Vec<Move>>,
+}
+
+/// The layer mode's state: the layer and the pieces it cuts (an op with
+/// no piece is the field's).
 pub(super) struct LayerMode {
     play: LayerPlay,
-    tools: Vec<Option<SdfTool>>,
+    pieces: Vec<LayerPiece>,
 }
 
 impl LayerMode {
     fn holds(&self, op: usize) -> bool {
-        self.tools.get(op).is_some_and(Option::is_some)
+        self.pieces.iter().any(|p| p.op == op)
     }
+}
+
+/// `moves` raised by `lift` along +Z.
+fn lifted(moves: &[Move], lift: f64) -> Vec<Move> {
+    moves
+        .iter()
+        .map(|m| {
+            let mut m = *m;
+            m.from.z += lift;
+            m.to.z += lift;
+            m
+        })
+        .collect()
 }
 
 impl FieldPlay {
@@ -51,31 +79,40 @@ impl FieldPlay {
         if self.at != 0 || self.keys.len() > 1 || self.partial.is_some() || self.layer.is_some() {
             return Err("layer playback: the layer is set before the first cut, one time".into());
         }
-        let mut tools = Vec::with_capacity(self.ops.len());
+        let mut pieces = Vec::new();
         let mut kept = Vec::new();
-        for op in &self.ops {
-            let plain = op.rotary.is_none() && op.lathe.is_none() && op.undercut.is_none() && !op.drill;
+        for (i, op) in self.ops.iter().enumerate() {
+            let plain = op.rotary.is_none() && !op.drill;
             let sim = SimOp { moves: &op.moves, radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner };
-            let tool = if plain {
-                layer_tool(&sim, &self.cur).map_err(|e| e.to_string())
-            } else {
-                Err("a rotary, turning, undercut or drill op has no twin".to_string())
+            let got = match (&op.undercut, &op.lathe) {
+                _ if !plain => Err("a rotary or drill op has no twin".to_string()),
+                // #2628: the footprint about the spindle, as `simulate_lathe_profile`
+                (None, Some(l)) => lathe_layer_tool(&op.moves, l, &self.cur)
+                    .map(|tool| vec![LayerPiece { op: i, tool, lifted: None }])
+                    .map_err(|e| e.to_string()),
+                (Some(_), Some(_)) => Err("an undercut turning op has no twin".to_string()),
+                // #2628: the head and the neck, as `simulate_undercut`
+                (Some((u, neck_len)), None) => undercut_layer_pieces(&op.moves, u, *neck_len, &self.cur)
+                    .map(|two| {
+                        two.into_iter()
+                            .map(|(lift, tool)| LayerPiece { op: i, tool, lifted: (lift != 0.0).then(|| lifted(&op.moves, lift)) })
+                            .collect::<Vec<_>>()
+                    })
+                    .map_err(|e| e.to_string()),
+                (None, None) => layer_tool(&sim, &self.cur).map(|tool| vec![LayerPiece { op: i, tool, lifted: None }]).map_err(|e| e.to_string()),
             };
-            match tool {
-                Ok(t) => tools.push(Some(t)),
-                Err(why) => {
-                    kept.push(format!("{}: {why}", op.name));
-                    tools.push(None);
-                }
+            match got {
+                Ok(p) => pieces.extend(p),
+                Err(why) => kept.push(format!("{}: {why}", op.name)),
             }
         }
         // #3336: with no op for the layer, the mode stays off. A layer frame
         // is always a whole layer; the field's patch frames are far smaller.
-        if tools.iter().all(Option::is_none) {
+        if pieces.is_empty() {
             return Ok(kept);
         }
         let play = LayerPlay::new(meta, cutter, self.keys.stride()).map_err(|e| e.to_string())?;
-        self.layer = Some(LayerMode { play, tools });
+        self.layer = Some(LayerMode { play, pieces });
         Ok(kept)
     }
 
@@ -98,13 +135,16 @@ impl FieldPlay {
     /// layer fault turns the mode off and rebuilds the field with every
     /// op (the module law); the answer is then `None`.
     pub fn layer_frame(&mut self) -> Result<Option<Arc<Vec<f32>>>, String> {
-        let Some(LayerMode { play, tools }) = self.layer.as_mut() else {
+        let Some(LayerMode { play, pieces }) = self.layer.as_mut() else {
             return Ok(None);
         };
-        let spans: Vec<LayerSpan<'_>> = tools
+        let ops = &self.ops;
+        let spans: Vec<LayerSpan<'_>> = pieces
             .iter()
-            .zip(&self.ops)
-            .filter_map(|(t, op)| t.as_ref().map(|tool| LayerSpan { start: op.start, moves: &op.moves, tool }))
+            .filter_map(|p| {
+                let op = ops.get(p.op)?;
+                Some(LayerSpan { start: op.start, moves: p.lifted.as_deref().unwrap_or(&op.moves), tool: &p.tool })
+            })
             .collect();
         let frame = play.frame(self.at, self.frac, &spans);
         drop(spans);

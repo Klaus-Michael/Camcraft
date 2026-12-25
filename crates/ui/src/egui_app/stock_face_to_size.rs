@@ -56,18 +56,18 @@ fn first_draft(state: &State, tools: &[String]) -> FaceToSizeSpec {
     let stepover = model::find_by_name(&state.world, &tool)
         .and_then(|e| model::tool_of(&state.world, &e))
         .map_or(3.0, |t| (t.diameter * 0.7 * 100.0).round() / 100.0);
-    FaceToSizeSpec {
-        name: None,
+    FaceToSizeSpec::new(
+        None,
         tool,
-        stock: held.is_none().then_some(stock),
+        held.is_none().then_some(stock),
         top_z,
-        final_z: top_z - 1.0,
-        stepdown: 0.5,
+        top_z - 1.0,
+        0.5,
         stepover,
-        climb: true,
-        feed: 1200.0,
-        plunge_feed: 300.0,
-    }
+        true,
+        1200.0,
+        300.0,
+    )
 }
 
 /// The draft's box when the stock is not set (kept for the tick).
@@ -84,7 +84,7 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
     let mut d: Draft = ui.data_mut(|m| {
         m.get_temp_mut_or_insert_with(id, || {
             let spec = first_draft(state, &tools);
-            let size = spec.stock.unwrap_or([100.0, 100.0, 25.0]);
+            let size = spec.stock().unwrap_or([100.0, 100.0, 25.0]);
             Draft { spec, size }
         })
         .clone()
@@ -93,12 +93,12 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
         ui.label(RichText::new("Add a facing tool on the Tools page first.").weak());
         return;
     }
-    let mut set_stock = d.spec.stock.is_some();
+    let mut set_stock = d.spec.stock().is_some();
     prop_grid(ui, "stock_face_to_size_tool_grid", |ui| {
         ui.label("Tool");
-        let mut idx = tools.iter().position(|t| *t == d.spec.tool).unwrap_or(0);
+        let mut idx = tools.iter().position(|t| *t == d.spec.tool()).unwrap_or(0);
         super::fields::named(combo_owned(ui, "face_to_size_tool", &mut idx, &tools), "Facing tool");
-        d.spec.tool = tools.get(idx).cloned().unwrap_or_default();
+        d.spec.set_tool(tools.get(idx).cloned().unwrap_or_default());
         ui.end_row();
     });
     // Its own row at the group's width: in the grid's value column its
@@ -112,28 +112,44 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
                 ui.end_row();
             }
         }
+        // The sealed spec is read into locals and written back: the grid
+        // edits immediate-mode values, and the draft keeps them after.
+        let mut top_z = d.spec.top_z();
+        let mut final_z = d.spec.final_z();
+        let mut stepdown = d.spec.stepdown();
+        let mut stepover = d.spec.stepover();
         for (label, v) in [
-            ("Top Z", &mut d.spec.top_z),
-            ("Final Z", &mut d.spec.final_z),
-            ("Depth per pass", &mut d.spec.stepdown),
-            ("Stepover", &mut d.spec.stepover),
+            ("Top Z", &mut top_z),
+            ("Final Z", &mut final_z),
+            ("Depth per pass", &mut stepdown),
+            ("Stepover", &mut stepover),
         ] {
             ui.label(label);
             num_named(ui, u, v, label);
             ui.end_row();
         }
+        d.spec.set_top_z(top_z);
+        d.spec.set_final_z(final_z);
+        d.spec.set_stepdown(stepdown);
+        d.spec.set_stepover(stepover);
         ui.label("");
-        ui.checkbox(&mut d.spec.climb, "Climb cut");
+        let mut climb = d.spec.climb();
+        ui.checkbox(&mut climb, "Climb cut");
+        d.spec.set_climb(climb);
         ui.end_row();
         ui.label("Feed");
-        num_feed_named(ui, u, &mut d.spec.feed, "Feed");
+        let mut feed = d.spec.feed();
+        num_feed_named(ui, u, &mut feed, "Feed");
+        d.spec.set_feed(feed);
         ui.end_row();
         ui.label("Plunge feed");
-        num_feed_named(ui, u, &mut d.spec.plunge_feed, "Plunge feed");
+        let mut plunge_feed = d.spec.plunge_feed();
+        num_feed_named(ui, u, &mut plunge_feed, "Plunge feed");
+        d.spec.set_plunge_feed(plunge_feed);
         ui.end_row();
     });
-    d.spec.stock = set_stock.then_some(d.size);
-    let passes = ((d.spec.top_z - d.spec.final_z) / d.spec.stepdown).ceil();
+    d.spec.set_stock(set_stock.then_some(d.size));
+    let passes = ((d.spec.top_z() - d.spec.final_z()) / d.spec.stepdown()).ceil();
     if passes.is_finite() && passes >= 1.0 {
         ui.label(RichText::new(format!("{passes:.0} pass(es) from the top Z down to the final Z; Z values are program Z")).small().weak());
     }

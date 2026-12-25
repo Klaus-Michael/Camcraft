@@ -1,0 +1,190 @@
+{
+  "control": "mach3",
+  "rule": [
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.122): G4 requires_word: P.",
+      "id": "MACH3-01",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 122
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G4 gives its time in a P word; without P there is no dwell time."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.122): G10 requires_word: L1 and P; G10 requires_word: L2 and P.",
+      "id": "MACH3-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 122
+      },
+      "triggers": [
+        "G10"
+      ],
+      "why": "G10 needs an L word that selects what it sets (L1 a tool offset, L2 a work offset)."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.122): G10 requires_word: L1 and P; G10 requires_word: L2 and P.",
+      "id": "MACH3-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 122
+      },
+      "triggers": [
+        "G10"
+      ],
+      "why": "G10 names the tool or the fixture whose offset it sets in a P word. Without P the control does not know which entry to change."
+    },
+    {
+      "any_of": [
+        "I"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.123): G12 requires_word: I; G13 requires_word: I.",
+      "id": "MACH3-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 123
+      },
+      "triggers": [
+        "G12",
+        "G13"
+      ],
+      "why": "The circular pocket moves G12/G13 take the circle size from the I word."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.129): G73 requires_word: Q.",
+      "id": "MACH3-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 129
+      },
+      "triggers": [
+        "G73"
+      ],
+      "why": "The high-speed peck drilling cycle G73 needs its peck depth in a Q word."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.131): G83 requires_word: Q.",
+      "id": "MACH3-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 131
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "The peck drilling cycle G83 needs its peck depth in a Q word."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.127): G41 conflicts_with: G18, G19, G41, G42; G42 conflicts_with: G18, G19, G41, G42.",
+      "id": "MACH3-07",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 127
+      },
+      "state": "cutter_comp",
+      "why": "Cutter compensation cannot be turned on while it is already on; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G53"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.128): G53 conflicts_with: G41, G42.",
+      "id": "MACH3-08",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 128
+      },
+      "state": "cutter_comp",
+      "why": "A move in machine coordinates G53 is not allowed while cutter compensation is on."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.116): block limit: 0 to 4 M words per line.",
+      "id": "MACH3-09",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 4,
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 116
+      },
+      "why": "A line may hold at most four M words; the control rejects a line with more."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.138): M98 requires_word: P; M98 note: calls external file via M98 (filename) L~.",
+      "id": "MACH3-10",
+      "kind": "requires_word",
+      "or_file": true,
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 138
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "A subroutine call M98 names a subroutine of the same file in a P word, or another file by its name in round brackets directly after M98."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.139): T limit: 0 to 255.",
+      "id": "MACH3-11",
+      "integer": true,
+      "kind": "word_range",
+      "max": 255,
+      "min": 0,
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 139
+      },
+      "why": "A tool number T is a whole number from 0 to 255; any other value names no tool.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mach3 p.114): N limit: 0 to 99999 (max 5 digits, unsigned).",
+      "id": "MACH3-12",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 0,
+      "source": {
+        "doc": "Using-Mach3Mill-1.84",
+        "page": 114
+      },
+      "why": "A line number N is a whole number of at most five digits.",
+      "word": "N"
+    }
+  ],
+  "title": "Mach3 (mill, generated from ncfacts)"
+}

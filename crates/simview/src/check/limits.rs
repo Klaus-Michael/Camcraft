@@ -107,7 +107,7 @@ mod tests {
     use super::*;
 
     fn spec(flute: Option<f64>, shank: Option<(f64, f64)>, holder: Option<(f64, f64)>) -> ToolSpec {
-        ToolSpec { diameter: 6.0, ball: false, flute, shank, holder }
+        ToolSpec { diameter: 6.0, ball: false, probe: false, flute, shank, holder, center_cut: None }
     }
 
     #[test]

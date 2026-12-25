@@ -18,6 +18,7 @@ mod column;
 mod exit;
 mod helix_exact;
 mod hole;
+mod level;
 mod material;
 mod proof;
 mod room;
@@ -31,9 +32,10 @@ pub use helix_exact::{
     ANGLE_TOL, EntryArc, ExactHelix, HELIX_CORE, HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_SLOPE, HELIX_TOO_LONG, MAX_END_ANGLE, MAX_HELIX_HALF_TURNS,
 };
 pub use proof::{
-    ARCS_BROKEN, Area, BAD_AREA, Entry, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE, OFF_PROOF,
-    PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
+    ARCS_BROKEN, Area, BAD_AREA, Entry, HOLE_NEEDS_PLUNGE, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE,
+    OFF_PROOF, PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
 };
+pub use level::{DESCENT_CROSSES, LEAD_OUT_CROSSES, descent_at_depth, feeds_at_depth};
 pub use room::{NO_DIRECTION, ROOM_TOL};
 pub use seed::{
     BAD_PICK, MAX_PICK_COORD, MAX_SEED_EDGES, MAX_SEED_WORK, SEED_KEEP_OUT, SEED_NO_ROOM, SEED_OUTSIDE, SEED_REL_TOL, SEED_TOL, SEED_TOO_LARGE, Seed,
@@ -226,7 +228,30 @@ impl EntryChoice {
 /// asked one names its [`Fallback`] (law 4, #4178): [`named`] builds it. A
 /// planner that finds no safe entry returns `Err` with a named reason; it
 /// never returns [`Verdict::Refused`] or [`Verdict::Incomplete`].
+///
+/// `entry_in_level` checks each feed at the depth of `level` (each descent
+/// stretch at depth and any entry lead) against the cuts, links and leads
+/// of `level` (#4629). The provided form plans with `entry` and refuses a
+/// crossing feed ([`DESCENT_CROSSES`]); a planner that reads the level
+/// overrides it.
+///
+/// `exit_in_level` checks the exit lead-out against `level` (#4629). The
+/// provided form plans with `exit` and drops a crossing lead-out: the tool
+/// goes straight up with fallback [`LEAD_OUT_CROSSES`].
 pub trait EntryPlanner {
     fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal>;
+    fn entry_in_level(
+        &self,
+        first: &Cut,
+        r: &KernelRegion,
+        cleared: &Region,
+        e: &EntryChoice,
+        level: crate::link::Level<'_>,
+    ) -> Result<Verdict<Entry>, Refusal> {
+        level::checked(self.entry(first, r, cleared, e)?, level)
+    }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal>;
+    fn exit_in_level(&self, last: &Cut, r: &KernelRegion, cleared: &Region, level: crate::link::Level<'_>) -> Result<Exit, Refusal> {
+        level::checked_exit(self.exit(last, r, cleared)?, level)
+    }
 }

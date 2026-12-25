@@ -59,8 +59,8 @@ pub fn resolve_height(
 ) -> Option<f64> {
     let base = match h.reference {
         HeightReference::Fixed => return (h.offset.is_finite()).then_some(h.offset),
-        HeightReference::TopOfStock => model::stock_world_aabb_for(world, setup)?.max.z,
-        HeightReference::BottomOfStock => model::stock_world_aabb_for(world, setup)?.min.z,
+        HeightReference::TopOfStock => crate::setup_stock::effective_stock_aabb(world, setup)?.max.z,
+        HeightReference::BottomOfStock => crate::setup_stock::effective_stock_aabb(world, setup)?.min.z,
         // #326: the parts' bounds in the setup's frame - a flipped
         // part's top is its former bottom. #1529: the parts only - a
         // vise, accessory or tagged fixture (of any setup) is never
@@ -95,7 +95,7 @@ pub fn missing_source(
         },
         HeightReference::Fixed => None,
         HeightReference::TopOfStock | HeightReference::BottomOfStock => {
-            model::stock_world_aabb_for(world, setup)
+            crate::setup_stock::effective_stock_aabb(world, setup)
                 .is_none()
                 .then_some("no stock yet - set it up in Setup > Stock")
         }

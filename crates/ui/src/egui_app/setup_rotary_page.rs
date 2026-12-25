@@ -9,7 +9,8 @@
 //! Provenance: our own page law over `camcraft_app::rotary_stack`; no
 //! vendor material consulted.
 
-use egui::{Id, RichText, Ui};
+use egui::{Id, Ui};
+use solidcraft_ui_kit::{StatusTone, Text, row, section as kit_section, status_line, text, value_row};
 
 use camcraft_app::rotary_stack::{self, Rise};
 use camcraft_app::units::{self, Unit};
@@ -41,76 +42,75 @@ fn nose_rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &camcraft_app
     if noses.is_empty() {
         return false;
     }
-    let u = state.units();
-    let shown = |v: f64| format!("{:.4} {}", units::to_display(v, u), u.suffix());
-    ui.separator();
-    ui.label(RichText::new(HEADING).strong());
-    for (r, n) in &noses {
-        ui.label(match n {
-            Some(n) => format!("Machine file: {r} {NOSE} {}", shown(*n)),
-            None => format!("Machine file: {r} states no {NOSE}"),
-        });
-    }
-    let base = noses.iter().filter_map(|(_, n)| *n).fold(f64::INFINITY, f64::min);
-    let rise = rotary_stack::rise(&state.world, ctx);
-    let mut fresh = base.is_finite().then_some(base);
-    match &rise {
-        Rise::Table => {
-            ui.label(RichText::new("No rotary subplate in this setup: judged on the machine's figure.").weak());
+    kit_section(ui, ("rotary-section", ctx), HEADING, true, |ui| {
+        let u = state.units();
+        let shown = |v: f64| format!("{:.4} {}", units::to_display(v, u), u.suffix());
+        for (r, n) in &noses {
+            value_row(ui, "Machine file", &match n {
+                Some(n) => format!("{r} {NOSE} {}", shown(*n)),
+                None => format!("{r} states no {NOSE}"),
+            });
         }
-        Rise::Stated(_) => {}
-        Rise::Stack(s) => {
-            ui.label(format!("Raised by {}: {}", shown(s.thickness), s.describe()));
-            fresh = fresh.map(|b| b - s.thickness).filter(|v| *v > 0.0);
-        }
-        Rise::Refused(_) => {
-            ui.colored_label(ui.visuals().error_fg_color, "Index swing refused");
-        }
-    }
-    let Some(name) = ctx else {
-        ui.label(RichText::new(format!("Add a setup to state its measured {NOSE}.")).weak());
-        return true;
-    };
-    let stated = rotary_stack::stated(&state.world, ctx);
-    let mut on = stated.is_some();
-    if ui.checkbox(&mut on, STATE_OWN).changed() {
-        let value = if on { Some(fresh.unwrap_or(254.0)) } else { None };
-        state.pending.push_back(CommandKind::SetupNoseToAxis { setup: name.to_owned(), value });
-    }
-    if let Some(v) = stated
-        && base.is_finite()
-        && rotary_stack::check_stated(&state.world, ctx, v, base).is_err()
-    {
-        ui.colored_label(ui.visuals().error_fg_color, "Index swing refused");
-    }
-    if let Some(v) = stated {
-        let id = Id::unique(("setup_nose_to_axis", name));
-        let mut d = ui.data(|m| m.get_temp::<f64>(id)).unwrap_or_else(|| units::to_display(v, u));
-        let speed = if u == Unit::Millimeters { 0.1 } else { 0.1 / 25.4 };
-        let suffix = format!(" {}", u.suffix());
-        // #5038: the seam's commit policy - typed text waits for Enter, Tab
-        // or focus loss, and focus without typing writes nothing.
-        let field = super::fields::numeric::Field { suffix: &suffix, ..super::fields::numeric::Field::new(speed) };
-        let resp = super::fields::numeric::add(ui, &mut d, super::fields::numeric::UNBOUNDED, field);
-        // #1119: the field stands under its check box; it takes the quantity's name.
-        let resp = super::fields::named(resp, NOSE);
-        if resp.dragged() || resp.has_focus() {
-            ui.data_mut(|m| m.insert_temp(id, d));
-        }
-        // #5465: an arrow step writes while the field has focus; it commits at once.
-        if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
-            ui.data_mut(|m| m.remove::<f64>(id));
-            let mm = units::from_display(d, u);
-            if (mm - v).abs() > 1e-9 {
-                state.pending.push_back(CommandKind::SetupNoseToAxis { setup: name.to_owned(), value: Some(mm) });
+        let base = noses.iter().filter_map(|(_, n)| *n).fold(f64::INFINITY, f64::min);
+        let rise = rotary_stack::rise(&state.world, ctx);
+        let mut fresh = base.is_finite().then_some(base);
+        match &rise {
+            Rise::Table => {
+                text(ui, "No rotary subplate in this setup: judged on the machine's figure.", Text::Note("rotary-table"));
+            }
+            Rise::Stated(_) => {}
+            Rise::Stack(s) => {
+                value_row(ui, "Raised by", &format!("{}: {}", shown(s.thickness), s.describe()));
+                fresh = fresh.map(|b| b - s.thickness).filter(|v| *v > 0.0);
+            }
+            Rise::Refused(_) => {
+                status_line(ui, "Index swing refused", StatusTone::Error);
             }
         }
-        // #5268: a field that is neither focused nor dragged holds no draft.
-        if !resp.has_focus() && !resp.dragged() {
-            ui.data_mut(|m| m.remove::<f64>(id));
+        let Some(name) = ctx else {
+            text(ui, &format!("Add a setup to state its measured {NOSE}."), Text::Note("rotary-add"));
+            return;
+        };
+        let stated = rotary_stack::stated(&state.world, ctx);
+        let mut on = stated.is_some();
+        if super::layout::checkbox(ui, &mut on, STATE_OWN).changed() {
+            let value = if on { Some(fresh.unwrap_or(254.0)) } else { None };
+            state.pending.push_back(CommandKind::SetupNoseToAxis { setup: name.to_owned(), value });
         }
-    } else if let Some(f) = fresh {
-        ui.label(RichText::new(format!("The index swing is judged with {NOSE} {}.", shown(f))).weak());
-    }
+        if let Some(v) = stated
+            && base.is_finite()
+            && rotary_stack::check_stated(&state.world, ctx, v, base).is_err()
+        {
+            status_line(ui, "Index swing refused", StatusTone::Error);
+        }
+        if let Some(v) = stated {
+            let id = Id::unique(("setup_nose_to_axis", name));
+            let mut d = ui.data(|m| m.get_temp::<f64>(id)).unwrap_or_else(|| units::to_display(v, u));
+            let speed = if u == Unit::Millimeters { 0.1 } else { 0.1 / 25.4 };
+            let suffix = format!(" {}", u.suffix());
+            // #5038: the seam's commit policy - typed text waits for Enter, Tab
+            // or focus loss, and focus without typing writes nothing.
+            let field = super::fields::numeric::Field { suffix: &suffix, ..super::fields::numeric::Field::new(speed) };
+            let resp = row(ui, "Measured on this stack", |ui| super::fields::numeric::add(ui, &mut d, super::fields::numeric::UNBOUNDED, field));
+            // #1119: the field stands under its check box; it takes the quantity's name.
+            let resp = super::fields::named(resp, NOSE);
+            if resp.dragged() || resp.has_focus() {
+                ui.data_mut(|m| m.insert_temp(id, d));
+            }
+            if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
+                ui.data_mut(|m| m.remove::<f64>(id));
+                let mm = units::from_display(d, u);
+                if (mm - v).abs() > 1e-9 {
+                    state.pending.push_back(CommandKind::SetupNoseToAxis { setup: name.to_owned(), value: Some(mm) });
+                }
+            }
+            // #5268: a field that is neither focused nor dragged holds no draft.
+            if !resp.has_focus() && !resp.dragged() {
+                ui.data_mut(|m| m.remove::<f64>(id));
+            }
+        } else if let Some(f) = fresh {
+            text(ui, &format!("The index swing is judged with {NOSE} {}.", shown(f)), Text::Note("rotary-judged"));
+        }
+    });
     true
 }

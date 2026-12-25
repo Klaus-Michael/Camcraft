@@ -16,7 +16,8 @@
 //! than the room, a limit no step down the ladder can hold, a loop that
 //! would leave the channel, a crossing the verifier would hold, a
 //! lifted return that would cut stock, a step so short the slot would
-//! need more than the loop cap, a microlift that would feed above the
+//! need more than the loop cap, a step whose loops leave more than a
+//! finishing cusp on the walls (`trochoid_reach`, #8137), a microlift that would feed above the
 //! clearance plane and a bore helix past the turn cap are each refused
 //! by name (#774).
 
@@ -30,6 +31,7 @@ use super::levels::cut_levels_under;
 use super::trochoid_air::lifted_cut;
 use super::trochoid_bore::start as bore_start;
 pub(super) use super::trochoid_level::emit_level;
+use super::trochoid_reach;
 use super::trochoid_loops::{Chain, Layout, MAX_LOOPS, contained, layout, layout_closed};
 
 /// The forward step is tried at these shares of the user's, longest
@@ -205,7 +207,20 @@ pub fn trochoidal_slot(chain: &[Point2], p: &TrochoidParams) -> Result<Toolpath,
 /// posted (its helix already overlaps at the centre).
 pub fn plan_trochoidal_slot(chain: &[Point2], p: &TrochoidParams) -> Result<TrochoidPlan, GenError> {
     let open = p.band()? > 0.5 * p.tool_diameter;
-    plan_lane(chain, p, open)
+    let planned = plan_lane_layout(chain, p, open, false)?;
+    // #8137: the loops of a slot also finish its walls, so the cusp they
+    // leave there has a limit of its own. The 2D Adaptive's lanes step by
+    // its load, at most one tool radius, and never reach it.
+    let cusp_at = |step: f64| {
+        let lay = layout(&Chain::new(chain)?, planned.b, step, p.smoothing, p.climb)?;
+        Some(trochoid_reach::wall_cusp(&lay, 0.5 * p.tool_diameter))
+    };
+    let cusp = trochoid_reach::clears(&planned.lay, p.step, p.tool_diameter, cusp_at)?;
+    let mut plan = finish(&planned.lay, p, planned.step, planned.deg, planned.b, planned.room, open)?;
+    if let Some(note) = trochoid_reach::cusp_note(cusp, p.tool_diameter) {
+        plan.path.notes.push(note);
+    }
+    Ok(plan)
 }
 
 /// Planned 2D layout for one lane after holding the engagement limit.

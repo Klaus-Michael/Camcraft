@@ -26,9 +26,12 @@ use crate::ribbon_tabs::WorkTab;
 use crate::state::Sim;
 
 mod bare;
+mod hover;
 mod keys;
 mod readout;
 mod reveal_order;
+mod tools;
+mod uncut;
 
 const OPS: [&str; 3] = ["Face1", "Contour2", "Pocket3"];
 
@@ -62,7 +65,7 @@ fn line(t: f64) -> Harness<'static, Line> {
             let pal = crate::egui_app::theme::current();
             let bar = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(560.0, 6.0));
             let names = egui::Rect::from_min_size(egui::pos2(20.0, 32.0), Vec2::new(560.0, 16.0));
-            timeline::draw(ui, Rows { bar, names, show_names: true }, &mut l.sim, &l.sc, &l.starts, false, &pal);
+            timeline::draw(ui, Rows { bar, names, show_names: true, tools: &crate::egui_app::playback_card::tools::NO_TOOLS }, &mut l.sim, &l.sc, &l.starts, false, &pal);
         },
         Line { sim: Sim { t, playing: true, speed: 1.0 }, sc, starts },
     )
@@ -367,10 +370,8 @@ fn a_card_at_a_narrow_width_keeps_its_controls_apart() {
     while width >= 200.0 {
         let h = card_at(width);
         let card = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(width, 90.0));
-        let mut parts: Vec<egui::Rect> = [PREV_OP, PLAY, NEXT_OP, STOP]
-            .iter()
-            .map(|n| h.get_by_role_and_label(Role::Button, n).rect())
-            .collect();
+        let mut parts: Vec<egui::Rect> =
+            [PREV_OP, PLAY, NEXT_OP, STOP].iter().map(|n| h.get_by_role_and_label(Role::Button, n).rect()).collect();
         let speed = h.query_by_role_and_label(Role::ComboBox, SPEED_NAME).map(|n| n.rect());
         let bar = h.query_by_role_and_label(Role::Slider, SCRUB_NAME).map(|n| n.rect());
         let names = h.query_by_role_and_label(Role::Button, "Contour1").is_some();

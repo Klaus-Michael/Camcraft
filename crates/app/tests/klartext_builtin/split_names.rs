@@ -70,6 +70,12 @@ fn a_split_export_past_program_9999_is_refused_by_name() {
     assert!(why.contains("program 2 would be number 10000, past O9999 - state a lower program number"), "{why}");
     let map = posting::posted_program_names(&world).expect_err("the map refuses it too");
     assert_eq!(map, why);
+    assert_eq!(posting::verify_report(&world).problems, [why], "#8606: and so does verify");
+    // The last number is a number: two files fit under it.
+    let world = two_setups(false);
+    number(&world, Some(9998));
+    assert_eq!(posting::verify_report(&world).problems, Vec::<String>::new());
+    assert!(split(&world, "last").is_ok());
 }
 
 #[test]

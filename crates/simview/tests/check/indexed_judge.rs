@@ -29,6 +29,18 @@ fn run(name: &str, nc: &str, extra: &[&str]) -> (Option<i32>, String) {
     (o.status.code(), text(&o))
 }
 
+/// #7967: the entry check names a feed along the turned tool axis as not judged, and an
+/// indexed section with no such feed has nothing to name.
+#[test]
+fn check_entry_is_not_judged_at_an_index_only_where_the_tool_feeds_down() {
+    let (_, out) = run("judge-entry-feed.nc", &two_slot("G0 Z22.", "G1 Z18. F300."), &[]);
+    assert!(out.contains("NOT JUDGED  entry: lines 16-16: a plunge at an indexed A"), "{out}");
+    assert!(!out.contains("PASS        entry"), "{out}");
+    let (_, out) = run("judge-entry-rapid.nc", &two_slot("G0 Z25.", "G0 Z24."), &[]);
+    assert!(!out.contains("NOT JUDGED  entry"), "{out}");
+    assert!(out.contains("PASS        entry: each straight plunge into material (1)"), "{out}");
+}
+
 #[test]
 fn check_passes_a_clean_indexed_program_on_the_turned_stock() {
     // Line 15 stops 2 mm over the turned face, line 16 feeds 2 mm in, line 18 retracts

@@ -30,7 +30,7 @@ pub(super) fn of_runs(world: &World, setup: Option<&str>, items: &[GeoSel], runs
         let Some(features) = model::features_of(world, &entity) else {
             continue;
         };
-        let Some(c) = crate::model::resolve_chain(&features, cid) else {
+        let Some(c) = crate::pick::resolve_chain_of(world, &entity, &features, cid) else {
             continue;
         };
         if c.closed {

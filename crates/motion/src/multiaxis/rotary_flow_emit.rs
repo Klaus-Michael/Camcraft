@@ -21,7 +21,8 @@
 //! a centre is its STATION radial `u(th)`: the tool axis stays
 //! parallel to it, the centre `d` to its side. The cylinders keep
 //! their radial-component reading; the index chords on the centre's
-//! true circle, `hypot(cyl, d)` about the axis.
+//! true circle, `hypot(cyl, d)` about the axis. Over a flat face of
+//! the part (#7344) it is the flat-face law (`rotary_flow_flat`).
 //!
 //! Provenance: radial retract / angular index / radial infeed
 //! linking of 4-axis rotary milling from general machining practice
@@ -35,13 +36,15 @@ use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 use super::axis::Axis;
 use super::retip::tip_of;
-use super::rotary_flow_frame::{cyl_of, station, station_radial, turn_radius};
+use super::rotary_flow_frame::{cyl_of, law_posed, station, tool_axis, turn_radius};
 use super::rotary_flow_unwrap::{Basis, TAU};
-use super::tilt::{AxisControl, command_axis};
+use super::tilt::AxisControl;
 
 mod exit;
 mod finish;
+mod keep;
 mod lead;
+mod pose;
 
 pub(super) use lead::{LeadRead, Rise};
 
@@ -68,6 +71,10 @@ pub(super) struct Emitter<'a> {
     /// The planning kind its refusals name (#6461): Rotary Flow unless
     /// [`named`](Self::named) says otherwise.
     kind: &'static str,
+    keep: Option<&'a super::rotary_keepout::Keepout>,
+    /// #7342 (`pose`): a one-rotary machine's lean, and the next pass.
+    about: bool,
+    aim: pose::Aim,
 }
 
 impl<'a> Emitter<'a> {
@@ -93,6 +100,9 @@ impl<'a> Emitter<'a> {
             builder: None,
             held: None,
             kind: "Rotary Flow",
+            keep: None,
+            about: false,
+            aim: pose::Aim::default(),
         }
     }
 
@@ -109,7 +119,7 @@ impl<'a> Emitter<'a> {
     /// through the lean law (rotary.rs's own cut_pose, refused by
     /// name where no pose can be framed, never guessed).
     fn cut_pose(&self, w: Point3, t: Point3) -> Result<[f64; 3], GenError> {
-        let Some(n3) = station_radial(self.ax, self.basis, w) else {
+        let Some(n3) = tool_axis(self.ax, self.basis, w) else {
             return Err(GenError::invalid_at(
                 format!(
                     "{}: a cut station stands on the axis line - no radial to pose",
@@ -123,8 +133,7 @@ impl<'a> Emitter<'a> {
         if !(l.is_finite() && l > 1e-12) {
             return Ok(n3); // nowhere to lead: hold the radial
         }
-        let a =
-            command_axis(n, Point3::new(t.x / l, t.y / l, t.z / l), self.c).ok_or_else(|| {
+        let a = self.lean(n, Point3::new(t.x / l, t.y / l, t.z / l)).ok_or_else(|| {
                 GenError::invalid_at(
                     format!(
                         "{}: the lean law cannot frame a pose at this station - the axis \
@@ -137,16 +146,10 @@ impl<'a> Emitter<'a> {
         Ok([a.x, a.y, a.z])
     }
 
-    /// The same emitter, its refusals naming `kind` (#6461).
-    pub(super) fn named(mut self, kind: &'static str) -> Self {
-        self.kind = kind;
-        self
-    }
-
     /// A rapid's pose: the radial at its own ball center, held where
     /// none exists (`retip`'s law, said never silent).
     fn air_pose(&mut self, w: Point3) -> Option<[f64; 3]> {
-        let p = station_radial(self.ax, self.basis, w).or(self.held);
+        let p = tool_axis(self.ax, self.basis, w).or(self.held);
         if p.is_none() {
             tracing::warn!(
                 "multiaxis: a {} rapid at {w:?} stands on the axis; it holds the last pose",
@@ -168,7 +171,7 @@ impl<'a> Emitter<'a> {
     pub(super) fn open_above(&mut self, first: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, first);
         let top = station(self.ax, self.basis, th, v, self.clear);
-        let Some(rad) = station_radial(self.ax, self.basis, top) else {
+        let Some(rad) = tool_axis(self.ax, self.basis, top) else {
             return Err(GenError::invalid_at(
                 format!(
                     "{}: the opening station stands on the axis line - no radial to hold",
@@ -191,7 +194,8 @@ impl<'a> Emitter<'a> {
     fn plunge_from(&mut self, cyl: f64, into: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, into);
         let above = station(self.ax, self.basis, th, v, cyl);
-        let pose = self.cut_pose(into, into - above)?;
+        self.kept(above, into)?;
+        let pose = self.entry_pose(above, into)?; // #7342: turned in the air
         let tip = tip_of(into, Some(pose), self.r);
         let feed = self.plunge_feed;
         {
@@ -212,6 +216,7 @@ impl<'a> Emitter<'a> {
                 self.kind
             )));
         }
+        self.read_turn(centers)?;
         self.chords(centers)
     }
 
@@ -252,8 +257,11 @@ impl<'a> Emitter<'a> {
                 // on straight G0 / G1 moves only - it refuses the arc
                 // by name. The radial pose turns with every station
                 // about the axis, so the run's own stations go out as
-                // the walk's straight chords instead.
-                Some((center, ccw, plane)) if !self.turns_pose(to, to - prev)? => {
+                // the walk's straight chords instead; so do stations the
+                // flat law poses (#7344): they ride a flat, not a circle.
+                Some((center, ccw, plane))
+                    if !self.turns_pose(to, to - prev)? && !law_posed(self.ax, self.basis, prev, to) =>
+                {
                     self.arc_wind(prev, to, center, ccw, plane, feed)?
                 }
                 _ => self.chords(&centers[from..=step.to])?,
@@ -332,7 +340,8 @@ impl<'a> Emitter<'a> {
     pub(super) fn retract(&mut self, last: Point3, cyl: f64) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, last);
         let top = station(self.ax, self.basis, th, v, cyl);
-        let pose = self.cut_pose(top, top - last)?;
+        self.kept(last, top)?;
+        let pose = self.exit_pose(top, last)?; // #7342: the last cut pose, held
         let tip = tip_of(top, Some(pose), self.r);
         let feed = self.feed;
         {
@@ -378,6 +387,7 @@ impl<'a> Emitter<'a> {
                 station(self.ax, self.basis, ph, x, cyl)
             };
             if to != at {
+                self.kept(at, to)?;
                 let pose = self.air_pose(to);
                 let tip = tip_of(to, pose, self.r);
                 {

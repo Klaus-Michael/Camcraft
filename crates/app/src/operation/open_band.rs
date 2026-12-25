@@ -51,7 +51,7 @@ fn refuse(msg: String) -> GenError {
 /// (the text every kind has always given; a band needs two).
 pub(super) fn mid_edge(label: &str, params: &OpParams) -> GenError {
     refuse(format!(
-        "{label} is an open run - a {} cannot end mid-edge; select a closed chain - Ctrl+click the remaining edges, or Shift+click to take the whole loop",
+        "{label} is an open run - a {} cannot end mid-edge; select a closed chain - Ctrl+click the remaining edges, or double-click an edge to take the whole loop",
         params.kind().info().label
     ))
 }
@@ -83,7 +83,7 @@ fn walls(
     if !band_kind(params) || frame.is_some() {
         return Ok(None);
     }
-    let runs: Vec<Run> = gather_runs(world, setup, items, None).into_iter().filter(|r| !run_used(r, stitched)).collect();
+    let runs: Vec<Run> = gather_runs(world, setup, items, None, &Default::default()).into_iter().filter(|r| !run_used(r, stitched)).collect();
     if runs.is_empty() || (runs.len() == 1 && runs[0].pts.len() < 3) {
         return Ok(None);
     }
@@ -380,7 +380,7 @@ pub(super) fn lane(world: &World, op: &Operation) -> Result<Option<Region>, GenE
         return Ok(None);
     }
     let setup = op.setup.as_deref();
-    let (_, stitched) = stitch_open_runs(world, setup, items, None)?;
+    let (_, stitched) = stitch_open_runs(world, setup, items, None, &Default::default())?;
     let Some(w) = walls(world, setup, items, &op.params, None, &stitched)? else {
         return Ok(None);
     };

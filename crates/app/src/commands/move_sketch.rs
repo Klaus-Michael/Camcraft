@@ -22,6 +22,8 @@ pub struct MoveSketch {
     prev: Location,
     next: Location,
     warning: Option<String>,
+    /// #8412: the pattern folders that remember the turn.
+    folders: super::turn_places::Folders,
 }
 
 impl MoveSketch {
@@ -46,9 +48,13 @@ impl MoveSketch {
         let next = sketch::on_face(x, y, angle);
         let warning = sketch::off_stock_mm(world, sketch.setup.as_deref(), &sketch.data, next)
             .map(|mm| sketch::off_stock_warning_text(name, mm));
+        let prev = model::transform_of(world, &entity).unwrap_or_default();
+        let turn = crate::setup_align::compose(next, crate::setup_align::inverse(prev));
+        let setup = crate::setup::effective(world, sketch.setup.as_deref());
         Ok(MoveSketch {
             name: name.to_owned(),
-            prev: model::transform_of(world, &entity).unwrap_or_default(),
+            folders: super::turn_places::turned_folders(world, setup.as_deref(), turn),
+            prev,
             next,
             warning,
         })
@@ -69,10 +75,12 @@ impl MoveSketch {
 
 impl Command for MoveSketch {
     fn apply(&self, world: &World) {
+        super::turn_places::write_folders(world, &self.folders, true);
         self.write(world, self.next);
     }
 
     fn invert(&self, world: &World) {
         self.write(world, self.prev);
+        super::turn_places::write_folders(world, &self.folders, false);
     }
 }

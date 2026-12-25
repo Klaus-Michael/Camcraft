@@ -40,6 +40,9 @@ mod review_avoid;
 #[path = "open_chain_review_compat.rs"]
 mod review_compat;
 
+#[path = "open_chain_review_standown.rs"]
+mod review_standown;
+
 #[path = "open_chain_drawn_direction.rs"]
 mod drawn_direction;
 

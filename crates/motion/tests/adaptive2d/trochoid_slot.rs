@@ -16,15 +16,15 @@ use camcraft_motion::machining2d::{
 use camcraft_motion::quality::{measure, rest_area, stock_for, PathQuality, QualitySpec};
 use camcraft_motion::verify::{verify, Mode, ToolGeom, VerifyContext, Warning};
 
-const D: f64 = 10.0;
-const W: f64 = 16.0;
+pub(super) const D: f64 = 10.0;
+pub(super) const W: f64 = 16.0;
 const BOTTOM: f64 = -6.0;
 
-fn line() -> Vec<Point2> {
+pub(super) fn line() -> Vec<Point2> {
     vec![Point2::new(0.0, 0.0), Point2::new(40.0, 0.0)]
 }
 
-fn params() -> TrochoidParams {
+pub(super) fn params() -> TrochoidParams {
     TrochoidParams {
         tool_diameter: D,
         width: W,
@@ -47,7 +47,7 @@ fn params() -> TrochoidParams {
     }
 }
 
-fn channel(w: f64) -> Region {
+pub(super) fn channel(w: f64) -> Region {
     let Ok(r) = Region::sweep(&[line()], 0.5 * w) else { panic!("channel") };
     r
 }
@@ -91,7 +91,7 @@ fn verified(path: &Toolpath, w: f64) -> Vec<Warning> {
     verify(path, &cx)
 }
 
-fn plan(p: &TrochoidParams) -> camcraft_motion::machining2d::TrochoidPlan {
+pub(super) fn plan(p: &TrochoidParams) -> camcraft_motion::machining2d::TrochoidPlan {
     match plan_trochoidal_slot(&line(), p) {
         Ok(pl) => pl,
         Err(e) => panic!("trochoidal slot refused: {e}"),

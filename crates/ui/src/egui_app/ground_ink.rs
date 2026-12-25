@@ -217,6 +217,16 @@ pub fn dimmed(base: [f32; 3], dim: f32, ground: Color32) -> [f32; 3] {
     faded(base, LIGHT_DIM_KEEP, ground)
 }
 
+/// How much of its own colour a rapid of an unselected path keeps on a light
+/// ground: more than the other lines, or it ends at the grey of the part (#7557).
+const LIGHT_RAPID_KEEP: f32 = 0.7;
+
+/// The rapid ink `base` of an unselected path (`dim` below 1.0), #7557.
+#[must_use]
+pub(crate) fn other_rapid(base: [f32; 3], dim: f32, ground: Color32) -> [f32; 3] {
+    if light_ground(ground) { faded(base, LIGHT_RAPID_KEEP, ground) } else { dimmed(base, dim, ground) }
+}
+
 /// `base` faded toward `ground`, keeping `keep` of its own colour: the
 /// light ground's half of [`dimmed`], open to a caller that needs its own
 /// share (#871: the refusal ghost keeps more, so it still clears 3:1).

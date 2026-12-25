@@ -229,8 +229,8 @@ fn every_bottom_toolbar_button_explains_its_action_on_hover() {
         (Nav::Paths, "Toolpaths", "Show or hide all cached toolpaths."),
         (Nav::Axes, "World axes", "Show or hide the world origin axes."),
         (Nav::PickThrough, "Pick through", "Allow selection through the part."),
-        (Nav::Move, "Move part", "Show handles to move the selected part."),
-        (Nav::Rotate, "Rotate part", "Show rings to rotate the selected part."),
+        (Nav::Move, "Move target", "Show handles to move the selected part or model group."),
+        (Nav::Rotate, "Rotate target", "Show rings to rotate the selected part or model group."),
         (Nav::Projection, "Projection", "Switch between perspective and orthographic views."),
         (Nav::Orbit, "Orbit", "Mouse drag turns the camera around the model."),
         (Nav::Pan, "Pan", "Mouse drag moves the view sideways."),
@@ -291,6 +291,30 @@ fn expanded_bar_contains_controls_without_touching_buttons() {
         controls::draw(ui, &mut state, ctrl);
     });
     out.textures_delta.clear();
+}
+
+#[test]
+fn expanded_controls_remain_inside_a_narrow_viewport() {
+    let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(420.0, 420.0));
+    let panel = panel_rect(pane, true);
+    let controls = controls_rect(panel);
+    assert!(pane.contains(panel.min) && pane.contains(panel.max));
+    assert!(pane.contains(controls.min) && pane.contains(controls.max));
+    let mut state = State::new();
+    state.move_handles = true;
+    state.rotate_handles = true;
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        controls::draw(ui, &mut state, controls);
+    });
+    assert!(
+        output
+            .shapes
+            .iter()
+            .any(|shape| matches!(&shape.shape, egui::Shape::Text(_))),
+        "the axis and snap controls still paint in the narrow strip"
+    );
+    output.textures_delta.clear();
 }
 
 #[test]

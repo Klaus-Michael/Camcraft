@@ -49,21 +49,13 @@ fn a_stock_shape_that_matches_no_option_shows_none_chosen_and_is_kept() {
     assert_eq!(h.state().state.stock_ui.shape, 9, "a draw never writes the first option");
 }
 
-/// The Units line above the shape choice: the label sits on the middle of
-/// its segments (it sat about 4 px above it), and a pick queues `SetUnits`
-/// with the unit that was picked.
+/// #7696: the document's unit is not a stock setting. The Stock page has no
+/// Units line; the Post page keeps the one choice ("Program units").
 #[test]
-fn the_units_line_is_centred_and_its_pick_queues_the_unit() {
-    let mut h = stock_page();
-    let label = h
-        .get_by(|n| n.role() == Role::Label && (n.label().as_deref() == Some("Units") || n.value().as_deref() == Some("Units")))
-        .rect();
-    let seg = h.get_by_role_and_label(Role::Button, "Millimeters").rect();
-    assert!((label.center().y - seg.center().y).abs() <= 1.0, "label {label:?} against segment {seg:?}");
-    assert!(on(&h, "Millimeters") && !on(&h, "Inches"), "the document starts in millimeters");
-    h.pick_choice("Units", "Inches");
-    assert_eq!(h.state().state.units(), camcraft_app::units::Unit::Inches, "Inches writes inches");
-    assert!(on(&h, "Inches") && !on(&h, "Millimeters"));
-    h.pick_choice("Units", "Millimeters");
-    assert_eq!(h.state().state.units(), camcraft_app::units::Unit::Millimeters, "Millimeters writes millimeters");
+fn the_stock_page_has_no_units_line() {
+    let h = stock_page();
+    assert!(h.query_by_label("Units").is_none(), "no Units label on the Stock page");
+    assert!(h.query_by_role_and_label(Role::Button, "Inches").is_none(), "no unit segment on the Stock page");
+    assert!(h.query_by_role_and_label(Role::Button, "Millimeters").is_none());
+    assert!(h.query_by_role_and_label(Role::Button, "Box").is_some(), "the shape choice is still there");
 }

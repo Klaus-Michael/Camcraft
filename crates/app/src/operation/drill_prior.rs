@@ -43,6 +43,10 @@ impl ProgramAhead for PriorPlan {
     fn sure(&self) -> Result<Dexel, String> {
         self.simulate_sure()
     }
+
+    fn setup_sure(&self) -> Result<Dexel, String> {
+        self.simulate_setup_sure()
+    }
 }
 
 impl PriorCell {
@@ -71,6 +75,14 @@ impl PriorCell {
         self.0.sure()
     }
 
+    /// #7236: the grid the operations ahead in this setup SURELY cut over
+    /// the stock that entered the setup read uncut
+    /// ([`PriorPlan::simulate_setup_sure`]); `None` when nothing ahead has
+    /// cut, or no such grid can be read.
+    pub(super) fn setup_sure(&mut self) -> Option<&Dexel> {
+        self.0.setup_sure()
+    }
+
     /// #5641: `raw` lowered by the left-standing grid over `region`
     /// ([`StockAtStart::lowered_top`]).
     pub(super) fn lowered_top(&mut self, raw: f64, region: &Region) -> Option<f64> {
@@ -88,11 +100,57 @@ impl PriorCell {
         self.0.carry_top(top, raw, region, super::Z_TOL)
     }
 
+    /// Whether a cutting program ahead is staged (its cut may still be refused).
+    pub(super) fn has_ahead(&self) -> bool {
+        self.0.has_ahead()
+    }
+
+    /// #6555 (S2): the level read over `region` ([`StockAtStart::level_top`]).
+    pub(super) fn level_top(
+        &mut self,
+        top: Option<f64>,
+        raw: impl FnOnce() -> Option<f64>,
+        region: &Region,
+        doubt: Option<crate::stock_sim::Unproven>,
+    ) -> crate::stock_sim::LevelTop {
+        self.0.level_top(top, raw, region, super::Z_TOL, doubt)
+    }
+
     /// A cell whose two grids are already cut - a test reads which of
     /// them a caller takes (#5837, #6260).
     #[cfg(test)]
     pub(super) fn of_grids(centre: Option<Dexel>, sure: Option<Dexel>) -> Self {
         Self(StockAtStart::of_grids(centre, sure))
+    }
+}
+
+/// The program ahead verify's laws and the level read take (#96 review),
+/// and, when a cutting operation is ahead but none is staged, the reason
+/// the level read names (#6555 S2). `(upright, unposed)`: no 3+2 frame
+/// and a trusted carry; no 3+2 frame. A wire op stages nothing. An
+/// unreadable program is logged and read as the raw stock.
+pub(super) fn stage(
+    world: &super::World,
+    op_name: &str,
+    setup: Option<&str>,
+    tool_r: f64,
+    wire: bool,
+    (upright, unposed): (bool, bool),
+) -> (Option<PriorPlan>, Option<crate::stock_sim::Unproven>) {
+    use crate::stock_sim::Unproven;
+    if wire {
+        return (None, None);
+    }
+    let not_staged = if unposed { Unproven::CarriedDistrusted } else { Unproven::TiltedFrame };
+    match crate::rest::prior_plan(world, op_name, setup, tool_r) {
+        Ok(None) => (None, None),
+        Ok(Some(p)) if upright => (Some(p), None),
+        Ok(Some(_)) => (None, Some(not_staged)),
+        Err(e) if upright => {
+            tracing::warn!(op = %op_name, "the program ahead is unreadable for the rapid law, raw stock stands: {e}");
+            (None, Some(Unproven::StockUnreadable(e)))
+        }
+        Err(_) => (None, Some(not_staged)),
     }
 }
 

@@ -240,7 +240,7 @@ fn append_feature(
             }
         }
         FeatureSel::Chain(cid) => {
-            let Some(chain) = model::resolve_chain(&features, *cid) else {
+            let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &entity, &features, *cid) else {
                 return;
             };
             let local = feature::chain_points(&features, &chain);

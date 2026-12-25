@@ -10,6 +10,7 @@ use camcraft_motion::path_picks::{PathPick, PathPicks};
 fn p() -> FaceParams {
     FaceParams {
         tool_diameter: 6.0,
+        edge_over: [0.0; 2],
         stepover: 3.0,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -42,6 +43,6 @@ fn kernel_baseline_face() {
         pin("face", case, &face(reg, &fp).expect("a legal face"));
     }
     let one = |x: f64, y: f64| vec![PathPick::xy(Point2::new(x, y))];
-    let picks = PathPicks { start: one(25.0, 12.0), exit: one(25.0, -12.0) };
+    let picks = PathPicks { start: one(25.0, 12.0), exit: one(25.0, -12.0), tabs: Vec::new() };
     pin("face", "picked", &face_picked(&plate, &p(), 0.0, None, None, &picks).expect("a legal picked face"));
 }

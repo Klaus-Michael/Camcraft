@@ -69,8 +69,8 @@ pub(super) fn set_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
         (_, None) => current_stock_pos(env).unwrap_or(crate::schema::Location::default().pos),
     };
     let at = crate::schema::Location { pos, rot };
-    let cmd = SetStock::new(&env.world, shape.clone(), at).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetStock::new(env.session.world(), shape.clone(), at).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
     let (axis, angles) = stock_axis_of(rot);
     Ok(json!({ "stock": project::stock_to_json(&shape), "axis": axis.label(), "angles_deg": angles,
                "origin": [at.pos.x, at.pos.y, at.pos.z] }))
@@ -80,11 +80,11 @@ pub(super) fn set_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
 /// cylinder (a bottom-centre). A stock from a model sits on its model's
 /// placement point, which is no bottom-centre: `None`.
 fn current_stock_pos(env: &Env) -> Option<crate::geometry::Point3> {
-    let setup = crate::setup::active(&env.world);
-    let name = crate::setup::stock_entity_name(&env.world, setup.as_deref());
-    let entity = crate::model::find_by_name(&env.world, &name)?;
-    if matches!(crate::model::stock_def_of(&env.world, &entity)?, StockShape::FromModel { .. }) {
+    let setup = crate::setup::active(env.session.world());
+    let name = crate::setup::stock_entity_name(env.session.world(), setup.as_deref());
+    let entity = crate::model::find_by_name(env.session.world(), &name)?;
+    if matches!(crate::model::stock_def_of(env.session.world(), &entity)?, StockShape::FromModel { .. }) {
         return None;
     }
-    crate::model::transform_of(&env.world, &entity).map(|l| l.pos)
+    crate::model::transform_of(env.session.world(), &entity).map(|l| l.pos)
 }

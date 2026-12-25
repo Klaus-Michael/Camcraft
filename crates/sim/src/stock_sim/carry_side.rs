@@ -33,7 +33,7 @@
 //! - **Only the sixteen side-on quarter turns.** A rotation that is a
 //!   signed permutation of the axes and puts the old X or Y on the new
 //!   tool axis. A lattice turn (Z kept on +-Z) is `LatticeTurn`'s; every
-//!   other rotation is refused by name ([`CARRY_TURN_REFUSAL`]).
+//!   other rigid turn is `TiltTurn`'s (#5435).
 //! - **The axis that stays level is re-indexed.** The old horizontal
 //!   axis that stays horizontal keeps its cells: centre onto centre.
 //! - **The old heights become one level axis, in slabs of one cell.**
@@ -61,8 +61,10 @@
 
 use super::carried::CarriedStock;
 use super::carry_exact::READ_BUDGET;
+use super::carry_exact::Frame;
 use super::carry_history::RAY_SPENT;
 use super::carry::{unit, Body, LatticeTurn, CARRY_TURN_REFUSAL};
+use super::carry_tilt::{TiltTurn, FIELD_TILT_CARRY_REFUSAL};
 use super::dexel::Dexel;
 use super::kernel::{cells_across, MAX_CELLS_PER_AXIS};
 use crate::geometry::Point3;
@@ -137,11 +139,13 @@ impl SideTurn {
 }
 
 /// The turn a body is carried through between two setups: a lattice
-/// turn (re-indexed), or a side-on quarter turn (the module law).
+/// turn (re-indexed), a side-on quarter turn (the module law), or any
+/// other rigid turn (`carry_tilt`, #5435).
 #[derive(Clone, Copy, PartialEq)]
 pub enum CarryTurn {
     Lattice(LatticeTurn),
     Side(SideTurn),
+    Tilted(TiltTurn),
 }
 
 /// The inner turn's own text: a lattice turn prints as it did before
@@ -151,6 +155,7 @@ impl std::fmt::Debug for CarryTurn {
         match self {
             CarryTurn::Lattice(t) => t.fmt(f),
             CarryTurn::Side(t) => t.fmt(f),
+            CarryTurn::Tilted(t) => t.fmt(f),
         }
     }
 }
@@ -161,11 +166,14 @@ impl CarryTurn {
     ///
     /// # Errors
     /// As [`LatticeTurn::from_matrix`]; a turn off the quarter turns is
-    /// [`CARRY_TURN_REFUSAL`].
+    /// [`TiltTurn::from_matrix`]'s (#5435).
     pub fn from_matrix(r: [[f64; 3]; 3], t: [f64; 3]) -> Result<Self, String> {
         match LatticeTurn::from_matrix(r, t) {
             Ok(turn) => Ok(CarryTurn::Lattice(turn)),
-            Err(e) if e == CARRY_TURN_REFUSAL => SideTurn::from_matrix(r, t).map(CarryTurn::Side),
+            Err(e) if e == CARRY_TURN_REFUSAL => match SideTurn::from_matrix(r, t) {
+                Err(e) if e == CARRY_TURN_REFUSAL => TiltTurn::from_matrix(r, t).map(CarryTurn::Tilted),
+                side => side.map(CarryTurn::Side),
+            },
             Err(e) => Err(e),
         }
     }
@@ -176,12 +184,20 @@ impl CarryTurn {
         matches!(self, CarryTurn::Side(_))
     }
 
+    /// Is the body read again along a new tool axis (a side-on or a
+    /// tilted turn), rather than re-indexed?
+    #[must_use]
+    pub fn re_read(&self) -> bool {
+        matches!(self, CarryTurn::Side(_) | CarryTurn::Tilted(_))
+    }
+
     /// Map a point.
     #[must_use]
     pub fn apply(&self, p: Point3) -> Point3 {
         match self {
             CarryTurn::Lattice(t) => t.apply(p),
             CarryTurn::Side(t) => t.apply(p),
+            CarryTurn::Tilted(t) => t.apply(p),
         }
     }
 }
@@ -190,13 +206,20 @@ impl CarriedStock {
     /// The same stock seen through `turn`, on either kind of turn.
     ///
     /// # Errors
-    /// `Body::carry`'s and `Body::carry_side`'s; a side-on turn on the
-    /// field engine ([`FIELD_SIDE_CARRY_REFUSAL`]).
+    /// `Body::carry`'s, `Body::carry_side`'s and `Body::carry_tilted`'s; a
+    /// side-on or tilted turn on the field engine
+    /// ([`FIELD_SIDE_CARRY_REFUSAL`], [`FIELD_TILT_CARRY_REFUSAL`]).
     pub fn carry_through(self, turn: &CarryTurn) -> Result<CarriedStock, String> {
         match (turn, self) {
             (CarryTurn::Lattice(t), stock) => stock.carry(t),
-            (CarryTurn::Side(t), CarriedStock::Column(b)) => b.carry_side(t).map(CarriedStock::Column),
+            (CarryTurn::Side(t), CarriedStock::Column(b)) => {
+                b.carry_side(t).map(|o| CarriedStock::Column(o.remember(b.memory_through(Frame::side(t), true))))
+            }
             (CarryTurn::Side(_), CarriedStock::Field(_)) => Err(FIELD_SIDE_CARRY_REFUSAL.into()),
+            (CarryTurn::Tilted(t), CarriedStock::Column(b)) => {
+                b.carry_tilted(t).map(|o| CarriedStock::Column(o.remember(b.memory_through(Frame::tilted(t), true))))
+            }
+            (CarryTurn::Tilted(_), CarriedStock::Field(_)) => Err(FIELD_TILT_CARRY_REFUSAL.into()),
         }
     }
 }
@@ -313,3 +336,6 @@ impl Body {
 #[cfg(test)]
 #[path = "carry_side_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "carry_side_memory_tests.rs"]
+mod memory_tests;

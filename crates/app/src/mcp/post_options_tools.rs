@@ -36,8 +36,8 @@ pub(super) const TOOLS: &[Tool] = &[
 ];
 
 fn get_post_options(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let target = target_setup(&env.world, a)?;
-    Ok(view(&env.world, target.as_deref()))
+    let target = target_setup(env.session.world(), a)?;
+    Ok(view(env.session.world(), target.as_deref()))
 }
 
 fn opt_script_patch(
@@ -70,18 +70,18 @@ fn opt_script_patch(
 }
 
 fn set_post_options(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let target = target_setup(&env.world, a)?;
+    let target = target_setup(env.session.world(), a)?;
     let follow = opt_bool(a, "follow")?;
     if follow.is_some() && target.is_none() {
         return Err("\"follow\" requires \"setup\" (only a declared setup can follow or override the document)".into());
     }
     let base = match target.as_deref() {
-        Some(s) => setup_post_options::of(&env.world, Some(s)),
-        None => setup_post_options::document(&env.world),
+        Some(s) => setup_post_options::of(env.session.world(), Some(s)),
+        None => setup_post_options::document(env.session.world()),
     };
     let post = match target.as_deref() {
-        Some(s) => setup_mount::post_of(&env.world, Some(s)),
-        None => posting::document_post_of(&env.world),
+        Some(s) => setup_mount::post_of(env.session.world(), Some(s)),
+        None => posting::document_post_of(env.session.world()),
     };
     let (next, any_field) = apply_patch(base, a)?;
     let has_script_arg = a.contains_key("script_options");
@@ -98,7 +98,7 @@ fn set_post_options(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         }
         None => None,
     } {
-        let mut current = setup_post_options::script_for_post(&env.world, target.as_deref(), &post);
+        let mut current = setup_post_options::script_for_post(env.session.world(), target.as_deref(), &post);
         for (k, val) in patch {
             match val {
                 Some(v) => {
@@ -130,7 +130,7 @@ fn set_post_options(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         script_overrides,
         script_replace: None,
     };
-    let cmd = SetPostSettings::new(&env.world, edit).map_err(cmd_err)?;
+    let cmd = SetPostSettings::new(env.session.world(), edit).map_err(cmd_err)?;
     if cmd.is_empty() {
         return Err(if follow_doc {
             format!(
@@ -141,8 +141,8 @@ fn set_post_options(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
             "those post options are already set".into()
         });
     }
-    env.history.execute(&env.world, cmd);
-    Ok(view(&env.world, target.as_deref()))
+    env.session.execute(cmd);
+    Ok(view(env.session.world(), target.as_deref()))
 }
 
 fn target_setup(world: &World, a: &Map<String, Value>) -> Result<Option<String>, String> {

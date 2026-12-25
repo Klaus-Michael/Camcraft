@@ -371,7 +371,7 @@ fn read_guarded(
         match build_record(k, RecordSource::Step(item), s.name, s.brep, s.notes, vertex_limit) {
             Ok(mut solid) => {
                 // #6594: the gap of each edge, for an exact ride's budget.
-                solid.edge_gaps = crate::step_edge_gap::measured_edge_gaps(&solid.record, measured, stop);
+                solid.edge_gaps = crate::step_edge_gap::measured_edge_gaps(&solid.record, stop);
                 tracing::debug!(stage = "build", ms = t_solid.elapsed().as_millis() as u64, "solid #{item} '{}' built, faces={}", solid.name, solid.record.faces.len());
                 out.solids.push(solid)
             }

@@ -203,6 +203,15 @@ fn bin_of(s: f64, s0: f64, w: f64, n: usize) -> usize {
     if k.is_finite() && k > 0.0 { (k as usize).min(n - 1) } else { 0 }
 }
 
+/// The top of the interval where a ball of radius `r` on `o + t·u`
+/// (`u` unit) touches the ONE triangle `v`: [`facet_top`]'s face, edge
+/// and vertex law for a caller that drops the ball along a direction of
+/// its own (the side drop, #7566).
+pub(super) fn ball_top(v: [Point3; 3], o: Point3, u: Point3, r: f64) -> Option<f64> {
+    let centre = scale(add(add(v[0], v[1]), v[2]), 1.0 / 3.0);
+    facet_top(&Facet { v, n: unit((v[1] - v[0]).cross(v[2] - v[0])), centre, reach: 0.0 }, o, u, r)
+}
+
 /// The top of the interval where the ball on `o + t·u` touches facet
 /// `f`: the largest valid root among the face, edge and vertex
 /// patches of the facet grown by `r`. None when the line misses it.

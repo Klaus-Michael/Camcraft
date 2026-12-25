@@ -199,6 +199,26 @@ fn merged_production_checks_refuse_outside_and_self_crossing_paths() {
 }
 
 #[test]
+fn a_straight_feed_across_a_cut_away_notch_is_refused_though_both_ends_are_inside() {
+    // #3705: the area lacks a notch (a 'Do not touch' keep-out, say). The
+    // feed starts and ends in the area, but its run crosses the notch.
+    let Ok(center) = rect(-10.0, -10.0, 10.0, 10.0).difference(&rect(-2.0, -12.0, 2.0, 2.0)) else { panic!("notched area") };
+    let mut across = PathBuilder::new(Point3::new(-6.0, -6.0, -1.0));
+    across.push(MoveKind::Feed, Point3::new(6.0, -6.0, -2.0), Some(800.0));
+    let path = across.finish();
+    let Ok(Some(at)) = confined(&path, &center) else { panic!("the run across the notch must be found") };
+    assert!(at.x.abs() < 2.0 && (at.y + 6.0).abs() < 1e-9, "the point lies in the notch, on the feed: {at:?}");
+    assert!((at.z + 1.5).abs() < 1e-9, "the height is read along the feed: {at:?}");
+    let err = check_path(&path, &center).expect_err("a feed across the notch is refused");
+    assert!(err.to_string().contains("would leave the region"), "{err}");
+
+    // The same feed beside the notch stays in the area.
+    let mut beside = PathBuilder::new(Point3::new(-6.0, 6.0, -1.0));
+    beside.push(MoveKind::Feed, Point3::new(6.0, 6.0, -1.0), Some(800.0));
+    assert!(matches!(confined(&beside.finish(), &center), Ok(None)));
+}
+
+#[test]
 fn cleanup_front_respects_custom_engagement_limit() {
     let center = rect(-3.0, -3.0, 3.0, 3.0);
     let cleared = rect(-5.0, -5.0, 5.0, 5.0);

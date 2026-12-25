@@ -23,7 +23,11 @@ mod job;
 mod probe;
 #[path = "document_copy/probe_agie.rs"]
 mod probe_agie;
+#[path = "document_copy/probe_stop.rs"]
+mod probe_stop;
 #[path = "document_copy/session.rs"]
 mod session;
+#[path = "document_copy/stops.rs"]
+mod stops;
 #[path = "document_copy/threads.rs"]
 mod threads;

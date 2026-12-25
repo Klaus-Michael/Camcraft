@@ -50,3 +50,14 @@ fn a_cut_across_an_earlier_move_is_refused_by_name() {
     let why = refusal(&moves, 0).unwrap_or_default();
     assert!(why.contains("would cross themselves"), "{why}");
 }
+
+/// #6442: a refusal that names its field quotes as the same refusal
+/// without a field does.
+#[test]
+fn a_field_refusal_quotes_like_an_invalid_one() {
+    use super::GenError;
+    let msg = "the side is undecided";
+    let named = super::refusal_text(&GenError::invalid_field(msg, "Side"));
+    assert_eq!(named, super::refusal_text(&GenError::Invalid(msg.into())));
+    assert_eq!(named, msg);
+}

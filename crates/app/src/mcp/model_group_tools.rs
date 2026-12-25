@@ -58,8 +58,8 @@ pub(super) const TOOLS: &[Tool] = &[
     },
 ];
 
-fn find_group(env: &Env, name: &str) -> Result<String, String> {
-    model_group::groups(&env.world)
+pub(super) fn find_group(env: &Env, name: &str) -> Result<String, String> {
+    model_group::groups(env.session.world())
         .into_iter()
         .find(|(key, def)| key == name || def.label == name)
         .map(|(key, _)| key)
@@ -84,16 +84,16 @@ fn member_names(env: &Env, args: &Map<String, Value>) -> Result<Vec<String>, Str
 }
 
 fn group_view(env: &Env, key: &str) -> Result<Value, String> {
-    let entity = model::find_by_name(&env.world, key)
+    let entity = model::find_by_name(env.session.world(), key)
         .ok_or_else(|| format!("no model group named '{key}'"))?;
-    let def = model_group::definition_of(&env.world, &entity)
+    let def = model_group::definition_of(env.session.world(), &entity)
         .ok_or_else(|| format!("no model group named '{key}'"))?;
     Ok(json!({ "key": key, "name": def.label, "members": def.members }))
 }
 
 /// The stable top-level `get_job` rows, in stored group order.
 pub(super) fn groups_view(env: &Env) -> Vec<Value> {
-    model_group::groups(&env.world)
+    model_group::groups(env.session.world())
         .into_iter()
         .map(|(key, def)| json!({ "key": key, "name": def.label, "members": def.members }))
         .collect()
@@ -102,17 +102,17 @@ pub(super) fn groups_view(env: &Env) -> Vec<Value> {
 fn create_model_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let members = member_names(env, args)?;
     let label = opt_str(args, "label")?;
-    let command = CreateModelGroup::new(&env.world, label, &members).map_err(|e| e.to_string())?;
+    let command = CreateModelGroup::new(env.session.world(), label, &members).map_err(|e| e.to_string())?;
     let key = command.name().to_owned();
-    env.history.execute(&env.world, command);
+    env.session.execute(command);
     group_view(env, &key)
 }
 
 fn rename_model_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let key = find_group(env, req_str(args, "name")?)?;
-    let command = RenameModelGroup::new(&env.world, &key, req_str(args, "label")?)
+    let command = RenameModelGroup::new(env.session.world(), &key, req_str(args, "label")?)
         .map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, command);
+    env.session.execute(command);
     group_view(env, &key)
 }
 
@@ -123,16 +123,16 @@ fn set_model_group_members(env: &mut Env, args: &Map<String, Value>) -> Result<V
     }
     let members = member_names(env, args)?;
     let command =
-        SetModelGroupMembers::new(&env.world, &key, &members).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, command);
+        SetModelGroupMembers::new(env.session.world(), &key, &members).map_err(|e| e.to_string())?;
+    env.session.execute(command);
     group_view(env, &key)
 }
 
 fn delete_model_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let key = find_group(env, req_str(args, "name")?)?;
     let members = group_view(env, &key)?["members"].clone();
-    let command = DeleteModelGroup::new(&env.world, &key).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, command);
+    let command = DeleteModelGroup::new(env.session.world(), &key).map_err(|e| e.to_string())?;
+    env.session.execute(command);
     Ok(json!({ "deleted": key, "ungrouped": members }))
 }
 
@@ -140,7 +140,7 @@ fn move_model_to_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value
     let model_name = req_str(args, "model")?;
     super::pick::req_model(env, model_name)?;
     let key = find_group(env, req_str(args, "group")?)?;
-    let mut members = model_group::group_members(&env.world, &key)
+    let mut members = model_group::group_members(env.session.world(), &key)
         .ok_or_else(|| format!("no model group named '{key}'"))?;
     if members.iter().any(|member| member == model_name) {
         return Err(format!(
@@ -149,15 +149,15 @@ fn move_model_to_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value
     }
     members.push(model_name.to_owned());
     let command =
-        SetModelGroupMembers::new(&env.world, &key, &members).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, command);
+        SetModelGroupMembers::new(env.session.world(), &key, &members).map_err(|e| e.to_string())?;
+    env.session.execute(command);
     group_view(env, &key)
 }
 
 fn remove_model_from_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let model_name = req_str(args, "model")?;
     super::pick::req_model(env, model_name)?;
-    let (key, def) = model_group::group_of_model(&env.world, model_name)
+    let (key, def) = model_group::group_of_model(env.session.world(), model_name)
         .ok_or_else(|| format!("model '{model_name}' is not in a model group"))?;
     let members: Vec<String> = def
         .members
@@ -165,8 +165,8 @@ fn remove_model_from_group(env: &mut Env, args: &Map<String, Value>) -> Result<V
         .filter(|member| member != model_name)
         .collect();
     let command =
-        SetModelGroupMembers::new(&env.world, &key, &members).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, command);
+        SetModelGroupMembers::new(env.session.world(), &key, &members).map_err(|e| e.to_string())?;
+    env.session.execute(command);
     group_view(env, &key)
 }
 

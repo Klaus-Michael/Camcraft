@@ -20,7 +20,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use egui_wgpu::wgpu;
 use image::{ImageFormat, RgbaImage};
@@ -41,35 +41,21 @@ mod path_arrows;
 #[path = "gpu_render/shade_msaa.rs"]
 mod shade_msaa;
 
+/// The one graphics device of this binary.
+#[path = "gpu_render/device.rs"]
+mod device;
+use device::shared_device;
+
+// #8695 the dashed rapid line, #8694 what a selected part and stock draw.
+#[path = "gpu_render/dashed_rapid.rs"] mod dashed_rapid;
+#[path = "gpu_render/selection_ink.rs"] mod selection_ink;
+
 const SIDE: u32 = 256;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 // Concurrent fallback-device creation and teardown can crash in software
 // Vulkan drivers; keep the entire render/readback lifecycle on one test at
 // a time while leaving the rest of the test suite parallel.
 static GPU_TEST_LOCK: Mutex<()> = Mutex::new(());
-
-/// Software adapter first, else the hardware one (#615); no adapter at
-/// all prints a loud SKIP, and `CAMCRAFT_REQUIRE_GPU=1` fails instead.
-fn device_and_queue() -> Option<(wgpu::Device, wgpu::Queue)> {
-    match camcraft_ui::headless_gpu::device_for_test("gpu_render") {
-        Ok(gpu) => gpu.map(|g| (g.device, g.queue)),
-        Err(err) => panic!("{err}"),
-    }
-}
-
-/// This binary renders every frame on one fallback device. Device
-/// creation and teardown are the cross-process crash point (sibling GPU
-/// test binaries and egui_kittest's harness devices build their own in
-/// parallel processes), so a per-frame device made this binary the
-/// suite's loudest racer. One `OnceLock` creation per run, held until
-/// process exit - the OS closes it, no in-process device drop races a
-/// sibling's creation. Callers hold `GPU_TEST_LOCK` across use.
-fn shared_device() -> Option<(Arc<wgpu::Device>, Arc<wgpu::Queue>)> {
-    static SHARED: OnceLock<Option<(Arc<wgpu::Device>, Arc<wgpu::Queue>)>> = OnceLock::new();
-    SHARED
-        .get_or_init(|| device_and_queue().map(|(d, q)| (Arc::new(d), Arc::new(q))))
-        .clone()
-}
 
 /// Triangle soup of a stock shape, world-identity placed.
 fn soup_of(shape: &StockShape) -> Vec<[f32; 3]> {

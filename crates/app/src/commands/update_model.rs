@@ -49,8 +49,8 @@ fn stock_copies(world: &World, name: &str) -> Vec<Entity> {
 }
 
 pub struct UpdateModel {
-    pub name: String,
-    pub mesh: Mesh,
+    name: String,
+    mesh: Mesh,
     /// The component as it stood: `None` means the entity had no geometry
     /// at all (a spawned-empty model), and undo must not leave an empty
     /// `Facets` behind where there was no component.
@@ -105,7 +105,34 @@ pub struct UpdateModel {
     /// `with_source_faces` and traded in this same undo step.
     follow: super::update_model_follow::Follow,
     /// #6374: the modeled threads of each mesh, traded with the facets (`with_threads`).
-    pub(crate) threads: crate::modeled_threads::Swap,
+    threads: crate::modeled_threads::Swap,
+}
+
+impl UpdateModel {
+    /// State the modeled threads of the new mesh (#6374,
+    /// `ImportModel::threads`); unstated, the update drops the model's
+    /// record, so a mesh from another file never keeps the finds of old
+    /// facets. An update that keeps the fidelity (a repair) keeps the record.
+    #[must_use]
+    pub fn with_threads(
+        mut self,
+        threads: Option<Arc<crate::modeled_threads::ThreadRecord>>,
+    ) -> Self {
+        self.threads = self.threads.with(threads);
+        self
+    }
+
+    /// State the finds and the callouts of a mesh that `thread_callouts`
+    /// built (#6374). They replace the record that a repair keeps.
+    #[must_use]
+    pub(crate) fn with_callouts(
+        mut self,
+        record: Arc<crate::modeled_threads::ThreadRecord>,
+        replaced: Option<Arc<crate::thread_callouts::Replaced>>,
+    ) -> Self {
+        self.threads = self.threads.with_callouts(record, replaced);
+        self
+    }
 }
 
 impl UpdateModel {
@@ -288,7 +315,7 @@ impl UpdateModel {
     /// not (#3915).
     #[must_use]
     pub fn summary(&self) -> String {
-        let moved = self.changes().describe();
+        let moved = format!("{}{}", self.changes().describe(), self.threads.dropped_note());
         match self.follow.report().describe() {
             Some(follow) => format!("{moved}; {follow}"),
             None => moved,
@@ -312,7 +339,7 @@ impl Command for UpdateModel {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
-        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
+        crate::brep_faces::set_read(world, &entity, self.brep_faces.as_ref());
         self.threads.apply(world, &entity);
         // Propagation (M3.1 B): the derived stock's copy is local-frame
         // facets - the very mesh above (SetStock's copy law) - and the

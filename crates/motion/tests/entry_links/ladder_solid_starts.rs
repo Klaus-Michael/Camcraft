@@ -253,6 +253,7 @@ fn contour_params(side: Side, entry: Entry3D, tabs: u32) -> ContourParams {
         links,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

@@ -3,11 +3,20 @@
 //! Provenance: our own domain model, following the same command pattern
 //! as the import/stock siblings.
 
+use camcraft_tools::tool_name::{Named, refusal_of};
 use flecs_ecs::prelude::World;
 
 use crate::commands::CommandError;
 use crate::model;
 use crate::operation::{self, OpParams, SrcRef};
+
+/// The name door (#8065): an operation has a name, with no control character.
+pub(super) fn name_gate(name: &str) -> Result<(), CommandError> {
+    if name.is_empty() {
+        return Err(CommandError::Invalid("operation name must not be empty".into()));
+    }
+    refusal_of(Named::Operation, name).map_or(Ok(()), |why| Err(CommandError::Invalid(why)))
+}
 
 /// The source door: the source names something an operation can stand
 /// on, and (#1862) the profile law has nothing against this kind on it.
@@ -52,13 +61,18 @@ pub(super) fn chamfer_pick_source_gate(world: &World, src: &SrcRef, params: &OpP
 
 fn src_exists(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<(), CommandError> {
     match src {
+        SrcRef::Stock if crate::setup_stock::uses_carried_stock(world, setup) => {
+            if crate::setup_stock::carried_origin_has_stock(world, setup) {
+                Ok(())
+            } else {
+                Err(CommandError::Invalid("no stock: set up stock first".into()))
+            }
+        }
         SrcRef::Stock => {
             let name = crate::setup::stock_entity_name(world, setup);
             match model::find_by_name(world, &name) {
                 Some(e) if model::is_stock(world, &e) => Ok(()),
-                Some(_) => {
-                    Err(CommandError::Invalid(format!("'{name}' exists but is not stock")))
-                }
+                Some(_) => Err(CommandError::Invalid(format!("'{name}' exists but is not stock"))),
                 None => Err(CommandError::Invalid("no stock: set up stock first".into())),
             }
         }
@@ -298,6 +312,12 @@ pub(super) fn tool_gate(world: &World, params: &OpParams, tool: &str) -> Result<
     operation::waterjet_op::sheet_leads_gate(world, params, tool).map_err(CommandError::Invalid)?;
     // #6144: a probed rectangle against the mounted probe's ball.
     operation::probe_op::rect_gate(world, params, tool).map_err(CommandError::Invalid)?;
+    rest_and_wall_gate(world, params, tool)
+}
+
+/// The rest door and #7434's wall stock door, as an edit and the tool gate ask them.
+pub(super) fn rest_and_wall_gate(world: &World, params: &OpParams, tool: &str) -> Result<(), CommandError> {
+    super::field_refusal::wall_stock_gate(world, params, tool)?;
     rest_gate(world, params, tool)
 }
 
@@ -381,8 +401,13 @@ pub(super) fn infeed_plan_gate(world: &World, params: &OpParams, tool: &str) -> 
     };
     let angle = model::find_by_name(world, tool)
         .and_then(|e| model::tool_of(world, &e))
-        .filter(|t| t.kind == crate::tools::ToolKind::Thread)
-        .map_or(180.0, |t| t.tip_angle);
+        .map_or(180.0, |t| match t.kind {
+            crate::tools::ToolKind::Thread => t.tip_angle,
+            // #5566: a grooving blade has vertical flanks (0 deg half-angle),
+            // so flank/alternating infeed would gouge the groove wall.
+            crate::tools::ToolKind::Groove => 0.0,
+            _ => 180.0,
+        });
     match infeed_plan.refusal(*depth, *infeed, angle) {
         Some(why) => Err(CommandError::Invalid(format!("threading: {why}"))),
         None => Ok(()),

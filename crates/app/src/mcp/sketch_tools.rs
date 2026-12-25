@@ -105,15 +105,15 @@ fn move_dxf_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     let name = req_str(a, "name")?;
     let [x, y] = super::setup_tools::opt_nums::<2>(a, "position")?.ok_or("\"position\" is required")?;
     let angle = match a.get("angle") {
-        None | Some(Value::Null) => model::find_by_name(&env.world, name)
-            .and_then(|e| model::transform_of(&env.world, &e))
+        None | Some(Value::Null) => model::find_by_name(env.session.world(), name)
+            .and_then(|e| model::transform_of(env.session.world(), &e))
             .and_then(sketch::face_placement)
             .map_or(0.0, |(_, _, angle)| angle),
         Some(v) => v.as_f64().ok_or_else(|| format!("\"angle\" must be a number in degrees, got {v}"))?,
     };
-    let cmd = MoveSketch::new(&env.world, name, x, y, angle).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    dxf::profile_view(&env.world, name).ok_or_else(|| format!("'{name}' is not a DXF profile"))
+    let cmd = MoveSketch::new(env.session.world(), name, x, y, angle).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    dxf::profile_view(env.session.world(), name).ok_or_else(|| format!("'{name}' is not a DXF profile"))
 }
 
 fn s_move_dxf_profile() -> Value {
@@ -140,11 +140,11 @@ fn move_profile_chains(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         Some(Value::Array(items)) => items.iter().map(chain).collect::<Result<Vec<_>, _>>()?,
         Some(other) => return Err(format!("\"chains\" must be a list of sketch_chain ids, got {other}")),
     };
-    let cmd = MoveChainsToLayer::new(&env.world, name, &chains, layer).map_err(cmd_err)?;
+    let cmd = MoveChainsToLayer::new(env.session.world(), name, &chains, layer).map_err(cmd_err)?;
     let id = |id| super::pick::feature_id(&FeatureSel::SketchChain(id));
     let moved: Vec<Value> = cmd.moved().iter().map(|(from, to)| json!({ "from": id(*from), "to": id(*to) })).collect();
-    env.history.execute(&env.world, cmd);
-    let mut out = dxf::profile_view(&env.world, name).ok_or_else(|| format!("'{name}' is not a DXF profile"))?;
+    env.session.execute(cmd);
+    let mut out = dxf::profile_view(env.session.world(), name).ok_or_else(|| format!("'{name}' is not a DXF profile"))?;
     out["moved"] = json!(moved);
     Ok(out)
 }
@@ -163,10 +163,10 @@ fn s_move_profile_chains() -> Value {
 
 fn split_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let cmd = SplitSketch::new(&env.world, name).map_err(cmd_err)?;
+    let cmd = SplitSketch::new(env.session.world(), name).map_err(cmd_err)?;
     let names: Vec<String> = cmd.parts().map(str::to_owned).collect();
-    env.history.execute(&env.world, cmd);
-    let parts: Vec<Value> = names.iter().filter_map(|part| dxf::profile_view(&env.world, part)).collect();
+    env.session.execute(cmd);
+    let parts: Vec<Value> = names.iter().filter_map(|part| dxf::profile_view(env.session.world(), part)).collect();
     if parts.len() != names.len() {
         return Err(format!("the parts of '{name}' did not land"));
     }
@@ -180,13 +180,13 @@ fn s_split_profile() -> Value {
 /// The `get_job` rows: every placed profile, and for each setup what
 /// stands for its model ("solid", "virtual" with its profiles, or none).
 pub(super) fn profiles_view(env: &Env) -> Vec<Value> {
-    sketch::sketches(&env.world).iter().filter_map(|(name, _)| dxf::profile_view(&env.world, name)).collect()
+    sketch::sketches(env.session.world()).iter().filter_map(|(name, _)| dxf::profile_view(env.session.world(), name)).collect()
 }
 
 /// What stands for a setup's model: a part (`"solid"`), the virtual
 /// model reference of its placed profiles (`"virtual"`), or nothing.
 pub(super) fn model_reference(env: &Env, setup: Option<&str>) -> Value {
-    let w = &env.world;
+    let w = env.session.world();
     match crate::sketch_model::of(w, setup) {
         Some(v) => json!({ "kind": "virtual", "profiles": v.profiles, "solid": false }),
         None if crate::sketch_model::has_part(w) => json!({ "kind": "solid", "solid": true }),

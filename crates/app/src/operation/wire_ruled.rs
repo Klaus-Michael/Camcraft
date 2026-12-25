@@ -102,7 +102,7 @@ fn profile(world: &World, setup: Option<&str>, side: WireSide, g: &GeoSel) -> Re
             (ring.verts.iter().filter_map(|&vi| features.verts.get(vi as usize)).map(place).collect(), true)
         }
         FeatureSel::Chain(cid) => {
-            let c = crate::model::resolve_chain(&features, cid).ok_or_else(gone)?;
+            let c = crate::pick::resolve_chain_of(world, &entity, &features, cid).ok_or_else(gone)?;
             (feature::chain_points(&features, &c).iter().map(place).collect(), c.closed)
         }
         _ => {
@@ -140,7 +140,7 @@ fn plane_ring(world: &World, setup: Option<&str>, items: &[GeoSel], here: Vec<(u
     }
     let subset: Vec<GeoSel> = here.iter().filter_map(|(i, _)| items.get(*i).cloned()).collect();
     let n = subset.len();
-    let (rings, consumed) = super::stitch_open_runs(world, setup, &subset, None)?;
+    let (rings, consumed) = super::stitch_open_runs(world, setup, &subset, None, &Default::default())?;
     match rings.as_slice() {
         [(_, ring, _)] if consumed.len() == n => Ok(Picked {
             z,

@@ -3,7 +3,8 @@
 
 use std::f64::consts::TAU;
 
-use camcraft_geometry::dxf::{Primitive, Unit, parse};
+use camcraft_geometry::dxf::parse;
+use camcraft_geometry::drawing::{Entity2D as Primitive, Unit};
 use camcraft_tools::spun::SpunPoint;
 use camcraft_tools::tool_profile_dxf::{dxf_to_spun, dxf_to_spun_with_unit};
 

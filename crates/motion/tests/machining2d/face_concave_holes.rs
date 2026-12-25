@@ -14,6 +14,7 @@ fn polygon(points: &[(f64, f64)]) -> Loop {
 fn params() -> FaceParams {
     FaceParams {
         tool_diameter: 3.0,
+        edge_over: [0.0; 2],
         stepover: 1.5,
         clearance_z: 5.0,
         cut_z: -2.0,

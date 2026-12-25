@@ -18,11 +18,22 @@ fn apply_model_draft(state: &mut State) {
 /// `turn_wcs` law (the turn premultiplies the draft's rotation), on
 /// the page that owns a full placement editor.
 fn turn_model(state: &mut State, axis: usize, sign: f64) {
-    let q = quat_from_euler(
-        state.model_ui.roll_deg.to_radians(),
-        state.model_ui.pitch_deg.to_radians(),
-        state.model_ui.yaw_deg.to_radians(),
-    );
+    // #6884: the draft's angles go through the app's finite-angle law. The
+    // builder alone substitutes identity for a non-finite angle, so a NaN
+    // draft would be silently replaced by a clean quarter-turn - a draft
+    // and a queued `MoveModel` the user never asked for. Refused, the
+    // draft keeps its values and nothing is queued.
+    let q = match from_euler_degrees([
+        state.model_ui.roll_deg,
+        state.model_ui.pitch_deg,
+        state.model_ui.yaw_deg,
+    ]) {
+        Ok(q) => q,
+        Err(err) => {
+            state.refuse(ErrorScope::Setup, format!("part not moved: {err}"));
+            return;
+        }
+    };
     let turn = quat_from_axis_angle(axis, sign * 90.0f64.to_radians());
     let (r, p, y) = quat_to_euler(quat_mul(turn, q));
     state.model_ui.roll_deg = r.to_degrees();
@@ -178,3 +189,7 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     }
     ui.label("Selected now: Del removes it (undo restores).");
 }
+
+#[cfg(test)]
+#[path = "pages_model_tests.rs"]
+mod tests;

@@ -15,6 +15,34 @@ use camcraft_app::units::Unit;
 
 use super::{ToolCategory, ToolSource};
 
+/// What a row's holder is (#7024).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HolderKind {
+    /// A reference to a holder of the library.
+    Linked,
+    /// A drawn profile.
+    Drawn,
+    /// The body of the tool's component stack.
+    Assembly,
+    /// Any other body (an imported mesh).
+    Body,
+}
+
+/// The holder of a document row (#7024).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowHolder {
+    pub kind: HolderKind,
+    /// The library entry's name, or what the holder is in words.
+    pub name: String,
+    /// The gauge length plus the stick-out (mm); only a library reference
+    /// states one, and it is never read off an outline.
+    pub gauge: Option<f64>,
+    /// The body stands in the turning tool frame.
+    pub lathe: bool,
+    /// #828: the machine's default holder, not one that the user picked.
+    pub assumed: bool,
+}
+
 /// One row of the tool list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolRow {
@@ -22,9 +50,8 @@ pub struct ToolRow {
     pub tool: Tool,
     /// The tool number (a document row only).
     pub number: Option<u32>,
-    /// The library holder and the gauge length in it (a document row only).
-    pub holder: Option<String>,
-    pub gauge: Option<f64>,
+    /// The holder on the tool (a document row only); `None` without one.
+    pub holder: Option<RowHolder>,
     /// The document has a tool of this name.
     pub in_document: bool,
     /// The row's text for the search, lowered.

@@ -3,6 +3,9 @@
 //! Provenance: this suite's original ASCII DXF fixture and undoable app commands.
 
 use super::*;
+// #8412: a turn of the part leaves the start point on its profile.
+#[path = "profile_stays.rs"]
+mod profile_stays;
 use camcraft_app::commands::SetWcsOrigin;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, quat_from_euler};

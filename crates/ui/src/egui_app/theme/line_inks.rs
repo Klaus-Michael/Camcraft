@@ -71,7 +71,9 @@ impl LineInks {
         hover: [1.0, 0.85, 0.40],
         row_hover: [1.00, 0.25, 0.75],
         edge_dark: [0.06, 0.07, 0.09],
-        edge_wire: [0.62, 0.66, 0.72],
+        // #7557: lifted from (0.62, 0.66, 0.72) so the selected wire (SolidCraft's
+        // `sel_face`) stays 20 apart from it under every eye.
+        edge_wire: [0.72, 0.76, 0.82],
     };
 
     /// The inks on a light viewport (#698): the overlays and the wire flip

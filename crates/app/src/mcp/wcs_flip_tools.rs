@@ -40,7 +40,7 @@ pub(super) fn flip_view(flip: [bool; 3]) -> Value {
 fn set_wcs_flip(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let named = opt_str(a, "setup")?;
     if let Some(s) = named
-        && !setup::exists(&env.world, s)
+        && !setup::exists(env.session.world(), s)
     {
         return Err(format!("no setup named '{s}'"));
     }
@@ -50,13 +50,13 @@ fn set_wcs_flip(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     }
     let target = match named {
         Some(s) => Some(s.to_owned()),
-        None => setup::active(&env.world),
+        None => setup::active(env.session.world()),
     };
-    let now = setup_wcs_flip::of_setup(&env.world, target.as_deref());
+    let now = setup_wcs_flip::of_setup(env.session.world(), target.as_deref());
     let next = [0, 1, 2].map(|i| given[i].unwrap_or(now[i]));
-    let cmd = SetWcsFlip::for_setup(&env.world, target.as_deref(), next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let w = &env.world;
+    let cmd = SetWcsFlip::for_setup(env.session.world(), target.as_deref(), next).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let w = env.session.world();
     let flip = setup_wcs_flip::of_setup(w, target.as_deref());
     Ok(json!({
         "setup": target,

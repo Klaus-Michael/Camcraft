@@ -118,7 +118,7 @@ fn read(chunk: &[Record]) -> Result<Stated, PostError> {
                 "EdmCondition" | "SinkerCondition" => st.foreign = Some("an EDM section"),
                 _ => {}
             },
-            Record::Plasma(_) | Record::Torch(_) | Record::Signal(_) | Record::Mark => st.foreign = Some("a plasma section"),
+            Record::Plasma(_) | Record::Torch(_) | Record::Signal(_) | Record::Mark | Record::TorchDwell(_) => st.foreign = Some("a plasma section"),
             Record::Waterjet(_) | Record::Jet(_) => st.foreign = Some("a waterjet section"),
             Record::Move(_) => st.motion = true,
             Record::Cycle(_) => {

@@ -75,7 +75,7 @@ fn flat_bottom_drill_180_simulates_flat_blind_floor_verifies_and_posts_without_t
         plunge_feed: 100.0,
         holes: vec![hole],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "FB_BLIND", FLAT_DRILL, SrcRef::Entity("plate".into()), params).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "FB_BLIND").expect("generate"));
@@ -132,7 +132,7 @@ fn flat_bottom_drill_180_through_full_diameter_adds_zero_tip_allowance() {
         plunge_feed: 100.0,
         holes: vec![hole],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "FB_THRU", FLAT_DRILL, SrcRef::Entity("plate".into()), params).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "FB_THRU").expect("generate"));
@@ -164,7 +164,7 @@ fn flat_bottom_drill_180_credits_flat_floor_in_drills_ahead() {
             plunge_feed: 100.0,
             holes: vec![hole],
             cross: Vec::new(),
-            picks: Default::default(),
+            picks: Default::default(), deep_peck: None,
         };
         h.execute(&world, CreateOperation::new(&world, "FB_PILOT", FLAT_DRILL, SrcRef::Entity("plate".into()), drill_params.clone()).expect("pilot"));
         h.execute(&world, GenerateOperation::new(&world, "FB_PILOT").expect("generate pilot"));
@@ -191,7 +191,7 @@ fn flat_bottom_drill_180_credits_flat_floor_in_drills_ahead() {
         plunge_feed: 100.0,
         holes: vec![hole],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "TWIST_PILOT", FLAT_DRILL, SrcRef::Entity("plate".into()), drill_params.clone()).expect("pilot"));
     h.execute(&world, GenerateOperation::new(&world, "TWIST_PILOT").expect("generate pilot"));

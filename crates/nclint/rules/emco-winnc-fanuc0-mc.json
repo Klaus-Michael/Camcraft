@@ -1,0 +1,230 @@
+{
+  "control": "emco-winnc-fanuc0-mc",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01) must not share a block (verified ncfacts claims, emco-winnc-fanuc0-mc p.44).",
+      "groups": [
+        [
+          "G00",
+          "G01"
+        ]
+      ],
+      "id": "EMCO-WINNC-FANUC0-MC-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 44
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the motion code you mean in this block.",
+          "trade_off": "A second move in the other mode needs its own block."
+        }
+      ],
+      "why": "G00 and G01 are both motion modes of group 01; one block can hold only one of them. The control alarms or keeps only one, so the move may run at rapid instead of feed or the reverse."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "G41/G42 needs the word H (verified ncfacts claim, emco-winnc-fanuc0-mc p.35).",
+      "id": "EMCO-WINNC-FANUC0-MC-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 35
+      },
+      "suggest": [
+        {
+          "fix": "Add H with the offset number of the cutter in use.",
+          "sure": false,
+          "trade_off": "The offset must hold the real radius of the cutter."
+        }
+      ],
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "On this control cutter radius compensation G41/G42 takes its offset number from an H word. Without H the control has no radius to compensate with, and the wall is cut in the wrong place or the control alarms."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc0-mc p.35): G41 conflicts_with: G42; G42 conflicts_with: G41.",
+      "groups": [
+        [
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "EMCO-WINNC-FANUC0-MC-03",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 35
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the side you mean: G41 is left of the contour and G42 is right of it, seen in the feed direction.",
+          "trade_off": "The other side cuts the wall on the other side of the path."
+        }
+      ],
+      "why": "G41 (compensation left) and G42 (compensation right) exclude each other. With both in one block the side of the compensation is not defined."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc0-mc p.35): G41 same_block: requires G00 or G01 for activation; G42 same_block: requires G00 or G01 for activation.",
+      "id": "EMCO-WINNC-FANUC0-MC-04",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 35
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Make the block with G41 or G42 a G00 or G01 move.",
+          "trade_off": "The lead-in must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Cutter compensation is switched on with a straight move (G00 or G01). Switching it on in an arc mode is not allowed and the control alarms."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc0-mc p.69): cutter-comp conflicts_with: plane change (G17, G18, G19) while active; G17 is_a: XY plane selection; G18 is_a: ZX plane selection; G19 is_a: YZ plane selection.",
+      "id": "EMCO-WINNC-FANUC0-MC-05",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 69
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40, change the plane, then switch compensation on again.",
+          "trade_off": "Two more blocks and a new lead-in move."
+        }
+      ],
+      "why": "The working plane must not change while cutter compensation is on; the compensation is computed in the plane that was active when it started."
+    },
+    {
+      "any_of": [
+        "X",
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc0-mc p.30): G04 requires_word: X or P.",
+      "id": "EMCO-WINNC-FANUC0-MC-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 30
+      },
+      "suggest": [
+        {
+          "fix": "Add the dwell time as X (seconds, for example X1.) or P.",
+          "trade_off": "A longer dwell costs cycle time."
+        }
+      ],
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 needs its time, given with X (seconds) or P. Without one the dwell has no length and the control alarms."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M98 needs the word P (verified ncfacts claim, emco-winnc-fanuc0-mc p.52).",
+      "id": "EMCO-WINNC-FANUC0-MC-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which subprogram is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 52
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "A subprogram call M98 needs P with the number of the subprogram. Without P the control does not know which program to run."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc0-mc p.25): N limit: 1 to 9999.",
+      "id": "EMCO-WINNC-FANUC0-MC-08",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 25
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 1 to 9999, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers from 1 to 9999. A larger or broken number is not accepted.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc0-mc p.25): O limit: 1 to 9499.",
+      "id": "EMCO-WINNC-FANUC0-MC-09",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9499,
+      "min": 1,
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 25
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole program number from 1 to 9499.",
+          "trade_off": "Must not clash with a program that is already on the control."
+        }
+      ],
+      "why": "Program numbers on this control are whole numbers from 1 to 9499. Another number cannot be stored.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc0-mc p.48): G87 conflicts_with: G99.",
+      "groups": [
+        [
+          "G87",
+          "G99"
+        ]
+      ],
+      "id": "EMCO-WINNC-FANUC0-MC-10",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO-WinNC-EN1801",
+        "page": 48
+      },
+      "suggest": [
+        {
+          "fix": "Use G98 (return to the start level) with G87.",
+          "trade_off": "The return move is longer."
+        }
+      ],
+      "why": "On this control the back boring cycle G87 cannot be combined with G99 (return to the R level). In back boring the R level is below the part, so a return there is not a safe retract."
+    }
+  ],
+  "title": "EMCO WinNC GE Fanuc Series 0-MC (generated from ncfacts)"
+}

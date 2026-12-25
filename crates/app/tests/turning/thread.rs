@@ -172,6 +172,7 @@ fn thread_params() -> OpParams {
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: camcraft_app::cl::ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     }
 }
@@ -221,18 +222,18 @@ fn a_threaded_op_runs_clean_in_the_document() {
 
 #[test]
 fn a_threading_kind_refuses_the_wrong_tool_by_name() {
-    // The family door admits the KIND; the tool door is the
-    // generator's, and the wave's profile IS the tool - so a
-    // grooving blade (no flanks at all) names the op's tool and
-    // what that tool is.
+    // The family door admits the KIND; the tool door is the generator's,
+    // and a plain turning insert cannot run a thread pattern (#5566 opened
+    // Threading to grooving blades for oil grooves, not to turning inserts)
+    // - so the refusal names the op's tool and what that tool is.
     let (world, mut history) = thread_world();
-    common::create_past_the_tool_law(&world, &mut history, "TT1", "GT-0300", SrcRef::Entity("bar".into()), thread_params());
+    common::create_past_the_tool_law(&world, &mut history, "TT1", "TN-1600-0R8", SrcRef::Entity("bar".into()), thread_params());
     let Err(err) = common::generate_past_the_tool_law(&world, "TT1") else {
-        panic!("a rectangular kerf cannot cut a V");
+        panic!("a turning insert cannot cut a thread");
     };
     let msg = err.to_string();
     assert!(
-        msg.contains("needs a threading insert") && msg.contains("GT-0300") && msg.contains("grooving blade"),
+        msg.contains("needs a threading insert") && msg.contains("TN-1600-0R8") && msg.contains("turning insert"),
         "{msg}"
     );
 }
@@ -409,6 +410,7 @@ fn an_upward_window_refuses_at_the_create_door() {
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: camcraft_app::cl::ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     };
     let Err(err) =

@@ -67,7 +67,7 @@ pub(super) fn take(ui: &Ui, state: &mut State) -> bool {
                 budget.reserve(&name, data.len() as f64)?;
                 Ok(data)
             });
-            file_pick::deliver(PickedFile { purpose, name, bytes });
+            file_pick::deliver(PickedFile { purpose, owner: None, name, bytes });
         }
         ui.ctx().request_repaint();
     }
@@ -93,7 +93,7 @@ pub(super) fn take(ui: &Ui, state: &mut State) -> bool {
                 if let Err(why) = &bytes {
                     diag_warn!("file drop: {name}: {why}");
                 }
-                read.push(PickedFile { purpose, name, bytes });
+                read.push(PickedFile { purpose, owner: None, name, bytes });
             }
             for file in read {
                 file_pick::deliver(file);

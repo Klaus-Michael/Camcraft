@@ -93,9 +93,9 @@ pub struct BrepEdge {
     pub seam: bool,
     /// The edge's tolerance as the file states it (mm). Not a measured gap.
     pub tolerance: f64,
-    /// The gap (mm) of the edge to its faces' surfaces that the import
-    /// measured, at most (`camcraft_kernel::step_edge_gap::measured_edge_gaps`).
-    /// `None`: not measured; a ride on the edge then takes `tolerance`.
+    /// The gap (mm) of `curve` to the surfaces of the edge's faces that the
+    /// import proved, at most (`camcraft_kernel::step_edge_gap::measured_edge_gaps`).
+    /// `None`: not measured; no ride is proved on the edge.
     pub gap_mm: Option<f64>,
     /// The points of the edge's two vertices.
     pub ends: [[f64; 3]; 2],
@@ -126,6 +126,43 @@ impl BrepFaces {
         face_ranges::tiles(&self.ranges, facet_count, nf)
             && self.faces.iter().all(|f| f.edges.iter().all(|e| below(e, ne)) && below(&f.body, nb))
             && self.edges.iter().all(|e| e.faces.iter().all(|f| below(f, nf)))
+    }
+
+    /// A digest of everything an exact ride reads from the table: the facet
+    /// ranges, each edge's curve, faces, gap and vertices, and the chord. Not
+    /// a stored value: it only says "another table" to an operation's stamp.
+    #[must_use]
+    pub fn digest(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        let mut num = |v: f64| h.write_u64(v.to_bits());
+        num(self.chord_mm);
+        for e in &self.edges {
+            let kind = match &e.curve {
+                EdgeCurve::Line { a, b } => {
+                    a.iter().chain(b).for_each(|v| num(*v));
+                    1.0
+                }
+                EdgeCurve::Circle { center, axis, x, radius, start, sweep } => {
+                    center.iter().chain(axis).chain(x).chain([radius, start, sweep]).for_each(|v| num(*v));
+                    2.0
+                }
+                EdgeCurve::Other => 3.0,
+                EdgeCurve::Unread => 4.0,
+            };
+            num(kind);
+            num(if e.seam { 1.0 } else { 0.0 });
+            num(e.tolerance);
+            num(e.gap_mm.unwrap_or(-1.0));
+            e.ends.iter().flatten().for_each(|v| num(*v));
+        }
+        for e in &self.edges {
+            e.faces.hash(&mut h);
+        }
+        for r in &self.ranges {
+            (r.start, r.end, r.face).hash(&mut h);
+        }
+        h.finish()
     }
 
     /// The face of facet `facet`. Trust it only for a table that

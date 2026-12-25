@@ -20,7 +20,7 @@ fn a_refused_post_is_a_word_in_the_footer_and_the_reason_is_in_the_card() {
     let reason = state.post_refusal.as_ref().map(|r| r.reason.clone()).expect("the post is refused");
     assert!(word.contains("see Issues") && !word.contains(&reason), "{word}");
     assert!(!path.exists(), "a refused post writes nothing");
-    assert!(crate::egui_app::issues_card::rows::collect(&state).iter().any(|r| r.cause.contains(&reason)), "the reason is a row of the card");
+    assert!(crate::egui_app::issues_card::rows::collect(&state).iter().any(|r| r.cause.contains(&crate::egui_app::post_refusal::words::shop_text(&reason))), "the reason is a row of the card");
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn a_refused_folder_post_is_a_word_in_the_footer_and_the_reason_is_in_the_card()
     let reason = state.post_refusal.as_ref().map(|r| r.reason.clone()).expect("the post is refused");
     assert!(word.contains("see Issues") && !word.contains(&reason), "{word}");
     assert!(!state.status.contains(&reason), "{}", *state.status);
-    assert!(crate::egui_app::issues_card::rows::collect(&state).iter().any(|r| r.cause.contains(&reason)), "the reason is a row of the card");
+    assert!(crate::egui_app::issues_card::rows::collect(&state).iter().any(|r| r.cause.contains(&crate::egui_app::post_refusal::words::shop_text(&reason))), "the reason is a row of the card");
 }
 
 #[test]

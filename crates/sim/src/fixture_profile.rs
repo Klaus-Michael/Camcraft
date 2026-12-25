@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use camcraft_geometry::dxf::Unit;
+use camcraft_geometry::drawing::Unit;
 use camcraft_geometry::dxf_profile::{
     ClosedProfile, ExtrudeAxis as GeoAxis, HalfProfile, ProfileVertex,
     extruded_from_dxf_with_units, extruded_to_dxf, spun_from_dxf_with_units, spun_to_dxf,

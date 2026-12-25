@@ -50,16 +50,16 @@ fn set_part_in_spindle(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
             collet_od: num(a, "collet_od")?,
         })
     };
-    let cmd = SetPartInSpindle::new(&env.world, &name, holding).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    Ok(json!({ "setup": name, "part_in_spindle": view(&env.world, Some(&name)) }))
+    let cmd = SetPartInSpindle::new(env.session.world(), &name, holding).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    Ok(json!({ "setup": name, "part_in_spindle": view(env.session.world(), Some(&name)) }))
 }
 
 fn set_table_station(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first")?;
     let tool = a.get("tool").and_then(Value::as_str).ok_or("\"tool\" is required (a tool name)")?;
     let cmd = if a.get("remove") == Some(&Value::Bool(true)) {
-        SetTableStation::remove(&env.world, &name, tool)
+        SetTableStation::remove(env.session.world(), &name, tool)
     } else {
         let off = a.get("work_offset").and_then(Value::as_u64).ok_or("\"work_offset\" is required (1-based)")?;
         let word = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or_default();
@@ -68,11 +68,11 @@ fn set_table_station(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         let spindle = SpindleDir::from_word(word("spindle"))
             .ok_or_else(|| format!("\"spindle\" must be M3 or M4, got {:?}", a.get("spindle")))?;
         let work_offset = usize::try_from(off).map_err(|_| format!("\"work_offset\" {off} is too large"))?;
-        SetTableStation::put(&env.world, &name, TableStation { tool: tool.to_owned(), work_offset, side, spindle })
+        SetTableStation::put(env.session.world(), &name, TableStation { tool: tool.to_owned(), work_offset, side, spindle })
     }
     .map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    Ok(json!({ "setup": name, "part_in_spindle": view(&env.world, Some(&name)) }))
+    env.session.execute(cmd);
+    Ok(json!({ "setup": name, "part_in_spindle": view(env.session.world(), Some(&name)) }))
 }
 
 fn s_mode() -> Value {

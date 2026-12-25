@@ -2,6 +2,7 @@
 //! Provenance: clean-room, CamCraft's own read-back contract (plan of #5761); RS-274/NGC (NISTIR 6556) motion and canned-cycle semantics.
 
 use super::check::Cancelled;
+use super::compared::{Compared, Quantity};
 use super::matcher::read_points;
 use super::matcher_holes::Holes;
 use super::report::{Finding, RuleId};
@@ -175,7 +176,8 @@ fn cover_holes(ctx: &Ctx<'_>, space: &Space<'_>, holes: &Holes, out: &mut CoverO
             (Some(z), Some(l)) => {
                 if z > c.bottom_z + ctx.tol {
                     let what = format!("drills the hole at {hole} to Z{z:.3}; the plan's bottom is Z{:.3} ({})", c.bottom_z, op.name);
-                    out.findings.push(ctx.finding(RuleId::Coverage, l, &what));
+                    let compared = Compared::mm(Quantity::HoleBottom, c.bottom_z, z);
+                    out.findings.push(ctx.finding(RuleId::Coverage, l, &what).with(compared));
                 }
                 last_line = l;
             }

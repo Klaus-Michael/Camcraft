@@ -12,6 +12,7 @@ use std::hash::Hasher;
 
 use super::OpParams;
 use crate::links::Link;
+use camcraft_motion::machining2d::Lead;
 
 /// Whether any build could generate this Auto op with an in-place descent.
 pub(super) fn applies(params: &OpParams) -> bool {
@@ -24,10 +25,26 @@ pub(super) fn applies(params: &OpParams) -> bool {
         && !links.approach.compensation.in_control()
 }
 
-/// Write the #6548 salt into `h` where [`applies`] holds.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+/// Whether an older build could cut the whole height of the stock with the
+/// lead-out of the bottom level (#8250): a contour that stays down between
+/// its levels, by Auto or by a stated Keep down link, and has a lead-out.
+fn deep_lead_out(params: &OpParams) -> bool {
+    let OpParams::Contour { links, lead, .. } = params else {
+        return false;
+    };
+    let a = &links.approach;
+    (applies(params) || links.level == Link::KeepDown)
+        && (a.lead_out.unwrap_or(*lead) != Lead::None || a.ext_out > 0.0)
+}
+
+/// Write the #6548 salt into `h` where [`applies`] holds, and the #8250 salt
+/// where [`deep_lead_out`] holds.
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if applies(params) {
         h.write(b"contour-stay-down-closed-6548-v2");
+    }
+    if deep_lead_out(params) {
+        h.write(b"contour-lead-out-each-level-8250");
     }
 }
 
@@ -83,6 +100,30 @@ mod tests {
             picks.exit.push(PathPick::xy(Point2::new(1.0, 1.0)));
         }
         assert_ne!(digest(&picked_exit), empty, "old paths with a picked exit read stale");
+    }
+
+    /// #8250: old paths with the deep lead-out read stale; a contour without
+    /// a lead-out, or with a lift between its levels, keeps its stamp.
+    #[test]
+    fn only_a_contour_that_stays_down_with_a_lead_out_gets_the_lead_out_salt() {
+        let with = |level: Link, shape: Lead, ext_out: f64| {
+            let mut p = contour();
+            if let OpParams::Contour { links, lead, .. } = &mut p {
+                (links.level, *lead) = (level, shape);
+                (links.approach.lead_out, links.approach.ext_out) = (None, ext_out);
+            }
+            p
+        };
+        let line = Lead::Linear { length: 5.0 };
+        for level in [Link::Auto, Link::KeepDown] {
+            assert!(deep_lead_out(&with(level, line, 0.0)), "{level:?} with a lead-out");
+            assert!(deep_lead_out(&with(level, Lead::None, 2.0)), "{level:?} with an extension only");
+            assert!(!deep_lead_out(&with(level, Lead::None, 0.0)), "{level:?} without a lead-out");
+        }
+        for level in [Link::Clearance, Link::Retract] {
+            assert!(!deep_lead_out(&with(level, line, 0.0)), "{level:?} lifts between the levels");
+        }
+        assert!(!deep_lead_out(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }
 
     #[test]

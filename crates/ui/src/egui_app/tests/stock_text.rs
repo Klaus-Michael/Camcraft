@@ -84,6 +84,7 @@ fn replacing_the_document_drops_the_text_draft_before_the_next_frame() {
         .into_bytes();
     let open = CommandKind::OpenPicked(PickedFile {
         purpose: PickFor::Project,
+        owner: Some(st.document_id()),
         name: "replacement.camproj".into(),
         bytes: Ok(bytes),
     });

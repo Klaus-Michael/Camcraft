@@ -206,8 +206,9 @@ pub(super) fn axial_reach(
     name: &str,
     unit: Unit,
 ) -> Result<Vec<f64>, GenError> {
-    // No stock (or the stock is the source): the part alone is the
-    // material - every law below reads the part too (#91 review).
+    // No stock: the part alone is the material - every law below reads
+    // the part too (#91 review). A stock source comes here as stock with
+    // no part (#7436), so the prior reads it.
     let stock = stock.unwrap_or(&[]);
     let flute = finite_or_zero(tool.flute_len);
     let (bands, what) = stack_bands(tool, body, name)?;

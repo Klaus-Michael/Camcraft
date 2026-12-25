@@ -30,6 +30,7 @@
 use flecs_ecs::prelude::World;
 use serde::{Deserialize, Serialize};
 
+pub use crate::machine::active_work_kind;
 use crate::machine::Kind;
 use crate::model;
 use crate::operation::{Family, OpParams};

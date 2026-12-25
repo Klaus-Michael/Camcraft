@@ -4,7 +4,8 @@
 //! passes `s` apart along the surface leave a cusp `≈ s²/(8r)`), read
 //! on a Z-level ladder: on ground of slope `φ` from horizontal two
 //! rings `Δz` apart in Z are `s = Δz / sin φ` apart along the surface,
-//! so `Δz = √(8·r·tol)·sin φ` holds the cusp at `tol` - the stated
+//! so `Δz = √(8·r·tol)·sin φ` puts the cusp near `tol` (a little above
+//! it: the small-cusp form, #5907 and `scallop_stepover`) - the stated
 //! form `√(8·r·tol)·cos α` with `α = 90° − φ` the surface's tilt from
 //! vertical. At 45° it is `2√(r·tol)`, the ladder's law since M2.2a.
 //! Our own derivation; no vendor material consulted.

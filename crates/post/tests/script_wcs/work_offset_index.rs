@@ -301,8 +301,7 @@ fn a_recorded_toolpath_posts_under_each_offset() {
 }
 
 // #1979: the Haas post writes a G154 offset on a line of its own after the
-// safe-start block, and refuses a probe result measured in one (its
-// variables are #14001.., not the #5221.. the result block reads).
+// safe-start block (its probe result registers: `haas_g154_probe`).
 #[test]
 fn a_haas_g154_offset_goes_on_its_own_line() {
     let (file, cps) = post!("haas.cps");
@@ -312,15 +311,4 @@ fn a_haas_g154_offset_goes_on_its_own_line() {
     let at = lines.iter().position(|l| *l == "G17 G90 G94 G40 G49 G80").expect("the safe start without the offset");
     assert_eq!(lines.get(at + 1), Some(&"G154 P19"), "{}", out.program);
     assert!(!out.program.contains("G54"), "{}", out.program);
-}
-
-#[test]
-fn a_haas_probe_measured_in_a_g154_offset_is_refused() {
-    let (_, cps) = post!("haas.cps");
-    let rec = include_str!("../recorded/streams/probe.cnc");
-    assert!(rec.contains("PARAM WorkOffset 1.000000\n"));
-    assert!(engine::run(cps, &Value::Null, rec).is_ok(), "the same probe posts in G54");
-    let e = engine::run(cps, &Value::Null, &rec.replace("PARAM WorkOffset 1.000000\n", "PARAM WorkOffset 25\n"))
-        .expect_err("refused");
-    assert!(e.to_string().contains("measured in a G154 work offset is not built"), "{e}");
 }

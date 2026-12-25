@@ -68,6 +68,7 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
         super::dxf_drop::take(state, file);
         return;
     }
+    let owner = state.document_id();
     #[cfg(not(target_arch = "wasm32"))]
     if files.len() != 1 || files[0].path().is_file() {
         let paths: Vec<PathBuf> = files.iter().map(|f| f.path().to_path_buf()).collect();
@@ -104,7 +105,7 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
     #[cfg(not(target_arch = "wasm32"))]
     match file.bytes() {
         Ok(bytes) => match check_drop_bytes(&name, Ok(bytes)) {
-            Ok(data) => deliver_model_bytes(ui.ctx(), name, Ok(data)),
+            Ok(data) => deliver_model_bytes(ui.ctx(), owner, name, Ok(data)),
             Err(why) => state.fail("Drop", "drop refused", why.to_string()),
         },
         Err(why) => state.fail("Drop", "drop refused", format!("{name} is not a readable file ({why})")),
@@ -125,7 +126,7 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
             if let Err(why) = &bytes {
                 diag_warn!("file drop: {name}: {why}");
             }
-            deliver_model_bytes(&ctx, name, bytes);
+            deliver_model_bytes(&ctx, owner, name, bytes);
         });
     }
 }
@@ -137,9 +138,15 @@ fn check_drop_bytes(name: &str, bytes: Result<Vec<u8>, String>) -> Result<Vec<u8
     })
 }
 
-fn deliver_model_bytes(ctx: &egui::Context, name: String, bytes: Result<Vec<u8>, String>) {
+fn deliver_model_bytes(
+    ctx: &egui::Context,
+    owner: crate::state::DocumentId,
+    name: String,
+    bytes: Result<Vec<u8>, String>,
+) {
     crate::file_pick::deliver(crate::file_pick::PickedFile {
         purpose: crate::file_pick::PickFor::Model,
+        owner: Some(owner),
         name,
         bytes,
     });

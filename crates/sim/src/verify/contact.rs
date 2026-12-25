@@ -99,10 +99,25 @@ pub fn posed_contact(
                 return None;
             }
         }
-        Some(if gap.is_finite() { gap } else { brute(c, facets) - r })
+        // The grid uses cell = r + gate, so it can catch a nearby floor triangle
+        // inside its 3x3 XY neighborhood while missing a closer wall beyond it.
+        // Now that the gate has failed, measure the true nearest triangle.
+        Some(brute(c, facets) - r)
     };
     for (i, m) in path.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid || !m.to.is_finite() {
+            continue;
+        }
+        // holder_tilt splits a leaning plunge entry into consecutive Plunge pieces;
+        // only the last piece of the chain is expected to land on the part.
+        if m.kind == MoveKind::Plunge
+            && path.moves.get(i + 1).is_some_and(|n| {
+                n.kind == MoveKind::Plunge
+                    && n.from.is_finite()
+                    && n.to.is_finite()
+                    && (n.from - m.to).dot(n.from - m.to) <= 1e-12
+            })
+        {
             continue;
         }
         let Some(a) = m.axis.and_then(normalize_axis).filter(|a| !is_upright(a)) else {

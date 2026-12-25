@@ -47,7 +47,7 @@ fn lit(world: vec3<f32>, sel: f32, cls: f32, open: f32) -> vec4<f32> {
     let halfv = normalize(key_dir + to_eye);
     let spec = pow(max(abs(dot(n, halfv)), 0.0), 24.0) * 0.35 * key * open;
     let base = vec3<f32>(0.66, 0.70, 0.76) * light + vec3<f32>(spec);
-    let hot = vec3<f32>(0.98, 0.72, 0.20) * light + vec3<f32>(spec);
+    let hot = u.hot.xyz * light + vec3<f32>(spec);
     // #339 slice 4: a fixture the selected op strikes wears the gouge
     // colour (class STRUCK_CLASS; plain models carry class 0).
     let struck = step(3.5, cls);
@@ -60,11 +60,12 @@ fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
     return lit(in.world, in.sel, in.cls, 1.0);
 }
 
-// Facet edges: dark over the shaded pass, warm when the part is selected.
+// Facet edges: dark over the shaded pass, the edge selection ink when the
+// part is selected (#7557: SolidCraft's `sel_edge`, in `u.warm`).
 // In wireframe mode the same wire runs over the ground instead of over
 // lit metal, so it brightens to a cool gray on the dark ground and darkens
-// to a slate on the light one (#698, `u.wire_ink`; the selection warm
-// lifts to the same hot amber the fills use) - `u.wire` is the mode flag.
+// to a slate on the light one (#698, `u.wire_ink`); the selected wire wears
+// the face selection ink (`u.hot`) - `u.wire` is the mode flag.
 @fragment
 fn fs_edge(in: VSOut) -> @location(0) vec4<f32> {
     let dark = vec3<f32>(0.06, 0.07, 0.09);
@@ -83,14 +84,14 @@ fn fs_edge_hidden(in: VSOut) -> @location(0) vec4<f32> {
 }
 
 // Stock: same flat shading, cool steel tint, translucent - the model must
-// read through the raw material. Selected stock is warmer and denser.
+// read through the raw material. Selected stock wears the edge selection ink and is denser (#7557).
 // The `cls` channel carries the deviation verdict (stock_sim's law: 0
 // clean, 1 rest, 2 gouge, 3 unjudged) and paints it (our own display
 // colors, the same reasoning as REGION_RGB's note): amber material left
 // behind, loud red material cut too deep, flat gray where the kernel
 // rendered no verdict - NaN is never green, never a clean bill. Plain
 // stock parts upload cls = 0 everywhere and look exactly as before.
-// Verdict columns keep their color even when selected (the amber lift is
+// Verdict columns keep their color even when selected (the selection ink is
 // only for steel), and judged columns sit denser so the color reads.
 // Class 4 is no verdict but the incoming stock a carried setup starts
 // from (#406): a fixed teal, denser than steel, readable on the light and
@@ -104,7 +105,7 @@ fn fs_stock(in: VSOut) -> @location(0) vec4<f32> {
     let key = abs(dot(n, key_dir));
     let light = 0.55 + 0.45 * key;
     var tint = u.clean.xyz;
-    var alpha = mix(0.30, 0.55, in.sel);
+    var alpha = mix(0.30, 0.70, in.sel);
     switch (i32(in.cls + 0.5)) {
         case 1: { tint = u.rest.xyz; alpha = 0.75; }  // rest
         case 2: { tint = u.gouge.xyz; alpha = 0.85; }  // gouge
@@ -113,7 +114,7 @@ fn fs_stock(in: VSOut) -> @location(0) vec4<f32> {
         default: {}
     }
     let judged = step(0.5, in.cls);
-    let base = mix(u.clean.xyz, u.hot.xyz, in.sel * (1.0 - judged));
+    let base = mix(u.clean.xyz, u.warm.xyz, in.sel * (1.0 - judged));
     return vec4<f32>(mix(base, tint, judged) * light, alpha);
 }
 
@@ -121,9 +122,26 @@ fn fs_stock(in: VSOut) -> @location(0) vec4<f32> {
 // outlined. A constant translucent warning orange (REGION_RGB in the app
 // layer, alpha 0.22 - our own display choice) with no lighting: the fill
 // marks a level, it is not a surface.
+// Any class but 0 is the wall of a height cylinder (#8007): the class packs
+// its colour (`radial_cylinder::fill_class`). The wall is nearly clear where
+// it faces the eye and denser where it turns away, as glass is, so a tube
+// reads round and the part inside it stays readable.
 @fragment
 fn fs_region(in: VSOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(0.95, 0.58, 0.15, 0.22);
+    let cr = cross(dpdx(in.world), dpdy(in.world));
+    if (in.cls < 0.5) {
+        return vec4<f32>(0.95, 0.58, 0.15, 0.22);
+    }
+    let packed = u32(in.cls - 0.5);
+    let six = vec3<u32>((packed >> 12u) & 63u, (packed >> 6u) & 63u, packed & 63u);
+    let len = length(cr);
+    let n = select(vec3<f32>(0.0, 0.0, 1.0), cr / len, len > 1e-12);
+    let away = 1.0 - abs(dot(n, normalize(u.eye - in.world)));
+    return vec4<f32>(vec3<f32>(six) / 63.0, 0.05 + 0.16 * away * away);
 }
 
 ";
+
+#[cfg(test)]
+#[path = "shader_tests.rs"]
+mod tests;

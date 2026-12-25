@@ -102,8 +102,10 @@ pub enum SliceError {
 ///
 /// A soup that meets the plane 3+ ways is retried as the union of its
 /// closed solids (#1407, `slice_bodies`): stacked or touching bodies of
-/// one model section as the solid they stand for; anything else - one
-/// shell touching itself, solids welded along a shared edge - is refused.
+/// one model section as the solid they stand for. A closed solid whose
+/// outlines pass closer than the key is chained by its mesh edges (#8062,
+/// `slice_by_edge`). Anything else - solids welded along a shared edge, a
+/// shell that is not closed - is refused.
 pub fn slice(facets: &[Triangle], z: f64) -> Result<Region, SliceError> {
     match slice_plain(facets, z) {
         Err(e @ SliceError::NonManifold { .. }) => {
@@ -118,6 +120,21 @@ fn slice_plain(facets: &[Triangle], z: f64) -> Result<Region, SliceError> {
         Err(SliceError::Open { .. }) => slice_with(facets, z, true),
         other => other,
     }
+}
+
+/// The Z scatter (mm) about a plane at `z` that `slice_with` reads as on it.
+pub(super) fn z_snap(z: f64) -> f64 {
+    (z.abs() * 1e-12).clamp(1e-10, 1e-8)
+}
+
+/// Where the edge `lo` -> `hi` crosses the plane, `lo_z < z <= hi_z`.
+pub(super) fn crossing(lo: Point3, lo_z: f64, hi: Point3, hi_z: f64, z: f64) -> Point2 {
+    if hi_z == z {
+        return Point2::new(hi.x, hi.y);
+    }
+    // lo_z < z < hi_z keeps the denominator positive.
+    let s = (z - lo_z) / (hi_z - lo_z);
+    Point2::new(lo.x + s * (hi.x - lo.x), lo.y + s * (hi.y - lo.y))
 }
 
 fn slice_with(facets: &[Triangle], z: f64, tolerant: bool) -> Result<Region, SliceError> {
@@ -145,7 +162,7 @@ fn slice_with(facets: &[Triangle], z: f64, tolerant: bool) -> Result<Region, Sli
     //    a pure function of vertex Z before the half-open test, so a flat face
     //    at `z` cannot split and emit phantom chords while staying >=100x
     //    below `material_above`'s 1e-6 mm probe and the 1e-6 mm weld grid.
-    let z_snap = (z.abs() * 1e-12).clamp(1e-10, 1e-8);
+    let z_snap = z_snap(z);
     let snap_z = |vz: f64| if (vz - z).abs() <= z_snap { z } else { vz };
     let mut welder = super::slice_weld::Welder::new(tolerant);
     let mut segs: Vec<[u32; 2]> = Vec::new();
@@ -162,16 +179,7 @@ fn slice_with(facets: &[Triangle], z: f64, tolerant: bool) -> Result<Region, Sli
                     // rather than index out of bounds.
                     return Err(SliceError::Invalid("triangle meets plane 3x".into()));
                 }
-                hits[n] = if hi_z == z {
-                    Point2::new(hi.x, hi.y)
-                } else {
-                    // lo_z < z < hi_z keeps the denominator positive.
-                    let s = (z - lo_z) / (hi_z - lo_z);
-                    Point2::new(
-                        lo.x + s * (hi.x - lo.x),
-                        lo.y + s * (hi.y - lo.y),
-                    )
-                };
+                hits[n] = crossing(lo, lo_z, hi, hi_z, z);
                 n += 1;
             }
         }

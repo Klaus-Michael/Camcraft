@@ -1,0 +1,148 @@
+{
+  "control": "charmilles-wedm",
+  "rule": [
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G65 needs the word P (verified ncfacts claim, charmilles-wedm p.147).",
+      "id": "CHARMILLES-WEDM-01",
+      "kind": "requires_word",
+      "source": {
+        "doc": "205 976 110",
+        "page": 147
+      },
+      "triggers": [
+        "G65"
+      ],
+      "why": "The macro call G65 needs the program number of the macro in a P word."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G66 needs the word P (verified ncfacts claim, charmilles-wedm p.150).",
+      "id": "CHARMILLES-WEDM-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "205 976 110",
+        "page": 150
+      },
+      "triggers": [
+        "G66"
+      ],
+      "why": "The modal macro call G66 needs the program number of the macro in a P word."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M98 needs the word P (verified ncfacts claim, charmilles-wedm p.90).",
+      "id": "CHARMILLES-WEDM-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "205 976 110",
+        "page": 90
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "The subprogram call M98 needs the subprogram number in a P word."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G89 needs the word P (verified ncfacts claim, charmilles-wedm p.50).",
+      "id": "CHARMILLES-WEDM-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "205 976 110",
+        "page": 50
+      },
+      "triggers": [
+        "G89"
+      ],
+      "why": "G89 sets the scrap attachment length, which it takes from its P word."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G10 needs the word P (verified ncfacts claim, charmilles-wedm p.51).",
+      "id": "CHARMILLES-WEDM-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "205 976 110",
+        "page": 51
+      },
+      "triggers": [
+        "G10"
+      ],
+      "why": "G10 needs a P word: it selects the user parameter to set, or the optional block skip level."
+    },
+    {
+      "any_of": [
+        "A"
+      ],
+      "fact": "G910/G911 needs the word A (verified ncfacts claim, charmilles-wedm p.29).",
+      "id": "CHARMILLES-WEDM-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "205 976 110",
+        "page": 29
+      },
+      "triggers": [
+        "G910",
+        "G911"
+      ],
+      "why": "Storing a point (G910) or moving to a stored point (G911) needs the point index in an A word."
+    },
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "G912 needs the word T (verified ncfacts claim, charmilles-wedm p.106).",
+      "id": "CHARMILLES-WEDM-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "140 000 392",
+        "page": 106
+      },
+      "triggers": [
+        "G912"
+      ],
+      "why": "The pallet exchange G912 needs a T word: the pallet to load, or T0 to unload."
+    },
+    {
+      "codes": [
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (charmilles-wedm p.55): G92 conflicts_with: G41; G92 conflicts_with: G42.",
+      "id": "CHARMILLES-WEDM-08",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "205 976 110",
+        "page": 55
+      },
+      "state": "cutter_comp",
+      "why": "G92 cannot be programmed while the wire offset G41 or G42 is active; cancel the offset with G40 first."
+    },
+    {
+      "codes": [
+        "G22",
+        "G23"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (charmilles-wedm p.31): G22 same_block: must be in an independent block; G23 same_block: must be in an independent block.",
+      "id": "CHARMILLES-WEDM-09",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "205 976 110",
+        "page": 31
+      },
+      "why": "Stored stroke limit on (G22) and off (G23) must each be programmed in a block of their own."
+    }
+  ],
+  "title": "Charmilles ROBOFIL wire EDM (generated from ncfacts)"
+}

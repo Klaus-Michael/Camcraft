@@ -3,9 +3,11 @@
 //! row's verbs; the kit gives the arrows, Enter and Escape and the
 //! accessible names. This file builds the items from the menu rows
 //! (`tree_menu::lines`, `fixture_menu::menu_rows`) and runs the picked one
-//! as the same undoable command as before. A tool's Delete, "Stop using as
-//! fixture" and a retype are submenus with one confirming child, so Enter on
-//! a fresh menu never answers a decision (the child cursor starts on Cancel).
+//! as the same undoable command as before. "Stop using as fixture" and a
+//! retype are submenus with one confirming child, so Enter on a fresh menu
+//! never answers a decision (the child cursor starts on Cancel). #7697: a
+//! tool row has no menu any more - the tool library window deletes a tool -
+//! so no target stands for a tool.
 //! Provenance: our own mapping onto the public menu `Item` of the SolidCraft
 //! UI kit (MIT OR Apache-2.0, the pinned rev); no HSMWorks material consulted.
 
@@ -24,7 +26,6 @@ pub(super) fn target_of(leaves: &[Leaf], ix: usize) -> Option<TreeMenuTarget> {
         Leaf::SetupOps(_) => Some(TreeMenuTarget::Operations),
         Leaf::Model(name) => Some(TreeMenuTarget::Model { name: name.clone(), row: ix }),
         Leaf::ModelGroup(name) => Some(TreeMenuTarget::ModelGroup { name: name.clone(), row: ix }),
-        Leaf::Tool(name) => Some(TreeMenuTarget::Tool { name: name.clone(), row: ix }),
         Leaf::Page(setup, SetupPage::Fixtures) => Some(TreeMenuTarget::Fixtures(setup.clone())),
         _ => None,
     }

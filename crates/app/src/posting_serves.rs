@@ -45,7 +45,7 @@ use crate::machine::{Kind, Machine};
 use crate::post::dialect::{declared_serves, work_voice, WorkVoice};
 
 /// The registry name of a script text, when it is a shipped post's.
-fn registry_name(cps: &str) -> Option<&'static str> {
+pub(crate) fn registry_name(cps: &str) -> Option<&'static str> {
     // #2282: the shipped text is the cached disk read, not a compiled-in copy.
     super::BUILTINS
         .iter()
@@ -58,13 +58,13 @@ fn serves(cps: &str, kind: Kind) -> Result<bool, String> {
     if let Some(name) = registry_name(cps) {
         return Ok(super::post_serves(name, kind));
     }
-    if let Some(kinds) = declared_serves(cps).map_err(|e| format!("post engine: {e}"))? {
+    if let Some(kinds) = declared_serves(cps).map_err(|e| format!("post engine: {}", e.shown()))? {
         return Ok(kinds.contains(&kind));
     }
-    if crate::post::js::Script::load(cps).map_err(|e| format!("post engine: {e}"))?.voices_wire_edm() {
+    if crate::post::js::Script::load(cps).map_err(|e| format!("post engine: {}", e.shown()))?.voices_wire_edm() {
         return Ok(kind == Kind::WireEdm);
     }
-    let turning = work_voice(cps).map_err(|e| format!("post engine: {e}"))? == WorkVoice::WorkSpindle;
+    let turning = work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))? == WorkVoice::WorkSpindle;
     Ok(match kind {
         Kind::Lathe => turning,
         Kind::MillTurn => true,
@@ -80,7 +80,7 @@ fn serves(cps: &str, kind: Kind) -> Result<bool, String> {
 /// for the tool spindle.
 fn unturned<'a>(world: &World, ops: &[&'a str], kind: Kind, cps: &str) -> Result<Vec<&'a str>, String> {
     if !matches!(kind, Kind::Lathe | Kind::MillTurn)
-        || work_voice(cps).map_err(|e| format!("post engine: {e}"))? == WorkVoice::WorkSpindle
+        || work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))? == WorkVoice::WorkSpindle
     {
         return Ok(Vec::new());
     }

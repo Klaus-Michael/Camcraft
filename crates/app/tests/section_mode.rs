@@ -99,7 +99,7 @@ fn make_face_world() -> World {
         holes: FaceHoles::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
-        stepover: 15.0,
+        stepover: 4.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),
         top_z: None,

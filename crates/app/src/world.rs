@@ -5,7 +5,9 @@
 //! below comes from reading the vendored flecs C source (MIT), #379.
 
 use flecs_ecs::core::ecs_os_api;
-use flecs_ecs::prelude::World;
+/// ECS types a reader names through this crate: the #6442 refusal field
+/// reads an operation's state without naming a vendor path in the UI tree.
+pub use flecs_ecs::{core::EntityViewGet, prelude::{Entity, World}};
 use std::sync::Once;
 
 use crate::schema;
@@ -16,10 +18,12 @@ pub fn new_world() -> World {
     init_flecs_os_api();
     // #321: a new document starts with no carried body cached.
     crate::rest::clear_carried_cache();
+    crate::held_stock::clear();
     // #5933, #6629: a closed document's meshes leave the kept answers.
     forget_closed_document();
     let world = World::new();
     schema::register_schema(&world);
+    world.component::<crate::fixture_clearance::FixtureClearanceThreshold>();
     world
 }
 
@@ -37,13 +41,15 @@ pub fn blank_document() -> World {
 }
 
 /// Drop every kept answer that names a released mesh: the model bounds
-/// in a setup's frame (#5933) and the selection Z span (#6629). Call it
+/// in a setup's frame (#5933), the selection Z span (#6629) and the findings of
+/// the seat check. Call it
 /// after a closed or replaced document's world and history let go of
 /// their meshes, so no `Weak` keeps a dead allocation until a later
 /// lookup.
 pub fn forget_closed_document() {
     crate::setup_align::prune_bounds_memo();
     crate::operation::prune_picks_z_memo();
+    crate::seat_check::forget();
 }
 
 /// Whether any kept answer still names the mesh allocation `w` points
@@ -51,7 +57,7 @@ pub fn forget_closed_document() {
 #[doc(hidden)]
 #[must_use]
 pub fn holds_kept_mesh(w: &std::sync::Weak<[crate::geometry::Triangle]>) -> bool {
-    crate::setup_align::bounds_memo_holds(w) || crate::operation::picks_z_memo_holds(w)
+    crate::setup_align::bounds_memo_holds(w) || crate::operation::picks_z_memo_holds(w) || crate::seat_check::keeps(w)
 }
 
 /// Fill in flecs' process-global OS API (malloc, free, abort, the clock)

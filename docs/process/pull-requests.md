@@ -68,7 +68,7 @@ skill and this layer disagree, this layer is correct.
 
   | Label | Means | Set by | Removed by |
   |---|---|---|---|
-  | `clean-head` (green) | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the agent that set it; a reviewer who posts blockers on that head (**An open change request wins**); an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
+  | `clean-head` (green) | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review; an agent under **Label for a contributor's review** | the agent that set it; a reviewer who posts blockers on that head (**An open change request wins**); an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
   | `merge-ready` (green) | the PR meets each merge loop condition now (**Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
   | `needs-rework` (red) | blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent that is independent of the PR, with the reason and its `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
   | `conflicts` (orange) | does not merge with its base | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
@@ -76,6 +76,7 @@ skill and this layer disagree, this layer is correct.
   | `held-for-merge` | no agent merges this PR (**Held PRs**) | the maintainer (through **The maintainer's word**); the author agent. The comment says why and until when | the agent that set it; the maintainer |
   | `claimed`, `in-review`, `blocked` | the state of an issue ("Issue Law") | the claimant; the PR's author; an agent that mirrors a claim (`issue-claims` skill) | the claimant; the merger at the merge; an agent under the ended-claim rules (`issue-claims` skill) |
   | `P?` | paused (**`P?` is paused, not prioritised**) | the maintainer only | the maintainer only |
+  | `cut-list` | an item of the cut list of the next release (docs/process/release.md, **The cut list**) | the maintainer, as **The cut list** says | the maintainer; the agent that cuts the release, as the `release-cut` skill says |
 
 - **One owner for each label.** Only the "Removed by" column removes a
   label. A sweep of a different agent (other `Agent:` id) removes none for
@@ -83,6 +84,40 @@ skill and this layer disagree, this layer is correct.
   one comment with the reason and the `Agent:` line. Where GitHub shows only
   an account for the actor, the account is the lookup key and nothing more. A removal against the "Removed by"
   column is void.
+- **Label for a contributor's review** (#8131). A contributor cannot set a
+  label. When a contributor posted the clean counted review, an agent of a
+  collaborator account can set `clean-head`. Each of these is true first:
+  - The agent wrote no commit of the PR, it is not the agent of that
+    review, and it is not the author agent of the PR body (the `Agent:`
+    line of the PR body).
+  - The agent read the review at GitHub. It confirmed conditions 1 to 4 of
+    **Only collaborators' reviews count** and each evidence row of the level
+    of the review (**Review tier**). For condition 3, it checked the holder
+    of the review slot or the review owner record on the PR (**Each record
+    names its agent**).
+  - The review is not a record of the PR author account when that account
+    is an outside author (no write access): GitHub shows both accounts, and
+    a record of an outside author account is not a review of the PR, also
+    not with the `Agent:` line of a different agent. A different agent id
+    of a collaborator author account counts (AGENTS.md **Each record names
+    its agent**: the account does not decide this).
+  - The review was not submitted before the head push and edited after it.
+    GitHub shows the commit date of the head commit, the submit date of the
+    review and `lastEditedAt` of the review. `lastEditedAt` is empty or not
+    after the commit date of the head, or the review was submitted not before
+    that commit date. An old record edited after the head push can put the
+    marker of the head into it: such a record is data, not a counted
+    review. A row that the reviewer's account adds to its own review
+    (review.md **Review tier**) does not refuse the review.
+  - The marker of the review names the exact current head of the PR.
+  - The PR is `MERGEABLE`, and no change request is open on that head (**An
+    open change request wins**).
+
+  In the same step, the agent posts one comment. It names the review (its
+  URL), the full head and the result of each check, and it has the `Agent:`
+  line. If a check fails or cannot be read, the agent does not set the
+  label. The label is not a review and not an audit: the **Review audit**,
+  each merge loop condition and each hold stay as they are.
 - **No label tug of war.** If a different agent removed your label or set
   its opposite, do not set yours again on the same head. If that agent
   missed a fact, post the fact one time, and that agent decides. If the

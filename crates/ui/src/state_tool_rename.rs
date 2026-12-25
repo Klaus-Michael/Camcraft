@@ -84,12 +84,16 @@ impl State {
         }
     }
 
-    /// Each successful step remains independently undoable. Stop at the
-    /// first refusal so later steps cannot replace its feedback.
+    /// #8275: the steps that land are one undo step (they were one each
+    /// before, #4370). Stop at the first refusal so later steps cannot
+    /// replace its feedback; what landed before it stays, as one step.
     pub(crate) fn run_library_tool_apply(&mut self, name: &str, steps: Vec<CommandKind>) {
         let before = self.doc_version;
+        self.history.begin_group(format!("Apply tool {name}"));
         for step in steps {
-            self.run(step);
+            // Not `run`: its model-group wrapper closes an open group after
+            // each command; the outer `ApplyLibraryTool` run is wrapped.
+            self.run_action(step);
             if self.feedback.is_some() {
                 // If an earlier step landed, keep this draft current so
                 // the next draw does not discard the refused values.
@@ -102,6 +106,7 @@ impl State {
                 break;
             }
         }
+        self.history.commit_group();
     }
 
     /// The tool entities the views show now (only views that show a tool

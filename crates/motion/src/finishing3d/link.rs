@@ -132,3 +132,43 @@ impl LinkLaw<'_> {
         }
     }
 }
+
+/// #7072: the note of the run ends that moved inward. The stretch between
+/// an old end and its new end is not cut, so the note is lost coverage.
+pub(super) fn note_trimmed_ends(b: &mut PathBuilder, what: &str, trimmed: usize) {
+    if trimmed > 0 {
+        b.note_lost(format!(
+            "{what}: {trimmed} run ends moved to the nearest clear column - the plunge and the lift keep clear of the overhang"
+        ));
+    }
+}
+
+/// #7072: the note of the geodesic contour points that were refused. The
+/// loop opens there and its stretch is not cut, so the note is lost coverage.
+pub(super) fn note_refused_points(b: &mut PathBuilder, refused: usize) {
+    if refused > 0 {
+        b.note_lost(format!(
+            "geodesic: {refused} contour points refused where the lifted tangent bites or leaves the programmed window - the loops opened there, counted not hidden"
+        ));
+    }
+}
+
+#[cfg(test)]
+mod lost_note_tests {
+    use super::*;
+
+    #[test]
+    fn trimmed_ends_and_refused_points_are_lost_coverage() {
+        let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 10.0));
+        note_trimmed_ends(&mut b, "pencil", 0);
+        note_refused_points(&mut b, 0);
+        assert!(b.lost().is_empty(), "no trim, no refusal: no note");
+        note_trimmed_ends(&mut b, "pencil", 2);
+        note_refused_points(&mut b, 3);
+        let path = b.finish();
+        assert_eq!(path.notes.len(), 2, "{:?}", path.notes);
+        assert_eq!(path.lost, path.notes, "both notes leave a stretch uncut");
+        assert!(path.notes[0].starts_with("pencil: 2 run ends moved"), "{:?}", path.notes);
+        assert!(path.notes[1].starts_with("geodesic: 3 contour points refused"), "{:?}", path.notes);
+    }
+}

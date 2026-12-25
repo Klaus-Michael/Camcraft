@@ -186,6 +186,25 @@ fn the_words_change_no_post_decision() {
     assert_eq!(partial, passed, "a skipped body neither blocks nor lifts the post");
 }
 
+/// #7058 (the short list's one case): the Checks tab names the housing gap
+/// the source reports. This job's machine states no spindle body, and its
+/// clamp is workholding, so `housing_gaps` holds one Body gap; the Collision
+/// row names the unchecked housing and its operations, and never reads as
+/// clear.
+#[test]
+fn the_collision_row_names_the_housing_gap_the_source_reports() {
+    let mut state = job(true, false);
+    let gaps = camcraft_app::fixture_housing::housing_gaps(&state.world);
+    assert_eq!(gaps.len(), 1, "the source holds one Body gap: {gaps:?}");
+    assert_eq!(gaps[0].0, camcraft_app::fixture_housing::HousingGap::Body, "{gaps:?}");
+    let collision = state.check_rows().into_iter().find(|r| r.check == Check::Collision).expect("a Collision row");
+    let line = camcraft_app::fixture_housing::housing_not_judged(&state.world).expect("the coverage line");
+    assert!(
+        collision.cause.contains(camcraft_app::fixture_housing::HOUSING_NOT_JUDGED) && collision.cause.contains("Face1"),
+        "the collision row names the housing gap and its operation: {collision:?} (the source says: {line})"
+    );
+}
+
 #[test]
 fn the_checks_tab_paints_partly_checked_with_the_count_and_never_passed() {
     let mut h = super::super::pane_fold::harness();

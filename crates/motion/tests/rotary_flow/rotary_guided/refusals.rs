@@ -15,6 +15,9 @@ use camcraft_motion::tools::ToolKind;
 
 use super::parts::*;
 
+/// The advice of both guide-shape refusals (#7308), word for word.
+const ALONG: &str = "an edge that runs along the part in the pass direction, not an end loop or rim";
+
 fn straight(v0: f64, v1: f64) -> Vec<Point3> {
     vec![gp(12.0, 0.3, v0), gp(12.0, 0.3, v1)]
 }
@@ -39,6 +42,7 @@ fn a_guide_shorter_than_a_ball_diameter_along_the_axis_is_refused() {
     let tool = ball(4.0);
     let e = refusal(&[straight(10.0, 13.0)], &cylinder(), &params(&tool, None));
     assert!(e.contains("guide chain 1 spans 3.000 mm along the axis, less than one ball diameter (4.000 mm)"), "{e}");
+    assert!(e.ends_with(&format!("; pick a longer guide: {ALONG}")), "{e}");
 }
 
 #[test]
@@ -47,6 +51,29 @@ fn a_guide_that_turns_back_along_the_axis_is_refused() {
     let g = vec![gp(12.0, 0.0, 2.0), gp(12.0, 0.5, 20.0), gp(12.0, 1.0, 10.0)];
     let e = refusal(&[g], &cylinder(), &params(&tool, None));
     assert!(e.contains("guide chain 1 turns back along the axis at point 3"), "{e}");
+    assert!(e.ends_with(&format!("; pick {ALONG}")), "the advice names the fix: {e}");
+}
+
+/// #7308: the end loop of a bar (a rim round the axis, as Rotary Flow
+/// takes it) is no guide. A mitred rim turns back along the axis and a
+/// square rim spans nothing along it; both are refused, and the advice
+/// says to pick an edge along the part instead of the loop.
+#[test]
+fn an_end_loop_picked_as_a_guide_is_refused_with_the_advice() {
+    let tool = ball(4.0);
+    let rim = |tilt: f64| -> Vec<Point3> {
+        (0..=64).map(|i| {
+            let th = TAU * f64::from(i) / 64.0;
+            gp(10.0, th, 38.0 + tilt * th.cos())
+        })
+        .collect()
+    };
+    let mitred = refusal(&[rim(1.5)], &cylinder(), &params(&tool, None));
+    assert!(mitred.contains("Rotary Guided: guide chain 1 turns back along the axis at point"), "{mitred}");
+    assert!(mitred.ends_with(&format!("; pick {ALONG}")), "{mitred}");
+    let square = refusal(&[rim(0.0)], &cylinder(), &params(&tool, None));
+    assert!(square.contains("guide chain 1 spans 0.000 mm along the axis, less than one ball diameter"), "{square}");
+    assert!(square.ends_with(&format!("; pick a longer guide: {ALONG}")), "{square}");
 }
 
 #[test]
@@ -157,7 +184,7 @@ fn a_tilted_tool_axis_is_refused() {
             .expect_err("a lead or a lag is refused")
             .to_string();
         assert!(e.contains("Rotary Guided poses the tool on the radial only"), "{e}");
-        assert!(e.contains(&format!("states {lead} degrees of lead and {lag} degrees of lag")), "{e}");
+        assert!(e.contains(&format!("states {lead} degrees of lead and {lag} degrees of side tilt")), "{e}");
     }
 }
 

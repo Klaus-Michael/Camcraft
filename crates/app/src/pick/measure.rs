@@ -249,7 +249,7 @@ pub fn read(world: &World, g: &GeoSel) -> Result<Measured, String> {
             Ok(c) => Reading::Circle { centre: c.centre, axis: c.axis, diameter: c.diameter(), closed: c.closed },
             Err(super::CircleRefusal::Gone(_) | super::CircleRefusal::NotAnEdge(_)) => return Err(gone(&label)),
             Err(_) => {
-                let c = model::resolve_chain(&features, *id).ok_or_else(|| gone(&label))?;
+                let c = super::resolve_chain_of(world, &e, &features, *id).ok_or_else(|| gone(&label))?;
                 let pts: Vec<[f64; 3]> = feature::chain_points(&features, &c).into_iter().map(|p| at(&loc, p)).collect();
                 let mut length: f64 = pts.windows(2).map(|w| norm(sub(w[1], w[0]))).sum();
                 if c.closed && let (Some(a), Some(b)) = (pts.first(), pts.last()) {

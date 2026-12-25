@@ -341,7 +341,12 @@ fn indexable_operation_guards_enforce_apmx_lead_angle_plunge_and_ramp() {
     let rnd_t = model::tool_of(&w, &rnd_e).expect("RND32 tool");
     assert_eq!(rnd_t.kind, ToolKind::BullNose);
     assert!((rnd_t.corner_r - 6.0).abs() < 1e-9);
-    let op_cmd = CreateOperation::new(&w, "FaceRnd", "RND32", SrcRef::Stock, ok_face.params)
+    // #8127: its flat is 32 - 2 x 6 = 20 mm, so the 30 mm of FM45 is refused.
+    let mut rnd_params = ok_face.params;
+    if let OpParams::Face { stepover, .. } = &mut rnd_params {
+        *stepover = 20.0;
+    }
+    let op_cmd = CreateOperation::new(&w, "FaceRnd", "RND32", SrcRef::Stock, rnd_params)
         .expect("create op");
     h.execute(&w, op_cmd);
     let gen_cmd = GenerateOperation::new(&w, "FaceRnd").expect("generate with round insert");

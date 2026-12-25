@@ -12,14 +12,16 @@ edit **Target**. Keep the executable path in quotes and add the option after
 the closing quote. For example, replacing the path with your installation:
 
 ```text
-"C:\CamCraft\camcraft-ui.exe" --gpu-backend dx12
+"C:\CamCraft\camcraft-ui.exe" --gpu-backend vulkan
 ```
 
 Click **Apply** and start that shortcut. Try one backend at a time:
 
+- `--gpu-backend vulkan` uses Vulkan. On an integrated AMD adapter, CamCraft
+  already tries Vulkan before Direct3D 12. If the screen goes black on
+  automatic selection, start with this option.
 - `--gpu-backend dx12` uses Direct3D 12, Windows' native graphics interface.
-- `--gpu-backend vulkan` uses Vulkan, an alternative graphics interface
-  provided by a compatible graphics driver.
+  A discrete card, and a hybrid laptop, still try this backend first.
 - `--gpu-backend gl` uses OpenGL, another graphics interface that can help
   when a driver has trouble with the other backends.
 
@@ -97,7 +99,7 @@ To try a different graphics backend, open **Command Prompt** (`cmd.exe`)
 and run the following, using your executable's path:
 
 ```bat
-"C:\CamCraft\camcraft-ui.exe" --gpu-backend dx12
+"C:\CamCraft\camcraft-ui.exe" --gpu-backend vulkan
 ```
 
 Reproduce the problem and close CamCraft. Inspect the log for personal

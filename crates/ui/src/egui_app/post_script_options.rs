@@ -110,14 +110,27 @@ fn draw_option_row(
                 OptionValue::Str(s) => s.clone(),
                 _ => String::new(),
             };
+            let multiline = matches!(opt.key.as_str(), "programStartLines" | "programEndLines");
+            let edit = |ui: &mut Ui, buf: &mut String, id_opt: Option<egui::Id>| {
+                let widget = if multiline {
+                    let mut w = TextEdit::multiline(buf).desired_rows(3).desired_width(ctrl_w);
+                    if let Some(id) = id_opt {
+                        w = w.id(id);
+                    }
+                    w
+                } else {
+                    let mut w = TextEdit::singleline(buf).desired_width(ctrl_w);
+                    if let Some(id) = id_opt {
+                        w = w.id(id);
+                    }
+                    w
+                };
+                fields::named(ui.add(widget), &opt.title)
+            };
             if commit_text_on_change {
                 let mut draft = shown;
                 let changed = prop_row_hint(ui, &opt.title, &opt.description, |ui| {
-                    fields::named(
-                        ui.add(TextEdit::singleline(&mut draft).desired_width(ctrl_w)),
-                        &opt.title,
-                    )
-                    .changed()
+                    edit(ui, &mut draft, None).changed()
                 });
                 if changed {
                     *val = OptionValue::Str(draft);
@@ -130,15 +143,14 @@ fn draw_option_row(
                 .unwrap_or_else(|| shown.clone());
             let mut committed = false;
             prop_row_hint(ui, &opt.title, &opt.description, |ui| {
-                let resp = fields::named(
-                    ui.add(TextEdit::singleline(&mut draft).id(id).desired_width(ctrl_w)),
-                    &opt.title,
-                );
+                let resp = edit(ui, &mut draft, Some(id));
                 if resp.has_focus() {
                     ui.data_mut(|d| d.insert_temp(id, draft.clone()));
                 } else {
                     ui.data_mut(|d| d.remove::<String>(id));
-                    if resp.lost_focus() && draft != shown {
+                    // #8224: Escape takes the focus away too; it drops the typed text.
+                    let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                    if resp.lost_focus() && !escaped && draft != shown {
                         *val = OptionValue::Str(draft);
                         committed = true;
                     }
@@ -251,8 +263,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State) {
     let mut values = resolved_values(&schema, &stored);
     let mut reset = false;
     let mut changed = false;
-    ui.separator();
-    ui.collapsing(egui::RichText::new("Post script options").strong(), |ui| {
+    solidcraft_ui_kit::section(ui, "post-script-options", "Post script options", false, |ui| {
         changed = render_draft(
             ui,
             "post_page",

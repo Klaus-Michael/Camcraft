@@ -35,6 +35,20 @@ impl ImportMode {
     }
 }
 
+/// #7045: the tool number a library entry carried and the number it
+/// landed with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NumberAssignment {
+    /// Tool name in the document after the import.
+    pub name: String,
+    /// Number carried by the library file, if any.
+    pub old_number: Option<u32>,
+    /// Number assigned in the document.
+    pub new_number: u32,
+    /// `true` when the number changed from `old_number`.
+    pub changed: bool,
+}
+
 /// What an import did with each library tool, for the status line.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ImportReport {
@@ -59,6 +73,8 @@ pub struct ImportReport {
     /// #3645: tool components the document held already with the same
     /// content, which the imported stacks name (sorted).
     pub components_reused: Vec<String>,
+    /// #7045: per-tool old-to-new number assignments for imported tools.
+    pub numbers: Vec<NumberAssignment>,
 }
 
 fn list(names: &[String]) -> String {
@@ -66,6 +82,13 @@ fn list(names: &[String]) -> String {
 }
 
 impl ImportReport {
+    /// #7045: record the number `name` carried in the file and the number
+    /// it has in the document after the import.
+    pub(super) fn number(&mut self, name: &str, old_number: Option<u32>, new_number: u32) {
+        let changed = old_number.is_some_and(|old| old != new_number);
+        self.numbers.push(NumberAssignment { name: name.to_owned(), old_number, new_number, changed });
+    }
+
     /// One line: "imported 3 tools; 1 renamed (A -> A (2)); 2 already in the document (B, C)".
     #[must_use]
     pub fn summary(&self) -> String {
@@ -113,6 +136,18 @@ impl ImportReport {
                 self.components_added.len(),
                 list(&self.components_added)
             ));
+        }
+        if !self.numbers.is_empty() {
+            let l: Vec<String> = self
+                .numbers
+                .iter()
+                .map(|a| {
+                    let old = a.old_number.map_or_else(|| "-".into(), |n| format!("T{n}"));
+                    let mark = if a.changed { " (changed)" } else { "" };
+                    format!("{}: {old} -> T{}{mark}", a.name, a.new_number)
+                })
+                .collect();
+            parts.push(format!("numbers ({})", l.join(", ")));
         }
         parts.join("; ")
     }

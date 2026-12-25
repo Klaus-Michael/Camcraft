@@ -233,7 +233,7 @@ pub fn tokenize_line(line: usize, raw: &str) -> Result<ParsedLine, GcodeError> {
     })
 }
 
-fn skip_paren_comment(line: usize, raw: &str, start: usize) -> Result<usize, GcodeError> {
+pub(crate) fn skip_paren_comment(line: usize, raw: &str, start: usize) -> Result<usize, GcodeError> {
     let bytes = raw.as_bytes();
     let mut i = start + 1;
     while i < bytes.len() {
@@ -262,7 +262,7 @@ fn scan_alpha(bytes: &[u8], start: usize) -> usize {
     i
 }
 
-fn scan_number(line: usize, letter: char, raw: &str, start: usize) -> Result<(&str, usize), GcodeError> {
+pub(crate) fn scan_number(line: usize, letter: char, raw: &str, start: usize) -> Result<(&str, usize), GcodeError> {
     let bytes = raw.as_bytes();
     let len = bytes.len();
     let mut i = start;

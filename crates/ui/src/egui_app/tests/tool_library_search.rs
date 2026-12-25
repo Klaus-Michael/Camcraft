@@ -18,6 +18,10 @@ use crate::egui_app::tool_library_dialog::list::{self, NO_MATCH};
 use crate::egui_app::tool_library_dialog::list_header::{PLACEHOLDER, SEARCH};
 use crate::state::ToolSource;
 
+// #7024: the Holder and Gauge cells of a Document row.
+#[path = "tool_library_search/holder_cells.rs"]
+mod holder_cells;
+
 /// The window open on `source`, with no tool open in the editor.
 fn open_on(source: ToolSource) -> H {
     let mut h = shell_harness();

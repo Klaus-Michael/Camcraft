@@ -34,7 +34,7 @@ fn levels() -> Toolpath {
         moves.push(mv(MoveKind::Feed, (0.0, 0.0, z), (30.0, 0.0, z)));
         moves.push(mv(MoveKind::Rapid, (30.0, 0.0, z), (30.0, 0.0, 32.0)));
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// An 8 mm cutter with `flute` mm of flute and a 10 mm shank 40 mm long

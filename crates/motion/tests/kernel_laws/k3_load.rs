@@ -33,12 +33,18 @@ use camcraft_pathkernel::Verdict;
 /// edge line, where the air approach of #4254 feeds at depth from the edge
 /// band into the start of a piece, and the control reads the cuts only.
 /// The link read names these stretches; the cause is in
-/// `docs/decisions/4260-k3-stock-edge-read.md`. The path is the cuts-only
-/// path of the plan (`cuts_path_with`): the approach stretches are its
-/// feeds.
+/// `docs/decisions/4260-k3-stock-edge-read.md`. Since #4555 (boundary edge
+/// cell marks) and #4615 (8x8 sub-cell clear), the disc Outside row with
+/// constant engagement went from [344, 122, 0] (before #4555) to [350,
+/// 122, 0] (#4555 alone) to [348, 122, 0] (with sub-cell clear) to [350,
+/// 122, 0] (#4636: a sub-cell that a disc only cuts keeps its material, so
+/// the control reads the rim of a cut up to one sub-cell wider). The link
+/// read still names every over move, so the unnamed count stays 0. The path
+/// is the cuts-only path of the plan (`cuts_path_with`): the approach
+/// stretches are its feeds.
 const READ: [(&str, &str, [u32; 3], [u32; 3]); 4] = [
     ("disc", "Inside", [3507, 173, 0], [833, 173, 0]),
-    ("disc", "Outside", [415, 145, 0], [344, 122, 0]),
+    ("disc", "Outside", [415, 145, 0], [350, 122, 0]),
     ("dog bone", "Inside", [2587, 173, 0], [581, 173, 0]),
     ("dog bone", "Outside", [739, 180, 0], [683, 143, 0]),
 ];

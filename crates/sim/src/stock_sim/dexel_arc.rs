@@ -1,5 +1,5 @@
 //! The column engine's exact XY-arc sweep (#402): every atom - disc,
-//! ball, cone, bull nose - swept along the true circular arc of a G2 /
+//! ball, cone, bull nose, tapered tip (#3371) - swept along the true circular arc of a G2 /
 //! G3, the lowest steel above every column found from the arc itself,
 //! never from chords. Split beside `dexel.rs` by the 400-line law.
 //!
@@ -42,7 +42,8 @@
 //!   minimum: the column is never lowered past where the tool went.
 
 use super::dexel::Dexel;
-use super::dexel_bull::golden;
+use super::dexel_bull::{corner_floor, golden};
+use super::taper_tip::TaperTip;
 
 use crate::cl::{ArcMove, Move};
 use crate::geometry::Point3;
@@ -63,8 +64,10 @@ pub(super) enum Atom {
     Ball,
     /// The chamfer cone: `cot` of its half-angle from the axis.
     Cone(f64),
-    /// The bull nose: its corner radius `c`, `0 < c <= r`.
+    /// A rounded cutter with corner radius `c`.
     Bull(f64),
+    /// A flat- or ball-tip tapered mill (#3371): face, arc and flank.
+    Tip(TaperTip),
 }
 
 impl Atom {
@@ -75,37 +78,51 @@ impl Atom {
             Atom::Flat => 0.0,
             Atom::Ball => r - (r * r - d * d).max(0.0).sqrt(),
             Atom::Cone(cot) => cot * d,
-            Atom::Bull(c) => {
-                let e = (d - (r - c)).max(0.0);
-                c - (c * c - e * e).max(0.0).sqrt()
-            }
+            Atom::Bull(c) => corner_floor(0.0, d, r, c),
+            Atom::Tip(tip) => tip.lift(d),
         }
     }
 
     /// The `|u|` values (angle off the column's bearing) inside which
     /// the bottom along a helical arc may change curvature: the split
     /// points that leave each search piece convex or concave.
-    fn bends(self, rad: f64, rho: f64, r: f64) -> [Option<f64>; 2] {
+    fn bends(self, rad: f64, rho: f64, r: f64) -> [Option<f64>; 3] {
         let (lo, hi) = (rad.min(rho), rad.max(rho));
         // The distance to a circle point is convex in u up to here,
         // concave past it.
         let dist_bend = (hi > 0.0).then(|| (lo / hi).clamp(-1.0, 1.0).acos());
         match self {
-            Atom::Flat => [None, None],
-            Atom::Cone(_) => [dist_bend, None],
+            Atom::Flat => [None, None, None],
+            Atom::Cone(_) => [dist_bend, None, None],
             Atom::Ball => {
                 // z - sqrt(C + B cos u): convex wherever
                 // B cos^2 u + 2 C cos u + B >= 0, which only fails
                 // (for cos u below one root in (-1, 0)) when C > B.
                 let (b, c) = (2.0 * rad * rho, r * r - rad * rad - rho * rho);
                 let root = (b > 0.0 && c > b).then(|| ((-c + (c * c - b * b).sqrt()) / b).clamp(-1.0, 1.0).acos());
-                [root, None]
+                [root, None, None]
             }
             Atom::Bull(c) => {
                 let flat = r - c;
                 let s = (flat * flat - (rad - rho).powi(2)) / (4.0 * rad * rho);
-                let edge = (s > 0.0 && s < 1.0 && s.is_finite()).then(|| 2.0 * s.sqrt().asin());
-                [dist_bend, edge]
+                let edge = (flat > 0.0 && s > 0.0 && s < 1.0).then(|| 2.0 * s.sqrt().asin());
+                [dist_bend, edge, None]
+            }
+            // The face's edge and the tangent circle, as the bull's edge.
+            // Past `dist_bend` the distance is concave in u: on the face
+            // the bottom is then linear, on the flank concave, and these
+            // two splits keep each of them out of the arc's piece. No
+            // geometry was found where the sampled search needs them (the
+            // #3371 decision record); a dense-scan sweep near both edges
+            // pins the result (`helical_arcs_near_the_tip_edges_miss_no_
+            // minimum`). They stay as the law's guarantee, not a known fix.
+            Atom::Tip(tip) => {
+                let edge = |e: f64| {
+                    let s = (e * e - (rad - rho).powi(2)) / (4.0 * rad * rho);
+                    (s > 0.0 && s < 1.0 && s.is_finite()).then(|| 2.0 * s.sqrt().asin())
+                };
+                let [face, tangent] = tip.edges();
+                [dist_bend, edge(face), edge(tangent)]
             }
         }
     }
@@ -194,6 +211,7 @@ impl Dexel {
                 ),
                 Atom::Cone(cot) => self.cut_cone(m.from, m.to, r, cot),
                 Atom::Bull(c) => self.cut_bull(m.from, m.to, r, c),
+                Atom::Tip(tip) => self.cut_tip(m.from, m.to, r, tip),
             }
             return;
         };

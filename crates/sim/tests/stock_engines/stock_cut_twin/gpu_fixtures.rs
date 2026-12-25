@@ -4,7 +4,9 @@
 //! (`CAMCRAFT_BLESS=1` writes them again).
 //! Provenance: this codebase's own f32 twin and f64 field cut.
 //! Gate map: covers camcraft_sim::stock_sim::cut_twin_work.
+use super::lathe;
 use super::*;
+use camcraft_sim::stock_sim::KIND_LATHE;
 
 /// The text of the GPU kernel's parity fixture (#2627): the kernel
 /// items of the twin, the twin's layer and the f64 layer, as f32 bit
@@ -49,6 +51,19 @@ fn gpu_fixture(tool: SdfTool, name: &str, moves: &[Move], what: &str) -> String 
             h(t.corner),
             h(t.shank),
         );
+        // #2628 S4: a tilted item carries its axis after the shank (three
+        // more hex fields); upright lines stay
+        // as they were
+        if t.axis != UP32 || t.kind == KIND_LATHE {
+            s.pop();
+            s += &format!(" {}\n", v3(t.axis));
+        }
+        // #2628: a turning item then carries its hull count and vertices
+        if t.kind == KIND_LATHE {
+            s.pop();
+            let verts: Vec<String> = t.hull[..t.hull_n as usize].iter().map(|v| format!("{} {}", h(v[0]), h(v[1]))).collect();
+            s += &format!(" {} {}\n", t.hull_n, verts.join(" "));
+        }
     }
     s += &format!("twin {fnv:016x}\n");
     let floor = (-4.0 * meta.cap) as f32;
@@ -70,6 +85,9 @@ fn the_gpu_kernel_fixtures_match_the_twin() {
     // and the XY arcs of #2628, whose chords carry the arc margin
     let lines = program()[..3].to_vec();
     let arcs = arc_program();
+    // the first three moves on three leans (Y, compound, 60 degrees to -X)
+    let tilted = super::tilted::tilted_program()[..3].to_vec();
+    let turning = lathe::turning(&lathe::x_axis(), [0.0, 0.0, 1.0])[..3].to_vec();
     for (tool, name, moves, what) in [
         (BALL, "cut_twin_ball_2627", &lines, "the first three moves"),
         (FLAT, "cut_twin_flat_2627", &lines, "the first three moves"),
@@ -81,6 +99,20 @@ fn the_gpu_kernel_fixtures_match_the_twin() {
         (DRILL, "cut_twin_drill_2628", &lines, "the first three moves"),
         (BULL, "cut_twin_bull_2628", &lines, "the first three moves"),
         (SHANKED, "cut_twin_shanked_2628", &lines, "the first three moves"),
+        // #2628 S4: tilted poses - the general profile, the flat's and
+        // the bull's golden section off +Z, the shank along the axis
+        (FLAT, "cut_twin_flat_tilted_2628", &tilted, "the first three moves of tilted_program"),
+        (BULL, "cut_twin_bull_tilted_2628", &tilted, "the first three moves of tilted_program"),
+        (SHANKED, "cut_twin_shanked_tilted_2628", &tilted, "the first three moves of tilted_program"),
+        // #2628: the dovetail head, rounded and sharp (golden section on
+        // every move, the corner arc and the narrowing flank)
+        (super::undercut::DOVE, "cut_twin_dove_2628", &lines, "the first three moves"),
+        (super::undercut::DOVE_SHARP, "cut_twin_dove_sharp_2628", &lines, "the first three moves"),
+        // #2628: turning on the +X spindle - the nose's bare chord, a
+        // blade's and a thread's swept hull
+        (lathe::tool(lathe::NOSE), "cut_twin_lathe_nose_2628", &turning, "the three feeds of lathe::turning"),
+        (lathe::tool(lathe::BLADE), "cut_twin_lathe_blade_2628", &turning, "the three feeds of lathe::turning"),
+        (lathe::tool(lathe::THREAD), "cut_twin_lathe_thread_2628", &turning, "the three feeds of lathe::turning"),
     ] {
         let path = format!("{}/../gpu/tests/fixtures/{name}.txt", env!("CARGO_MANIFEST_DIR"));
         let text = gpu_fixture(tool, name, moves, what);

@@ -110,7 +110,8 @@ pub(crate) fn sim_script(state: &State) -> camcraft_app::sim::Script {
 /// states a work-turning rotary (`turns_part`, the machine editor's
 /// flag). No machine, no work-turning rotary, a non-rotary kind, or a
 /// degenerate line: `None` - the playback keeps today's tip-relative
-/// draw, nothing guessed.
+/// draw, nothing guessed. #6865: an indexed (3+2) op has no rotary
+/// kind, so it reads [`indexed_line`] instead.
 fn work_turn_of(state: &State, op_name: &str) -> Option<camcraft_app::sim::WorkTurn> {
     use camcraft_app::{fixture, machine, model};
     let e = model::find_by_name(&state.world, op_name)?;
@@ -120,11 +121,30 @@ fn work_turn_of(state: &State, op_name: &str) -> Option<camcraft_app::sim::WorkT
     if !turns_work {
         return None;
     }
-    let ax = fixture::rotary_axis_of(&state.world, &op)?;
-    if !ax.dir.iter().all(|d| d.is_finite()) || ax.dir.iter().map(|d| d.abs()).sum::<f64>() < 1e-12 {
+    let (origin, dir) = match fixture::rotary_axis_of(&state.world, &op) {
+        Some(ax) => ([ax.origin.x, ax.origin.y, ax.origin.z], ax.dir),
+        None => indexed_line(state, &op)?,
+    };
+    if !dir.iter().all(|d| d.is_finite()) || dir.iter().map(|d| d.abs()).sum::<f64>() < 1e-12 {
         return None;
     }
-    Some(camcraft_app::sim::WorkTurn { origin: [ax.origin.x, ax.origin.y, ax.origin.z], dir: ax.dir })
+    Some(camcraft_app::sim::WorkTurn { origin, dir })
+}
+
+/// #6865, display only: the line an indexed (3+2) op's work turns
+/// about - the machine's stated work-turning line through the WCS
+/// origin (`rotary_stated::axis_lines_of`, the index-swing clause's
+/// own reading) under which the op's tilted tool axis stands upright.
+/// No tilt, or no stated line that stands it upright (a second rotary
+/// needed): `None`, today's draw. An upright tilt turns by zero. The
+/// collision laws read `fixture::rotary_axis_of`, which this does not
+/// touch.
+fn indexed_line(state: &State, op: &camcraft_app::schema::Operation) -> Option<([f64; 3], [f64; 3])> {
+    let axis = op.params.tilt()?.frame()?.axis;
+    let lines = camcraft_app::rotary_stated::axis_lines_of(&state.world, op.setup.as_deref(), None)?.ok()?;
+    lines.into_iter().map(|(_, l)| ([l.origin.x, l.origin.y, l.origin.z], [l.dir.x, l.dir.y, l.dir.z])).find(
+        |(_, dir)| camcraft_app::sim_machine_view::upright_turn(*dir, axis).is_some(),
+    )
 }
 
 /// The move the G-code viewer's cursor points at, as the segment that

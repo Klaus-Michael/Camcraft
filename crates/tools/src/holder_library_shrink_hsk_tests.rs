@@ -76,10 +76,10 @@ fn the_hsk_a100_a50_a80_and_a40_shrink_rows_match_the_recorded_table() {
 }
 
 /// The four tapers list their shrink-fit entries after SK50's, at the
-/// end of the library, and get one grouped picker row each, in order.
+/// end of the original shrink series, before the SF32 extension.
 #[test]
 fn the_hsk_a100_a50_a80_and_a40_shrink_entries_are_listed() {
-    let lib = library();
+    let lib: Vec<_> = library().into_iter().take_while(|e| !matches!(e.clamp, Clamp::DrillChuck { .. })).collect();
     let tail: Vec<String> = lib.iter().rev().take(38).rev().map(HolderEntry::name).collect();
     assert_eq!(tail.first().map(String::as_str), Some("HSK-A100 Shrink 6 mm"));
     assert_eq!(tail.last().map(String::as_str), Some("HSK-A40 Shrink 16 mm"));
@@ -90,8 +90,9 @@ fn the_hsk_a100_a50_a80_and_a40_shrink_entries_are_listed() {
     }
     let rows: Vec<String> = picker_rows().into_iter().filter(|r| matches!(r, PickerRow::Shrink { .. })).map(|r| r.name()).collect();
     let n = rows.len();
-    assert!(n >= 4);
-    assert_eq!(rows[n - 4..], NEW.map(|t| format!("{t} Shrink")));
+    assert!(n >= 5);
+    assert_eq!(rows[n - 1], "SF32 Shrink");
+    assert_eq!(rows[n - 5..n - 1], NEW.map(|t| format!("{t} Shrink")));
     assert_eq!(resolve("hsk-a50 shrink", 12.0), find("HSK-A50 Shrink 12 mm"));
     let err = resolve("HSK-A40 Shrink", 20.0).expect_err("no 20 mm bore on HSK-A40");
     assert!(err.to_string().contains("HSK-A40 Shrink bore"), "{err}");

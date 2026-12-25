@@ -8,7 +8,7 @@ use camcraft_app::drilling::CycleChoice;
 /// A fine bore as the combo picks it: no shift stated.
 const FINE_UNSET: CycleChoice = CycleChoice::FineBore { shift_x_um: 0, shift_y_um: 0 };
 
-const ALL: [CycleChoice; 12] = [
+const ALL: [CycleChoice; 13] = [
     CycleChoice::Auto,
     CycleChoice::Spot,
     CycleChoice::Drill,
@@ -21,6 +21,7 @@ const ALL: [CycleChoice; 12] = [
     FINE_UNSET,
     CycleChoice::Deep,
     CycleChoice::SpotTo { mouth_um: 0 },
+    CycleChoice::ChipBreakTap,
 ];
 
 #[test]
@@ -60,6 +61,29 @@ fn the_deep_peck_reads_in_plain_english() {
     let i = cycle_index(&CycleChoice::Deep);
     assert_eq!(cycle_names()[i], "Deep peck (full retract)");
     assert_eq!(cycle_from_index(i), CycleChoice::Deep);
+}
+
+/// #3482: the rigid tap that breaks the chip is a cycle the user can
+/// pick; its label says what it does, and the older indices stay.
+#[test]
+fn the_chip_break_tap_reads_in_plain_english() {
+    let i = cycle_index(&CycleChoice::ChipBreakTap);
+    assert_eq!(cycle_names()[i], "Tap (rigid, chip break)");
+    assert_eq!(cycle_from_index(i), CycleChoice::ChipBreakTap);
+    assert_eq!(cycle_names()[cycle_index(&CycleChoice::Tap)], "Tap (rigid)", "the plain tap keeps its label");
+    assert_eq!(cycle_index(&CycleChoice::Deep), 10, "an older index did not move");
+}
+
+/// #3482: the chip-break tap has no Auto peck, so the Peck depth hint does
+/// not promise one; each other cycle keeps the Auto hint.
+#[test]
+fn the_chip_break_tap_peck_hint_asks_for_a_stated_peck() {
+    use crate::egui_app::holes_page::peck_hint;
+    let tap = peck_hint(&CycleChoice::ChipBreakTap);
+    assert!(tap.contains("no Auto peck") && tap.contains("state"), "{tap}");
+    for c in ALL.iter().filter(|c| **c != CycleChoice::ChipBreakTap) {
+        assert!(peck_hint(c).starts_with("Auto lets the cycle size itself"), "{c:?}");
+    }
 }
 
 /// #897: a spot to a diameter is a cycle the user can pick; its pick states no mouth.

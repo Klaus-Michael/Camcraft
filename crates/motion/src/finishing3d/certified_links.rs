@@ -6,7 +6,8 @@
 //! and prior stock certify clearance, or otherwise traverse at a low
 //! stock-clear plane instead of climbing to `clearance_z`. Vertical
 //! plunges from any hop rapid down to `plunge_height` above local stock
-//! before feeding at `plunge_feed`.
+//! before feeding at `plunge_feed`. A link's steep descent feeds at
+//! `plunge_feed` too (#8068).
 //!
 //! Provenance: first principles - ball-radius distance certification
 //! against the model triangles (`gaplink::straight_ok`) combined with
@@ -296,10 +297,18 @@ fn try_surface_link(a: Point3, b: Point3, env: &LinkEnv<'_>) -> Option<Vec<Move>
     let mut out = Vec::with_capacity(refined.len().saturating_sub(1));
     for w in refined.windows(2) {
         if (w[1] - w[0]).dot(w[1] - w[0]) > 1e-18 {
-            out.push(plain_move(MoveKind::Feed, w[0], w[1], Some(p.feed)));
+            out.push(plain_move(MoveKind::Feed, w[0], w[1], Some(segment_feed(w[0], w[1], p))));
         }
     }
     (!out.is_empty()).then_some(out)
+}
+
+/// The feed of one link segment (#8068). A drop steeper than 45 degrees (the
+/// raster's split, and the ramp law's default angle) is a plunge: the link
+/// rode over standing stock and goes down into it. It never speeds the link up.
+fn segment_feed(from: Point3, to: Point3, p: &Finish3DParams) -> f64 {
+    let run = (to.x - from.x).hypot(to.y - from.y);
+    if from.z - to.z > run + 1e-9 { p.feed.min(p.plunge_feed) } else { p.feed }
 }
 
 fn refine_surface_polyline(
@@ -379,3 +388,7 @@ fn ball_drop_tip_z(
 #[cfg(test)]
 #[path = "certified_links_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "link_descent_tests.rs"]
+mod descent_tests;

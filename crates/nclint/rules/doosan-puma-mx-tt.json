@@ -1,0 +1,38 @@
+{
+  "control": "doosan-puma-mx-tt",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (doosan-puma-mx-tt p.9): N limit: 1 to 99999.",
+      "id": "DOOSAN-PUMA-MX-TT-01",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 1,
+      "no_safe_suggestion": "Only the programmer knows which sequence number was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "Doosan-MXTTPGE68",
+        "page": 9
+      },
+      "why": "The sequence number N accepts up to five digits, 1 through 99999. Another number is outside the range the manual gives.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (doosan-puma-mx-tt p.9): O limit: 1 to 9999.",
+      "id": "DOOSAN-PUMA-MX-TT-02",
+      "integer": true,
+      "kind": "word_range",
+      "max": 8999,
+      "min": 1,
+      "no_safe_suggestion": "Only the programmer knows which program number was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "Doosan-MXTTPGE68",
+        "page": 9
+      },
+      "why": "The program number O is 1 through 9999, and O9000 through O9999 are reserved for Doosan macro programs and must not be used: a user program takes a number from 1 through 8999.",
+      "word": "O"
+    }
+  ],
+  "title": "Doosan PUMA MX/TT (generated from ncfacts)"
+}

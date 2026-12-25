@@ -68,6 +68,7 @@ fn world() -> (World, History) {
     h.execute(&world, stock.expect("bar stock"));
     h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(laid(16))));
     let params = OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         stepover: Some(2.0),
@@ -88,6 +89,8 @@ fn world() -> (World, History) {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     let op = CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), params);
     h.execute(&world, op.expect("create"));

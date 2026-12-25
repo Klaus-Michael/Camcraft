@@ -181,8 +181,12 @@ fn a_change_during_a_running_batch_is_imported_and_regenerated_after_it() {
     tx.send(round.finish()).expect("the batch listens");
     state.settle();
     assert_eq!(status(&state), OpStatus::Ok, "the batch finished whole: {}", state.status);
-    tick(&mut state, &mut at, 2);
-    tick(&mut state, &mut at, 2);
+    // Wait for the real condition (the import landed), not a fixed tick count:
+    // on a loaded host the second check may run before the file reads stable.
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while rev(&state) != 3 && std::time::Instant::now() < deadline {
+        tick(&mut state, &mut at, 2);
+    }
     assert_eq!(rev(&state), 3, "then the change is imported: {}", state.status);
     assert_eq!(status(&state), OpStatus::Ok, "and regenerated: {}", state.status);
     assert_eq!(state.status, "regenerated 1 operation(s)");

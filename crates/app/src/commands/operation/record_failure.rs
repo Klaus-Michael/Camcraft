@@ -42,7 +42,8 @@ fn reason(err: &CommandError) -> String {
     match err {
         CommandError::Machining(msg)
         | CommandError::MachiningAt { msg, .. }
-        | CommandError::MachiningGhost { msg, .. } => msg.clone(),
+        | CommandError::MachiningGhost { msg, .. }
+        | CommandError::MachiningField { msg, .. } => msg.clone(),
         other => other.to_string(),
     }
 }
@@ -95,6 +96,9 @@ impl RecordGenerationFailure {
             // not hold it): the record keeps the reason without it.
             at: err.location().map(|p| [p.x, p.y, p.z]).filter(|p| p.iter().all(|c| c.is_finite())),
             ahead: operation::rest_op::ahead_not_ready(world, name, &op),
+            // #6442: a label that a file cannot hold is no field (the
+            // loader refuses it), so the record keeps the reason without it.
+            field: err.field().filter(|f| crate::project::field_ok(f)).map(std::sync::Arc::from),
         };
         let prev = operation::failure_of(world, &entity);
         if prev.as_ref() == Some(&next) && op.stamp.is_none() {

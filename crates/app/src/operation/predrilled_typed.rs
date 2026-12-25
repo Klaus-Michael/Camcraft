@@ -16,7 +16,11 @@
 //!   enters a "Do not touch" keep-out is refused too ([`clear_of_avoid`]).
 //!
 //! A hole that passes joins the proved holes of the drills ahead, and the
-//! path says by name that it rides the user's word. The verification of
+//! path says by name that it rides the user's word. A tool that is not
+//! centre-cutting does not take a typed hole: its plunge is safe only
+//! where the hole really is, so it needs the proof of a drill ahead; the
+//! asked entry stands, said by name ("pre-drilled only" then judges the
+//! levels by the drilled holes alone). The verification of
 //! the path is not changed: the stock simulation still shows solid at the
 //! point, and its laws judge the plunge as they judge each other plunge.
 //!
@@ -44,6 +48,11 @@ pub const TYPED_HOLE_NEEDS_ENTRY: &str =
 /// The refusal of a typed entry point on a 3+2 posed pocket.
 pub const TYPED_HOLE_POSED: &str =
     "a typed pre-drilled entry point is not read on a 3+2 posed pocket yet - remove the point, or drill the hole in the program";
+
+/// Why a typed entry point does not carry a tool that is not
+/// centre-cutting down (#1449): such a tool plunges only down a hole that
+/// a drilling operation ahead proves open.
+pub const TYPED_HOLE_NOT_CENTER_CUTTING: &str = "the tool is not centre-cutting, and it goes straight down only a hole that a drilling operation ahead proves open, not one that rides the user's word";
 
 /// The start of the note of [`super::predrilled_entry::proved_holes`]
 /// that says no drill ahead made a hole. With a typed hole its "the asked
@@ -104,6 +113,18 @@ pub(super) fn with_typed(
             "the typed entry point at ({:.3}, {:.3}) lies outside the region this pocket cuts - move the point inside the pocket, or remove it",
             hole.x, hole.y
         ));
+    }
+    if !a.center_cutting {
+        // A wrong word costs a centre-cutting tool one legal plunge; it
+        // would feed a tool that cannot cut at its centre into solid, and
+        // no check reads that plunge. Only a proved hole carries it down.
+        // Under "pre-drilled only" the holes a drill proved still serve; the
+        // generator refuses each level they do not, as without the point.
+        notes.push(format!(
+            "entry: the typed entry point at ({:.3}, {:.3}) is not used - {TYPED_HOLE_NOT_CENTER_CUTTING}; the asked entry stands",
+            hole.x, hole.y
+        ));
+        return Ok((holes, notes));
     }
     notes.retain(|n| !n.starts_with(NO_DRILL_NOTE));
     notes.push(format!(

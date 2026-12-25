@@ -7,7 +7,8 @@
 
 use camcraft_app::commands::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlateGrid};
 use camcraft_app::fixture;
-use camcraft_app::geometry::{Point3, quat_from_euler};
+use camcraft_app::commands::from_euler_degrees;
+use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::plate::{self, Counterbore, Dowels, MountAt, PlateParams};
 use camcraft_app::schema::Location;
@@ -166,10 +167,16 @@ impl State {
         let placement = if on_table {
             PlatePlacement::OnTable
         } else {
-            PlatePlacement::At(Location {
-                pos: Point3::new(pos[0], pos[1], pos[2]),
-                rot: quat_from_euler(0.0, 0.0, yaw_deg.to_radians()),
-            })
+            // #6884: the yaw goes through the app's finite-angle law; the
+            // builder alone substitutes identity for a non-finite angle.
+            let rot = match from_euler_degrees([0.0, 0.0, yaw_deg]) {
+                Ok(rot) => rot,
+                Err(err) => {
+                    self.refuse(ErrorScope::Setup, format!("plate not placed: {err}"));
+                    return;
+                }
+            };
+            PlatePlacement::At(Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot })
         };
         match InsertPlate::new(&self.world, params, setup.as_deref(), placement) {
             Ok(command) => {

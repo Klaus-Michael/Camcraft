@@ -30,6 +30,7 @@ fn thread(passes: ThreadPasses) -> OpParams {
         hand: crate::cl::ThreadHand::Right,
         external: false,
         passes,
+        insert: None,
         picks: Default::default(),
     }
 }
@@ -99,7 +100,7 @@ fn thread_mill_tool_stamp_follows_the_thread_form() {
         let mut history = crate::commands::History::default();
         history.execute(&world, crate::commands::AddTool::new(&world, "TM", tool).expect("a sane tool"));
         let mut h = std::hash::DefaultHasher::new();
-        super::stamp_tool::write(&world, "TM", &thread(ThreadPasses::default()), &mut h).expect("the tool is in the world");
+        super::stamp_tool::write(&world, "TM", None, &thread(ThreadPasses::default()), &mut h).expect("the tool is in the world");
         h.finish()
     };
     // The same record, 55 degrees, with and without the Whitworth form.
@@ -133,6 +134,7 @@ fn threading_stamp_keeps_dips_and_existing_controls_after_split() {
         plunge_feed: 40.0,
         infeed_plan: plan,
         hand,
+        thread_spec: None,
         picks: Default::default(),
     };
     let right = crate::cl::ThreadHand::Right;

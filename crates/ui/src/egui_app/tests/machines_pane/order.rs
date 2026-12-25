@@ -37,7 +37,7 @@ fn natural_order_puts_770m_before_1100mx_and_ignores_case() {
 #[test]
 fn the_shown_rows_are_in_natural_order_in_every_kind_group() {
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     let list = h.state().state.machines_pane.list.clone().expect("the catalogue was read");
     let loaded: Vec<String> = list.iter().map(|e| e.name.clone()).collect();
@@ -67,7 +67,7 @@ fn the_shown_rows_are_in_natural_order_in_every_kind_group() {
 #[test]
 fn the_dock_table_does_not_scroll_sideways() {
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     let name = |h: &Harness<'static, ShellUi>| h.get_by_role_and_label(egui::accesskit::Role::Button, "Name").rect();
     let before = name(&h);

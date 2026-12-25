@@ -92,7 +92,10 @@ pub(super) fn sample_engagement(top: impl Fn(Point2) -> Option<f64>, from: Point
 /// strategy's nominal load, that is what runs at the programmed feed,
 /// and only the peaks (full bites, corners, the first ring of a
 /// level) are slowed. Never faster, never past the programmed feed -
-/// within tool limits, where the op's feed word is the limit. The
+/// within tool limits, where the op's feed word is the limit. A move
+/// with a slower feed of its own (the ring law of an adaptive level, a
+/// thin wall, the settling stretch) keeps it as its top: the pass writes
+/// the lower of the two. The
 /// geometry is untouched: same moves, same order, same points; a
 /// law test pins that. Vertical feeds (plunges, ramps, helices) keep
 /// their `plunge_feed`/`feed` as assigned - axial engagement is a
@@ -154,7 +157,8 @@ pub fn optimize_feed(
             };
             for &(i, a) in &bites {
                 let ratio = if a <= EPS { 1.0 } else { (median / a).clamp(FFO_FLOOR, 1.0) };
-                moves[i].feed = Some(p.feed * ratio);
+                let own = moves[i].feed.unwrap_or(p.feed);
+                moves[i].feed = Some(own.min(p.feed * ratio));
             }
         }
     }
@@ -168,6 +172,7 @@ pub fn optimize_feed(
         breaks: path.breaks.clone(),
         plasma: path.plasma.clone(),
         skipped: path.skipped,
+        lost: path.lost.clone(),
     };
     if !out.all_finite() {
         return Err(GenError::Invalid("feed modulation broke the finite horizon".into()));

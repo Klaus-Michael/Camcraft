@@ -12,7 +12,7 @@ use super::adaptive_method::AdaptiveMethod;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide, pass_start_fallbacks, uncounted};
 use super::pocket::{PocketParams, PocketStrategy};
-use super::pocket_hsm::{Planned, RINGS_FALLBACK, adaptive_ordered};
+use super::pocket_hsm::{FeedScales, Planned, RINGS_FALLBACK, adaptive_ordered_with_feeds};
 
 /// The Adaptive pocket's passes under `side`. `side.stock` is the stock
 /// outline in the area's own frame (`None`: not known here).
@@ -39,27 +39,42 @@ pub(crate) fn adaptive_passes_from(
     what: &str,
     side: &StartSide,
 ) -> Result<Planned, GenError> {
+    adaptive_passes_from_with_feeds(region, center, p, what, side).map(|(pl, _)| pl)
+}
+
+pub(crate) fn adaptive_passes_from_with_feeds(
+    region: &Region,
+    center: &Region,
+    p: &PocketParams,
+    what: &str,
+    side: &StartSide,
+) -> Result<(Planned, FeedScales), GenError> {
+    let thin_stock = side.stock.as_ref().filter(|s| !s.is_empty());
     match side.start {
-        PassStart::Auto => adaptive_ordered(None, center, p, what, true, None, side.start, side.around_part, None),
-        PassStart::Outside => match side.stock.as_ref().filter(|s| !s.is_empty()) {
-            Some(st) => adaptive_ordered(
+        PassStart::Auto => {
+            adaptive_ordered_with_feeds(None, center, p, what, true, None, thin_stock, side.start, side.around_part, None, None)
+        }
+        PassStart::Outside => match thin_stock {
+            Some(st) => adaptive_ordered_with_feeds(
                 Some(region),
                 center,
                 p,
                 what,
                 false,
                 Some(st),
+                Some(st),
                 side.start,
                 side.around_part,
                 None,
+                None,
             ),
-            None => rings(region, center, p, what, side, "has no stock outline to start from in the air"),
+            None => Ok((rings(region, center, p, what, side, "has no stock outline to start from in the air")?, Vec::new())),
         },
         PassStart::Inside if center.loops().iter().any(|l| l.area() < 0.0) => {
-            rings(region, center, p, what, side, "cannot start on a hole wall without a full-width slot")
+            Ok((rings(region, center, p, what, side, "cannot start on a hole wall without a full-width slot")?, Vec::new()))
         }
         PassStart::Inside => {
-            adaptive_ordered(Some(region), center, p, what, false, None, side.start, side.around_part, None)
+            adaptive_ordered_with_feeds(Some(region), center, p, what, false, None, None, side.start, side.around_part, None, None)
         }
     }
 }

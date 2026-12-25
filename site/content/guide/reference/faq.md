@@ -30,4 +30,4 @@ post name, the project file, and the posted G-code in your bug report.
 ## Support CamCraft
 
 Support CamCraft through [GitHub Sponsors](https://github.com/sponsors/NeoTech)
-or make a [one-time donation via Stripe](https://buy.stripe.com/8x2dR93Up10S6eP0FO4c800).
+or make a [donation on Ko-fi](https://ko-fi.com/camcraft).

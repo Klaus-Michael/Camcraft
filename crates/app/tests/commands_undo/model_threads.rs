@@ -43,6 +43,8 @@ fn thread() -> FoundThread {
         hand: Some(ScanHand::Right),
         flank_deg: Some(60.0),
         turns: Some(12.0),
+        root_width_mm: Some(0.16),
+        crest_width_mm: Some(0.3),
         causes: Vec::new(),
         not_replaceable: None,
         unverified: Vec::new(),
@@ -56,9 +58,9 @@ fn record(finds: Vec<FoundThread>) -> Arc<ThreadRecord> {
 }
 
 fn land(world: &World, history: &mut History, rec: Option<Arc<ThreadRecord>>) {
-    let mut cmd = ImportModel::from_mesh("part", mesh());
-    cmd.step_source = Some("ISO-10303-21;".to_owned());
-    cmd.threads = rec;
+    let cmd = ImportModel::from_mesh("part", mesh())
+        .with_step_source(Some("ISO-10303-21;".to_owned()))
+        .with_threads(rec);
     history.execute(world, cmd);
 }
 
@@ -71,7 +73,7 @@ fn seen(world: &World, name: &str) -> (&'static str, Option<(Arc<ThreadRecord>, 
     match read(world, &entity(world, name)) {
         Read::NotStep => ("not_step", None),
         Read::Missing => ("missing", None),
-        Read::Record { record, ranges_valid } => ("record", Some((record, ranges_valid))),
+        Read::Record { record, ranges_valid, .. } => ("record", Some((record, ranges_valid))),
     }
 }
 
@@ -90,8 +92,7 @@ fn an_import_lands_the_record_current_and_a_model_without_step_text_is_not_step(
     assert!(rec.threads[0].cause.is_empty());
 
     // STEP text and no record: threads not checked.
-    let mut cmd = ImportModel::from_mesh("bare", mesh());
-    cmd.step_source = Some("ISO-10303-21;".to_owned());
+    let cmd = ImportModel::from_mesh("bare", mesh()).with_step_source(Some("ISO-10303-21;".to_owned()));
     h.execute(&world, cmd);
     assert_eq!(seen(&world, "bare").0, "missing");
     // No STEP text: nothing to scan.
@@ -360,3 +361,18 @@ fn a_record_that_is_not_valid_is_dropped_at_load_and_the_model_reads_as_not_chec
     assert!(l["reason"].as_str().is_some_and(|r| r.starts_with("threads not checked")), "{l}");
     assert_eq!(l["threads"], json!([]), "{l}");
 }
+
+#[path = "detect_threads.rs"]
+mod detect_threads; // #6374 S4: detect_threads and the not-checked word
+#[path = "thread_callouts.rs"]
+mod thread_callouts; // #6374 S6a: a modeled thread becomes a tap-drill bore
+#[path = "thread_callout_ops.rs"]
+mod thread_callout_ops; // #6374 S6a: the tap and the thread mill on that bore
+#[path = "thread_callout_mill.rs"]
+mod thread_callout_mill; // #6374 S6d: the thread mill on that bore, to the posted program
+#[path = "thread_callout_state.rs"]
+mod thread_callout_state; // #6374 S6a: a callout that the original does not prove, a fixture, an undo
+#[path = "thread_callout_reach.rs"]
+mod thread_callout_reach; // #6374 S6b: the copies and the true depth of a cut
+#[path = "thread_callout_plain.rs"]
+mod thread_callout_plain; // #6374 S6: the bore is a plain hole to each hole operation

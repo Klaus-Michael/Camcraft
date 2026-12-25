@@ -10,7 +10,7 @@ use camcraft_tools::form_mill::{FormPreset, FormSpec};
 use camcraft_tools::taper::TaperTip;
 use camcraft_tools::tip_post::{TipComment, control_comp_refusal, tip_comment};
 use camcraft_tools::tool_table::{
-    ToolTableExportRow, ToolTableFormat, export_controller_table, parse_controller_table,
+    RowGauge, ToolTableExportRow, ToolTableFormat, export_controller_table, parse_controller_table,
 };
 use camcraft_tools::tools::{Tool, ToolKind};
 
@@ -49,6 +49,7 @@ fn chamfer(tip_form: TaperTip, corner_r: f64, tip_diameter: f64) -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 
@@ -62,7 +63,7 @@ fn form_mill(preset: Option<FormPreset>) -> Tool {
 fn export(format: ToolTableFormat, name: &str, tool: &Tool) -> Result<String, String> {
     export_controller_table(
         format,
-        &[ToolTableExportRow { number: 5, name, tool, gauge_len: None }],
+        &[ToolTableExportRow { number: 5, name, tool, gauge: RowGauge::Stored }],
         Unit::Millimeters,
     )
 }

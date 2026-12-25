@@ -9,7 +9,10 @@
 use std::f64::consts::TAU;
 use std::path::Path;
 
-use camcraft_geometry::dxf::{self, Layer, LayeredPrimitive, Primitive, Unit, Units, write};
+use camcraft_geometry::dxf::write;
+use camcraft_geometry::drawing::{
+    Drawing, Entity2D as Primitive, Layer, LayeredEntity as LayeredPrimitive, Unit, Units,
+};
 use camcraft_geometry::geo2d::Point2;
 use camcraft_tools::holder_profile::HolderProfile;
 use camcraft_tools::spun::{MIN_SEGMENT, SpunPoint, SpunProfile};
@@ -34,7 +37,7 @@ pub fn spun_to_dxf(profile: &SpunProfile) -> Result<String, String> {
     if !(z_top.is_finite() && z_top >= MIN_SEGMENT) {
         return Err("holder profile has no positive length along the tool axis".into());
     }
-    let mut doc = dxf::Document {
+    let mut doc = Drawing {
         units: Units::Known(Unit::Millimeters),
         elevation: Some(0.0),
         layers: vec![
@@ -52,7 +55,7 @@ pub fn spun_to_dxf(profile: &SpunProfile) -> Result<String, String> {
             },
         ],
         primitives: Vec::with_capacity(points.len()),
-        ..dxf::Document::default()
+        ..Drawing::default()
     };
     doc.primitives.push(LayeredPrimitive {
         layer: CENTRELINE_LAYER.into(),

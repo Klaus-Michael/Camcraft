@@ -57,9 +57,9 @@
 //! wrong stated axis is refused at its own stations, never posted.
 //! The relaxation lives here, shared by the consumers the generator,
 //! the verify resolver and the radial heights read, so they answer for
-//! one and the same line. The ring/raster kinds (Rotary Contour,
-//! Parallel, Offset) keep [`judged_any`]'s whole-model gate: their
-//! ladders still plan contact for a turned surface.
+//! one and the same line. Rotary Offset keeps [`judged_any`]'s
+//! whole-model gate; Rotary Contour and Parallel read the scoped law
+//! only where it refuses: the rings and the wrap passes (#7175).
 //!
 //! Provenance: the judging law is `axis.rs`'s own (its published
 //! sources); a stated rotary line through the work offset's origin is
@@ -365,14 +365,14 @@ fn refused(facets: &[Triangle], lines: &[Stated]) -> GenError {
         // A revolve placed off the stated line: say where the part
         // turns, and the two acts that fix it.
         Ok(f) => refused_fit(lines, &f),
-        // No axis of revolution at all: the freeform's wording, with
-        // the 4-axis case named (the radial drop is the coming slice).
+        // No axis of revolution at all: the freeform's wording, naming
+        // the kinds that take it on a stated line (#7175) and the rest.
         Err(_) => GenError::Invalid(format!(
-            "the model's faces disagree with {}, and they share no rotation axis - the \
-             model is not a shape of revolution, and the rotary kinds plan contact for a turned \
-             surface. 4-axis work on a part clamped on A that is not turned (helical lobes, a \
-             carving) is not supported yet (#2772); on a 5-axis machine, finish a freeform with \
-             the 5-Axis kinds",
+            "the model's faces disagree with {}, and they share no rotation axis - not a shape \
+             of revolution. Rotary Contour and Rotary Parallel finish such a part about the stated \
+             line (#7175), unless its faces all face one point the line misses (move the work \
+             offset onto it); Rotary Offset plans contact for a turned surface and does not take \
+             it yet; on a 5-axis machine, finish a freeform with the 5-Axis kinds",
             named_lines(lines)
         )),
     }

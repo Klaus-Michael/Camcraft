@@ -7,7 +7,8 @@ use crate::machining2d::GenError;
 
 use super::ladder::levels;
 use super::params::{dirs, validate, Finish3DParams};
-use super::raster::{note_waterlines_off, raster_pass, raster_pass_spaced, rings_and_tail_with_trim};
+use super::raster::{raster_pass, raster_pass_spaced, rings_and_tail_with_trim};
+use super::raster_guard::note_waterlines_off;
 use super::rings::emit_rings_with_trim;
 use super::support::build_sups;
 

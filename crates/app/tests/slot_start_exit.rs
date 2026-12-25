@@ -38,7 +38,7 @@ const B: Point2 = Point2 { x: 15.0, y: 0.0 };
 fn picks(start: Option<Point2>, exit: Option<Point2>) -> PathPicks {
     PathPicks {
         start: start.map(PathPick::xy).into_iter().collect(),
-        exit: exit.map(PathPick::xy).into_iter().collect(),
+        exit: exit.map(PathPick::xy).into_iter().collect(), tabs: Vec::new(),
     }
 }
 

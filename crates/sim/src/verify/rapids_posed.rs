@@ -153,7 +153,7 @@ fn open_stock(cx: &VerifyContext, rest: &Rest, p: Point3, upto: usize) -> bool {
     // The plane rounded UP to the ladder: less of the part stands
     // above a higher plane, so the rounding only adds convictions.
     let plane = (p.z / STEP).ceil() * STEP;
-    match rest.part_over(q, plane) {
+    match rest.part_over(q, plane, upto) {
         None => true,
         Some(true) => false,
         Some(false) => p.z < rest.surface_before(q, upto) - cx.z_tol,

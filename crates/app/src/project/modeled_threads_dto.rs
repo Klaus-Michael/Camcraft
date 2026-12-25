@@ -15,7 +15,9 @@ use camcraft_geometry::thread_scan::{FoundThread, ScanHand, ScanState, ranges_fi
 use flecs_ecs::prelude::{Entity, World};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::thread_callouts_dto::ReplacedDto;
 use crate::modeled_threads::{ModeledThread, ThreadRecord};
+use crate::thread_callouts::Replaced;
 
 /// The longest text a file may hold in one field (bytes).
 const TEXT_MAX: usize = 1 << 10;
@@ -50,6 +52,10 @@ pub struct FoundDto {
     pub flank_deg: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turns: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_width_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crest_width_mm: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub causes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,6 +83,10 @@ pub struct ModeledThreadsDto {
     pub assumed_mm: Option<f64>,
     /// Required: a record with no list of finds is not a record that found none.
     pub threads: Vec<FoundDto>,
+    /// The threads that were replaced with a bore (#6374 S6a): strict, and a
+    /// version step (`thread_callouts_dto`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<Box<ReplacedDto>>,
 }
 
 impl FoundDto {
@@ -97,6 +107,8 @@ impl FoundDto {
             hand: f.hand.map(|h| (if h == ScanHand::Left { "left" } else { "right" }).to_owned()),
             flank_deg: f.flank_deg,
             turns: f.turns,
+            root_width_mm: f.root_width_mm,
+            crest_width_mm: f.crest_width_mm,
             causes: f.causes.clone(),
             not_replaceable: f.not_replaceable.clone(),
             unverified: f.unverified.clone(),
@@ -157,6 +169,8 @@ impl FoundDto {
             hand,
             flank_deg: self.flank_deg,
             turns: self.turns,
+            root_width_mm: self.root_width_mm,
+            crest_width_mm: self.crest_width_mm,
             causes: self.causes.clone(),
             not_replaceable: self.not_replaceable.clone(),
             unverified: self.unverified.clone(),
@@ -169,13 +183,14 @@ impl FoundDto {
 impl ModeledThreadsDto {
     /// The saved form of a record with its stamp.
     #[must_use]
-    pub fn of(rev: u64, len: usize, record: &ThreadRecord) -> Self {
+    pub fn of(rev: u64, len: usize, record: &ThreadRecord, replaced: Option<&Replaced>) -> Self {
         ModeledThreadsDto {
             rev,
             len,
             not_checked: record.not_checked().map(str::to_owned),
             assumed_mm: record.assumed_mm,
             threads: record.threads.iter().map(|t| FoundDto::of(&t.found)).collect(),
+            replaced: replaced.map(|r| Box::new(ReplacedDto::of(r))),
         }
     }
 
@@ -208,14 +223,20 @@ impl ModeledThreadsDto {
     }
 }
 
-/// Read the key without ever refusing the file: a value that is not a
-/// record is dropped with a logged note.
+/// Read the key without refusing the file: a value that is not a record is
+/// dropped with a logged note. The one exception is a record with replaced
+/// threads, which refuses the file (`thread_callouts_dto`).
 pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<ModeledThreadsDto>, D::Error> {
     let value = serde_json::Value::deserialize(d)?;
+    let holds_replaced = value.get("replaced").is_some_and(|r| !r.is_null());
     // A list would read as a struct in field order: only an object is a record.
     let parsed = if value.is_object() { serde_json::from_value::<ModeledThreadsDto>(value) } else { Err(serde::de::Error::custom("not an object")) };
     match parsed {
-        Ok(dto) => Ok(Some(dto)),
+        Ok(dto) => match dto.replaced.as_ref().map(|r| r.to_replaced()) {
+            Some(Err(why)) => Err(serde::de::Error::custom(why)),
+            _ => Ok(Some(dto)),
+        },
+        Err(e) if holds_replaced => Err(serde::de::Error::custom(format!("the replaced threads of a model do not read: {e}"))),
         Err(e) => {
             tracing::warn!("project: a modeled-thread record does not read ({e}); it is dropped");
             Ok(None)
@@ -226,14 +247,22 @@ pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<ModeledT
 /// The saved form of `entity`'s record, stale or not.
 #[must_use]
 pub(super) fn collect(world: &World, entity: &Entity) -> Option<ModeledThreadsDto> {
-    crate::modeled_threads::raw(world, entity).map(|s| ModeledThreadsDto::of(s.rev, s.len, &s.record))
+    crate::modeled_threads::raw(world, entity).map(|s| ModeledThreadsDto::of(s.rev, s.len, &s.record, s.replaced.as_deref()))
 }
 
 /// Land a loaded record on model `entity`, after its facets and revision.
-/// A record that is not valid is not landed.
-pub(super) fn land(world: &World, entity: &Entity, dto: Option<&ModeledThreadsDto>, owner: &str) {
-    let Some(dto) = dto else { return };
+/// A record that is not valid is not landed. Replaced threads are built again
+/// from the model before them: when the file says another thread, or its facets
+/// are not those, the callouts land stale, which holds the post, and the note says so.
+pub(super) fn land(world: &World, entity: &Entity, dto: Option<&ModeledThreadsDto>, owner: &str) -> Option<String> {
+    let dto = dto?;
+    let replaced = dto.replaced.as_ref().and_then(|r| r.to_replaced().ok());
+    if let Some(replaced) = replaced {
+        return crate::modeled_threads::land_replaced(world, entity, replaced)
+            .then(|| format!("model '{owner}': its replaced threads do not match its facets or its modeled threads; restore all of them, or import the file again. Nothing posts until then"));
+    }
     if let Some(record) = dto.to_record(owner) {
         crate::modeled_threads::put_loaded(world, entity, dto.rev, dto.len, record);
     }
+    None
 }

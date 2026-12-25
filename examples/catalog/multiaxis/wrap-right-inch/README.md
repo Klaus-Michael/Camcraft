@@ -24,8 +24,8 @@ What to inspect in `wrap-right-inch.nc`:
 
 - `G20` on line 2, and `G53 G0 Z0` before the first `G0 A..`.
 - The moves that turn A together with X, Y or Z are `G93` (inverse time, F = 1 / minutes). `G94` comes back before each other feed.
-- A counts on through the whole turn (from A88.475 to A-267.977), with no jump back through 0.
-- The lowest Z in the groove is 0.3157" (the groove floor radius, 0.375 - 0.059). The highest X is 1.0: the tool does not pass the end of the model toward the chuck.
+- A counts on through the whole turn (from A88.477 to A-267.978), with no jump back through 0.
+- The lowest Z in the groove is 0.3156" (the groove floor radius, 0.375 - 0.059, as sampled). The highest X is 1.0: the tool does not pass the end of the model toward the chuck.
 - The program ends at A-261.352 with Z at the top. The next program's first `G0 A..` unwinds A.
 
-The recorded run time is about 11.7 minutes at 31.5 ipm.
+The recorded run time is about 11.9 minutes at 31.5 ipm.

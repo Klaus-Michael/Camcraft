@@ -10,7 +10,9 @@
 //! Provenance: our own code over our own workers (`poll_import`,
 //! `poll_generation`); the timer is winit's `ControlFlow::WaitUntil`.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use camcraft_app::clock::Instant;
 
 use crate::state::State;
 

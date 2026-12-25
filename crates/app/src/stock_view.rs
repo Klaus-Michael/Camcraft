@@ -118,7 +118,7 @@ pub(crate) fn display_inputs_of(
     let first = planned.first().map_or(fallback_setup, |p| p.setup.clone());
     let eff = crate::setup::effective(world, first.as_deref());
     if planned.iter().any(|p| crate::setup::effective(world, p.setup.as_deref()) != eff) {
-        return Err("the field view draws one setup's stock; a multi-setup program keeps the sheet (the flip transform is M7.3's)".into());
+        return Err(multi_setup_refusal(world, planned.iter().map(|p| p.setup.as_deref())));
     }
     let stock_facets = stock_facets(world, first.as_deref())?;
     let (lo, hi) = bounds(&stock_facets).ok_or("the stock meshed empty - nothing to draw")?;
@@ -130,6 +130,36 @@ pub(crate) fn display_inputs_of(
         return Err(format!("the stock's extent gives no sane display cell ({cell})"));
     }
     Ok((stock_facets, planned, cell))
+}
+
+/// Why the eye draws no program that crosses setups with different
+/// stock (the flip transform is M7.3's, #637): the start of the refusal,
+/// by which the UI knows that it must say the drawn block is uncut (#8226).
+pub const MULTI_SETUP_REFUSAL: &str = "the picture does not carry the stock from one setup to the next";
+
+/// [`MULTI_SETUP_REFUSAL`], then the stock that the operations use: each
+/// setup of the plan (`declared`, in program order) that takes what the setup before it leaves, by name.
+/// A setup on its own stock, or whose carry is refused, is not named.
+fn multi_setup_refusal<'a>(world: &flecs_ecs::prelude::World, declared: impl Iterator<Item = Option<&'a str>>) -> String {
+    use crate::setup_stock::{carry_refusal, effective, previous, StockSource};
+    let mut why = MULTI_SETUP_REFUSAL.to_owned();
+    let mut sep = "; ";
+    let mut last = None;
+    for setup in declared {
+        let Some(name) = crate::setup::effective(world, setup) else { continue };
+        if last.as_ref() == Some(&name) {
+            continue;
+        }
+        if effective(world, &name) == Some(StockSource::FromPrevious)
+            && carry_refusal(world, &name).is_none()
+            && let Some(prev) = previous(world, &name)
+        {
+            why += &format!("{sep}the operations of {name} use what {prev} leaves behind");
+            sep = ", ";
+        }
+        last = Some(name);
+    }
+    why
 }
 
 /// The model as a field at `cell`, or why it cannot be one.
@@ -196,3 +226,7 @@ fn bounds(f: &[Triangle]) -> Option<(Point3, Point3)> {
     }
     (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
 }
+
+#[cfg(test)]
+#[path = "stock_view_refusal_tests.rs"]
+mod refusal_tests;

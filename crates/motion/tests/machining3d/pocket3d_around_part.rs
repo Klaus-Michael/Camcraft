@@ -193,6 +193,7 @@ fn plusboss_d10_waterline_cuts_around_the_part_without_extra_lifts_or_crossings(
     let stock = plusboss_stock();
     let mut p = params_d10();
     p.strategy = PocketStrategy::Waterline;
+    p.stepover = 5.0; // Waterline takes at most one tool radius (#8136)
     let fp = plusboss_footprint(5.0, 0.3, true);
     let path = pocket3d_open_prev(&model, &fp, Some(OpenStock::prism(&stock)), &p, None).expect("d10 waterline");
     let (lifts, _descents, _plunges, crossings, _feed_len) = stats(&path);

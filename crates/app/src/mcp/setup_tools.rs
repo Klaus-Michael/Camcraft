@@ -32,7 +32,7 @@ pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "set_work_offset", description: "Set the work offset the post uses for a declared setup's WCS, or for the document when no setup is declared: index is 1-based (G54-G59 accepted as aliases of 1-6), bounded by the setup's or document's post - an offset it cannot express is refused by name. null clears it (offset 1). Returns index and the post's name for it (word is an alias of name). Moves no origin.", schema: s_work_offset, run: set_work_offset },
     Tool { name: "set_program", description: "State the document's program number (1 to 9999: the O-word O0001-O9999) and program comment (a header comment; the program name on the Heidenhain ISO and SINUMERIK posts, but not on Heidenhain Klartext, where BEGIN PGM and END PGM hold the number, or CAMCRAFT when no number is set). An omitted key keeps its value; null clears it (O0001 and the machine's name). One undo step.", schema: s_set_program, run: set_program },
     Tool { name: "set_raw_stock_only", description: "For a stock made from a model (set_stock from_model): say whether that source model is raw stock only - a casting or blank you cut into, not the finished part - so the post's gouge verdict does not judge it (on), or is judged like every model (off, the default). An operation that machines the model judges it again. With report_inherited_deficits also on, the post reports the stock's deficits that the program leaves at their incoming heights as a located note instead of gouges; it resets when the project is opened. One undo step.", schema: s_raw_stock_only, run: set_raw_stock_only },
-    Tool { name: "load_machine", description: "Mount a machine: a built-in by name or a .mch file, or clear it. With setup, the machine is that setup's own (clear: the setup follows the document's machine again); without, it is the document's.", schema: s_load_machine, run: load_machine },
+    Tool { name: "load_machine", description: "Mount a machine: a built-in by name or a .mch file, or clear it. With setup, the machine is that setup's own (clear: the setup follows the document's machine again); without, it is the document's. The answer's switch_findings reports what the mount leaves unfit: the operations that the new machine does not run, and a post that does not serve it. These are the same findings that the ribbon's machine-mode prompt shows. The mount refuses nothing for them; the post refuses a misfit operation by name.", schema: s_load_machine, run: load_machine },
     Tool { name: "set_setup_post", description: "Give a declared setup its own post: a built-in post name or a .cps path; null clears it (the setup follows the document's post again). One undo step. This sets the field only - posting judges whether the post serves the setup's machine.", schema: s_setup_post, run: set_setup_post },
 ];
 
@@ -72,9 +72,9 @@ pub(super) fn loc_view(loc: &Location) -> Value {
 /// the active one - `None` only on a document with no setups.
 pub(super) fn setup_or_active(env: &Env, a: &Map<String, Value>) -> Result<Option<String>, String> {
     match opt_str(a, "setup")? {
-        Some(s) if !setup::exists(&env.world, s) => Err(format!("no setup named '{s}'")),
+        Some(s) if !setup::exists(env.session.world(), s) => Err(format!("no setup named '{s}'")),
         Some(s) => Ok(Some(s.to_owned())),
-        None => Ok(setup::active(&env.world)),
+        None => Ok(setup::active(env.session.world())),
     }
 }
 
@@ -85,26 +85,26 @@ pub(super) fn obj(props: Value, required: &[&str]) -> Value {
 // ---- handlers ---------------------------------------------------------
 
 fn add_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let cmd = CreateSetup::new(&env.world, opt_str(a, "name")?, opt_str(a, "datum_from")?).map_err(cmd_err)?;
+    let cmd = CreateSetup::new(env.session.world(), opt_str(a, "name")?, opt_str(a, "datum_from")?).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({
         "setup": name,
-        "active": setup::active(&env.world),
-        "setups": setup::names(&env.world),
-        "stock_source": crate::setup_stock::effective(&env.world, &name).map(crate::setup_stock::StockSource::word),
-        "stock_source_description": crate::setup_stock::describe(&env.world, &name),
+        "active": setup::active(env.session.world()),
+        "setups": setup::names(env.session.world()),
+        "stock_source": crate::setup_stock::effective(env.session.world(), &name).map(crate::setup_stock::StockSource::word),
+        "stock_source_description": crate::setup_stock::describe(env.session.world(), &name),
     }))
 }
 
 fn activate_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    if setup::active(&env.world).as_deref() == Some(name) {
+    if setup::active(env.session.world()).as_deref() == Some(name) {
         return Err(format!("setup '{name}' is already active"));
     }
-    let cmd = ActivateSetup::new(&env.world, Some(name)).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    Ok(json!({ "active": setup::active(&env.world) }))
+    let cmd = ActivateSetup::new(env.session.world(), Some(name)).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    Ok(json!({ "active": setup::active(env.session.world()) }))
 }
 
 fn set_operation_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -115,20 +115,20 @@ fn set_operation_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         Some(Value::String(s)) => Some(s.as_str()),
         Some(other) => return Err(format!("\"setup\" must be a string or null, got {other}")),
     };
-    let cmd = SetOperationSetup::new(&env.world, op, target).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetOperationSetup::new(env.session.world(), op, target).map_err(cmd_err)?;
+    env.session.execute(cmd);
     let mut row = json!({ "operation": op, "setup": target, "status": Value::Null });
-    if let Some((_, e, s)) = inventory(env).into_iter().find(|(k, e, _)| k == op || model::operation_label(&env.world, k, e) == op) {
-        super::do_not_touch::put_status(&env.world, &e, s, &mut row);
+    if let Some((_, e, s)) = inventory(env).into_iter().find(|(k, e, _)| k == op || model::operation_label(env.session.world(), k, e) == op) {
+        super::do_not_touch::put_status(env.session.world(), &e, s, &mut row);
     }
     Ok(row)
 }
 
 fn delete_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let cmd = DeleteSetup::new(&env.world, name).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    Ok(json!({ "deleted": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }))
+    let cmd = DeleteSetup::new(env.session.world(), name).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    Ok(json!({ "deleted": name, "active": setup::active(env.session.world()), "setups": setup::names(env.session.world()) }))
 }
 
 /// One axis of a `stock_point`: where on the stock box's span it sits.
@@ -142,7 +142,7 @@ fn pick(span: (f64, f64), word: Option<&str>, axis: &str) -> Result<f64, String>
 }
 
 fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let w = &env.world;
+    let w = env.session.world();
     let active = setup::active(w);
     let origin = opt_nums::<3>(a, "origin")?;
     let offset = opt_nums::<3>(a, "offset")?;
@@ -157,8 +157,7 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
             if let Some(k) = sp.keys().find(|k| !["x", "y", "z"].contains(&k.as_str())) {
                 return Err(format!("\"stock_point\" has no axis \"{k}\" - give x, y and z"));
             }
-            let b = model::stock_world_aabb_for(w, active.as_deref())
-                .ok_or("the active setup has no stock to measure from - set_stock first")?;
+            let b = crate::stock_corner::measure(w, active.as_deref(), "the active setup has no stock to measure from - set_stock first")?;
             let word = |k: &str| sp.get(k).and_then(Value::as_str);
             let d = offset.unwrap_or([0.0; 3]);
             Point3::new(
@@ -177,8 +176,8 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         None => current.map_or(IDENTITY_Q, |l| l.rot),
     };
     let cmd = SetWcsOrigin::new(w, Location { pos, rot }).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let w = &env.world;
+    env.session.execute(cmd);
+    let w = env.session.world();
     let placed = setup::wcs_entity(w, active.as_deref()).and_then(|e| model::transform_of(w, &e)).unwrap_or_default();
     let mut out = loc_view(&placed);
     out["setup"] = json!(active);
@@ -186,6 +185,11 @@ fn set_wcs(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     out["index"] = json!(crate::setup_offsets::index(w, active.as_deref()));
     out["name"] = json!(setup::wcs_name(w, active.as_deref()));
     out["word"] = json!(setup::wcs_name(w, active.as_deref()));
+    if let Some(s) = active.as_deref()
+        && let Some(note) = crate::stock_corner::off_line(w, s, &crate::stock_corner::read(w, Some(s)))
+    {
+        out["note"] = json!(note);
+    }
     Ok(out)
 }
 
@@ -207,9 +211,9 @@ fn set_work_offset(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
     };
     let slot = n.and_then(|n| usize::try_from(n).ok()).map(|n| n.saturating_sub(1));
     let name = setup_or_active(env, a)?;
-    let cmd = SetSetupWorkOffset::for_context(&env.world, name.as_deref(), slot).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let w = &env.world;
+    let cmd = SetSetupWorkOffset::for_context(env.session.world(), name.as_deref(), slot).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let w = env.session.world();
     let offset_name = setup::wcs_name(w, name.as_deref());
     Ok(json!({
         "setup": name,
@@ -221,7 +225,7 @@ fn set_work_offset(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
 }
 
 fn set_program(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let mut next = crate::posting::program_info(&env.world);
+    let mut next = crate::posting::program_info(env.session.world());
     match a.get("number") {
         None => {}
         Some(Value::Null) => next.number = None,
@@ -236,9 +240,9 @@ fn set_program(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(Value::String(c)) => next.comment = Some(c.clone()),
         Some(other) => return Err(format!("\"comment\" must be a string or null, got {other}")),
     }
-    let cmd = SetProgramInfo::new(&env.world, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let p = crate::posting::program_info(&env.world);
+    let cmd = SetProgramInfo::new(env.session.world(), next).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let p = crate::posting::program_info(env.session.world());
     Ok(json!({ "number": p.number, "comment": p.comment }))
 }
 
@@ -254,9 +258,9 @@ fn set_setup_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
     };
     let name = setup_or_active(env, a)?
         .ok_or("no setup is declared - add_setup first (the document's post is select_post's)")?;
-    let cmd = SetSetupPost::new(&env.world, &name, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let w = &env.world;
+    let cmd = SetSetupPost::new(env.session.world(), &name, next).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let w = env.session.world();
     let own = crate::setup_mount::own_post(w, Some(&name));
     Ok(json!({
         "setup": name,
@@ -282,7 +286,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     {
         return Err(machine_names::unknown_refusal(b));
     }
-    let w = &env.world;
+    let w = env.session.world();
     let target = match opt_str(a, "setup")? {
         Some(s) if !setup::exists(w, s) => return Err(format!("no setup named '{s}'")),
         s => s,
@@ -295,7 +299,7 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
                 _ => LoadMachine::new(w, String::new(), None),
             }
             .map_err(cmd_err)?;
-            env.history.execute(&env.world, cmd);
+            env.session.execute(cmd);
         }
         Some(s) => {
             let cmd = match (builtin, path) {
@@ -304,19 +308,26 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
                 _ => SetSetupMachine::new(w, s, None),
             }
             .map_err(cmd_err)?;
-            env.history.execute(&env.world, cmd);
+            env.session.execute(cmd);
         }
     }
     let (path, m) = match target {
-        Some(s) => crate::machine::of_setup(&env.world, Some(s)),
-        None => crate::machine::document_of(&env.world),
+        Some(s) => crate::machine::of_setup(env.session.world(), Some(s)),
+        None => crate::machine::document_of(env.session.world()),
     };
     // #2374: the mount never changes the post; it says which one the machine asks for.
-    let offered = target.map(str::to_owned).or_else(|| crate::setup::active(&env.world));
-    let post_offer = super::post_offer_view::offer_view(&env.world, offered.as_deref());
+    let offered = target.map(str::to_owned).or_else(|| crate::setup::active(env.session.world()));
+    let post_offer = super::post_offer_view::offer_view(env.session.world(), offered.as_deref());
+    // #6885: what the mount leaves unfit, from the one app function that the
+    // ribbon's mode prompt reads too. A cleared machine judges nothing.
+    let kind = crate::machine::kind_of_setup(env.session.world(), target);
+    let findings = m
+        .as_ref()
+        .map(|_| crate::machine_modes::switch_findings(env.session.world(), kind, target));
     Ok(json!({
         "setup": target,
-        "post_offer": post_offer, "post_source": crate::post_source::view(&env.world, offered.as_deref()), "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(&env.world, offered.as_deref())),
+        "switch_findings": super::switch_findings_view::view(findings.as_ref()),
+        "post_offer": post_offer, "post_source": crate::post_source::view(env.session.world(), offered.as_deref()), "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(env.session.world(), offered.as_deref())),
         "machine": m.as_ref().map(|m| m.model.clone()),
         "path": (!path.is_empty()).then_some(path),
         // #828: the holder system and the holder new tools start with.
@@ -354,10 +365,10 @@ fn set_raw_stock_only(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         Some(v) => v.as_bool().ok_or("\"report_inherited_deficits\" must be true or false")?,
         None => false,
     };
-    let cmd = SetStockSourceOnly::with_inherited_deficits(&env.world, on, report_inherited_deficits)
+    let cmd = SetStockSourceOnly::with_inherited_deficits(env.session.world(), on, report_inherited_deficits)
         .map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let mut reply = json!({ "raw_stock_only": on, "judged_out": crate::stock_source::stock_only_model(&env.world).and_then(|e| model::name_of(&env.world, &e)) });
+    env.session.execute(cmd);
+    let mut reply = json!({ "raw_stock_only": on, "judged_out": crate::stock_source::stock_only_model(env.session.world()).and_then(|e| model::name_of(env.session.world(), &e)) });
     if a.contains_key("report_inherited_deficits") {
         reply["report_inherited_deficits"] = json!(report_inherited_deficits);
     }

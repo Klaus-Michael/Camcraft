@@ -13,6 +13,9 @@ use camcraft_app::mcp::Server;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
+#[path = "tool_table/gauge_lengths.rs"]
+mod gauge_lengths;
+
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
     p.push(format!("camcraft-tooltable-{tag}-{}", std::process::id()));
@@ -336,13 +339,18 @@ fn script_verbs_roundtrip_pathpilot_csv_and_hurco_tcm() {
     std::fs::write(&csv, PATHPILOT_SAMPLE).expect("write csv");
     let out = camcraft_app::script::run(&format!(
         "var r = cam.importTools({0:?}, \"add\", true, \"pathpilot\", \"inch\"); \
-         cam.exportTools({1:?}, \"hurco\", \"mm\"); r",
+         var e = cam.exportTools({1:?}, \"hurco\", \"mm\"); ({{ imp: r, exp: e }})",
         csv.display().to_string(),
         tcm.display().to_string()
     ));
     assert!(out.ok, "{:?}", out.errors);
-    assert_eq!(out.result["format"], json!("pathpilot"));
-    assert_eq!(out.result["added"].as_array().map(Vec::len), Some(2));
+    assert_eq!(out.result["imp"]["format"], json!("pathpilot"));
+    assert_eq!(out.result["imp"]["added"].as_array().map(Vec::len), Some(2));
+    let mut keys: Vec<&str> = out.result["exp"].as_object().expect("exportTools object").keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["format", "path", "tools"]);
+    assert_eq!(out.result["exp"]["format"], json!("hurco"));
+    assert_eq!(out.result["exp"]["tools"], json!(2));
     let written = std::fs::read_to_string(&tcm).expect("tcm written");
     assert!(written.contains("<Hurco_Document Version=\"1.1\">"));
     let _ = std::fs::remove_dir_all(&dir);

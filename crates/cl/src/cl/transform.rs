@@ -308,7 +308,7 @@ fn map_path(tp: &Toolpath, r: &Rigid) -> Result<Toolpath, TransformError> {
     let comps = tp.comps.iter().map(|c| r.map_comp(c)).collect::<Result<_, _>>()?;
     let mut notes = tp.notes.clone();
     let breaks = map_breaks(tp, r, &mut notes);
-    checked(Toolpath { moves, cycles, notes, comps, threads: Vec::new(), probes: Vec::new(), breaks, plasma: tp.plasma.clone(), skipped: tp.skipped })
+    checked(Toolpath { moves, cycles, notes, comps, threads: Vec::new(), probes: Vec::new(), breaks, plasma: tp.plasma.clone(), skipped: tp.skipped, lost: tp.lost.clone() })
 }
 
 fn map_breaks(tp: &Toolpath, r: &Rigid, notes: &mut Vec<String>) -> Vec<EdgeBreak> {

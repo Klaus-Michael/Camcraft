@@ -48,8 +48,10 @@ fn every_setup_owns_its_nodes_in_order() {
         .filter(|(_, d, _)| *d == 1)
         .map(|(n, _, _)| n.as_str())
         .collect();
+    // #7697: no "(no tools yet)" placeholder - the Browser has no tools
+    // section, so a document without tools says nothing about them here.
     assert_eq!(
-        &flat[..10],
+        &flat[..9],
         [
             "Setups",
             "WCS",
@@ -60,7 +62,6 @@ fn every_setup_owns_its_nodes_in_order() {
             "Machine",
             "Post",
             "(no models yet)",
-            "(no tools yet)",
         ]
     );
     run(
@@ -247,19 +248,23 @@ fn the_machine_page_shows_a_property_grid() {
     assert!(harness.query_by_label_contains("?").is_none(), "no bare question mark");
 }
 
-/// Owner, 7 Dec: the project's tool library and a setup's view of it are
-/// named apart, and each row's tooltip says what it holds. The page they
-/// open is unchanged.
+/// Owner, 7 Dec: a setup's view of the tool library says what it holds.
+/// #7697: the project's own tools row left the Browser - the tool library
+/// window is the only place the document's tools are listed - and the
+/// setup's one-line row stays, with its tooltip and its page.
 #[test]
-fn the_two_tools_rows_say_what_they_hold() {
+fn the_tools_rows_say_what_they_hold() {
     let state = State::new();
     let rows = tree(&state);
     let label_of = |leaf: &Leaf| rows.iter().find(|(_, _, l)| l == leaf).map(|(label, _, _)| label.clone());
-    let library = Leaf::Parent(super::super::browser_tree::BrowserSection::Tools);
     let view = Leaf::Page(String::new(), SetupPage::Tools);
-    assert_eq!(label_of(&library).as_deref(), Some("Project tools"));
     assert_eq!(label_of(&view).as_deref(), Some("Tools in this setup"));
     use super::super::browser_kit::what_it_holds;
-    assert_eq!(what_it_holds(&library), Some("Every tool in this project"));
     assert_eq!(what_it_holds(&view), Some("The tools that this setup's operations use, with their tool numbers"));
+    assert!(
+        !rows.iter().any(|(label, _, _)| label == "Project tools"),
+        "the Browser lists no tool of its own"
+    );
+    let sections: Vec<&str> = rows.iter().filter(|(_, d, _)| *d == 0).map(|(n, _, _)| n.as_str()).collect();
+    assert_eq!(sections, ["SETUP", "MODELS"], "two sections, and no tools section");
 }

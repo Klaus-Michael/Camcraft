@@ -309,7 +309,7 @@ fn canned_cycles_emit_l81_to_l89_with_r_parameters_and_safe_hops() {
             let fm = b.moves_len();
             b.push(MoveKind::Plunge, Point3::new(x, 10.0, -10.0), Some(150.0));
             b.push(MoveKind::Rapid, Point3::new(x, 10.0, 1.0), None);
-            b.push_cycle(Cycle { kind: *kind, xy: Point2::new(x, 10.0), r_z: 1.0, bottom_z: -10.0, entry_z: 0.0, peck: *peck, dwell: *dwell, first_move: fm });
+            b.push_cycle(Cycle { kind: *kind, xy: Point2::new(x, 10.0), r_z: 1.0, bottom_z: -10.0, entry_z: 0.0, peck: *peck, dwell: *dwell, first_move: fm, deep: None });
             b.push(MoveKind::Rapid, Point3::new(x, 10.0, 4.0), None);
         }
         let path = b.finish();
@@ -333,7 +333,7 @@ fn canned_cycles_emit_l81_to_l89_with_r_parameters_and_safe_hops() {
     let fm = b.moves_len();
     b.push(MoveKind::Feed, Point3::new(10.0, 10.0, -8.0), Some(150.0));
     b.push(MoveKind::Rapid, Point3::new(10.0, 10.0, 1.0), None);
-    b.push_cycle(Cycle { kind: CycleKind::Tap, xy: Point2::new(10.0, 10.0), r_z: 1.0, bottom_z: -8.0, entry_z: 0.0, peck: 0.0, dwell: 0.3, first_move: fm });
+    b.push_cycle(Cycle { kind: CycleKind::Tap, xy: Point2::new(10.0, 10.0), r_z: 1.0, bottom_z: -8.0, entry_z: 0.0, peck: 0.0, dwell: 0.3, first_move: fm, deep: None });
     let tap_dwell = dump(&b.finish(), &Dump { op_name: "TapDwell", tool_number: 3, tool_name: "M6", rpm: 100.0, clearance_z: 10.0, retract_z: 4.0, ..Dump::default() });
     let tap_refused = run(&mch, &cnc::serialize(&tap_dwell), &json!({}));
     assert!(tap_refused.warnings.iter().any(|w| w.contains("L84") && w.contains("dwell")), "{:?}", tap_refused.warnings);
@@ -389,7 +389,7 @@ fn single_cycle_records(
         entry_z: 0.0,
         peck,
         dwell,
-        first_move: fm,
+        first_move: fm, deep: None,
     });
     b.push(MoveKind::Rapid, Point3::new(10.0, 10.0, 4.0), None);
     let d = Dump {
@@ -501,7 +501,7 @@ fn deep_to_tap_initializes_z_axis_before_every_l84() {
         entry_z: 0.0,
         peck: 4.0,
         dwell: 0.0,
-        first_move: fm1,
+        first_move: fm1, deep: None,
     });
     b.push(MoveKind::Rapid, Point3::new(10.0, 10.0, 4.0), None);
 
@@ -519,7 +519,7 @@ fn deep_to_tap_initializes_z_axis_before_every_l84() {
         entry_z: 0.0,
         peck: 0.0,
         dwell: 0.0,
-        first_move: fm2,
+        first_move: fm2, deep: None,
     });
     b.push(MoveKind::Rapid, Point3::new(30.0, 10.0, 4.0), None);
 
@@ -537,7 +537,7 @@ fn deep_to_tap_initializes_z_axis_before_every_l84() {
         entry_z: 0.0,
         peck: 0.0,
         dwell: 0.2,
-        first_move: fm3,
+        first_move: fm3, deep: None,
     });
     b.push(MoveKind::Rapid, Point3::new(50.0, 10.0, 4.0), None);
 

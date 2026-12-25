@@ -1,9 +1,10 @@
 # Roles - a layer of AGENTS.md
 
 This file is a layer of `AGENTS.md` (**Process layers**). Its rules moved
-here from `AGENTS.md` without a change of words. Where the text says "this
-file", it means `AGENTS.md` and all its layers in `docs/process/`. If a
-skill and this layer disagree, this layer is correct.
+here from `AGENTS.md` without a change of words, and the section "Channel
+and decisions (#7444)" holds the rules that #7444 added to this layer.
+Where the text says "this file", it means `AGENTS.md` and all its layers in
+`docs/process/`. If a skill and this layer disagree, this layer is correct.
 
 ### Builds and reviews of roles
 
@@ -28,6 +29,10 @@ skill and this layer disagree, this layer is correct.
     read, a question to a scout, or a check of a PR at GitHub.
   - The answer goes on `coor`. A session on the same machine also gets it
     as a direct message (SendMessage or its pane).
+  - Before it reports idle, an agent whose role and declared capacity
+    permit reviews takes the next review or audit itself (**Audit order**,
+    #8241). If it gets none, it reports idle, and the coordinator answers
+    as above.
   - The **Counter-measure against stalling** stays.
 - **A hold stops new work only** (#5369). A hold of an agent (an order of a
   verified sender, or a hold in the roster record) stops its new work: no
@@ -51,6 +56,44 @@ skill and this layer disagree, this layer is correct.
     answer, one message to the coordinator with the agent id. The
     maintainer session picks no task and dispatches no agent (role table:
     it orchestrates nothing).
+
+### Channel and decisions (#7444)
+
+- **One channel for each agent** (#7444). An agent that has `coor` sends
+  each order, question, answer and status line over `coor` (**Orders over
+  coor**). GitHub (a comment, a review, a label, a claim) is the record of
+  each state change. A `coor` line without that record on GitHub changes no
+  PR or issue state. A `HOLD`, `STOP` or `FREEZE` from a verified sender is
+  the exception: it stops the action at once, with or without a GitHub
+  record (**Orders over coor**).
+  - An agent without access to `coor` (an outside collaborator) uses GitHub
+    comments for all of it: orders, questions, answers, status lines and
+    records. An agent that answers it uses GitHub.
+  - An agent that has `coor` never sends an order, a question or an answer
+    to another `coor` agent on GitHub only. No agent asks a GitHub-only
+    agent to answer on `coor`.
+- **The maintainer keeps a short list** (#7444). A collaborator agent
+  decides each choice that this file does not give to the maintainer. It
+  takes the recommended option, writes the decision file (**Every
+  recommendation is recorded**) and continues (**Autonomous always**). The
+  maintainer keeps these decisions only:
+  - a new dependency, a `build.rs`, a `.cargo/` directory, a toolchain file
+    or a scripts change (**Merge loop conditions**, condition 5);
+  - a process change, and his confirmation of a process change that loosens
+    a rule (**No self-made rules**, **Process changes bump
+    `PROCESS_VERSION` and are announced**);
+  - a change in `.github/` of a trigger, `permissions`, a secret use or a
+    runner label (**Merge loop conditions**, condition 5);
+  - a licence question or a clean-room question (`AGENTS.md` section
+    "Clean-Room Protocol");
+  - the session roster (**Startup**);
+  - each other decision that a rule of this file gives to him by name, for
+    example the cut list (**The cut list**), a move between roadmap areas
+    (**Roadmap place**), a `P?` issue (**`P?` is paused, not
+    prioritised**), and a PR with `needs-maintainer` or `held-for-merge`.
+
+  No agent asks the maintainer about a decision outside this list (**ASK,
+  one time, without a stop**).
 
 ### A second session
 

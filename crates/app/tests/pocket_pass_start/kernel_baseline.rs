@@ -37,7 +37,14 @@ fn record(case: &str, strategy: PocketStrategy, start: PassStart) {
 /// Windows), and `golden_arch` proves on every platform that the two
 /// hold the same toolpath. Measured: macOS arm64 (M5) and x86_64 Linux,
 /// release; Windows x86_64 is not measured and reads the x86_64 file.
-pub(super) const ARM64_CASES: [&str; 4] = ["waterline_auto", "waterline_outside", "rings_outside", "zigzag"];
+///
+/// Empty since #7918: on the current main all five fig8 Pocket cases
+/// record byte-identical files on x86_64 Linux and macOS arm64 (the git
+/// blobs of the two re-records agree, proof in the finding on #7918), so
+/// every pair file went by the rule of `golden_arch`: an equal pair is
+/// deleted with its entry. A case that differs on arm64 again gets its
+/// pair file recorded on that platform and its name back here.
+pub(super) const ARM64_CASES: [&str; 0] = [];
 
 pub(super) fn x86_64_golden(case: &str) -> String {
     format!("kernel_pocket2d_fig8_{case}.cl")

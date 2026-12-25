@@ -162,13 +162,13 @@ fn ownership_reviewer_records_require_collaborator_authority() {
     requires(
         GUARD,
         &[
-            "collaborator-authored reviewer records count",
-            "record author",
-            "reviewer's GitHub login",
+            "Reviewer records of each account count",
+            "a review of a contributor counts as a review of a collaborator",
+            "The collaborator list decides the labels only",
             "permissions.push",
             "Failed authority reads mean STOP",
-            "pre-check uses no reviewer record",
-            "non-collaborator record does not block",
+            "uses no reviewer record",
+            "does not block a collaborator review",
             "no expiry timer",
         ],
     );

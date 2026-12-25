@@ -1,8 +1,9 @@
 //! The read-back suite of `camcraft-gcode`: rules over a parsed program use both readers, so the plan and the rules share one binary.
 //! Provenance: RS-274/NGC (NISTIR 6556), ISO 6983, and the recorded CL and NC goldens of `crates/app/tests/golden` (CamCraft's own).
-//! Gate map: covers camcraft_gcode::readback::{plan, report, trace, flatten, space, matcher, matcher_holes, coverage, check, rapid_path, rules_motion, rules_travel, rules_tolerance}.
+//! Gate map: covers camcraft_gcode::readback::{plan, report, compared, trace, flatten, space, matcher, matcher_holes, coverage, check, rapid_path, rules_motion, rules_travel, rules_tolerance}.
 
 mod clearance;
+mod compared;
 mod coverage;
 mod every_rule;
 mod false_pass;

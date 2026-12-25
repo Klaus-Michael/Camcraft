@@ -44,10 +44,14 @@ const READ_FIRST: &[(&str, &[&str])] = &[
     (".claude/skills/review-prs/SKILL.md", &["review", "pull-requests"]),
     (".claude/skills/runners/SKILL.md", &["testing"]),
     (".claude/skills/second-session/SKILL.md", &["roles"]),
+    (".claude/skills/self-improve/SKILL.md", &["issues", "merge", "roles"]),
     (".claude/skills/start-orchestrator/SKILL.md", &["roles"]),
     (".claude/skills/takeover/SKILL.md", &["merge", "pull-requests"]),
     (".claude/skills/work-issue/SKILL.md", &["issues", "pull-requests", "code", "testing"]),
+    (".claude/agents/auditor.md", &["review", "pull-requests"]),
     (".claude/agents/coordinator.md", &["issues", "merge"]),
+    (".claude/agents/dispatcher.md", &["issues", "roles"]),
+    (".claude/agents/merger.md", &["merge", "review"]),
     (".claude/agents/gate-runner.md", &["testing"]),
     (".claude/agents/graph-updater.md", &["code"]),
     (".claude/agents/issue-worker.md", &["issues", "pull-requests", "code", "testing"]),
@@ -74,11 +78,6 @@ fn law_files() -> Vec<(String, String)> {
         out.push((rel.clone(), read(&rel)));
     }
     out
-}
-
-fn bold_names(text: &str) -> BTreeSet<String> {
-    let bold = regex::Regex::new(r"\*\*([^*]+)\*\*").expect("regex");
-    bold.captures_iter(&norm(text)).map(|c| clean(&c[1])).collect()
 }
 
 fn clean(name: &str) -> String {
@@ -121,9 +120,29 @@ fn cited_names(text: &str) -> Vec<String> {
 
 #[test]
 fn each_cited_rule_name_exists_in_the_core_or_a_layer() {
+    // Build defined rule names from definition lines (`^\s*- \*\*name\*\*`)
+    // plus an explicit allow-list for names defined in a table or heading.
+    const TABLE_OR_HEADING_RULES: &[&str] = &[
+        "No self-made rules",
+        "Runner stops",
+    ];
+    let start = regex::Regex::new(r"^\s*- \*\*([^*]+)\*\*").expect("regex");
+    let laws = law_files();
     let mut defined = BTreeSet::new();
-    for (_, text) in law_files() {
-        defined.extend(bold_names(&text));
+    for rule in TABLE_OR_HEADING_RULES {
+        let needle = format!("**{rule}");
+        assert!(
+            laws.iter().any(|(_, text)| norm(text).contains(&needle)),
+            "stale TABLE_OR_HEADING_RULES entry: {rule}"
+        );
+        defined.insert((*rule).to_owned());
+    }
+    for (_, text) in &laws {
+        for line in text.lines() {
+            if let Some(c) = start.captures(line) {
+                defined.insert(clean(&c[1]));
+            }
+        }
     }
     let mut missing = BTreeMap::<String, Vec<String>>::new();
     let mut count = 0;
@@ -305,5 +324,43 @@ fn update_order_keeps_admin_and_timing_safeguards() {
         ] {
             assert!(startup.contains(needle), "{path} must reference: {needle}");
         }
+    }
+}
+
+#[test]
+fn probe_row_for_pool_reviews_keeps_its_safeguards() {
+    // Maintainer decision recorded on #7970 (2026-12-21): stricter review rule.
+    let rule = rule_text("docs/process/review.md", "Probe row for pool reviews");
+    for needle in [
+        "`qsmits`",
+        "named probe row",
+        "normal level",
+        "safety floor",
+        "an audit can repeat",
+        "mutation alone does not replace the named probe row",
+        "pre-check",
+        "does not count",
+        "sets no review label",
+        "permits no merge",
+        "when the maintainer says so",
+        "**The maintainer's word**",
+    ] {
+        assert!(rule.contains(needle), "docs/process/review.md **Probe row for pool reviews** must say: {needle}");
+    }
+    let audit = rule_text("docs/process/review.md", "Review audit.");
+    assert!(
+        audit.contains("**Probe row for pool reviews**") && audit.contains("named probe"),
+        "docs/process/review.md **Review audit** must include repeating the named probe"
+    );
+    for path in [
+        ".claude/agents/PR-reviewer.md",
+        ".claude/skills/review-prs/SKILL.md",
+        ".claude/skills/merge-ready/SKILL.md",
+    ] {
+        let text = norm(&read(path));
+        assert!(
+            text.contains("AGENTS.md **Probe row for pool reviews**"),
+            "{path} must cite AGENTS.md **Probe row for pool reviews**"
+        );
     }
 }

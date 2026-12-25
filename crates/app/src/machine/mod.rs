@@ -130,6 +130,14 @@ pub fn kind_of(world: &World) -> Kind {
     kind_of_setup(world, crate::setup::active(world).as_deref())
 }
 
+/// The kind that the work of the active setup is judged as
+/// (`part_in_spindle::work_kind`): what the window offers to create. `None` as
+/// a declared setup means the FIRST setup, never the active one.
+#[must_use]
+pub fn active_work_kind(world: &World) -> Kind {
+    crate::part_in_spindle::work_kind(world, crate::setup::active(world).as_deref())
+}
+
 pub use crate::setup_mount::kind_of_setup;
 
 /// Check the WHOLE program - the same op walk the sim and the post
@@ -197,24 +205,24 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         let flip = crate::setup_wcs_flip::of_setup(world, op.setup.as_deref());
 
         // Spindle: the speed the program commands for this op - the
-        // post's own answer (`posting::posted_rpm_for`), so a touch probe,
+        // post's own answer (`posting::posted_rpm_in`), so a touch probe,
         // which is never spun, is not judged against the spindle range
         // (#565); every cutter is, by its own override or tool rpm (#5172).
-        let rpm = posting::posted_rpm_for(&op, &tool);
+        let rpm = posting::posted_rpm_in(world, &op, &tool);
         out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
         if let Some(msg) = turning_max_rpm_problem(name, &op, &tool, rpm) {
             say(&mut out, msg);
         }
         // Spindle power (M13.2): the estimate the cutting data makes
         // of the op's own engagement against the stated motor. Every
-        // input must be stated - machine power, document material,
+        // input must be stated - machine power, the material in force (#8143),
         // tool flutes, an engagement the op's numbers fix - or no
         // claim is made (the unstated-limit law, `crate::cutting`).
         // #7211: an estimate over the limit is read again at the depth
         // and the wall skin the pass bites in the stock the ops ahead
         // leave; a read that fails keeps the nominal ceiling.
         if let Some(limit) = machine.spindle_power
-            && let Some(mat) = crate::cutting::material_of(world)
+            && let Some(mat) = crate::stock_material::in_force(world, op.setup.as_deref())
             && let Some(p) = crate::cutting::power_of_rpm(&op.params, &tool, mat, rpm)
             && p.kw > limit
             && let p = crate::cutting_bite::bitten(world, name, &op, &tool, &cache.path.moves)
@@ -268,8 +276,9 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // meridian radius (`lathe_stroke`), not on the cache's world X.
         let lathe_judged = lathe_stroke::judge(&mut out, name, &op.params, &op.tool, &tool, &cache.path, machine, origin);
 
-        out.check_path(
-            machine, Some(SourceLocation::Operation(name)), &cache.path,
+        // #6981: only milling work on a mill's own slides is judged per axis.
+        out.check_path_on(
+            feeds_on_slides(world, &op), machine, Some(SourceLocation::Operation(name)), &cache.path,
             origin, flip, !lathe_judged,
         );
         if !lathe_judged {
@@ -289,6 +298,17 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         out.check_span(machine, &label, extent);
     }
     Ok(out)
+}
+
+/// Whether `op`'s path is laid on the machine's linear X, Y, Z slides, so
+/// its feed moves may be judged per axis (#6981): milling work in a setup
+/// worked as a mill. A part turned in a mill's spindle (#3406) is laid on
+/// the lathe's meridian, its tools on the table, and keeps the
+/// slowest-axis rule; so does every machine that is not a mill
+/// (`feed_problem_in`).
+pub(crate) fn feeds_on_slides(world: &World, op: &crate::schema::Operation) -> bool {
+    op.params.kind().info().family() == crate::operation::Family::Mill
+        && crate::part_in_spindle::work_kind(world, op.setup.as_deref()) == Kind::Mill
 }
 
 /// Check an operation's spindle speed against `tool.turning.max_rpm` when

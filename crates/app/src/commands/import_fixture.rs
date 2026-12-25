@@ -44,7 +44,7 @@ impl ImportFixture {
     /// model updates it (M3.1) and marks it; setup furniture under the
     /// name is refused by `UpdateModel` itself.
     pub fn new(world: &World, import: ImportModel, setup_name: Option<&str>) -> Result<Self, CommandError> {
-        let name = import.name.clone();
+        let name = import.name().to_string();
         if name == MACHINE_TABLE {
             return Err(CommandError::Invalid("'Machine/Table' names the derived machine table".into()));
         }
@@ -71,17 +71,17 @@ impl ImportFixture {
         };
         let landing = match existing {
             Some(_) => Landing::Update(Box::new(
-                UpdateModel::new(world, &name, import.mesh)?
-                    .with_fidelity(import.coarse_mm)
-                    .with_file_tolerance(import.file_tolerance)
-                    .with_coarse_cause(import.coarse_cause)
-                    .with_hole(import.hole.clone())
-                    .with_budget(import.facet_budget)
-                    .with_step_source(import.step_source.clone())
-                    .with_source(import.source.clone())
-                    .with_source_faces(import.source_faces.clone())
-                    .with_brep_faces(import.brep_faces.clone())
-                    .with_threads(import.threads.clone()),
+                UpdateModel::new(world, &name, import.mesh().clone())?
+                    .with_fidelity(import.coarse_mm())
+                    .with_file_tolerance(import.file_tolerance())
+                    .with_coarse_cause(import.coarse_cause())
+                    .with_hole(import.hole().map(str::to_string))
+                    .with_budget(import.facet_budget())
+                    .with_step_source(import.step_source().map(str::to_string))
+                    .with_source(import.source().cloned())
+                    .with_source_faces(import.source_faces())
+                    .with_brep_faces(import.brep_faces())
+                    .with_threads(import.threads()),
             )),
             None => Landing::Fresh(Box::new(import)),
         };
@@ -99,6 +99,7 @@ impl ImportFixture {
                 mod_jaw: None,
                 accessory: None,
                 profile: None,
+                hangs: None,
                 plate: crate::plate::PlateLink { plate: None, mount: prev.as_ref().and_then(|d| d.plate.mount.clone()) },
             },
             riders,

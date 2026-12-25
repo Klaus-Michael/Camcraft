@@ -1,0 +1,3 @@
+; sinumerik-lathe.cps refused empty_section: 2 warning(s), the program is never released
+warning: tool change mode (T direct or M6) is not stated by the machine file or post options
+warning: operation Nothing: coolant request (flood) refused - machine file does not state coolant M codes

@@ -5,6 +5,8 @@
 //! Provenance: our own code over our own app seam; no HSMWorks material.
 
 use crate::state::State;
+use crate::state::DocumentId;
+use serde_json::{Map, Value, json};
 
 /// Answer every waiting request. Safe to call every frame; never blocks
 /// (each agent waits for its answer, so there is rarely more than one).
@@ -41,6 +43,24 @@ pub fn pump(state: &mut State) {
 }
 
 fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) {
+    if let Some(reply) = document_save_refusal(state, request.line()) {
+        request.answer(Some(reply));
+        return;
+    }
+    if let Some(path) = state.active_document_post_target() {
+        if let Some(refusal) = camcraft_app::mcp::busy_post_refusal(request.line(), path) {
+            request.answer(refusal.reply);
+            return;
+        }
+        if let Some(reply) = document_post_refusal(request.line(), path) {
+            request.answer(Some(reply));
+            return;
+        }
+    }
+    if let Some(reply) = answer_document_call(state, request.line()) {
+        request.answer(Some(reply));
+        return;
+    }
     let before_entries = state.history.done_entry_ids();
     let before_revision = state.history.revision();
     let before_groups = camcraft_app::model_group::groups(&state.world);
@@ -55,7 +75,7 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
             base: base.as_deref(),
             can_ask: crate::egui_app::kit_prompt::live_approval::can_ask(state),
         };
-        match state.live_approval.gate(request.line(), &window, std::time::Instant::now()) {
+        match state.live_approval.gate(request.line(), &window, camcraft_app::clock::Instant::now()) {
             camcraft_app::mcp::Verdict::Run(approved) => approved,
             camcraft_app::mcp::Verdict::Answer(reply) => {
                 if state.live_approval.pending().is_some() {
@@ -114,6 +134,167 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         state.save_guard.stamp = Some(stamp);
     }
     request.answer(answer.reply);
+}
+
+fn document_save_refusal(state: &State, line: &str) -> Option<String> {
+    let message: Value = serde_json::from_str(line).ok()?;
+    if message.get("method")?.as_str()? != "tools/call" {
+        return None;
+    }
+    let params = message.get("params")?;
+    if params.get("name")?.as_str()? != "save_project" {
+        return None;
+    }
+    let path = params.get("arguments")?.get("path")?.as_str()?;
+    let path = std::path::Path::new(path);
+    if !state.document_for_path(path).is_some_and(|id| id != state.document_id()) {
+        return None;
+    }
+    let id = message.get("id").cloned().unwrap_or(Value::Null);
+    let why = format!("save_project refused: {} is open in another document", path.display());
+    Some(tool_reply(id, Err(why)))
+}
+
+fn document_post_refusal(line: &str, path: &std::path::Path) -> Option<String> {
+    let message: Value = serde_json::from_str(line).ok()?;
+    if message.get("method")?.as_str()? != "tools/call" {
+        return None;
+    }
+    let params = message.get("params")?;
+    let name = params.get("name")?.as_str()?;
+    if !matches!(name, "activate_document" | "close_document") {
+        return None;
+    }
+    let id = message.get("id").cloned().unwrap_or(Value::Null);
+    let why = format!("{name} refused: the window post to {} is still running or stopping", path.display());
+    Some(tool_reply(id, Err(why)))
+}
+
+fn answer_document_call(state: &mut State, line: &str) -> Option<String> {
+    let message: Value = serde_json::from_str(line).ok()?;
+    if message.get("method").and_then(Value::as_str) != Some("tools/call") {
+        return None;
+    }
+    let params = message.get("params")?;
+    let name = params.get("name").and_then(Value::as_str)?;
+    if !matches!(
+        name,
+        "list_documents" | "activate_document" | "close_document"
+    ) {
+        return None;
+    }
+    let id = message.get("id").cloned().unwrap_or(Value::Null);
+    let empty = Map::new();
+    let args = match params.get("arguments") {
+        Some(Value::Object(args)) => args,
+        Some(_) => return Some(tool_reply(id, Err("arguments must be an object".into()))),
+        None => &empty,
+    };
+    let result = match name {
+        "list_documents" => {
+            if !args.is_empty() {
+                Err(String::from("list_documents: unknown argument"))
+            } else {
+                Ok(list_documents(state))
+            }
+        }
+        "activate_document" => activate_document(state, args),
+        "close_document" => close_document(state, args),
+        _ => return None,
+    };
+    Some(tool_reply(id, result))
+}
+
+fn argument_id(name: &str, args: &Map<String, Value>) -> Result<DocumentId, String> {
+    if args.len() != 1 || !args.contains_key("id") {
+        return Err(format!("{name}: expected only integer argument \"id\""));
+    }
+    let value = args
+        .get("id")
+        .and_then(Value::as_u64)
+        .filter(|id| *id > 0)
+        .ok_or_else(|| format!("{name}: \"id\" must be a positive integer"))?;
+    Ok(DocumentId::from_value(value))
+}
+
+fn list_documents(state: &State) -> Value {
+    let documents: Vec<_> = state.document_summaries().iter().map(document_json).collect();
+    json!({
+        "documents": documents,
+        "active": state.document_id().value()
+    })
+}
+
+fn document_json(document: &crate::state::DocumentSummary) -> Value {
+    json!({
+        "id": document.id.value(),
+        "name": document.name,
+        "path": document.path.as_ref().map(|path| path.display().to_string()),
+        "dirty": document.dirty,
+        "read_only": document.read_only,
+        "active": document.active
+    })
+}
+
+fn activate_document(state: &mut State, args: &Map<String, Value>) -> Result<Value, String> {
+    let id = argument_id("activate_document", args)?;
+    let known = state
+        .document_summaries()
+        .into_iter()
+        .find(|document| document.id == id)
+        .ok_or_else(|| format!("activate_document: document {} is not open", id.value()))?;
+    if !state.activate_document_from_mcp(known.id) {
+        return Err(format!("activate_document: {}", state.status));
+    }
+    *state.status = format!("activated document {}", id.value());
+    let active = state
+        .document_summaries()
+        .into_iter()
+        .find(|document| document.active)
+        .ok_or_else(|| String::from("activate_document: the active document is missing"))?;
+    Ok(json!({ "active": document_json(&active) }))
+}
+
+fn close_document(state: &mut State, args: &Map<String, Value>) -> Result<Value, String> {
+    let requested = argument_id("close_document", args)?;
+    let id = state
+        .document_summaries()
+        .into_iter()
+        .find(|document| document.id == requested)
+        .map(|document| document.id)
+        .ok_or_else(|| format!("close_document: document {} is not open", requested.value()))?;
+    state.request_close_document_from_mcp(id);
+    let closed = state
+        .document_summaries()
+        .iter()
+        .all(|document| document.id != id);
+    let needs_user = matches!(
+        &state.unsaved_prompt,
+        Some(crate::state::CommandKind::CloseDocument(prompt_id)) if *prompt_id == id
+    );
+    if !closed && !needs_user {
+        return Err(format!("close_document: {}", state.status));
+    }
+    Ok(json!({
+        "closed": closed,
+        "needs_user": needs_user,
+        "active": state.document_id().value()
+    }))
+}
+
+fn tool_reply(id: Value, answer: Result<Value, String>) -> String {
+    let result = match answer {
+        Ok(structured) => json!({
+            "content": [{ "type": "text", "text": structured.to_string() }],
+            "structuredContent": structured,
+            "isError": false
+        }),
+        Err(error) => json!({
+            "content": [{ "type": "text", "text": error }],
+            "isError": true
+        }),
+    };
+    json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string()
 }
 
 /// The status strip's note while the server listens, so the user can

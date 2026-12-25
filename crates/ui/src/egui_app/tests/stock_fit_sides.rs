@@ -44,13 +44,13 @@ fn the_stock_page_offers_per_side_fields_for_a_box() {
     let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Stock;
     harness.run();
-    assert!(harness.query_by_label("Fit margin Top").is_none(), "one margin by default");
+    assert!(harness.query_by_label("Extra material Top").is_none(), "one margin by default");
     harness.get_by_label("Per side").scroll_to_me();
     harness.run();
     harness.get_by_label("Per side").click();
     harness.run();
     assert!(harness.state().state.stock_ui.fit_per_side);
     for name in ["-X", "+X", "-Y", "+Y", "Bottom", "Top"] {
-        assert!(harness.query_by_label(&format!("Fit margin {name}")).is_some(), "{name} field");
+        assert!(harness.query_by_label(&format!("Extra material {name}")).is_some(), "{name} field");
     }
 }

@@ -11,6 +11,8 @@ use solidcraft_ui_kit::{Action, Confirm, Tone};
 
 use crate::state::State;
 
+mod lead;
+
 /// The notice's title.
 pub(crate) const TITLE: &str = "Import failed";
 
@@ -30,8 +32,13 @@ impl ImportFailure {
         Self { file, reason, notice_open: true }
     }
 
-    /// The Issues card's cause sentence.
+    /// The Issues card's cause sentence. A STEP solid refused for a gap leads
+    /// with its readings (#7019), and the whole reason stays in the notice;
+    /// each other failure gives its reason whole.
     pub(crate) fn cause(&self) -> String {
+        if let Some(lead) = lead::lead(&self.reason) {
+            return format!("Import of {} failed: {} The document is unchanged.", self.file, lead.sentence());
+        }
         let reason = self.reason.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
         format!("Import of {} failed: {}. The document is unchanged.", self.file, reason.trim_end_matches('.'))
     }
@@ -49,7 +56,18 @@ pub(crate) fn notice(ctx: &egui::Context, state: &mut State) {
         .actions("OK", "", None)
         .show(ctx, true, |ui| {
             super::kit_prompt::message(ui, format!("{} could not be imported. The document is unchanged.", failure.file));
-            super::kit_prompt::message(ui, failure.reason.clone());
+            match lead::lead(&failure.reason) {
+                // #7019: the readings and the advice first; the kernel's
+                // diagnostic, whole, one click away.
+                Some(lead) => {
+                    super::kit_prompt::message(ui, lead.sentence());
+                    super::kit_prompt::message(ui, lead::ADVICE);
+                    egui::CollapsingHeader::new("Kernel diagnostic")
+                        .id_salt("import-failure-diagnostic")
+                        .show(ui, |ui| super::kit_prompt::message(ui, failure.reason.clone()));
+                }
+                None => super::kit_prompt::message(ui, failure.reason.clone()),
+            }
         });
     if closed || action != Action::None {
         failure.notice_open = false;

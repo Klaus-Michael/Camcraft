@@ -1,8 +1,10 @@
 //! A tool's catalog facts (#898): part number, vendor, coating, helix
-//! angle and notes. Provenance: our own data model; the fields are the
-//! ordinary columns of a public cutting-tool catalog listing. Pure
-//! bookkeeping: no generator, collision check or post reads them, so
-//! they never move a toolpath.
+//! angle, maximum ramp angle (#5447) and notes. Provenance: our own data
+//! model; the fields are the ordinary columns of a public cutting-tool
+//! catalog listing (the ramp angle is ISO 13399's maximum ramping angle,
+//! RMPX). Bookkeeping: no generator or post reads them, so they never
+//! move a toolpath; only verify's advisory ramp law reads the ramp
+//! angle, to name an entry steeper than it.
 
 /// Longest part number, vendor or coating, in characters.
 pub const MAX_SHORT: usize = 80;
@@ -18,6 +20,9 @@ pub struct ToolCatalog {
     pub coating: Option<String>,
     /// Flute helix angle in degrees, 0..=90.
     pub helix_deg: Option<f64>,
+    /// The maker's maximum ramp angle in degrees, above 0 and at most
+    /// 90 (#5447): the steepest a feed may go down into stock.
+    pub max_ramp_deg: Option<f64>,
     pub notes: Option<String>,
 }
 
@@ -40,6 +45,7 @@ impl ToolCatalog {
             vendor: clean(&self.vendor),
             coating: clean(&self.coating),
             helix_deg: self.helix_deg,
+            max_ramp_deg: self.max_ramp_deg,
             notes: clean(&self.notes),
         }
     }
@@ -73,6 +79,11 @@ impl ToolCatalog {
         {
             return Some(format!("helix angle must be 0 to 90 degrees (it states {h})"));
         }
+        if let Some(a) = self.max_ramp_deg
+            && !(a.is_finite() && a > 0.0 && a <= 90.0)
+        {
+            return Some(format!("maximum ramp angle must be above 0 and at most 90 degrees (it states {a})"));
+        }
         None
     }
 }
@@ -97,6 +108,14 @@ mod tests {
         for h in [-1.0, 90.5, f64::NAN, f64::INFINITY] {
             assert!(ToolCatalog { helix_deg: Some(h), ..n.clone() }.refusal().is_some(), "{h}");
         }
+        // #5447: a ramp limit is a real angle above flat, at most a plunge.
+        for a in [0.0, -1.0, 90.5, f64::NAN, f64::INFINITY] {
+            assert!(ToolCatalog { max_ramp_deg: Some(a), ..n.clone() }.refusal().is_some(), "{a}");
+        }
+        for a in [0.5, 5.0, 90.0] {
+            assert_eq!(ToolCatalog { max_ramp_deg: Some(a), ..n.clone() }.refusal(), None, "{a}");
+        }
+        assert_eq!(ToolCatalog { max_ramp_deg: Some(6.5), ..ToolCatalog::default() }.normalized().max_ramp_deg, Some(6.5));
         let long = Some("x".repeat(MAX_SHORT + 1));
         assert!(ToolCatalog { coating: long, ..n.clone() }.refusal().is_some());
         assert!(ToolCatalog { vendor: Some("a\tb".into()), ..n.clone() }.refusal().is_some());

@@ -76,14 +76,17 @@ fn an_unapplied_custom_outline_disables_duplicate() {
     assert!(duplicate_enabled(&h), "after Apply profile Duplicate is enabled");
 }
 
-/// Cancel drops an unapplied holder draft: the editor opened again on the
-/// tool has no unapplied draft and Duplicate is enabled.
+/// Cancel drops an unapplied holder draft (#8275: after its named
+/// Discard): the editor opened again on the tool has no unapplied draft
+/// and Duplicate is enabled.
 #[test]
 fn cancel_drops_the_draft_and_duplicate_is_enabled_again() {
     let mut h = window();
     pick(&mut h, "BT30 ER20");
     assert!(!duplicate_enabled(&h), "a holder pick disables Duplicate");
     click_window_button(&mut h, crate::egui_app::tool_library_dialog::frame::CANCEL);
+    h.get_by_label(&format!("Discard {TOOL}")).click();
+    h.run_steps(3);
     open_in_window(&mut h, TOOL);
     assert!(drafts(&h).is_empty(), "after Cancel no draft is unapplied: {:?}", drafts(&h));
     assert!(duplicate_enabled(&h), "after Cancel Duplicate is enabled");

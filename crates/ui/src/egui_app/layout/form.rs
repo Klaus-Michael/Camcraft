@@ -359,36 +359,3 @@ pub fn auto_value(
     });
     *v != before
 }
-
-/// [`auto_value`] for a field the model keeps as an `Option`: `None` is
-/// the derived figure. Auto on writes `None`; off seeds `Some(seed)` for
-/// `edit` to draw. Returns whether the value moved this frame.
-pub fn auto_opt(
-    ui: &mut Ui,
-    label: &str,
-    toggle: &str,
-    v: &mut Option<f64>,
-    derived: &str,
-    seed: f64,
-    edit: impl FnOnce(&mut Ui, &mut f64),
-) -> bool {
-    let before = *v;
-    prop_row(ui, label, |ui| {
-        let mut auto = v.is_none();
-        let toggle_box = ui.checkbox(&mut auto, toggle);
-        if auto {
-            // #6443: on Auto the toggle is the row's only control.
-            super::field_ring::claim_focus(ui, toggle_box.id);
-        }
-        if toggle_box.changed() {
-            *v = if auto { None } else { Some(seed) };
-        }
-        match v {
-            Some(x) => edit(ui, x),
-            None => {
-                ui.add_enabled(false, Label::new(RichText::new(derived).weak()));
-            }
-        }
-    });
-    *v != before
-}

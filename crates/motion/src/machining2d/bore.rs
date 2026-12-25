@@ -12,7 +12,9 @@
 //! The law in one line: the cutter center rides `rc = hole_radius -
 //! tool_radius - leave`, so the disc's rim stands on the finished wall,
 //! and concentric rings walk outward from the centre at each level.
-//! Their floor bands overlap; the last ring finishes the wall.
+//! Their floor bands overlap; the last ring finishes the wall. The
+//! rings are the shared circle ring set (#3755/#3756): exact G2/G3
+//! arcs, linked at depth by the ring law, a lift only with a reason.
 //! The entry family certifies against the cutter-center disk exactly
 //! where the material opens: a counterbore-shaped step (`stepped`)
 //! would promise the fold's hidden ring to nobody, so it is declined
@@ -27,19 +29,21 @@
 //! floor band too small to resolve or an excessive radial ring count
 //! is refused by name before the plan is allocated (#1566).
 
-use std::f64::consts::PI;
-
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::entry::{Entry3D, helix_radius_refusal};
-use crate::geo2d::{Loop, Point2, Region};
+use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::Links;
 
+use super::arcs::Seg;
 use super::bore_core::{CORE_TOL, MAX_BORE_RINGS, bore_ring_count, max_bore_diameter};
 use super::bore_helix::{self, BoreStrategy};
+use super::circular::circular_flat::CircularDisk;
+use super::circular::{ring_chords, ring_loop, ring_walk};
 use super::face::GenError;
-use super::levels::{Cert, Motion, run_levels};
+use super::levels::{Cert, Motion, run_level_walks};
 use super::pass_start::{PassStart, StartSide};
+use super::ring_links::RingLinks;
 
 /// One finished round hole the ride is paid to. `xy`/`radius` are the
 /// model's wall; `floor_z` is where the rim's bottom edge stops.
@@ -91,7 +95,9 @@ pub struct BoreParams {
     pub plunge_feed: f64,
     /// CCW (climb on the wall) when true.
     pub climb: bool,
-    /// Sagitta budget converting the ride to arcs at post time.
+    /// The rings' chord sagitta budget (#3756): the ride posts exact
+    /// arcs, and the budget sizes the ring polygons the dives and the
+    /// links are placed on.
     pub tolerance: f64,
     pub entry: Entry3D,
     pub helix_radius: f64,
@@ -241,25 +247,6 @@ fn tidy(v: f64) -> f64 {
     if v.abs() < 5e-4 { 0.0 } else { v }
 }
 
-/// The ride's closed wall circle at `rho`: one entry chord plus the
-/// fitted circuit; `run_levels` walks it as the level's finish pass.
-fn ring_loop(center: Point2, rho: f64, climb: bool) -> Vec<Point2> {
-    const N: usize = 256;
-    let mut pts: Vec<Point2> = Vec::with_capacity(N + 1);
-    for k in 0..N {
-        let t = if climb {
-            PI * 2.0 * k as f64 / N as f64
-        } else {
-            -PI * 2.0 * k as f64 / N as f64
-        };
-        pts.push(Point2::new(center.x + rho * t.cos(), center.y + rho * t.sin()));
-    }
-    if let Some(&s) = pts.first() {
-        pts.push(s);
-    }
-    pts
-}
-
 /// Circular-interpolation boring over a hole list (world coordinates,
 /// the recognition's own frame). Returns `Ok(empty)` never: every hole
 /// passed validation, so every hole earns moves.
@@ -282,26 +269,6 @@ pub fn bore_started(p: &BoreParams, pass_start: PassStart) -> Result<Toolpath, G
         return finished(bore_helix::ride(p, spring_pass)?);
     }
     let r = p.tool_diameter * 0.5;
-    let mut motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed);
-    if p.entry != Entry3D::Plunge {
-        motion = motion
-            .with_entry(p.entry, p.helix_radius)
-            .with_arc_radius(p.tool_diameter);
-    }
-    // #1665: the bore is a ring ladder. Its ramp entry rides the first
-    // cut (the radial sweep) at the ramp angle, never the chord from the
-    // last ring start to the centre, which is only one ring radius long
-    // and so descends at up to 84 deg on a small hole.
-    let mut motion = motion
-        .with_arc_radius(p.tool_diameter)
-        .with_links(p.links, p.helix_radius)
-        .with_ring_zig();
-    // The user chose a ramp or a helix: a small ring takes the many legs its
-    // angle needs. A plunge bore keeps the 64-leg law, so a cutter that may
-    // not plunge into solid is still refused by name (#1036), not ramped.
-    if p.entry != Entry3D::Plunge {
-        motion = motion.with_zig_legs(crate::links::MAX_BORE_ZIG_LEGS);
-    }
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     // #3360/#3402: Outside cuts each level's wall ring first, a full tool
     // width along the hole wall in uncut stock. The family warning law
@@ -322,56 +289,93 @@ pub fn bore_started(p: &BoreParams, pass_start: PassStart) -> Result<Toolpath, G
             h.floor_z
         };
         // The cutter-center disk: every dive and link chord certifies
-        // inside it, the pocket's law on the wall circle's inside.
-        let mut dpts: Vec<Point2> = Vec::with_capacity(257);
-        for k in 0..256 {
-            let t = PI * 2.0 * k as f64 / 256.0;
-            dpts.push(Point2::new(h.xy.x + rc * t.cos(), h.xy.y + rc * t.sin()));
-        }
-        dpts.push(dpts[0]);
-        let disk = Loop::new(dpts)
-            .ok()
-            .and_then(|l| Region::new(vec![l]).ok());
+        // inside it, the pocket's law on the wall circle's inside. The
+        // shared tessellation (#3756): every ring vertex is one of its
+        // vertices, as in the Circular family.
+        let disk = super::circular::disk(h.xy, rc);
         let cert = disk.as_ref().map(Cert::Region);
-        // Walk centre-out: open only the next radial band, then close
-        // its ring. The last ring stays on the finished wall. Explicit
-        // sweep passes keep each ring start in the column just cut.
+        // #871: a part-way refusal hands back the holes bored so far.
         let through = h.through.then_some(p.through_allowance);
         let count = bore_ring_count(h.radius, p.tool_diameter, p.corner_radius, p.stock_to_leave, through)
             .ok_or_else(|| GenError::Invalid("bore radial plan exceeds its floor reach or ring budget".into()))?;
-        let mut passes = Vec::with_capacity(count * 2);
-        let mut prev = h.xy;
-        // #3360: ring `k` (1 the innermost, `count` the wall ring) sits
-        // `count - k` offsets in from the wall; the disk has no hole of
-        // its own. Auto and Inside keep the centre-out walk; Outside cuts
-        // the wall ring first and walks in. Each level still dives at the
-        // centre, so the entry law does not change.
+        // #3756: the rings are the shared circle ring set (#3755): a
+        // polygon of `tolerance`-budgeted chords - what the dives and the
+        // links are placed on - whose cut rides the polygon's two exact
+        // half-turn arcs (#1558), G3 for climb, G2 otherwise. Consecutive
+        // rings start on opposite rays (#5872), so the ring law joins them
+        // at depth. #3360 keeps the order and the entry sweep: ring `k`
+        // (1 the innermost, `count` the wall ring) sits `count - k`
+        // offsets in from the wall; Auto and Inside walk centre-out,
+        // Outside cuts the wall ring first and walks in.
+        let mut passes: Vec<Vec<Point2>> = Vec::with_capacity(count + 1);
+        let mut runs: Vec<Vec<Seg>> = Vec::with_capacity(count + 1);
         let mut order: Vec<usize> = (1..=count).collect();
         if pass_start == PassStart::Outside {
             order.reverse();
         }
-        for k in order {
+        for (i, &k) in order.iter().enumerate() {
             let rho = rc * (k as f64 / count as f64);
-            let ring = ring_loop(h.xy, rho, p.climb);
-            let Some(&start) = ring.first() else {
-                return Err(GenError::Invalid("bore ring has no start".into()));
-            };
-            passes.push(vec![prev, start]);
+            let phase = if i.is_multiple_of(2) { 0 } else { ring_chords(rho, p.tolerance) / 2 };
+            let ring = ring_loop(h.xy, rho, p.climb, phase, p.tolerance);
+            if i == 0 {
+                // #3360/#1556: the dive lands at the centre and the radial
+                // sweep opens the innermost ring - the dive's disc and the
+                // sweep cover the floor inside it, whatever the ratio.
+                let Some(&s) = ring.first() else {
+                    return Err(GenError::Invalid("bore ring has no start".into()));
+                };
+                passes.push(vec![h.xy, s]);
+                runs.push(vec![Seg::Line(vec![h.xy, s])]);
+            }
+            runs.push(ring_walk(h.xy, &ring, p.climb));
             passes.push(ring);
-            prev = start;
         }
-        // #871: a part-way refusal hands back the holes bored so far.
+        // #3756: the ring law links the level's rings at depth; a lift
+        // happens only where the link cannot be proved, and the tally
+        // names the reason on the path.
+        let mut ring_links =
+            RingLinks::new(None, r, None).map_err(|e| e.with_ghost_moves(b.moves()))?;
+        ring_links.circular = Some(CircularDisk {
+            center: h.xy,
+            radius: rc,
+            climb: p.climb,
+            stepover: rc / count as f64,
+            inside_out: pass_start != PassStart::Outside,
+            rings: count,
+        });
         let zs = super::equal_steps::cut_levels_for(h.top_z, &p.links.approach,bottom, p.stepdown).map_err(|e| e.with_ghost_moves(b.moves()))?;
-        // Each hole's own entry surface is its top of cut (M11.3 B).
-        if h.top_z.is_finite() {
-            motion.top_z = h.top_z.min(motion.clearance_z);
+        // Each hole's own ladder and entry surface (M11.3 B): a fresh
+        // motion per hole, so no hole reads another's top of cut.
+        let mut hole = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed);
+        if p.entry != Entry3D::Plunge {
+            hole = hole
+                .with_entry(p.entry, p.helix_radius)
+                .with_arc_radius(p.tool_diameter);
         }
+        // #1665: the bore is a ring ladder. Its ramp entry rides the first
+        // cut (the radial sweep) at the ramp angle, never the chord from
+        // the last ring start to the centre, which is only one ring radius
+        // long and so descends at up to 84 deg on a small hole.
+        let mut hole = hole
+            .with_arc_radius(p.tool_diameter)
+            .with_links(p.links, p.helix_radius)
+            .with_ring_zig();
+        // The user chose a ramp or a helix: a small ring takes the many legs its
+        // angle needs. A plunge bore keeps the 64-leg law, so a cutter that may
+        // not plunge into solid is still refused by name (#1036), not ramped.
+        if p.entry != Entry3D::Plunge {
+            hole = hole.with_zig_legs(crate::links::MAX_BORE_ZIG_LEGS);
+        }
+        if h.top_z.is_finite() {
+            hole.top_z = h.top_z.min(hole.clearance_z);
+        }
+        let hole = hole.with_ring_links(Some(ring_links));
 
-        // The cross between holes is `run_levels`' own first-entry
+        // The cross between holes is `run_level_walks`' own first-entry
         // law: it lifts to clearance, positions over the dive point,
         // and only then opens the ladder - the same motion the pocket
         // posts between its islands, so no second hop is added here.
-        run_levels(&mut b, &passes, &zs, &motion, Some(p.tolerance), cert.as_ref(), cert.as_ref());
+        run_level_walks(&mut b, &passes, &zs, &hole, Some(&runs), cert.as_ref(), cert.as_ref());
         // Close this hole at the clearance plane so the next hole's
         // hop (or the path's end) starts from a safe Z.
         let cur = b.at();

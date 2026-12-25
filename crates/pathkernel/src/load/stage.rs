@@ -9,7 +9,7 @@
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "Stage 3: Load control" and `docs/decisions/4026-kernel-load-control.md`.
 
-use super::law::{Read, Stock, read};
+use super::law::{Read, Stock, read_into};
 use super::{Controlled, Engagement, LoadControl, LoadPlanner, OverLimit, PLAN_TOL, Reach, Reading, StockRead, rings, trochoid};
 use crate::frame::Positive;
 use crate::guide::{Curve, GuideSet, Mark, Span};
@@ -25,7 +25,9 @@ pub const DEFAULT_LIMIT: f64 = 0.5;
 
 /// Refusal reason: a region that is not planar.
 pub const LOAD_NOT_PLANAR: &str = "the load stage reads planar regions only";
-/// Refusal reason: the stock reach of constant engagement (Adaptive).
+/// Refusal reason: the stock reach of constant engagement (Adaptive). The
+/// morphing spiral does not take this load choice: its load is checked by
+/// [`super::load_limit`] (check only, #4895 step a5).
 pub const STOCK_REACH_ELSEWHERE: &str =
     "constant engagement on the in-process stock (Adaptive) is planned by the HSM planner behind the load trait, not by this stage";
 /// Refusal reason: the controlled curves and their marks do not make an
@@ -66,7 +68,7 @@ impl LoadPlanner for LoadStage {
         let base = Stock::new(p.center(), stock, tool_r)?;
         match lc {
             LoadControl::None => {
-                let reads = read(&base, s.curves(), tool_r);
+                let reads = read_into(base, s.curves(), tool_r);
                 let out = Outcome { curves: None, marks: s.marks().to_vec(), reads };
                 finish(&s, out, self.limit.get(), "no load control", |_| NO_CONTROL)
             }

@@ -109,3 +109,6 @@ fn a_refused_post_under_a_change_leaves_the_redo_stack_as_it_was() {
 // #6126: a long warning list of a blocked post, grouped.
 #[path = "post_refusal_groups.rs"]
 mod groups;
+
+#[path = "post_limits.rs"]
+mod limits;

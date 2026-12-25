@@ -3,6 +3,7 @@
 
 use super::super::carry::Body;
 use super::super::carry_side::SideTurn;
+use super::super::field_sweep::Sweep;
 use super::*;
 use crate::cl::Move;
 

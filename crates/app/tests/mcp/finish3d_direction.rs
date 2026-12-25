@@ -141,3 +141,55 @@ fn parallel_direction_uses_mcp_history_and_survives_project_round_trip() {
     assert_eq!(added["operation"], "Boundary");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// #8072: the stock to leave, on the same tools.
+#[path = "finish3d_stock_to_leave.rs"]
+mod stock_to_leave;
+
+/// #8063: `set_operation_area` accepts an include on a 3D Finish, and it
+/// answered `area_applies: true` alone, which reads as a limit. The answer
+/// and the generated operation say that it limits nothing; an exclude or no
+/// area gets no such word.
+/// Gate map (#8063): covers app::mcp (pick), app::operation (boundary_include).
+#[test]
+fn an_include_that_limits_nothing_is_named_by_the_area_door_and_by_the_operation() {
+    use camcraft_app::operation::FINISH_INCLUDE_NOTE;
+    let dir = tmp_dir("finish3d-include-note");
+    let stl = dir.join("block.stl");
+    write_box_stl(&stl);
+    let mut client = Client::new();
+    client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    client.ok("import_model", json!({ "path": stl }));
+    client.ok("set_stock", json!({ "box": { "dx": 46.0, "dy": 46.0, "dz": 16.0 } }));
+    client.ok("add_tool", json!({ "catalog": "BN-0600" }));
+    client.ok("add_operation", json!({ "kind": "3D Finish", "tool": "BN-0600", "source": "block", "name": "Finish" }));
+    let says = |v: &Value| v["notes"].as_array().is_some_and(|n| n.iter().any(|n| n == FINISH_INCLUDE_NOTE));
+    let area = |extra: Value| json!({ "operation": "Finish", "area": { "extra": extra } });
+
+    let set = client.ok("set_operation_area", area(json!([{ "mode": "include", "from": "stock" }])));
+    assert!(says(&set), "{set}");
+    assert!(says(&client.ok("get_operation_geometry", json!({ "operation": "Finish" }))));
+    client.ok("generate", json!({ "name": "Finish" }));
+    assert!(says(&finish3d(&mut client)), "{}", finish3d(&mut client));
+
+    let set = client.ok("set_operation_area", area(json!([])));
+    assert!(!says(&set), "no area: {set}");
+    client.ok("generate", json!({ "name": "Finish" }));
+    assert!(!says(&finish3d(&mut client)));
+    let both = json!([{ "mode": "include", "from": "stock" }, { "mode": "exclude", "from": "silhouette" }]);
+    let set = client.ok("set_operation_area", area(both));
+    assert!(!says(&set), "an exclude beside it can limit the path: {set}");
+
+    // A flat end mill cannot run inside area controls: generate refuses it for
+    // the include, so the door does not say that the include has no effect.
+    client.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
+    client.ok("add_operation", json!({
+        "kind": "3D Finish", "tool": "EM-0600-4FL", "source": "block", "name": "Flat",
+        "params": { "pattern": "waterline", "stepdown": 1.0 },
+    }));
+    let include = json!({ "operation": "Flat", "area": { "extra": [{ "mode": "include", "from": "stock" }] } });
+    let set = client.ok("set_operation_area", include);
+    assert!(!says(&set), "{set}");
+    let why = client.refused("generate", json!({ "name": "Flat" }));
+    assert!(why.contains("inside area controls"), "{why}");
+}

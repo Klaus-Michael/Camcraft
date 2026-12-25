@@ -183,7 +183,7 @@ fn drill_break_through_from_is_disabled_where_it_has_no_effect() {
     assert_eq!(idle(false, false, &through, &[], &C::Auto, None), None, "no tool: the choice stays live");
     assert!(idle(true, false, &through, &[], &C::Auto, d).is_some_and(|w| w.contains("lathe")));
     assert!(idle(false, true, &through, &[], &C::Auto, d).is_some_and(|w| w.contains("Bottom")));
-    for c in [C::Spot, C::SpotTo { mouth_um: 4000 }, C::Tap, C::FloatingTap, C::Ream] {
+    for c in [C::Spot, C::SpotTo { mouth_um: 4000 }, C::Tap, C::FloatingTap, C::ChipBreakTap, C::Ream] {
         assert!(idle(false, false, &through, &[], &c, d).is_some_and(|w| w.contains("spot, tap or ream")), "{c:?}");
     }
     assert!(idle(false, false, &blind, &[], &C::Auto, d).is_some_and(|w| w.contains("no hole in the list is through")));

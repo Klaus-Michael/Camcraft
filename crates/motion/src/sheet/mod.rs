@@ -36,8 +36,11 @@ pub mod ring;
 pub mod start;
 pub mod rules;
 pub mod rules_apply;
+pub mod rules_dwell;
+pub mod rules_lay;
 pub mod tabs;
 pub mod tabs_auto;
+pub mod tabs_marks;
 mod tabs_suppress;
 
 use crate::cl::ContourRole;

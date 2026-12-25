@@ -1,0 +1,270 @@
+{
+  "control": "weihong-ncstudio",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.32): G40 same_block: must use G00 or G01 to cancel compensation; G41 same_block: must use G00 or G01 to establish compensation; G42 is_a: right tool radius compensation; G02 is_a: circular interpolation clockwise; G03 is_a: circular interpolation counterclockwise.",
+      "groups": [
+        [
+          "G40",
+          "G02"
+        ],
+        [
+          "G40",
+          "G03"
+        ],
+        [
+          "G41",
+          "G02"
+        ],
+        [
+          "G41",
+          "G03"
+        ],
+        [
+          "G42",
+          "G02"
+        ],
+        [
+          "G42",
+          "G03"
+        ]
+      ],
+      "id": "WEIHONG-NCSTUDIO-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 32
+      },
+      "suggest": [
+        {
+          "fix": "Switch compensation in a G00 or G01 block.",
+          "trade_off": "The path needs a straight lead-in or lead-out move."
+        }
+      ],
+      "why": "Radius compensation is turned on and off in a G00 or G01 move, not in an arc."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.32): G41 conflicts_with: plane change while compensation active; G42 conflicts_with: plane change while compensation active; G17 is_a: XY plane selection; G18 is_a: ZX plane selection; G19 is_a: YZ plane selection.",
+      "id": "WEIHONG-NCSTUDIO-02",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 32
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "The compensation plane cannot be changed while radius compensation is active."
+    },
+    {
+      "codes": [
+        "G51"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.23): G51 conflicts_with: tool radius compensation C.",
+      "id": "WEIHONG-NCSTUDIO-03",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 23
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "Scaling G51 must not be commanded while tool radius compensation is active."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.29): G02 note: Radius programming cannot be used for a full circle; G03 note: Radius programming cannot be used for a full circle.",
+      "id": "WEIHONG-NCSTUDIO-04",
+      "impact": "will_fail",
+      "kind": "full_circle_r",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 29
+      },
+      "suggest": [
+        {
+          "fix": "Write two arcs, or give the centre with I, J and K.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "An arc with R cannot be a full circle; split it into two arcs."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.23): G51 takes_word: P.",
+      "first": [
+        "P"
+      ],
+      "id": "WEIHONG-NCSTUDIO-05",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 23
+      },
+      "suggest": [
+        {
+          "fix": "Keep P or keep I, J and K.",
+          "trade_off": "Check which scale was meant."
+        }
+      ],
+      "triggers": [
+        "G51"
+      ],
+      "why": "G51 takes one scale factor P or the axis factors I, J and K, not both in one block."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.55): G34 takes_word: K; G35 takes_word: K; G36 takes_word: K.",
+      "id": "WEIHONG-NCSTUDIO-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the K word.",
+      "nonzero": true,
+      "severity": "warning",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 55
+      },
+      "triggers": [
+        "G34",
+        "G35",
+        "G36"
+      ],
+      "why": "The hole pattern cycles G34, G35 and G36 need K, the number of holes. K0 gives an error."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.32): G41 takes_word: D; G42 takes_word: D.",
+      "id": "WEIHONG-NCSTUDIO-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the D word.",
+      "severity": "warning",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 32
+      },
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "These codes need the word D: the number of the radius offset. The manual's word list marks it as required."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.32): D limit: D00 to D07.",
+      "id": "WEIHONG-NCSTUDIO-08",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 7,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 32
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The compensation number D runs from 0 to 7.",
+      "word": "D"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.34): H limit: H00 to H07.",
+      "id": "WEIHONG-NCSTUDIO-09",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 7,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 34
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The compensation number H runs from 0 to 7.",
+      "word": "H"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.15): G note: one to three digits.",
+      "id": "WEIHONG-NCSTUDIO-10",
+      "impact": "will_fail",
+      "integer": false,
+      "kind": "word_range",
+      "max": 999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 15
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "G codes have one to three digits.",
+      "word": "G"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (weihong-ncstudio p.15): M note: one to three digits.",
+      "id": "WEIHONG-NCSTUDIO-11",
+      "impact": "will_fail",
+      "integer": false,
+      "kind": "word_range",
+      "max": 999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Weihong NcStudio Programming Manual",
+        "page": 15
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "M codes have one to three digits.",
+      "word": "M"
+    }
+  ],
+  "title": "Weihong NcStudio (generated from ncfacts)"
+}

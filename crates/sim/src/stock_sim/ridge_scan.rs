@@ -16,6 +16,7 @@
 //! differential geometry). Our own law; no vendor material consulted.
 
 use super::ridge::Access;
+use super::ridge_index::SegIndex;
 use super::scan_arc::{seg_dist, ScanArc};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
@@ -49,7 +50,10 @@ type Box2 = (f64, f64, f64, f64);
 /// true one).
 fn walk(q3: Point3, path: &Path, band: f64) -> (f64, u8) {
     let (mut dmin, mut near) = (f64::INFINITY, 0u8);
-    for (i, ((a, b), (x0, x1, y0, y1))) in path.segs.iter().zip(&path.boxes).enumerate() {
+    for i in path.index.near(q3) {
+        let (Some((a, b)), Some(&(x0, x1, y0, y1))) = (path.segs.get(i), path.boxes.get(i)) else {
+            continue;
+        };
         if q3.x < x0 - band || q3.x > x1 + band || q3.y < y0 - band || q3.y > y1 + band {
             continue;
         }
@@ -63,18 +67,20 @@ fn walk(q3: Point3, path: &Path, band: f64) -> (f64, u8) {
 }
 
 /// The centre path as the flank reads it: segments in stream
-/// order, their XY boxes and closed-ring ids.
+/// order, their XY boxes and closed-ring ids, and the boxes by XY
+/// bucket (#7666, `ridge_index`).
 struct Path<'a> {
     segs: &'a [Seg],
     arcs: &'a [Option<ScanArc>],
     rings: &'a [u32],
     boxes: Vec<Box2>,
+    index: SegIndex,
 }
 
 impl<'a> Path<'a> {
     /// Each box holds its piece: a chord's, grown by its arc's bulge
     /// (#413, `scan_arc`).
-    fn new(segs: &'a [Seg], arcs: &'a [Option<ScanArc>], rings: &'a [u32]) -> Self {
+    fn new(segs: &'a [Seg], arcs: &'a [Option<ScanArc>], rings: &'a [u32], index: impl FnOnce(&[Box2]) -> SegIndex) -> Self {
         let boxes = segs
             .iter()
             .enumerate()
@@ -82,8 +88,9 @@ impl<'a> Path<'a> {
                 let g = arcs.get(i).copied().flatten().map_or(0.0, |p| p.bulge());
                 (a.x.min(b.x) - g, a.x.max(b.x) + g, a.y.min(b.y) - g, a.y.max(b.y) + g)
             })
-            .collect();
-        Path { segs, arcs, rings, boxes }
+            .collect::<Vec<Box2>>();
+        let index = index(&boxes);
+        Path { segs, arcs, rings, boxes, index }
     }
 
     /// Segment `i`'s XY arc piece, when it stands for one.
@@ -150,7 +157,10 @@ fn dist(a: Point3, b: Point3) -> f64 {
 /// nearest distance when flanked.
 fn flank(q3: Point3, n: [f64; 3], path: &Path, access: &Access, (band, reach, slack): (f64, f64, f64)) -> Option<f64> {
     let mut segs_in: Vec<(usize, f64)> = Vec::new();
-    for (i, ((a, b), (x0, x1, y0, y1))) in path.segs.iter().zip(&path.boxes).enumerate() {
+    for i in path.index.near(q3) {
+        let (Some((a, b)), Some(&(x0, x1, y0, y1))) = (path.segs.get(i), path.boxes.get(i)) else {
+            continue;
+        };
         if q3.x < x0 - reach || q3.x > x1 + reach || q3.y < y0 - reach || q3.y > y1 + reach {
             continue;
         }
@@ -240,6 +250,22 @@ pub(super) fn ridge_rest(
     lat: &Lattice,
     (r, tol, floor, skin): (f64, f64, f64, f64),
 ) -> RidgeRead {
+    ridge_rest_by(facets, segs, arcs, rings, lat, (r, tol, floor, skin), SegIndex::new).0
+}
+
+/// `ridge_rest` with the segments read through the index that `index`
+/// makes from the segment boxes and the box tests' grows (`walk`'s band,
+/// `flank`'s reach); with the index's work: points asked, segments
+/// handed out.
+fn ridge_rest_by(
+    facets: &[Triangle],
+    segs: &[Seg],
+    arcs: &[Option<ScanArc>],
+    rings: &[u32],
+    lat: &Lattice,
+    (r, tol, floor, skin): (f64, f64, f64, f64),
+    index: impl FnOnce(&[Box2], &[f64]) -> SegIndex,
+) -> (RidgeRead, u64, u64) {
     // The ball the promise is read with: the real one, `skin` inside
     // the grown `r` (0: the same ball).
     let rr = r - skin;
@@ -250,7 +276,7 @@ pub(super) fn ridge_rest(
     // other - never narrower than the M13.8 window's `3·tol` past the
     // band, so no flank the old window read is lost.
     let slack = lat.cell.max(3.0 * tol);
-    let path = Path::new(segs, arcs, rings);
+    let path = Path::new(segs, arcs, rings, |boxes| index(boxes, &[band, reach]));
     // Contact and reach read the grown ball on the bare part: the real
     // ball on the grown skin, exactly.
     let access = Access::new(facets, r);
@@ -298,5 +324,9 @@ pub(super) fn ridge_rest(
             out.scallop_at = Point2::new(p3.x, p3.y);
         }
     }
-    out
+    (out, path.index.asked(), path.index.looked())
 }
+
+#[cfg(test)]
+#[path = "ridge_scan_tests.rs"]
+mod tests;

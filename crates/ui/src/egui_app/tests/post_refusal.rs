@@ -13,6 +13,17 @@ use egui_kittest::kittest::NodeT;
 use crate::egui_app::post_refusal::{CHANGED_NOTE, TITLE};
 use crate::egui_app::view_notices::{DETAILS, STATUS_SECONDS};
 
+#[path = "post_refusal/post_hold_job.rs"]
+mod post_hold_job;
+#[path = "post_refusal/findings.rs"]
+mod findings;
+#[path = "post_refusal/post_job.rs"]
+mod post_job;
+#[path = "post_refusal/post_job_progress.rs"]
+mod post_job_progress;
+#[path = "post_refusal/post_job_shots.rs"]
+mod post_job_shots;
+
 /// The Details notice's line under the findings, for `file`.
 fn nothing_written(file: &str) -> String {
     format!("Nothing was written to {file}; a program already there is unchanged.")
@@ -52,7 +63,7 @@ fn post_the_seed(h: &mut Harness<'static, ShellUi>, path: &std::path::Path) -> S
 /// Re-cut the seed's contour as a 0.5 mm top skim and regenerate it:
 /// legal geometry the gate posts. Both go through the command queue, so
 /// the document version moves the way a user's edit moves it.
-fn make_the_seed_postable(h: &mut Harness<'static, ShellUi>) {
+pub(super) fn make_the_seed_postable(h: &mut Harness<'static, ShellUi>) {
     let mut skim = {
         let st = &h.state().state;
         let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");

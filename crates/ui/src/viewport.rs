@@ -28,7 +28,7 @@ pub use camera::{Camera, ProjectionMode};
 
 pub use wide::{
     GUARANTEED_SAMPLES, LIFT_WIDTHS, MAX_LINE_PX, MIN_LINE_PX, SEGMENT_BYTES, effective_samples, line_px,
-    offered_samples, segment_bytes,
+    offered_samples, segment_bytes, dashed, ink_of, is_dashed,
 };
 
 /// vec3 position + f32 selection flag + f32 deviation class. Like `sel`,
@@ -84,7 +84,8 @@ pub struct GpuPart {
     pub fill: bool,
     /// Per-vertex deviation class (stock_sim's `color_classes` law: 0
     /// clean, 1 rest, 2 gouge, 3 unjudged; 4 the incoming-stock preview,
-    /// #406), read only by `fs_stock`.
+    /// #406), read only by `fs_stock`. On a fill part: the colour of a
+    /// height cylinder (`radial_cylinder::fill_class`), read by `fs_region`.
     /// Empty means "no verdict rendered" - the part uploads class 0
     /// everywhere and paints exactly as an ordinary stock part.
     pub classes: Vec<f32>,

@@ -33,7 +33,7 @@ fn export_setup_sheet_pdf(env: &mut Env, a: &Map<String, Value>) -> Result<Value
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err("\"detailed_steps\" must be true or false".to_string()),
     };
-    let bytes = crate::setup_sheet::pdf::render_pdf(&env.world, steps);
+    let bytes = crate::setup_sheet::pdf::render_pdf(env.session.world(), steps);
     std::fs::write(path, &bytes).map_err(|e| format!("setup sheet PDF not written to {path}: {e}"))?;
     Ok(json!({ "path": path, "bytes": bytes.len(), "detailed_steps": steps }))
 }

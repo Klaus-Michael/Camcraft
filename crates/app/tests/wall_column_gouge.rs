@@ -79,7 +79,7 @@ fn a_3d_finish_in_the_users_box_stock_reads_no_gouge_at_its_wall() {
     let world = new_world();
     let mut h = History::default();
     let imp = ImportModel::new(std::path::Path::new(&step_path())).expect("the user's STEP imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc).expect("stock"));

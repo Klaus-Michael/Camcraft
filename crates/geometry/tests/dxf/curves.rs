@@ -4,7 +4,8 @@
 //! Provenance: hand-built fixtures from the public DXF group codes; the test's own
 //! Cox-de Boor evaluator (The NURBS Book, A2.2) and the parametric ellipse.
 
-use camcraft_geometry::dxf::{CURVE_TOLERANCE_MM, Primitive, parse};
+use camcraft_geometry::dxf::{CURVE_TOLERANCE_MM, parse};
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::geo2d::Point2;
 use std::f64::consts::TAU;
 

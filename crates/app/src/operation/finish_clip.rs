@@ -19,6 +19,9 @@
 use super::*;
 use crate::cl::{Move, MoveKind};
 
+#[path = "finish_clip_arcs.rs"]
+mod arcs;
+
 /// Below this (mm^2) the centre area is nothing.
 const AREA_EPS: f64 = 1e-4;
 /// Two parameters closer than this on one segment are one crossing.
@@ -171,7 +174,7 @@ fn link(out: &mut Vec<Move>, pos: Option<Point3>, p: Point3, clearance: f64, plu
 
 /// The contiguous runs of `path` inside `allow`: rapids survive only
 /// where they continue a run and land inside; every cut move keeps its
-/// inside pieces, chorded where an arc crosses the boundary. Each run
+/// inside pieces, an arc as arcs about its own centre (#8105). Each run
 /// is a chain (every move starts where the last ended) the output
 /// re-enters once.
 fn runs(path: &Toolpath, allow: &Region, tol: f64) -> Vec<Vec<Move>> {
@@ -192,16 +195,8 @@ fn runs(path: &Toolpath, allow: &Region, tol: f64) -> Vec<Vec<Move>> {
             }
             continue;
         }
-        let segs = m.segments3(tol);
-        let whole = m.arc.is_some() && pos == Some(m.from) && segs.iter().all(|(a, b)| inside(allow, *a) && inside(allow, *b));
-        if whole {
-            push(&mut runs, &mut pos, *m);
-            continue;
-        }
-        for (a, b) in segs {
-            for (p, q) in edges.clip(allow, a, b) {
-                push(&mut runs, &mut pos, Move { rotary: None, kind: m.kind, from: p, to: q, feed: m.feed, arc: None, axis: m.axis });
-            }
+        for piece in arcs::pieces(&edges, allow, m, tol) {
+            push(&mut runs, &mut pos, piece);
         }
     }
     runs
@@ -220,7 +215,7 @@ pub(super) fn clip_path(path: Toolpath, allow: &Region, fp: &Finish3DParams, ram
     for run in runs(&path, allow, fp.tolerance) {
         let Some(first) = run.first() else { continue };
         let ramp = (fp.entry_ramp && ramp_top.is_finite())
-            .then(|| super::finish_entry::ramp_into(&run, ramp_top, fp.ramp_angle, fp.tolerance))
+            .then(|| super::finish_entry::ramp_into(&run, ramp_top, fp.ramp_angle, fp.tolerance.min(crate::geo2d::ARC_TOL)))
             .flatten();
         match ramp {
             Some(legs) => {
@@ -245,7 +240,7 @@ pub(super) fn clip_path(path: Toolpath, allow: &Region, fp: &Finish3DParams, ram
     {
         out.push(Move { rotary: None, kind: MoveKind::Rapid, from: p, to: Point3::new(p.x, p.y, clearance), feed: None, arc: None, axis: None });
     }
-    Ok(Toolpath { moves: out, cycles: path.cycles, notes: path.notes, comps: path.comps, threads: Vec::new(), probes: path.probes, breaks: path.breaks, plasma: path.plasma, skipped: path.skipped })
+    Ok(Toolpath { moves: out, cycles: path.cycles, notes: path.notes, comps: path.comps, threads: Vec::new(), probes: path.probes, breaks: path.breaks, plasma: path.plasma, skipped: path.skipped, lost: path.lost })
 }
 
 #[cfg(test)]

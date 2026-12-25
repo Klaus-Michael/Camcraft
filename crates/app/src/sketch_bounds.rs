@@ -8,7 +8,7 @@
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::geo2d::Point2;
 use flecs_ecs::prelude::World;
 

@@ -6,6 +6,7 @@
 //! Provenance: our own header row after the #3663 mock-up and the egui
 //! menu docs; no HSMWorks material involved.
 
+use crate::egui_app::layout::{button, shelf_popup};
 use egui::{Align, Key, Layout, TextEdit, Ui, WidgetInfo};
 use solidcraft_ui_kit::{Item, Menu};
 
@@ -53,8 +54,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         let w = (ui.available_width() - BUTTONS_W - guide_width).max(120.0);
         search_box(ui, &mut state.tool_search, w);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            convert = ui
-                .button(super::convert::OPEN)
+            convert = button(ui, super::convert::OPEN)
                 .on_hover_text("give the standalone tools of this document component stacks: a preview first, then one undo step")
                 .clicked();
             export = browser_files::button(
@@ -64,7 +64,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                 "write the document's tools to a CamCraft (.camtools), PathPilot (.csv) or Hurco (.TCM) file",
             );
             import = import_menu(ui, state);
-            new = ui.button(NEW).on_hover_text("make a new tool in this document").clicked();
+            new = button(ui, NEW).on_hover_text("make a new tool in this document").clicked();
             if inline_guide {
                 guided = guided_button(ui);
             }
@@ -137,6 +137,7 @@ fn search_box(ui: &mut Ui, text: &mut String, w: f32) {
 const MODE_ADD: &str = "import-mode-add";
 const MODE_UPDATE: &str = "import-mode-update";
 const MODE_REPLACE: &str = "import-mode-replace";
+const KEEP_NUMBERS: &str = "import-keep-numbers";
 const HOLDERS: &str = "import-holders-setting";
 const FILE: &str = "import-choose-file";
 
@@ -144,7 +145,7 @@ const FILE: &str = "import-choose-file";
 /// link to the holders setting and the file row. Gives whether the file
 /// row was picked.
 fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
-    let r = ui.button(IMPORT).on_hover_text("import tools from a library file: pick what happens to a taken name, then the file");
+    let r = button(ui, IMPORT).on_hover_text("import tools from a library file: pick what happens to a taken name, then the file");
     if !r.clicked() && !Menu::response_is_open(&r) {
         return false;
     }
@@ -157,6 +158,12 @@ fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
         tip: Some(tip.to_owned()),
         ..Item::action(id, label, "")
     };
+    let keep_numbers = Item {
+        checked: Some(state.keep_tool_numbers),
+        keep_open: true,
+        tip: Some("keep the file's tool numbers when free in the document; renumber any that collide".to_owned()),
+        ..Item::action(KEEP_NUMBERS, "Keep free file numbers", "")
+    };
     let file = Item { tip: Some("import tools from a CamCraft (.camtools/.json), PathPilot (.csv) or Hurco (.TCM) file (one undo step)".to_owned()), ..Item::action(FILE, CHOOSE_FILE, "") };
     let items = vec![
         Item::heading("A name the document has"),
@@ -164,16 +171,18 @@ fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
         choice(MODE_UPDATE, "Update same-named", ImportMode::Update, "a same-named tool takes the file's definition in place (number kept; operations using it go Stale); new names are added"),
         choice(MODE_REPLACE, "Replace library", ImportMode::Replace, "update, and tools the file lacks are removed - refused if an operation uses one"),
         Item::sep(),
+        keep_numbers,
         // #4494: the holders choice (#889) is a per-user setting now, in the
         // Settings window; the menu links to it.
         Item { tip: Some("Open this setting in the Settings window.".to_owned()), ..Item::action(HOLDERS, crate::egui_app::settings_moved::LINK_HOLDERS, "") },
         Item::sep(),
         file.off_because(state.in_browser(NEEDS_PICKER).map(str::to_owned)),
     ];
-    match Menu::button_items(&r, &items).map(|item| item.id) {
+    match shelf_popup::button_items(&r, &items).map(|item| item.id) {
         Some(id) if id == MODE_ADD => state.tool_import_mode = ImportMode::Add,
         Some(id) if id == MODE_UPDATE => state.tool_import_mode = ImportMode::Update,
         Some(id) if id == MODE_REPLACE => state.tool_import_mode = ImportMode::Replace,
+        Some(id) if id == KEEP_NUMBERS => state.keep_tool_numbers = !state.keep_tool_numbers,
         Some(id) if id == HOLDERS => crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Tools),
         Some(id) if id == FILE => return true,
         _ => {}

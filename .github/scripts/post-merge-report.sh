@@ -13,12 +13,20 @@
 # recorded stream. A compile error, a lathe/sim/motion law or a post-crate
 # unit (lib) test stays P2. An open P2 issue is raised to P1 when a later run
 # fails an output suite; it is never lowered here (a human does that).
-# Order (#3184): each push to main has its own run, so runs can finish out of
-# order. The rolling issue body keeps the last reported commit in a hidden
-# marker (MARK below). A run whose commit is an ancestor of that commit, and
-# not the same commit, reports nothing: an older green run never closes the
-# issue of a newer red run. This needs the full history (fetch-depth: 0).
-# When git cannot decide (an unknown sha), the run reports as before.
+# Order (#3184, #8045): each push to main has its own run, so runs can finish
+# out of order. The body of the rolling issue keeps the last reported commit in
+# a hidden marker (MARK below). The marker moves only to the same commit or to
+# a descendant of it. This needs the full history (fetch-depth: 0).
+#   Green: closes an open issue only when its commit is the marked commit or a
+#   descendant of it. An older commit, an unrelated or unknown commit, or an
+#   issue without a marker: the issue stays open.
+#   Red: a commit older than the commit of a rolling issue reports nothing, so
+#   it opens no issue after a newer green run. A commit that cannot be compared
+#   with the open issue opens its own issue.
+#   A failed read of GitHub ends the script with exit 1 before any write.
+# The read, the decision and the writes are not one atomic step: the report job
+# must run one at a time (post-merge.yml, concurrency group post-merge-report).
+# Test: .github/scripts/test-post-merge-report.sh.
 # Runner stall (#3303): a red run with no FAIL row, but with a STALL row (the
 # xtask watchdog killed a silent step) or the "gate step TIMEOUT" line (the
 # workflow's step timeout stopped the gate), is a runner stop, not a red main.
@@ -70,65 +78,95 @@ OUTPUT_SUITES='^(golden_cl|solid_law_goldens|recorded_post_streams|recorded_stre
 
 # Only an agent-filed issue (source:agent) is ever commented on or closed here;
 # a human-filed issue with the same title is left alone.
-open=$("$gh_bin" issue list -R "$repo" --state open --label source:agent --search "\"$title\" in:title sort:created-desc" \
-  --limit 20 --json number,title \
-  --jq "[.[] | select(.title == \"$title\")][0].number // empty") || open=""
-# The newest rolling issue, open or closed: it holds the order marker.
-latest=$("$gh_bin" issue list -R "$repo" --state all --label source:agent --search "\"$title\" in:title sort:created-desc" \
-  --limit 20 --json number,title \
-  --jq "[.[] | select(.title == \"$title\")][0].number // empty") || latest=""
-[ -n "$latest" ] || latest="$open"
+list_issues() { # <open|all> <jq selection of the matching numbers>
+  "$gh_bin" issue list -R "$repo" --state "$1" --label source:agent --search "\"$title\" in:title sort:created-desc" \
+    --limit 20 --json number,title \
+    --jq "[.[] | select(.title == \"$title\")]$2"
+}
+if ! listed=$(list_issues open "[].number") ||
+  # The newest rolling issue, open or closed: it holds the order marker.
+  ! latest=$(list_issues all "[0].number // empty"); then
+  echo "cannot list the rolling issues; report stopped without a change" >&2
+  exit 1
+fi
 
 MARK="post-merge-last-sha"
 marker="<!-- $MARK: $sha -->"
 
-# The body of issue $1. A read failure must stop before the marker is changed.
-issue_body() { "$gh_bin" issue view "$1" -R "$repo" --json body --jq .body; }
+# Where this run's commit is against commit $1: same, newer (a descendant),
+# older (an ancestor), or unknown (no common line, or git cannot decide).
+relation() {
+  local this that
+  this=$(git rev-parse --verify --quiet "$sha^{commit}" 2>/dev/null) || this=""
+  that=$(git rev-parse --verify --quiet "$1^{commit}" 2>/dev/null) || that=""
+  if [ -z "$this" ] || [ -z "$that" ]; then echo unknown
+  elif [ "$this" = "$that" ]; then echo same
+  elif git merge-base --is-ancestor "$that" "$this" 2>/dev/null; then echo newer
+  elif git merge-base --is-ancestor "$this" "$that" 2>/dev/null; then echo older
+  else echo unknown; fi
+}
 
 # Write this run's commit into the marker of issue $1. The old marker line is
 # replaced, never kept: the body holds one marker.
 set_marker() {
   local body kept
-  if ! body=$(issue_body "$1" 2>/dev/null); then
+  if ! body=$("$gh_bin" issue view "$1" -R "$repo" --json body --jq .body 2>/dev/null); then
     echo "cannot read issue #$1 body; marker not updated" >&2
     return 1
   fi
   kept=$(printf '%s\n' "$body" | sed "/<!-- $MARK: /d")
   "$gh_bin" issue edit "$1" -R "$repo" --body "$kept
 
-$marker" || exit 1
+$marker"
 }
 
-# Skip a run whose commit is strictly older than the last reported commit.
-if [ -n "$latest" ]; then
-  if ! body=$(issue_body "$latest" 2>/dev/null); then
-    echo "cannot read issue #$latest body; report stopped without changing the issue" >&2
+# Read every issue before the first write. The list comes from GitHub's search
+# index, which can be late: the state in the issue itself decides.
+open=""        # the open rolling issues, newest first
+older=""       # an issue whose marked commit is newer than this run's commit
+rel=()         # issue number -> relation, or "none" without a marker
+for n in $(printf '%s\n' "$latest" "$listed" | awk 'NF && !seen[$0]++'); do
+  if ! view=$("$gh_bin" issue view "$n" -R "$repo" --json state,body --jq '.state + "\n" + .body' 2>/dev/null); then
+    echo "cannot read issue #$n; report stopped without a change" >&2
     exit 1
   fi
-  last=$(printf '%s\n' "$body" | sed -n "s/.*<!-- $MARK: \([0-9a-f]\{7,40\}\) -->.*/\1/p" | tail -n 1)
-  if [ -n "$last" ]; then
-    this_full=$(git rev-parse --verify --quiet "$sha^{commit}" 2>/dev/null || true)
-    last_full=$(git rev-parse --verify --quiet "$last^{commit}" 2>/dev/null || true)
-    if [ -n "$this_full" ] && [ -n "$last_full" ] && [ "$this_full" != "$last_full" ] &&
-      git merge-base --is-ancestor "$this_full" "$last_full" 2>/dev/null; then
-      echo "::notice title=post-merge report skipped::$short is older than the last reported commit ${last:0:10} (#$latest); nothing reported"
-      exit 0
-    fi
+  case "${view%%$'\n'*}" in
+    OPEN) open="$open $n" ;;
+    CLOSED) ;;
+    *) if grep -qxF -- "$n" <<<"$listed"; then open="$open $n"; fi ;;
+  esac
+  last=$(sed -n "s/.*<!-- $MARK: \([0-9a-f]\{7,40\}\) -->.*/\1/p" <<<"$view" | tail -n 1)
+  if [ -n "$last" ]; then rel[$n]=$(relation "$last"); else rel[$n]=none; fi
+  if [ "${rel[$n]}" = older ] && [ -z "$older" ]; then
+    older="$n"
+    echo "::notice title=post-merge report::$short is older than the last reported commit ${last:0:10} (#$n)"
   fi
-fi
+done
 
 if [ "${STATUS:-}" = success ]; then
-  if [ -n "$open" ]; then
-    "$gh_bin" issue comment "$open" -R "$repo" --body "Green again: the post-merge batch gate passed on \`$sha\` (${RUN_URL:-no run url}). Closing; a new red run opens a new issue." || exit 1
-    set_marker "$open" || exit 1
-    "$gh_bin" issue close "$open" -R "$repo" --reason completed || exit 1
-    echo "closed #$open"
-  else
-    # Record the green commit on the last (closed) issue, so an older red run
-    # that finishes later does not open a new issue.
-    [ -z "$latest" ] || set_marker "$latest" || exit 1
-    echo "green, no open red issue"
+  for n in $open; do
+    case "${rel[$n]}" in
+      same | newer)
+        set_marker "$n" || exit 1
+        "$gh_bin" issue comment "$n" -R "$repo" --body "Green again: the post-merge batch gate passed on \`$sha\` (${RUN_URL:-no run url}). Closing; a new red run opens a new issue." || exit 1
+        "$gh_bin" issue close "$n" -R "$repo" --reason completed || exit 1
+        echo "closed #$n"
+        ;;
+      older) echo "#$n stays open: a newer commit is red" ;;
+      *) echo "::warning title=main-is-red issue not closed::#$n stays open: cannot show that the green commit $short contains its red commit" ;;
+    esac
+  done
+  # Record the green commit on the newest issue when it was closed before, so
+  # an older red run that finishes later does not open a new issue.
+  if [ -n "$latest" ] && ! grep -qw -- "$latest" <<<"$open"; then
+    case "${rel[$latest]}" in same | newer | none) set_marker "$latest" || exit 1 ;; esac
   fi
+  [ -n "$open" ] || echo "green, no open red issue"
+  exit 0
+fi
+
+if [ -n "$older" ]; then
+  echo "red, but a newer commit was reported on #$older: nothing reported"
   exit 0
 fi
 
@@ -154,18 +192,27 @@ out_hit=$(printf '%s\n' "$suites" | grep -E "$OUTPUT_SUITES" || true)
 body=$(printf 'The post-merge batch gate failed on `%s`.\n\nRun: %s\n\nFailing steps:\n```\n%s\n```\n\nEach push to main has its own run, so this run gates exactly this commit. If the run of the commit before it is green, this commit broke main. Fix it in the normal order; this issue closes itself on the next green run.\n\n%s\n' \
   "$sha" "${RUN_URL:-no run url}" "$fails" "$marker")
 
-if [ -n "$open" ]; then
-  "$gh_bin" issue comment "$open" -R "$repo" --body "Still red on \`$short\` (${RUN_URL:-no run url}).
+# Comment on the newest open issue that this commit follows. An issue whose
+# commit cannot be compared gets no comment: its marker could not name this red
+# commit, and a green run of the other line would close it. A new issue does.
+target=""
+for n in $open; do
+  case "${rel[$n]}" in same | newer | none) target="$n"; break ;; esac
+done
+if [ -n "$target" ]; then
+  # The marker goes first: if a later write fails, the issue already names this
+  # red commit, and the green run of an older commit does not close it.
+  set_marker "$target" || exit 1
+  "$gh_bin" issue comment "$target" -R "$repo" --body "Still red on \`$short\` (${RUN_URL:-no run url}).
 
 Failing steps:
 \`\`\`
 $fails
 \`\`\`" || exit 1
-  set_marker "$open" || exit 1
   if [ -n "$out_hit" ]; then
-    "$gh_bin" issue edit "$open" -R "$repo" --add-label P1 --remove-label P2 || exit 1
+    "$gh_bin" issue edit "$target" -R "$repo" --add-label P1 --remove-label P2 || exit 1
   fi
-  echo "commented on #$open"
+  echo "commented on #$target"
 else
   prio=P2; [ -n "$out_hit" ] && prio=P1
   "$gh_bin" issue create -R "$repo" --title "$title" \

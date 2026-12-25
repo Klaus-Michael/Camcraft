@@ -1,4 +1,4 @@
-; HSMW-CL v2 scale=0.001mm moves=56
+; HSMW-CL v2 scale=0.001mm moves=55
 START 0 0 5000
 Rapid 48000 12991 5000
 Rapid 48000 12991 2000
@@ -54,5 +54,5 @@ Plunge 27009 43000 -4000 F100000
 Feed 40000 43000 -4000 F500000
 Arc 43000 40000 -4000 F500000 I40000 J40000 S-1
 Feed 43000 22991 -4000 F500000
-Feed 48000 22991 -4000 F500000
-Rapid 48000 22991 5000
+Rapid 43000 22991 5000
+; note: tabs: the tabbed levels have no lead-out - it starts beside a tab, where the levels above left the stock at its full height; the tool lifts off the wall there

@@ -69,7 +69,7 @@ fn hits(body_x: [f64; 2], start: f64, x: f64) -> Result<Vec<(usize, bool)>, Stri
 }
 
 fn path_of(moves: Vec<Move>) -> Toolpath {
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// [`hits`] on any path `moves` beside the Ø12 part.

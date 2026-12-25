@@ -51,8 +51,8 @@ fn reach_follows_the_crate_dependencies() {
     // #4055: the path kernel sits between geometry and motion; it reaches motion, app and ui only.
     assert_eq!(reach["pathkernel"], set(&["app", "motion", "pathkernel", "ui"]));
     // gpu (#2620) and ui-kit (#4394) have no camcraft-* dependency: the kernel reaches every crate but them.
-    // gpu (#2620), ui-kit (#4394) and i18n (#853) have no camcraft-* dependency; the kernel reaches every other crate.
-    let all_but_gpu = plan::ALL_CRATES.iter().filter(|d| !matches!(**d, "gpu" | "ui-kit" | "i18n")).map(|d| (*d).to_string());
+    // gpu (#2620), ui-kit (#4394), i18n (#853) and nclint (#6873) have no camcraft-* dependency; the kernel reaches every other crate.
+    let all_but_gpu = plan::ALL_CRATES.iter().filter(|d| !matches!(**d, "gpu" | "ui-kit" | "i18n" | "nclint")).map(|d| (*d).to_string());
     assert_eq!(reach["kernel"], all_but_gpu.collect::<BTreeSet<_>>());
     assert_eq!(reach["gpu"], set(&["gpu", "ui"]));
     assert_eq!(reach["ui-kit"], set(&["ui", "ui-kit"]));
@@ -101,7 +101,34 @@ fn a_kernel_or_workspace_change_reaches_every_heavy_lane() {
         assert_eq!(heavy_plan(&[f]).steps, all, "{f}");
     }
     // Geometry reaches its own lanes and its dependents, but not kernel.
-    assert_eq!(built(&heavy_plan(&["crates/geometry/src/lib.rs"])), ["camcraft-geometry", "camcraft-motion", "camcraft-app"]);
+    assert_eq!(
+        built(&heavy_plan(&["crates/geometry/src/lib.rs"])),
+        ["camcraft-geometry", "camcraft-pathkernel", "camcraft-post", "camcraft-sim", "camcraft-motion", "camcraft-app"]
+    );
+    let pathkernel = heavy_plan(&["crates/pathkernel/src/lib.rs"]);
+    assert_eq!(built(&pathkernel), ["camcraft-pathkernel", "camcraft-motion", "camcraft-app"]);
+    assert!(names(&pathkernel).contains(&"pathkernel heavy: lib"), "{:?}", names(&pathkernel));
+}
+
+#[test]
+fn sim_and_post_changes_reach_their_heavy_lanes() {
+    let post = heavy_plan(&["crates/post/src/lib.rs"]);
+    assert_eq!(built(&post), ["camcraft-post", "camcraft-app"]);
+    assert!(names(&post).contains(&"post heavy: script_probe"), "{:?}", names(&post));
+    assert_eq!(
+        names(&heavy_plan(&["crates/post/tests/script_probe/mazak_probe_guards.rs"])),
+        ["heavy build (release --no-run)", "post heavy: script_probe"]
+    );
+
+    let sim = heavy_plan(&["crates/sim/src/lib.rs"]);
+    assert_eq!(built(&sim), ["camcraft-sim", "camcraft-motion", "camcraft-app"]);
+    for want in ["sim heavy: fixture_laws", "sim heavy: gouge_laws", "sim heavy: rest_credit", "sim heavy: stock_field"] {
+        assert!(names(&sim).contains(&want), "{want} missing in {:?}", names(&sim));
+    }
+    assert_eq!(
+        names(&heavy_plan(&["crates/sim/tests/gouge_laws/envelope_unjudged.rs"])),
+        ["heavy build (release --no-run)", "sim heavy: gouge_laws"]
+    );
 }
 
 #[test]
@@ -257,4 +284,23 @@ fn an_owed_heavy_result_is_allowed_for_p3_and_lower_only() {
     for retired in ["owed to the wave run before merge", "never merge a PR whose review says \"not"] {
         assert!(!merge.contains(retired), "the retired owed refusal must not return: {retired}");
     }
+}
+
+#[test]
+fn suites_with_no_ignored_tests_get_no_heavy_step_even_with_path_or_ignore_words() {
+    // #7384: `app:mcp_setup` uses `#[path = "setups/..."]` and `motion:holes` mentions "ignore" in
+    // comments/fn names; neither has an `#[ignore]` test, so neither gets a heavy step.
+    let all: Vec<String> = plan::heavy_steps(&root()).into_iter().map(|s| s.name).collect();
+    assert!(!all.contains(&"app heavy: mcp_setup".to_string()), "{all:?}");
+    assert!(!all.contains(&"motion heavy: holes".to_string()), "{all:?}");
+
+    let p = heavy_plan(&["crates/app/src/mcp/setup_tools.rs"]);
+    assert!(!names(&p).contains(&"app heavy: mcp_setup"), "{:?}", names(&p));
+    assert!(
+        p.notes
+            .iter()
+            .any(|l| l.contains("app heavy: mcp_setup -") && l.contains("[no #[ignore]d test: no step]")),
+        "{:#?}",
+        p.notes
+    );
 }

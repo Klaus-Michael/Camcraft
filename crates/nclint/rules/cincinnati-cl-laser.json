@@ -1,0 +1,210 @@
+{
+  "control": "cincinnati-cl-laser",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups motion, kerf-compensation) must not share a block (verified ncfacts claims, cincinnati-cl-laser p.7).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "CINCINNATI-CL-LASER-01",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EM-423",
+        "page": 7
+      },
+      "why": "Two G codes of one modal group in a block (for example G00 and G01, or G41 and G42) contradict each other; only one of them can be meant."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-cl-laser p.7): G00 requires_word: X or Y; G01 requires_word: X or Y.",
+      "id": "CINCINNATI-CL-LASER-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 7
+      },
+      "triggers": [
+        "G00",
+        "G01"
+      ],
+      "why": "A G00 or G01 move must name at least one axis, X or Y."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G04 needs the word P (verified ncfacts claim, cincinnati-cl-laser p.9).",
+      "id": "CINCINNATI-CL-LASER-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 9
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 needs its time in a P word."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-cl-laser p.34): G73 requires_word: X, Y, D; G76 requires_word: X, Y, I, J; G79 requires_word: X, Y, D, R; G83 requires_word: X, Y, D; G86 requires_word: X, Y, I, J; G88 requires_word: X, Y, C, D, Q; G105 requires_word: X, Y, R.",
+      "id": "CINCINNATI-CL-LASER-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 34
+      },
+      "triggers": [
+        "G73",
+        "G76",
+        "G79",
+        "G83",
+        "G86",
+        "G88",
+        "G105"
+      ],
+      "why": "A shape-cutting macro (G73, G76, G79, G83, G86, G88, G105) needs the X coordinate of its feature."
+    },
+    {
+      "any_of": [
+        "Y"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-cl-laser p.34): G73 requires_word: X, Y, D; G76 requires_word: X, Y, I, J; G79 requires_word: X, Y, D, R; G83 requires_word: X, Y, D; G86 requires_word: X, Y, I, J; G88 requires_word: X, Y, C, D, Q; G105 requires_word: X, Y, R.",
+      "id": "CINCINNATI-CL-LASER-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 34
+      },
+      "triggers": [
+        "G73",
+        "G76",
+        "G79",
+        "G83",
+        "G86",
+        "G88",
+        "G105"
+      ],
+      "why": "A shape-cutting macro (G73, G76, G79, G83, G86, G88, G105) needs the Y coordinate of its feature."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-cl-laser p.34): G73 requires_word: X, Y, D; G79 requires_word: X, Y, D, R; G83 requires_word: X, Y, D; G88 requires_word: X, Y, C, D, Q.",
+      "id": "CINCINNATI-CL-LASER-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 34
+      },
+      "triggers": [
+        "G73",
+        "G79",
+        "G83",
+        "G88"
+      ],
+      "why": "The macros G73, G79, G83 and G88 need a D word (the size of the feature)."
+    },
+    {
+      "any_of": [
+        "I"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-cl-laser p.34): G76 requires_word: X, Y, I, J; G86 requires_word: X, Y, I, J.",
+      "id": "CINCINNATI-CL-LASER-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 34
+      },
+      "triggers": [
+        "G76",
+        "G86"
+      ],
+      "why": "The rectangle macros G76 (slot) and G86 (outside rectangle) need an I word."
+    },
+    {
+      "any_of": [
+        "J"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-cl-laser p.34): G76 requires_word: X, Y, I, J; G86 requires_word: X, Y, I, J.",
+      "id": "CINCINNATI-CL-LASER-08",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 34
+      },
+      "triggers": [
+        "G76",
+        "G86"
+      ],
+      "why": "The rectangle macros G76 (slot) and G86 (outside rectangle) need a J word."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-cl-laser p.34): G79 requires_word: X, Y, D, R; G105 requires_word: X, Y, R.",
+      "id": "CINCINNATI-CL-LASER-09",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 34
+      },
+      "triggers": [
+        "G79",
+        "G105"
+      ],
+      "why": "The cutoff line macro G79 and the lead-in macro G105 need an R word."
+    },
+    {
+      "any_of": [
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-cl-laser p.35): G88 requires_word: X, Y, C, D, Q.",
+      "id": "CINCINNATI-CL-LASER-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 35
+      },
+      "triggers": [
+        "G88"
+      ],
+      "why": "The bolt circle macro G88 needs a C word."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-cl-laser p.35): G88 requires_word: X, Y, C, D, Q.",
+      "id": "CINCINNATI-CL-LASER-11",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EM-423",
+        "page": 35
+      },
+      "triggers": [
+        "G88"
+      ],
+      "why": "The bolt circle macro G88 needs a Q word."
+    }
+  ],
+  "title": "Cincinnati CL-707 / CL-7A / CL-800 laser (generated from ncfacts)"
+}

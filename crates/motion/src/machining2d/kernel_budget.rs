@@ -20,9 +20,14 @@ pub const SCRATCH_BUDGET: usize = 128 * 1024 * 1024;
 /// The estimated scratch of one work item for each vertex of the region
 /// (bytes). One item sweeps the next deeper rings (round joins add arc
 /// points), unions the air and clips its own rings; each step keeps a few
-/// copies of about the vertices of the region. The number is an initial,
-/// high estimate; S8 measures the peak scratch and sets it.
-pub const BYTES_PER_VERTEX: usize = 4096;
+/// copies of about the vertices of the region. Set by S8 from the measured
+/// peak scratch on the large fixtures: the max bytes per vertex over the
+/// two fixtures is 50790 (the Inside disc), rounded up to a multiple of
+/// 1024 (docs/decisions/4444-s8-scratch-measure.md). It is an upper bound:
+/// the per-item scratch varies widely with the ring geometry, so a high
+/// estimate only loses parallelism (the budget falls back to fewer threads,
+/// it never refuses a guide), never correctness.
+pub const BYTES_PER_VERTEX: usize = 51_200;
 
 /// A budget of scratch bytes that several guide calls share.
 #[derive(Debug)]

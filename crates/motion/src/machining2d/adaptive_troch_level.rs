@@ -74,6 +74,7 @@ fn rename(msg: &str) -> String {
 pub(crate) fn refusal_text(e: &GenError) -> String {
     match e {
         GenError::Invalid(m) | GenError::Empty(m) | GenError::Model(m) => rename(m),
+        GenError::Field { msg, .. } => rename(msg),
         GenError::At { msg, .. } | GenError::Ghosted { msg, .. } => rename(msg),
         GenError::Geo(g) => g.to_string(),
         GenError::Cancelled => e.to_string(),

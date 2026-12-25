@@ -1,4 +1,4 @@
-; HSMW-CL v2 scale=0.001mm moves=30
+; HSMW-CL v2 scale=0.001mm moves=32
 START 0 0 10000
 Rapid 11000 0 10000
 Rapid 11000 0 100
@@ -15,8 +15,10 @@ Arc 5000 0 -2000 F800000 I0 J0 S1
 Arc -2000 0 -2000 F800000 I1500 J0 S1
 Arc 2000 0 -2000 F800000 I0 J0 S1
 Arc -2000 0 -2000 F800000 I0 J0 S1
-Feed 11000 0 -2000 F800000
-Arc -1794 10853 -3000 F800000 I0 J0 S1
+Rapid -2000 0 2000
+Rapid 11000 0 2000
+Rapid 11000 0 -1900
+Arc -2728 10656 -2950 F800000 I0 J0 S1
 Arc 11000 0 -4000 F800000 I0 J0 S-1
 Arc -11000 0 -4000 F800000 I0 J0 S1
 Arc 11000 0 -4000 F800000 I0 J0 S1
@@ -30,3 +32,4 @@ Arc -2000 0 -4000 F800000 I1500 J0 S1
 Arc 2000 0 -4000 F800000 I0 J0 S1
 Arc -2000 0 -4000 F800000 I0 J0 S1
 Rapid -2000 0 10000
+; note: link: the tool lifted to the retract plane 1 time(s) instead of the keep-down level/pass link - a stay-down feed would have crossed the rings of the hole; it went back down at the next entry (first lift at (-2.000, 0.000), Z -2.000)

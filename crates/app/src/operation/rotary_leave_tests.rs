@@ -55,3 +55,11 @@ fn an_allowance_regenerates_and_zero_adds_no_bytes() {
         assert_ne!(digest(&with(k, 0.4)), digest(&with(k, 0.5)), "{k:?}");
     }
 }
+
+/// #8085 (`fixture::a_turn_tests`): the short-way fact a rotary job's
+/// fixture warnings and link re-judge read, the setup's machine's.
+impl super::GenJob {
+    pub(crate) fn a_turn_short(&self) -> bool {
+        self.rotary_axis.1
+    }
+}

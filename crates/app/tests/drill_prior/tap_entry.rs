@@ -264,7 +264,7 @@ fn clevis_tap_result(far_lug: bool, drill_bottom: f64, tap_bottom: f64) -> Strin
         plunge_feed: 100.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-1400", SrcRef::Stock, dr_params).expect("drill"));
     h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
@@ -284,7 +284,7 @@ fn clevis_tap_result(far_lug: bool, drill_bottom: f64, tap_bottom: f64) -> Strin
         plunge_feed: 100.0,
         holes: vec![tap_hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "Tap1", "TAP-M16", SrcRef::Stock, tp_params).expect("tap"));
     generate(&world, &mut h)
@@ -305,6 +305,10 @@ fn a_tap_running_out_into_a_carried_clevis_gap_is_accepted_and_solid_stock_is_re
     let hits_far = clevis_tap_result(true, -5.5, -35.0);
     assert!(hits_far.contains("not drilled yet"), "tap entering far lug must be refused: {hits_far}");
 }
+
+// #3482: the chip-break tap under the tap laws (a sibling file: the 400-line law).
+#[path = "tap_entry_chip_break.rs"]
+mod tap_entry_chip_break;
 
 /// #7218: a box stock Z 0..20, a 5.1054 mm drill through the hole at the
 /// origin (`drill`: its hole, break-through and where it is measured
@@ -339,7 +343,7 @@ fn box_through_tap(drill: (camcraft_app::drilling::Hole, Option<f64>, camcraft_a
         plunge_feed: 200.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     let (hole, bt, from) = drill;
     h.execute(&world, CreateOperation::new(&world, "Drill1", "D5.1", SrcRef::Stock, op(hole, CycleChoice::Deep, bt, from)).expect("drill op"));

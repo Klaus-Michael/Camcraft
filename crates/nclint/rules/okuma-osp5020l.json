@@ -1,0 +1,208 @@
+{
+  "continuation": "$",
+  "control": "okuma-osp5020l",
+  "rule": [
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "G96/G97 needs the word S (verified ncfacts claim, okuma-osp5020l p.430).",
+      "id": "OKUMA-OSP5020L-01",
+      "kind": "requires_word",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 430
+      },
+      "triggers": [
+        "G96",
+        "G97"
+      ],
+      "why": "G96 needs the surface speed and G97 the spindle speed, in an S word of the same block."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.422): G-code limit: 0 to 199.",
+      "id": "OKUMA-OSP5020L-02",
+      "integer": true,
+      "kind": "word_range",
+      "max": 199,
+      "min": 0,
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 422
+      },
+      "why": "A G code is a whole number from 0 to 199; another number raises an alarm. Only the first G code of a block is checked.",
+      "word": "G"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.430): S limit: 0 to 9999.",
+      "id": "OKUMA-OSP5020L-03",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which speed was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 430
+      },
+      "why": "An S word is a whole number from 0 to 9999. Only a warning: the claim gives the range, not the reaction of the control.",
+      "word": "S"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.429): P limit: -9999 to 9999.",
+      "id": "OKUMA-OSP5020L-04",
+      "kind": "word_range",
+      "max": 9999,
+      "min": -9999,
+      "no_safe_suggestion": "Only the programmer knows which value was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 429
+      },
+      "why": "A P word is from -9999 to 9999. Only a warning: the claim gives the range, not the reaction of the control.",
+      "word": "P"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.430): T limit: 0 to 99999999.",
+      "id": "OKUMA-OSP5020L-05",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which tool was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 430
+      },
+      "why": "A T word is a whole number of at most eight digits. Only a warning: the claim gives the range, not the reaction of the control.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.428): J limit: 0 to 99999.999.",
+      "id": "OKUMA-OSP5020L-06",
+      "kind": "word_range",
+      "max": 99999.999,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which value was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 428
+      },
+      "why": "A J word must not be negative (0 to 99999.999). Only a warning: the claim gives the range, not the reaction of the control.",
+      "word": "J"
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.438): G71 takes_word: X; G72 takes_word: X.",
+      "id": "OKUMA-OSP5020L-07",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 438
+      },
+      "triggers": [
+        "G71",
+        "G72"
+      ],
+      "why": "The thread cutting cycles G71 and G72 need the X end point. Only a warning: the claims say that the cycle takes X, and that it is required only in their note."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.438): G71 takes_word: Z; G72 takes_word: Z.",
+      "id": "OKUMA-OSP5020L-08",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 438
+      },
+      "triggers": [
+        "G71",
+        "G72"
+      ],
+      "why": "The thread cutting cycles G71 and G72 need the Z end point. Only a warning: the claims say that the cycle takes Z, and that it is required only in their note."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.435): G85 takes_word: D; G86 takes_word: D; G88 takes_word: D.",
+      "id": "OKUMA-OSP5020L-09",
+      "kind": "requires_word",
+      "positive": true,
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 435
+      },
+      "triggers": [
+        "G85",
+        "G86",
+        "G88"
+      ],
+      "why": "The LAP rough cycles G85, G86 and G88 need the depth of cut in a positive D word. Only a warning: the claims say that the cycle takes D, and that it is required only in their note."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.435): G88 takes_word: H.",
+      "id": "OKUMA-OSP5020L-10",
+      "kind": "requires_word",
+      "positive": true,
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 435
+      },
+      "triggers": [
+        "G88"
+      ],
+      "why": "The LAP cycle G88 needs a positive H word. Only a warning: the claim says that the cycle takes H, and that it is required only in its note."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.452): G181 takes_word: X, Z.",
+      "id": "OKUMA-OSP5020L-11",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 452
+      },
+      "triggers": [
+        "G181"
+      ],
+      "why": "The fixed cycle G181 needs the X position. Only a warning: the claim says that the cycle takes X and Z, and that both are required only in its note."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020l p.452): G181 takes_word: X, Z.",
+      "id": "OKUMA-OSP5020L-12",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "3441-E-R2",
+        "page": 452
+      },
+      "triggers": [
+        "G181"
+      ],
+      "why": "The fixed cycle G181 needs the Z depth. Only a warning: the claim says that the cycle takes X and Z, and that both are required only in its note."
+    }
+  ],
+  "title": "Okuma OSP5020L (lathe, generated from ncfacts)"
+}

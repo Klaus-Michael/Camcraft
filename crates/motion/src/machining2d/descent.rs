@@ -329,7 +329,7 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
             if cur.x != dp.x || cur.y != dp.y {
                 b.push(MoveKind::Rapid, Point3::new(dp.x, dp.y, tz), None);
             }
-            feed_down(b, *dp, z, l.mat_top, m, a.plunge(m.plunge_feed));
+            super::predrilled::plunge(b, *dp, z, l.mat_top, m, a.plunge(m.plunge_feed));
             link(dive_link(b, l, *dp, e, z, m))
         }
         Descent::Ramp(s, zf) => {

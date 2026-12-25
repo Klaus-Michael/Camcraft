@@ -191,7 +191,7 @@ pub fn pilot_of(world: &World, history: &mut History, drill: &str, radius: f64) 
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     create_on(world, history, "AX0", drill, "bar", params);
     assert_eq!(status(world, "AX0"), OpStatus::Ok, "the pilot drills");

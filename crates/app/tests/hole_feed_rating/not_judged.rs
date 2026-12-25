@@ -19,10 +19,20 @@ use super::{setup, temp_dir, Client};
 /// with both tools' running feed set to `feed` behind the command laws (a
 /// file or a library written outside the app; `ChangeTool` refuses it).
 fn loaded_with_tool_feed(tag: &str, feed: f64, tap: bool) -> (flecs_ecs::prelude::World, PathBuf) {
+    loaded_with_tap_params(tag, feed, tap.then(|| json!({})))
+}
+
+/// [`loaded_with_tool_feed`], the tap op `TP` edited with `tap_params`
+/// first (`None`: no tap).
+fn loaded_with_tap_params(tag: &str, feed: f64, tap_params: Option<serde_json::Value>) -> (flecs_ecs::prelude::World, PathBuf) {
     let dir = temp_dir(tag);
     let mut c = setup(&dir);
-    if tap {
+    let tap = tap_params.is_some();
+    if let Some(params) = tap_params {
         add_tap(&mut c);
+        if params.as_object().is_some_and(|o| !o.is_empty()) {
+            c.ok("edit_operation", json!({ "name": "TP", "params": params }));
+        }
     }
     let file = dir.join("plate.camproj");
     c.ok("save_project", json!({ "path": file.display().to_string() }));
@@ -135,5 +145,18 @@ fn a_tapping_cycle_with_no_usable_tool_feed_is_not_named_not_judged() {
     let line = posting::verification_report(&world).not_judged.unwrap_or_default();
     assert!(line.contains("D (tool DR-0600") && line.contains("T (tool TM-0600-P125"), "the line is made: {line:?}");
     assert!(!line.contains("TP (") && !line.contains("TAP-M8"), "a tapping cycle is not named: {line:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #3482: a chip-break tap is a rigid tap that pecks; it feeds at the tap's
+/// pitch x rpm like any tapping cycle, so with no usable tool feed it is not
+/// named as not judged either. The Drill and the Thread still are.
+#[test]
+fn a_chip_break_tap_with_no_usable_tool_feed_is_not_named_not_judged() {
+    let params = json!({ "cycle": "chip_break_tap", "peck": 1.0 });
+    let (world, dir) = loaded_with_tap_params("chipbreakzero", 0.0, Some(params));
+    let line = posting::verification_report(&world).not_judged.unwrap_or_default();
+    assert!(line.contains("D (tool DR-0600") && line.contains("T (tool TM-0600-P125"), "the line is made: {line:?}");
+    assert!(!line.contains("TP (") && !line.contains("TAP-M8"), "a chip-break tap is not named: {line:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

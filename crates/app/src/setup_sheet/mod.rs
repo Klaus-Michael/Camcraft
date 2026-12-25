@@ -28,7 +28,8 @@
 //! - **Membership by the setup law.** The table lists exactly the
 //!   operations [`crate::setup::effective`] resolves into this setup -
 //!   including implicit members whose declared setup is `None` - in the
-//!   one program order the post walks.
+//!   one program order the post walks. A suppressed operation is not in
+//!   the program and gets no row and no tool here (#8818).
 //! - **The sim is not free.** [`simulate_verdict`] is the only path that
 //!   runs the dexel program simulation (a grid over the stock, not
 //!   cheap); [`render`] never calls it.
@@ -45,6 +46,7 @@
 //! list in `tools`, and the cutting time by operation in `cut_time`
 //! (#7222). Every public path stays here.
 
+mod clearance;
 mod cut_time;
 mod heights;
 mod operations;
@@ -52,6 +54,7 @@ pub mod pdf;
 mod predrilled;
 mod sections;
 mod steps;
+mod taken;
 mod tools;
 
 use flecs_ecs::prelude::World;
@@ -122,6 +125,7 @@ pub fn render(world: &World, setup_name: Option<&str>) -> Result<String, String>
     render_datum(world, ctx, &mut out);
     render_machine_axes(world, ctx, &mut out);
     render_fixtures(world, ctx, &mut out);
+    clearance::render_clearance(world, ctx, &mut out);
     render_operations(world, target.as_ref(), &mut out);
     render_tool_list(world, ctx, &mut out);
     cut_time::render_cut_time(world, ctx, &mut out);

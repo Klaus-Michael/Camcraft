@@ -23,13 +23,22 @@ use crate::schema::Location;
 /// The answers one thread keeps.
 const CAP: usize = 16;
 
-type Body = (String, Weak<[Triangle]>, usize, [u64; 7]);
+pub(super) type Body = (String, Weak<[Triangle]>, usize, [u64; 7]);
+
+/// One kept answer: the picks' Z span, or (#6367) the picked flat faces of
+/// a finish-plane proposal - per face (Z, min X, min Y, max X, max Y) in
+/// setup coordinates, or the refusal.
+#[derive(Clone)]
+pub(super) enum Kept {
+    Span((f64, f64)),
+    Flats(Result<Arc<[[f64; 5]]>, String>),
+}
 
 struct Entry {
     thread: std::thread::ThreadId,
     items: Vec<GeoSel>,
     bodies: Vec<Body>,
-    span: (f64, f64),
+    kept: Kept,
 }
 
 static MEMO: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
@@ -72,19 +81,34 @@ fn same(a: &[Body], b: &[Body]) -> bool {
 
 /// This thread's kept span for exactly these inputs.
 pub(super) fn find(items: &[GeoSel], bodies: &[Body]) -> Option<(f64, f64)> {
+    match find_kept(items, bodies, false)? {
+        Kept::Span(span) => Some(span),
+        Kept::Flats(_) => None,
+    }
+}
+
+/// This thread's kept answer for exactly these inputs, of the one kind
+/// (`flats`: a finish-plane answer, else a span).
+pub(super) fn find_kept(items: &[GeoSel], bodies: &[Body], flats: bool) -> Option<Kept> {
     let thread = std::thread::current().id();
     let mut m = lock();
     m.retain(live);
-    let i = m.iter().position(|e| e.thread == thread && e.items == items && same(&e.bodies, bodies))?;
+    let kind = |k: &Kept| matches!(k, Kept::Flats(_)) == flats;
+    let i = m.iter().position(|e| e.thread == thread && kind(&e.kept) && e.items == items && same(&e.bodies, bodies))?;
     // Most recently used last: the cap evicts the oldest.
     let entry = m.remove(i);
-    let span = entry.span;
+    let kept = entry.kept.clone();
     m.push(entry);
-    Some(span)
+    Some(kept)
 }
 
 /// Keep `span` for these inputs on this thread.
 pub(super) fn keep(items: &[GeoSel], bodies: Vec<Body>, span: (f64, f64)) {
+    keep_kept(items, bodies, Kept::Span(span));
+}
+
+/// Keep `kept` for these inputs on this thread.
+pub(super) fn keep_kept(items: &[GeoSel], bodies: Vec<Body>, kept: Kept) {
     let thread = std::thread::current().id();
     let mut m = lock();
     m.retain(live);
@@ -93,7 +117,7 @@ pub(super) fn keep(items: &[GeoSel], bodies: Vec<Body>, span: (f64, f64)) {
     {
         m.remove(i);
     }
-    m.push(Entry { thread, items: items.to_vec(), bodies, span });
+    m.push(Entry { thread, items: items.to_vec(), bodies, kept });
 }
 
 /// Drop every kept answer, of every thread, that names a released mesh,

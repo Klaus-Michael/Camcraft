@@ -32,23 +32,24 @@ use crate::geometry::shared_edge::{self, EdgeUse};
 /// (low -> high corner) and its third corner.
 type SharedUse = (usize, bool, u32);
 
+use super::slice_by_edge::section_by_edge;
 use super::slice::{SliceError, material_above, material_overhead, shadow_above};
 
 /// Corners closer than this (mm) are one vertex: the importers' seam drift
 /// (nm) welds, nothing a cutter could resolve is merged.
-const WELD_TOL_MM: f64 = 1e-4;
+pub(super) const WELD_TOL_MM: f64 = 1e-4;
 
 type Cell = (i64, i64, i64);
 
 #[derive(Default)]
-struct Welder {
+pub(super) struct Welder {
     cells: HashMap<Cell, Vec<u32>>,
     pts: Vec<[f64; 3]>,
 }
 
 impl Welder {
     /// The id of `p`; `None` for a coordinate no grid cell can hold.
-    fn id(&mut self, p: [f64; 3]) -> Option<u32> {
+    pub(super) fn id(&mut self, p: [f64; 3]) -> Option<u32> {
         let cell = |v: f64| {
             let q = (v / WELD_TOL_MM).floor();
             (q.is_finite() && (-9.0e18..=9.0e18).contains(&q)).then_some(q as i64)
@@ -74,6 +75,11 @@ impl Welder {
         self.pts.push(p);
         self.cells.entry(c).or_default().push(id);
         Some(id)
+    }
+
+    /// The corner that `id` stands for.
+    pub(super) fn at(&self, id: u32) -> Option<Point3> {
+        self.pts.get(id as usize).map(|v| Point3::new(v[0], v[1], v[2]))
     }
 }
 
@@ -139,7 +145,7 @@ pub(super) fn closed_solids(facets: &[Triangle]) -> Option<Vec<Vec<Triangle>>> {
             }
         }
     }
-    let at = |v: u32| welder.pts.get(v as usize).map(|v| Point3::new(v[0], v[1], v[2]));
+    let at = |v: u32| welder.at(v);
     // A contact face can have no plain boundary edge. Link only a unique
     // nonzero-wedge matching, then validate every edge on the final bodies.
     let mut contacts: Vec<_> = shared.iter().collect();
@@ -193,8 +199,10 @@ fn outward(body: &[Triangle]) -> bool {
 
 /// The section at `z` of the union of `facets`' closed solids, each read
 /// by `plain` (the slicer without this fallback). `None` when the soup is
-/// not such a union - the caller's refusal stands. A solid that will not
-/// slice on its own refuses with its own error.
+/// not such a union - the caller's refusal stands. A solid that `plain`
+/// reads as non-manifold is closed all the same, so it is chained by its
+/// mesh edges (#8062). One that will not slice on its own refuses with its
+/// own error.
 pub(super) fn union_section(
     facets: &[Triangle],
     z: f64,
@@ -205,6 +213,10 @@ pub(super) fn union_section(
     for b in &bodies {
         let r = match plain(b, z) {
             Ok(r) => r,
+            Err(e @ SliceError::NonManifold { .. }) => match section_by_edge(b, z) {
+                Some(r) => r,
+                None => return Some(Err(e)),
+            },
             Err(e) => return Some(Err(e)),
         };
         if r.is_empty() {

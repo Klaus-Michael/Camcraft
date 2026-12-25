@@ -158,3 +158,25 @@ fn the_post_dialog_says_incomplete_for_a_path_that_skipped_stretches() {
     assert_eq!(op_status_label(st, &e, false, true), "Incomplete", "a pass does not make it complete");
     assert_eq!(op_status_label(st, &e, false, false), "Incomplete");
 }
+
+/// #7072 with the owner rule of #6176: the operation page names only the
+/// count of lost-coverage notes; the Issues card row carries the note text.
+#[test]
+fn the_issues_row_names_the_lost_note_and_the_page_line_counts_it() {
+    const LOST: &str = "rings: 4 ring entries refused - what hides there stands as rest, reported not cut";
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    {
+        let (st, e) = (&h.state().state, contour(&h));
+        let mut cache = model::toolpath_of(&st.world, &e).expect("the generated path");
+        cache.path.notes.push(LOST.to_owned());
+        cache.path.lost.push(LOST.to_owned());
+        e.entity_view(&st.world).set(cache);
+    }
+    h.run_steps(2);
+    let (st, e) = (&h.state().state, contour(&h));
+    let line = OperationState::read(st, &e).incomplete_line().unwrap_or_default();
+    assert!(line.contains("1 lost-coverage note") && !line.contains(LOST), "{line}");
+    let rows = crate::egui_app::issues_card::rows::collect(st);
+    assert!(rows.iter().any(|r| r.cause.contains(&format!("Contour1: Incomplete: {LOST}"))), "{rows:?}");
+}

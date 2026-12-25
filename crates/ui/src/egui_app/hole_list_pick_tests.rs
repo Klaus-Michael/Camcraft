@@ -195,7 +195,7 @@ fn a_pick_across_a_different_setup_alignment_is_refused_by_name() {
         st.history.execute(&st.world, align);
         st.pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
         st.drain_actions();
-        st.op_ui.hole_pick = true;
+        st.op_ui.picks.holes = true;
     }
     click(&mut h, PART, wall(&found[0]));
     assert!(h.state().status.contains("activate this operation's setup"), "{}", h.state().status);
@@ -230,12 +230,12 @@ fn the_pick_holes_button_is_reached_by_keyboard_and_shows_on_the_geometry_tab_on
     h.run();
     h.key_press(egui::Key::Enter);
     h.run();
-    assert!(h.state().op_ui.hole_pick, "Enter on the focused button arms the pick");
+    assert!(h.state().op_ui.picks.holes, "Enter on the focused button arms the pick");
     h.get_by_label(STOP_PICKING).focus();
     h.run();
     h.key_press(egui::Key::Enter);
     h.run();
-    assert!(!h.state().op_ui.hole_pick, "Enter again stops it");
+    assert!(!h.state().op_ui.picks.holes, "Enter again stops it");
     assert_eq!(h.get_by_label(PICK_HOLES).accesskit_node().toggled(), Some(Toggled::False));
 
     let mut other = part_page("Drill");
@@ -245,11 +245,11 @@ fn the_pick_holes_button_is_reached_by_keyboard_and_shows_on_the_geometry_tab_on
     other.state_mut().op_groups.show_only(k, crate::egui_app::op_tabs::SEC_HEIGHTS);
     other.run();
     assert!(other.query_by_label(PICK_HOLES).is_none(), "no Pick holes off the Geometry tab");
-    assert!(!other.state().op_ui.hole_pick, "leaving the Geometry tab stops the pick");
+    assert!(!other.state().op_ui.picks.holes, "leaving the Geometry tab stops the pick");
 
     // Another collector retires the hole pick (one collector at a time).
     let st = h.state_mut();
     hole_pick::arm(st);
     crate::start_exit_pick::arm(st, crate::start_exit_pick::StartExitRole::Start);
-    assert!(!st.op_ui.hole_pick, "the start pick retires the hole pick");
+    assert!(!st.op_ui.picks.holes, "the start pick retires the hole pick");
 }

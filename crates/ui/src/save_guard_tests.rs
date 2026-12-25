@@ -43,6 +43,7 @@ fn edit(state: &mut State) {
     let name = format!("edit{}.stl", NEXT.fetch_add(1, Ordering::Relaxed));
     state.run(CommandKind::OpenPicked(PickedFile {
         purpose: PickFor::Model,
+        owner: Some(state.document_id()),
         name,
         bytes: Ok(bytes),
     }));

@@ -19,6 +19,13 @@ pub trait ProgramAhead {
     /// The grid that the program ahead surely cut: each column bounds
     /// its whole cell from above (`simulate_sure`).
     fn sure(&self) -> Result<Dexel, String>;
+    /// #7236: the grid that the operations ahead in THIS setup surely
+    /// cut, over the stock that entered the setup read uncut - a bound
+    /// of the material from above where [`ProgramAhead::sure`] has no
+    /// grid (a carried stock). By default the sure grid itself.
+    fn setup_sure(&self) -> Result<Dexel, String> {
+        self.sure()
+    }
 }
 
 /// The stock at the start of one operation: the program ahead (or none)
@@ -29,6 +36,7 @@ pub struct StockAtStart<P> {
     yaw: Option<(Point2, f64)>,
     left: Lazy,
     sure: Lazy,
+    setup_sure: Lazy,
 }
 
 /// One grid of the program ahead, cut once, and its yawed copy.
@@ -67,14 +75,20 @@ impl Lazy {
 impl<P: ProgramAhead> StockAtStart<P> {
     /// The stock before `ahead`; `None` when no cutting operation is ahead.
     pub fn new(ahead: Option<P>) -> Self {
-        Self { ahead, yaw: None, left: Lazy::default(), sure: Lazy::default() }
+        Self { ahead, yaw: None, left: Lazy::default(), sure: Lazy::default(), setup_sure: Lazy::default() }
     }
 
     /// Two grids that are already cut (a test's fixture, or a caller
     /// that holds them). No program is cut on a read.
     pub fn of_grids(left: Option<Dexel>, sure: Option<Dexel>) -> Self {
         let grid = |dex| Lazy { cut: true, dex, rot: None };
-        Self { ahead: None, yaw: None, left: grid(left), sure: grid(sure) }
+        Self { ahead: None, yaw: None, left: grid(left), sure: grid(sure), setup_sure: grid(None) }
+    }
+
+    /// Whether a program ahead is held (its cut may still be refused),
+    /// or its left-standing grid is given ([`Self::of_grids`]).
+    pub fn has_ahead(&self) -> bool {
+        self.ahead.is_some() || self.left.dex.is_some()
     }
 
     /// Read both grids turned by `angle_rad` about `origin` from now on.
@@ -82,6 +96,7 @@ impl<P: ProgramAhead> StockAtStart<P> {
         self.yaw = Some((origin, angle_rad));
         self.left.rot = None;
         self.sure.rot = None;
+        self.setup_sure.rot = None;
     }
 
     /// Read both grids in the setup frame again.
@@ -89,6 +104,7 @@ impl<P: ProgramAhead> StockAtStart<P> {
         self.yaw = None;
         self.left.rot = None;
         self.sure.rot = None;
+        self.setup_sure.rot = None;
     }
 
     /// The grid the program ahead leaves standing, or `None` when nothing
@@ -101,6 +117,13 @@ impl<P: ProgramAhead> StockAtStart<P> {
     /// has cut, or no sure grid can be read.
     pub fn sure(&mut self) -> Option<&Dexel> {
         self.sure.read(self.ahead.as_ref(), self.yaw, P::sure)
+    }
+
+    /// The grid the operations ahead in this setup surely cut over the
+    /// stock that entered it uncut ([`ProgramAhead::setup_sure`]), or
+    /// `None` when nothing ahead has cut, or no such grid can be read.
+    pub fn setup_sure(&mut self) -> Option<&Dexel> {
+        self.setup_sure.read(self.ahead.as_ref(), self.yaw, P::setup_sure)
     }
 
     /// `raw` (the declared stock's top over `region`) lowered to the

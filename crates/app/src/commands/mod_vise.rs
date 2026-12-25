@@ -56,6 +56,11 @@ fn block(
     Ok(InsertFixture::new(world, &entry, setup, pose)?.with_mod_jaw(params).with_mount(m))
 }
 
+/// A refused stock (none, or not known) as the command's refusal.
+pub(crate) fn needs(e: crate::vise_fit::FitRefusal) -> CommandError {
+    CommandError::Needs(e.message().to_owned())
+}
+
 impl PlaceModVisePair {
     /// Refused by name: an unknown plate or one with no grid, nonsense
     /// block figures, no stock in the plate's setup, and every refusal of
@@ -65,8 +70,8 @@ impl PlaceModVisePair {
         let entity = model::find_by_name(world, plate).ok_or_else(|| CommandError::NotFound(plate.to_owned()))?;
         let plate_at = model::transform_of(world, &entity).unwrap_or_default();
         let setup = fixture::def_of(world, &entity).and_then(|d| d.setup);
-        let stock = model::stock_world_aabb_for(world, setup.as_deref())
-            .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup.as_deref(), "the mod vise to")))?;
+        let top = crate::geometry::transform_point(Point3::new(0.0, 0.0, def.top_z), plate_at.pos, plate_at.rot).z;
+        let stock = crate::held_stock::box_on_plate(world, setup.as_deref(), top, fixed.jaw_height.min(adjustable.jaw_height)).map_err(needs)?;
         let fit = modvise::fit_pair(&def, plate_at, fixed, adjustable, at, yaw_deg, &stock)
             .map_err(|e| CommandError::Invalid(format!("mod vise on '{plate}': {e}")))?;
         let fixed_cmd = block(world, plate, setup.as_deref(), fixed.with_slide(0.0), &fit.fixed_at, fit.yaw_deg)?;
@@ -118,7 +123,7 @@ pub(crate) fn jaws_after_reseat(world: &World, moves: &[RiderMove]) -> Result<Ve
     for m in moves {
         let Some(def) = model::find_by_name(world, &m.name).and_then(|e| fixture::def_of(world, &e)) else { continue };
         let Some(jaw) = def.mod_jaw.as_ref() else { continue };
-        let Some(stock) = model::stock_world_aabb_for(world, def.setup.as_deref()) else { continue };
+        let Some(stock) = crate::held_stock::box_or_block(world, def.setup.as_deref()) else { continue };
         let before = modvise::reach::face_gap(jaw, m.before, &stock);
         let after = modvise::reach::face_gap(jaw, m.after, &stock);
         warnings.extend(judge_face(&m.name, jaw, before, after, "the plate edit", "re-place the pair after changing the grid")?);

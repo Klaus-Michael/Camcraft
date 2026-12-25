@@ -13,7 +13,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{Move, Toolpath};
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetStock,
+    ActivateSetup, AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, SetStock,
 };
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
@@ -324,6 +324,26 @@ fn program_rollup_charges_a_change_per_switch_across_setups() {
                 + tool_list::setup_minutes(&world, Some("Setup2")),
         "the roll-up skips the phantom second load"
     );
+}
+
+/// #8818: a suppressed operation is not in the program that runs, so it
+/// adds no row, no travel, no time and no switch away from a tool.
+#[test]
+fn a_suppressed_operation_adds_no_row_time_or_change() {
+    let (world, mut history) = two_setup_world();
+    for (name, tool) in [("A_Face", "EM-0400-2FL"), ("B_Face", "EM-0600-4FL"), ("C_Face", "EM-0400-2FL")] {
+        create_face(&world, &mut history, name, tool, 1200.0);
+    }
+    let cmd = EditOperationParams::with_suppressed(&world, "B_Face", true);
+    history.execute(&world, cmd.expect("suppress"));
+    let (a, c) = (recompute(&cached_path(&world, "A_Face")), recompute(&cached_path(&world, "C_Face")));
+    for rows in [tool_list::for_setup(&world, Some("Setup2")), tool_list::program(&world)] {
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!((rows[0].tool.as_str(), rows[0].changes), ("EM-0400-2FL", 1));
+        assert_eq!(rows[0].ops, ["A_Face", "C_Face"]);
+        assert!(near(rows[0].cut_mm, a.0 + c.0) && near(rows[0].rapid_mm, a.1 + c.1), "{rows:?}");
+        assert!(near(rows[0].minutes, (a.2 + c.2 + TOOL_CHANGE_S) / 60.0), "{rows:?}");
+    }
 }
 
 #[test]

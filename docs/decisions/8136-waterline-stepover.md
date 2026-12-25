@@ -1,0 +1,9 @@
+## #8136 - a Waterline stepover is held to what the tip of the tool clears
+
+**Decided:** Waterline in 3D Pocket, Rotary Offset and Multi-Axis Rough refuses a stepover that leaves posts between the rings. The limit is half the flat at the tip (`Tool::face_width`, the reading of #8127): half the diameter for a square end mill, less for a bull-nose and for an indexable mill with a lead angle. A ball has no flat. Its stepover is held to the one that leaves a ridge of a tenth of its diameter, which is 0.3 diameters: 1.8 mm for a 6 mm ball. The refusal gives the stepover, the limit and the reason. Zigzag and Auto keep the diameter. A saved operation that is refused now reads Stale one time.
+
+**Why:** A point in the middle of the last ring can stand a full stepover from it. With half the diameter as the limit for each tool, a 6 mm ball left a post almost as high as its radius, and a bull-nose with a 1 mm corner a post of most of a millimetre.
+
+**Dropped:** To refuse a ball: Rotary Offset and Multi-Axis Rough take no other tool. To give the ridge of a ball as a setting: a new field on three operations, and no user asked for it. A check of the rest for each pocket, with wider values permitted where they are clean by luck: the same stepover would then pass or fail with a small change of the model. A separate limit for indexable mills in `indexable_gate`: `face_width` reads them also. A new default stepover from the tool: the maintainer decides that. A new field in `Pocket3DParams`: about 130 struct literals would change, so the limit of the tip is in the app (`operation::waterline_reach`), and the motion layer keeps half the diameter as the bound for each tool.
+
+**Change later:** the tenth is a choice for a roughing operation; the constant is `BALL_RIDGE`. Zigzag and Auto rows with a bull-nose or a ball still take a stepover up to the diameter, as on `main` before this change.

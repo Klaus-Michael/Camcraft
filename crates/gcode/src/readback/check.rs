@@ -1,6 +1,7 @@
 //! The entry point of the read-back: the line cap, the parse and the split of reader errors, the trace, the rules in order, the work cap and the cancel probe.
 //! Provenance: clean-room, CamCraft's own read-back contract (plan of #5761); RS-274/NGC (NISTIR 6556) and ISO 6983 program semantics; fail-closed per the Prime Directive.
 
+use super::compared::{Compared, Quantity};
 use super::coverage::{coverage, CoverOut};
 use super::flatten::{match_tol, unit_word, Unit};
 use super::matcher::{plan_match, MatchOut};
@@ -97,6 +98,13 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
     }
     let read = match input.klartext {
         Some(k) => parse_klartext_with(input.text, &traverse_end_stated(k)),
+        // The plan matcher still reconstructs modal state in physical line order.
+        // Keep its existing refusal until it can follow calls and returns too.
+        None if input.options.dialect.local_subprograms => {
+            let mut options = input.options.clone();
+            options.dialect.local_subprograms = false;
+            crate::parse_with(input.text, &options)
+        }
         None => crate::parse_with(input.text, input.options),
     };
     let prog = match read {
@@ -110,7 +118,9 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
         Some((read, line)) => {
             if read != input.unit {
                 let what = format!("the program is in {}; the post was asked for {}", unit_word(read), unit_word(input.unit));
-                mo.findings.push(Finding { rule: RuleId::PlanMatch, line: line.max(1), message: quote(&src, line, &what) });
+                let word = |u| Some(unit_word(u).to_string());
+                let compared = Compared::words(Quantity::ProgramUnit, word(input.unit), word(read));
+                mo.findings.push(Finding { rule: RuleId::PlanMatch, line: line.max(1), message: quote(&src, line, &what), compared });
             }
             match_tol(read).min(match_tol(input.unit))
         }
@@ -233,7 +243,7 @@ fn unread(e: &GcodeError, text: &str) -> Report {
         }
         let src = text.lines().nth(line.saturating_sub(1)).map_or_else(Vec::new, |l| vec![l]);
         let what = e.to_string();
-        r.findings.push(Finding { rule: RuleId::Readable, line: line.max(1), message: quote(&src, 1, &what) });
+        r.findings.push(Finding { rule: RuleId::Readable, line: line.max(1), message: quote(&src, 1, &what), compared: None });
         r
     };
     match e {

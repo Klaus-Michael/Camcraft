@@ -1,0 +1,345 @@
+{
+  "control": "emco-winnc-fanuc31i-tb",
+  "rule": [
+    {
+      "codes": [
+        "G12.1",
+        "G13.1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.334): G12.1 conflicts_with: G41 or G42 active; G13.1 conflicts_with: G41 or G42 active.",
+      "id": "EMCO-WINNC-FANUC31I-TB-01",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 334
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "Polar interpolation G12.1 cannot be started or ended (G13.1) while cutter radius compensation is active."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.342): G40 same_block: G00 or G01; G40 note: Requires linear movement; G02 is_a: circular interpolation clockwise; G03 is_a: circular interpolation counterclockwise.",
+      "groups": [
+        [
+          "G40",
+          "G02"
+        ],
+        [
+          "G40",
+          "G03"
+        ]
+      ],
+      "id": "EMCO-WINNC-FANUC31I-TB-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 342
+      },
+      "suggest": [
+        {
+          "fix": "Switch compensation in a G00 or G01 block.",
+          "trade_off": "The path needs a straight lead-in or lead-out move."
+        }
+      ],
+      "why": "Compensation is cancelled in a straight move: G40 does not go with G02 or G03."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.342): G41 conflicts_with: G42.",
+      "groups": [
+        [
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "EMCO-WINNC-FANUC31I-TB-03",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 342
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other code must stand in another block if you need it."
+        }
+      ],
+      "why": "G41 and G42 cannot follow each other directly; G40 must stand between them."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.344): G53 conflicts_with: T0.",
+      "groups": [
+        [
+          "G53",
+          "T0"
+        ]
+      ],
+      "id": "EMCO-WINNC-FANUC31I-TB-04",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 344
+      },
+      "suggest": [
+        {
+          "fix": "Program T0 in the block before G53.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The tool offset cancel T0 may not stand in the block of G53."
+    },
+    {
+      "codes": [
+        "G7.1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.330): G7.1 note: separate blocks required.",
+      "id": "EMCO-WINNC-FANUC31I-TB-05",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 330
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Cylindrical interpolation G7.1 is turned on and off in a block of its own."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.222): G1020 takes_word: F; G1021 takes_word: F; G1025 takes_word: F; G1040 takes_word: F; G1041 takes_word: F; G1042 takes_word: F; G1043 takes_word: F; G1060 takes_word: F; G1061 takes_word: F; G1065 takes_word: F; G1066 takes_word: F; G1067 takes_word: F; G1069 takes_word: F; G1070 takes_word: F; G1100 takes_word: F; G1120 takes_word: F; G1122 takes_word: F; G1123 takes_word: F; G1124 takes_word: F; G1132 takes_word: F; G1133 takes_word: F; G1134 takes_word: F; G1151 takes_word: F.",
+      "id": "EMCO-WINNC-FANUC31I-TB-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the F word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 222
+      },
+      "triggers": [
+        "G1020",
+        "G1021",
+        "G1025",
+        "G1040",
+        "G1041",
+        "G1042",
+        "G1043",
+        "G1060",
+        "G1061",
+        "G1065",
+        "G1066",
+        "G1067",
+        "G1069",
+        "G1070",
+        "G1100",
+        "G1120",
+        "G1122",
+        "G1123",
+        "G1124",
+        "G1132",
+        "G1133",
+        "G1134",
+        "G1151"
+      ],
+      "why": "These cycles need the word F: the cutting feed rate. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "E"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.222): G1020 takes_word: E; G1021 takes_word: E; G1025 takes_word: E; G1040 takes_word: E; G1041 takes_word: E; G1042 takes_word: E; G1043 takes_word: E; G1060 takes_word: E; G1061 takes_word: E; G1065 takes_word: E; G1066 takes_word: E; G1067 takes_word: E; G1069 takes_word: E; G1070 takes_word: E; G1120 takes_word: E; G1122 takes_word: E; G1151 takes_word: E.",
+      "id": "EMCO-WINNC-FANUC31I-TB-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the E word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 222
+      },
+      "triggers": [
+        "G1020",
+        "G1021",
+        "G1025",
+        "G1040",
+        "G1041",
+        "G1042",
+        "G1043",
+        "G1060",
+        "G1061",
+        "G1065",
+        "G1066",
+        "G1067",
+        "G1069",
+        "G1070",
+        "G1120",
+        "G1122",
+        "G1151"
+      ],
+      "why": "These cycles need the word E: the feed rate for the depth. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "V"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.262): G1040 takes_word: V; G1041 takes_word: V; G1042 takes_word: V; G1060 takes_word: V; G1061 takes_word: V; G1065 takes_word: V; G1066 takes_word: V; G1069 takes_word: V; G1070 takes_word: V.",
+      "id": "EMCO-WINNC-FANUC31I-TB-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the V word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 262
+      },
+      "triggers": [
+        "G1040",
+        "G1041",
+        "G1042",
+        "G1060",
+        "G1061",
+        "G1065",
+        "G1066",
+        "G1069",
+        "G1070"
+      ],
+      "why": "These cycles need the word V: the full-cut feed rate of the milling cycles. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "V"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.284): G1520 takes_word: V; G1521 takes_word: V; G1522 takes_word: V; G1573 takes_word: V; G1574 takes_word: V; G1673 takes_word: V.",
+      "id": "EMCO-WINNC-FANUC31I-TB-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the V word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 284
+      },
+      "triggers": [
+        "G1520",
+        "G1521",
+        "G1522",
+        "G1573",
+        "G1574",
+        "G1673"
+      ],
+      "why": "These cycles need the word V: the C position of the contour centre or of the first hole. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.222): G1020 takes_word: L; G1021 takes_word: L; G1040 takes_word: L; G1041 takes_word: L; G1060 takes_word: L; G1061 takes_word: L; G1065 takes_word: L; G1069 takes_word: L; G1100 takes_word: L; G1120 takes_word: L; G1122 takes_word: L; G1123 takes_word: L; G1124 takes_word: L; G1140 takes_word: L; G1151 takes_word: L; G1470 takes_word: L; G1520 takes_word: L; G1521 takes_word: L; G1522 takes_word: L.",
+      "id": "EMCO-WINNC-FANUC31I-TB-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the L word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 222
+      },
+      "triggers": [
+        "G1020",
+        "G1021",
+        "G1040",
+        "G1041",
+        "G1060",
+        "G1061",
+        "G1065",
+        "G1069",
+        "G1100",
+        "G1120",
+        "G1122",
+        "G1123",
+        "G1124",
+        "G1140",
+        "G1151",
+        "G1470",
+        "G1520",
+        "G1521",
+        "G1522"
+      ],
+      "why": "These cycles need the word L: the step-over of the milling cycles, the depth of the bore or the contour, or the clearance of the turning cycles. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "B"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.275): G1025 takes_word: B; G1040 takes_word: B; G1041 takes_word: B; G1100 takes_word: B; G1520 takes_word: B; G1521 takes_word: B; G1522 takes_word: B; G1572 takes_word: B; G1573 takes_word: B; G1574 takes_word: B; G1672 takes_word: B; G1673 takes_word: B.",
+      "id": "EMCO-WINNC-FANUC31I-TB-11",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the B word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 275
+      },
+      "triggers": [
+        "G1025",
+        "G1040",
+        "G1041",
+        "G1100",
+        "G1520",
+        "G1521",
+        "G1522",
+        "G1572",
+        "G1573",
+        "G1574",
+        "G1672",
+        "G1673"
+      ],
+      "why": "These cycles need the word B: the position of the part surface, or the safety distance to the pocket wall. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc31i-tb p.263): G1040 takes_word: C; G1041 takes_word: C; G1042 takes_word: C; G1060 takes_word: C; G1061 takes_word: C; G1065 takes_word: C; G1066 takes_word: C; G1069 takes_word: C; G1070 takes_word: C; G1100 takes_word: C; G1101 takes_word: C.",
+      "id": "EMCO-WINNC-FANUC31I-TB-12",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the C word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC FANUC 31i turn manual EN1847",
+        "page": 263
+      },
+      "triggers": [
+        "G1040",
+        "G1041",
+        "G1042",
+        "G1060",
+        "G1061",
+        "G1065",
+        "G1066",
+        "G1069",
+        "G1070",
+        "G1100",
+        "G1101"
+      ],
+      "why": "These cycles need the word C: the clearance between the part surface and the start point. The manual's word list marks it as required."
+    }
+  ],
+  "title": "EMCO WinNC for FANUC 31i turning (generated from ncfacts)"
+}

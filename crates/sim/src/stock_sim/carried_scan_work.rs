@@ -3,13 +3,14 @@
 //! subdivision (the k-d bisection of `carried_boundary_scan`); when the
 //! work is spent the scan stops and says so, it never returns "clear".
 //!
-//! Each region the scan classifies against the carried stock reads every
-//! cut of the stock's history, and each point it samples does the same. A
-//! program with many moves and a fixture that touches a curved face along
-//! a wide band made that subdivision run for hours (#7147). The budget
-//! counts those reads (one unit per history cut read) over ALL fixtures of
-//! ALL setups of one gate run, so the gate ends in seconds whatever the
-//! program; a spent budget is a "could not judge" that holds the post.
+//! Each region the scan classifies, and each point it samples, reads the
+//! history cuts whose XY reach can meet that region (#7307). A cut with
+//! no finite XY bound is read every time. A program with many moves and a
+//! fixture that touches a curved face along a wide band used to read every
+//! cut in every region and ran for hours (#7147). The budget counts those
+//! reads (one unit per history cut read) over ALL fixtures of ALL setups
+//! of one gate run, so the gate ends in seconds whatever the program; a
+//! spent budget is a "could not judge" that holds the post.
 
 use super::carry::Body;
 
@@ -81,19 +82,24 @@ impl ScanWork {
         }
     }
 
-    /// Pay for one region classified against `body`.
-    pub(crate) fn pay_region(&mut self, body: &Body) -> bool {
+    /// Pay for one region of `body` over `x × y`, grown by `pad`.
+    /// The count is the cuts that region will read (#7307).
+    pub(crate) fn pay_region(&mut self, body: &Body, x: (f64, f64), y: (f64, f64), pad: f64) -> bool {
         self.regions = self.regions.saturating_add(1);
-        self.pay(read_cost(body))
+        self.pay(read_cost(body, x, y, pad))
     }
 
-    /// Pay for `points` point reads of `body`'s history.
-    pub(crate) fn pay_points(&mut self, body: &Body, points: u64) -> bool {
-        self.pay(read_cost(body).saturating_mul(points))
+    /// Pay for `points` point reads inside `x × y`, grown by `pad`.
+    pub(crate) fn pay_points(&mut self, body: &Body, x: (f64, f64), y: (f64, f64), pad: f64, points: u64) -> bool {
+        self.pay(read_cost(body, x, y, pad).saturating_mul(points))
     }
 }
 
-/// One read of `body`'s history: every cut it holds, at least one.
-fn read_cost(body: &Body) -> u64 {
-    body.dex.history.as_ref().map_or(1, |h| u64::try_from(h.cuts.len()).unwrap_or(u64::MAX).max(1))
+/// Cuts one read of this region walks, at least one: a read that meets no
+/// cut still reads the mesh and the bounds. A free read would let a scan
+/// split without end inside the budget (#7147).
+fn read_cost(body: &Body, x: (f64, f64), y: (f64, f64), pad: f64) -> u64 {
+    let Some(h) = &body.dex.history else { return 1 };
+    let n = h.region_cut_ids(x.0 - pad, x.1 + pad, y.0 - pad, y.1 + pad).len();
+    u64::try_from(n).unwrap_or(u64::MAX).max(1)
 }

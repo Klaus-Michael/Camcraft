@@ -3,5 +3,5 @@
 flecs_ecs_lines 105
 deny_list_calls 7
 history_execute_sites 295
-fs_writes 15
+fs_writes 4
 raw_apply_invert 0

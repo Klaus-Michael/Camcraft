@@ -59,17 +59,17 @@ fn placement(a: &Map<String, Value>) -> Result<RecipePlacement, String> {
 }
 
 fn add_sketch_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let cmd = CreateSketchRecipe::new(&env.world, opt_str(a, "setup")?, recipe(a)?, &placement(a)?).map_err(cmd_err)?;
+    let cmd = CreateSketchRecipe::new(env.session.world(), opt_str(a, "setup")?, recipe(a)?, &placement(a)?).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
-    env.history.execute(&env.world, cmd);
-    dxf::profile_view(&env.world, &name).ok_or_else(|| format!("'{name}' is not a profile"))
+    env.session.execute(cmd);
+    dxf::profile_view(env.session.world(), &name).ok_or_else(|| format!("'{name}' is not a profile"))
 }
 
 fn edit_sketch_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let cmd = EditSketchRecipe::new(&env.world, name, recipe(a)?).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    dxf::profile_view(&env.world, name).ok_or_else(|| format!("'{name}' is not a profile"))
+    let cmd = EditSketchRecipe::new(env.session.world(), name, recipe(a)?).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    dxf::profile_view(env.session.world(), name).ok_or_else(|| format!("'{name}' is not a profile"))
 }
 
 fn add_quick_op(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -78,12 +78,12 @@ fn add_quick_op(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         Some(n) => n.to_owned(),
         // #6882: the one free-name rule, refused by name when no serial
         // is free.
-        None => free_name(&env.world, "Contour").ok_or_else(|| "no free name for Contour".to_owned())?,
+        None => free_name(env.session.world(), "Contour").ok_or_else(|| "no free name for Contour".to_owned())?,
     };
     let mut params = seed(OpType::Contour.ordinal());
-    if let Some(t) = model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e)) {
+    if let Some(t) = model::find_by_name(env.session.world(), tool).and_then(|e| model::tool_of(env.session.world(), &e)) {
         // #6882: the one seed chain, as the UI quick-op applies it.
-        seed_for_tool(&env.world, &mut params, &t);
+        seed_for_tool(env.session.world(), &mut params, &t);
     }
     if let Some(v) = a.get("depth").filter(|v| !v.is_null()) {
         let depth = v.as_f64().filter(|d| d.is_finite() && *d > 0.0).ok_or_else(|| format!("\"depth\" must be a positive number of mm, got {v}"))?;
@@ -95,11 +95,11 @@ fn add_quick_op(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if let Some(patch) = a.get("params") {
         params = patched(&params, patch)?;
     }
-    let cmd = AddQuickOp::new(&env.world, recipe(a)?, &placement(a)?, &operation, tool, params).map_err(cmd_err)?;
+    let cmd = AddQuickOp::new(env.session.world(), recipe(a)?, &placement(a)?, &operation, tool, params).map_err(cmd_err)?;
     let profile = cmd.profile().to_owned();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let mut out = json!({ "operation": operation, "kind": "2D Contour", "status": "never" });
-    out["profile"] = dxf::profile_view(&env.world, &profile).unwrap_or(Value::Null);
+    out["profile"] = dxf::profile_view(env.session.world(), &profile).unwrap_or(Value::Null);
     super::edit::clearance_warning(env, &operation, &mut out);
     Ok(out)
 }

@@ -25,7 +25,11 @@ The cut list (`docs/process/release.md` **The cut list**, **The cut line**;
 replaces the start condition of #1424):
 
 1. A cut does not clear all `P1` and `P2` issues. The maintainer decides
-   what the cut includes.
+   what the cut includes. Read the label first (#5153 part 6):
+   `gh issue list --state open --label cut-list --limit 200` and
+   `gh pr list --state open --label cut-list --limit 200`. When at least one
+   item has the label, the cut list is those items, and items 2 and 3 are
+   skipped: the cut starts with no dialog for each item.
 2. List the candidates one time:
    - each open `P1` and `P2` issue
      (`gh issue list --state open --search 'label:P1,P2' --limit 200`);
@@ -47,7 +51,8 @@ replaces the start condition of #1424):
    (step 2 and step 3). Its fix merges after the tag and ships in the next
    minor.
 8. A listed item that is not ready when the others are merged: ask the
-   maintainer one time (wait for it, or remove it from the list).
+   maintainer one time (wait for it, or remove it from the list). If removed
+   from the list, remove its `cut-list` label.
 9. Always in the cut, without a list entry: a fix for a split point that
    does not build or whose gate is red, and a fix for a failure of the cut's
    own release gate.
@@ -232,7 +237,8 @@ Review and merge:
    `git push --atomic origin refs/tags/vX.Y.0 refs/tags/split/vX.Y.0`. A
    hand push of `vX.Y.0` starts `release.yml`: do not start it a second time.
 8. Comment `shipped in vX.Y.0` on each issue that a PR of the cut range or a
-   cut fix closed.
+   cut fix closed, and remove each `cut-list` label that remains after the
+   tag.
 
 Never move an existing tag and never push it again. Never force-push. A fix
 after the tag merges to `main` and ships in the next minor.

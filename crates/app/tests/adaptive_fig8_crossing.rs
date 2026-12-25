@@ -63,7 +63,7 @@ fn setup_fig8(stock_dx: f64, stock_dy: f64) -> (World, History, String) {
     let mut h = History::default();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/fig8.step");
     let imp = ImportModel::new(&path).expect("import fig8.step");
-    let part_name = imp.name.clone();
+    let part_name = imp.name().to_string();
     h.execute(&world, imp);
     let part = model::find_by_name(&world, &part_name).expect("part entity");
     let b = model::entity_world_aabb(&world, &part).expect("part aabb");

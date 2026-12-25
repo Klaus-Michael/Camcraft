@@ -1,0 +1,22 @@
+; sinumerik-lathe.cps refused probe: 21 warning(s), the program is never released
+warning: probing: operation "Probe1": this post script does not define onProbeGuard - it cannot write a protected (stop-on-contact) positioning move, so the probe operation is refused
+warning: probing: this post script does not define onProbeMove - it cannot write a probing (skip) move, so the probe operation is refused
+warning: probing: operation "Probe1": this post script does not define onProbeRetreat - it cannot back off a probe trip incrementally, so the probe operation is refused
+warning: probing: this post script does not define onProbeMove - it cannot write a probing (skip) move, so the probe operation is refused
+warning: probing: operation "Probe1": this post script does not define onProbeRetreat - it cannot back off a probe trip incrementally, so the probe operation is refused
+warning: probing: this post script does not define onProbeMove - it cannot write a probing (skip) move, so the probe operation is refused
+warning: probing: operation "Probe1": this post script does not define onProbeRetreat - it cannot back off a probe trip incrementally, so the probe operation is refused
+warning: probing: this post script does not define onProbeMove - it cannot write a probing (skip) move, so the probe operation is refused
+warning: probing: operation "Probe1": this post script does not define onProbeRetreat - it cannot back off a probe trip incrementally, so the probe operation is refused
+warning: probing: this post script does not define onProbeMove - it cannot write a probing (skip) move, so the probe operation is refused
+warning: probing: operation "Probe1": this post script does not define onProbeRetreat - it cannot back off a probe trip incrementally, so the probe operation is refused
+warning: probing: this post script does not define onProbeMove - it cannot write a probing (skip) move, so the probe operation is refused
+warning: probing: operation "Probe1": this post script does not define onProbeRetreat - it cannot back off a probe trip incrementally, so the probe operation is refused
+warning: probing: this post script does not define onProbeMove - it cannot write a probing (skip) move, so the probe operation is refused
+warning: probing: operation "Probe1": this post script does not define onProbeRetreat - it cannot back off a probe trip incrementally, so the probe operation is refused
+warning: probing: this post script does not define onProbeMove - it cannot write a probing (skip) move, so the probe operation is refused
+warning: probing: operation "Probe1": this post script does not define onProbeRetreat - it cannot back off a probe trip incrementally, so the probe operation is refused
+warning: probing: this post script does not define onProbeResult - it cannot set a work offset or stop on a probing result, so the probe operation is refused
+warning: tool change mode (T direct or M6) is not stated by the machine file or post options
+warning: operation Probe1: coolant request (flood) refused - machine file does not state coolant M codes
+warning: rapid off the spindle axis meridian (both X and Y move) - milling work, not turning

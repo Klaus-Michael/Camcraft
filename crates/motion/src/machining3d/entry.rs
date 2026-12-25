@@ -245,7 +245,7 @@ pub fn pocket3d_air_split(
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0,
+        skipped: 0, lost: Vec::new(),
     };
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));
@@ -373,7 +373,7 @@ pub(super) fn run_rest_with(
     // order (M8.1): the status line reads the substitutions as the
     // machine lived them.
     let mut notes = coarse.notes;
-    match ladder(facets, footprint, p, (&zs_r, Some(step * 0.5)), Some((&rest, &zs)), None, start, shell, None, None, avoid, method, p.stock_to_leave, None, &[]) {
+    match ladder(facets, footprint, p, (&zs_r, Some(step * 0.5)), Some((&rest, &zs, &moves)), None, start, shell, None, None, avoid, method, p.stock_to_leave, None, &[]) {
         Ok(rp) => {
             moves.extend(rp.moves);
             notes.extend(rp.notes);
@@ -397,7 +397,7 @@ pub(super) fn run_rest_with(
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0,
+        skipped: 0, lost: Vec::new(),
     };
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

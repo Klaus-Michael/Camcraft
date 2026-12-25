@@ -13,7 +13,8 @@
                   "coolants": [
                     { "name": "Flood", "mCode": "M8" },
                     { "name": "Mist", "mCode": "M7" }
-                  ] } }
+                  ],
+                  "default_coolant": "Off" } }
             ] }
           ] }
         ] }

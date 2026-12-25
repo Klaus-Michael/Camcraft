@@ -1,0 +1,998 @@
+{
+  "control": "anilam-6000i",
+  "rule": [
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.267): G41 conflicts_with: G17, G18, G19 plane change; G17 is_a: XY plane selection; G18 is_a: XZ plane selection; G19 is_a: YZ plane selection.",
+      "id": "ANILAM-6000I-01",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 267
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "A plane change G17, G18 or G19 cannot be programmed while tool compensation is active."
+    },
+    {
+      "codes": [
+        "M0",
+        "M1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.266): G41 conflicts_with: M0; G41 conflicts_with: M1.",
+      "id": "ANILAM-6000I-02",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 266
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "The program stops M0 and M1 are not allowed while cutter compensation is active."
+    },
+    {
+      "codes": [
+        "G53",
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.270): G53 conflicts_with: cutter compensation; G92 conflicts_with: cutter compensation.",
+      "id": "ANILAM-6000I-03",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 270
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "The fixture offset G53 and the zero set G92 cannot be programmed while cutter compensation is on."
+    },
+    {
+      "codes": [
+        "G68"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.81): G68 conflicts_with: G41 or G42 active prior to call.",
+      "id": "ANILAM-6000I-04",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 81
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "G41 or G42 must be off before the axis rotation G68 is called; turn it on inside the rotated subprogram."
+    },
+    {
+      "codes": [
+        "G40"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.264): G40 same_block: G0 or G1; G40 conflicts_with: G2, G3.",
+      "id": "ANILAM-6000I-05",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 264
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Write G0 or G1 in the G40 block.",
+          "trade_off": "The path needs a straight lead-out move."
+        }
+      ],
+      "why": "Compensation cannot be cancelled in arc mode: G40 in or right after a G2 or G3 block gives an alarm. The block needs G0 or G1."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.99): G179 conflicts_with: G68.",
+      "groups": [
+        [
+          "G179",
+          "G68"
+        ]
+      ],
+      "id": "ANILAM-6000I-06",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 99
+      },
+      "suggest": [
+        {
+          "fix": "Remove G68 from this block.",
+          "trade_off": "A rotated grid must be programmed hole by hole."
+        }
+      ],
+      "why": "The rotation G68 must not be programmed with the hole grid G179."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.85): G120 requires_word: X Y Z I J K.",
+      "id": "ANILAM-6000I-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the stock size, so no fix can be suggested safely; add the X word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 85
+      },
+      "triggers": [
+        "G120"
+      ],
+      "why": "The block form G120 needs all six words X, Y, Z, I, J and K. X is the largest X of the stock."
+    },
+    {
+      "any_of": [
+        "Y"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.85): G120 requires_word: X Y Z I J K.",
+      "id": "ANILAM-6000I-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the stock size, so no fix can be suggested safely; add the Y word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 85
+      },
+      "triggers": [
+        "G120"
+      ],
+      "why": "The block form G120 needs all six words X, Y, Z, I, J and K. Y is the largest Y of the stock."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.85): G120 requires_word: X Y Z I J K.",
+      "id": "ANILAM-6000I-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the stock size, so no fix can be suggested safely; add the Z word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 85
+      },
+      "triggers": [
+        "G120"
+      ],
+      "why": "The block form G120 needs all six words X, Y, Z, I, J and K. Z is the top face of the stock."
+    },
+    {
+      "any_of": [
+        "I"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.85): G120 requires_word: X Y Z I J K.",
+      "id": "ANILAM-6000I-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the stock size, so no fix can be suggested safely; add the I word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 85
+      },
+      "triggers": [
+        "G120"
+      ],
+      "why": "The block form G120 needs all six words X, Y, Z, I, J and K. I is the smallest X of the stock."
+    },
+    {
+      "any_of": [
+        "J"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.85): G120 requires_word: X Y Z I J K.",
+      "id": "ANILAM-6000I-11",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the stock size, so no fix can be suggested safely; add the J word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 85
+      },
+      "triggers": [
+        "G120"
+      ],
+      "why": "The block form G120 needs all six words X, Y, Z, I, J and K. J is the smallest Y of the stock."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.85): G120 requires_word: X Y Z I J K.",
+      "id": "ANILAM-6000I-12",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the stock size, so no fix can be suggested safely; add the K word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 85
+      },
+      "triggers": [
+        "G120"
+      ],
+      "why": "The block form G120 needs all six words X, Y, Z, I, J and K. K is the bottom of the stock."
+    },
+    {
+      "any_of": [
+        "B"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.99): G179 requires_word: B.",
+      "id": "ANILAM-6000I-13",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the hole pattern, so no fix can be suggested safely; add the B word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 99
+      },
+      "triggers": [
+        "G179"
+      ],
+      "why": "G179 needs the word B, the number of holes in X."
+    },
+    {
+      "any_of": [
+        "E"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.99): G179 requires_word: E.",
+      "id": "ANILAM-6000I-14",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the hole pattern, so no fix can be suggested safely; add the E word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 99
+      },
+      "triggers": [
+        "G179"
+      ],
+      "why": "G179 needs the word E, the number of holes in Y."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.99): G179 requires_word: X.",
+      "id": "ANILAM-6000I-15",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the hole pattern, so no fix can be suggested safely; add the X word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 99
+      },
+      "triggers": [
+        "G179"
+      ],
+      "why": "G179 needs the word X, the X position of the first hole."
+    },
+    {
+      "any_of": [
+        "Y"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.99): G179 requires_word: Y.",
+      "id": "ANILAM-6000I-16",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the hole pattern, so no fix can be suggested safely; add the Y word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 99
+      },
+      "triggers": [
+        "G179"
+      ],
+      "why": "G179 needs the word Y, the Y position of the first hole."
+    },
+    {
+      "any_of": [
+        "A"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.98): G79 requires_word: A.",
+      "id": "ANILAM-6000I-17",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the hole pattern, so no fix can be suggested safely; add the A word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 98
+      },
+      "triggers": [
+        "G79"
+      ],
+      "why": "G79 needs the word A, the angle of the first hole."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.98): G79 requires_word: D.",
+      "id": "ANILAM-6000I-18",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the hole pattern, so no fix can be suggested safely; add the D word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 98
+      },
+      "triggers": [
+        "G79"
+      ],
+      "why": "G79 needs the word D, the diameter of the bolt circle."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.98): G79 requires_word: H.",
+      "id": "ANILAM-6000I-19",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the hole pattern, so no fix can be suggested safely; add the H word.",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 98
+      },
+      "triggers": [
+        "G79"
+      ],
+      "why": "G79 needs the word H, the number of holes in a full circle."
+    },
+    {
+      "codes": [
+        "G1000",
+        "G72"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.86): G1000 note: use only in a program, on its own block; G72 note: block restrictions.",
+      "id": "ANILAM-6000I-20",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 86
+      },
+      "suggest": [
+        {
+          "fix": "Move the other words to a block of their own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The path tolerance G1000 and the scaling G72 stand in a block of their own."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.57): G2 note: plane selection must precede G2 block; G3 note: plane selection must precede G3 block; G17 is_a: XY plane selection; G18 is_a: XZ plane selection; G19 is_a: YZ plane selection.",
+      "groups": [
+        [
+          "G2",
+          "G17"
+        ],
+        [
+          "G2",
+          "G18"
+        ],
+        [
+          "G2",
+          "G19"
+        ],
+        [
+          "G3",
+          "G17"
+        ],
+        [
+          "G3",
+          "G18"
+        ],
+        [
+          "G3",
+          "G19"
+        ]
+      ],
+      "id": "ANILAM-6000I-21",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 57
+      },
+      "suggest": [
+        {
+          "fix": "Move the plane code to the block before the arc.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Select the arc plane in a block before the arc, not in the G2 or G3 block."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z",
+        "U",
+        "V",
+        "W",
+        "A",
+        "B",
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.65): G28 note: at least one axis required.",
+      "id": "ANILAM-6000I-22",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which axes must go to the machine home; name them in the block.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 65
+      },
+      "triggers": [
+        "G28"
+      ],
+      "why": "G28 moves only the axes that its block names. Without an axis word nothing moves."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.55): G1 takes_word: F; G1 takes_word: X, Y, Z.",
+      "id": "ANILAM-6000I-23",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the feed rate, so no fix can be suggested safely; add the F word.",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 55
+      },
+      "triggers": [
+        "G1"
+      ],
+      "when": "motion",
+      "why": "A feed move G1 needs a feed rate in its block or in an earlier one."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.99): G179 note: U and V alternative to A and D.",
+      "first": [
+        "A",
+        "D"
+      ],
+      "id": "ANILAM-6000I-24",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "U",
+        "V"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 99
+      },
+      "suggest": [
+        {
+          "fix": "Keep A and D, or U and V.",
+          "trade_off": "The other pair must agree with the part drawing."
+        }
+      ],
+      "triggers": [
+        "G179"
+      ],
+      "why": "The hole grid G179 takes the pattern size (A and D) or the hole spacing (U and V), not both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.121): G170 note: enter only one step-over word.",
+      "first": [
+        "A"
+      ],
+      "id": "ANILAM-6000I-25",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "B"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 121
+      },
+      "suggest": [
+        {
+          "fix": "Keep the step-over word of the direction you want to cut.",
+          "trade_off": "The word chooses the approach axis."
+        }
+      ],
+      "triggers": [
+        "G170"
+      ],
+      "why": "The face mill cycle G170 takes one step-over word, A or B, not both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.140): Oxxxx limit: up to 4 digits.",
+      "id": "ANILAM-6000I-26",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 140
+      },
+      "suggest": [
+        {
+          "fix": "Give the subprogram a number of four digits or less.",
+          "trade_off": "Each call of it must change too."
+        }
+      ],
+      "why": "A subprogram number has at most four digits.",
+      "word": "O"
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.102): G73 takes_word: Z; G75 takes_word: Z; G77 takes_word: Z; G78 takes_word: Z; G81 takes_word: Z; G82 takes_word: Z; G84 takes_word: Z; G85 takes_word: Z; G86 takes_word: Z; G87 takes_word: Z; G89 takes_word: Z; G120 takes_word: Z; G169 takes_word: Z; G170 takes_word: Z; G171 takes_word: Z; G172 takes_word: Z; G175 takes_word: Z; G177 takes_word: Z; G178 takes_word: Z; G181 takes_word: Z; G190 takes_word: Z; G210 takes_word: Z; G211 takes_word: Z.",
+      "id": "ANILAM-6000I-27",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the Z word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 102
+      },
+      "triggers": [
+        "G73",
+        "G75",
+        "G77",
+        "G78",
+        "G81",
+        "G82",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G89",
+        "G120",
+        "G169",
+        "G170",
+        "G171",
+        "G172",
+        "G175",
+        "G177",
+        "G178",
+        "G181",
+        "G190",
+        "G210",
+        "G211"
+      ],
+      "why": "These cycles need the word Z: the absolute depth. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.91): G81 takes_word: R; G82 takes_word: R; G83 takes_word: R; G84 takes_word: R; G85 takes_word: R; G86 takes_word: R; G87 takes_word: R; G89 takes_word: R; G171 takes_word: R; G172 takes_word: R.",
+      "id": "ANILAM-6000I-28",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the R word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 91
+      },
+      "triggers": [
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G89",
+        "G171",
+        "G172"
+      ],
+      "why": "These cycles need the word R: the Z start point of the drilling cycles, or the ramp radius or length of the profile cycles. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "I"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.102): G73 takes_word: I; G83 takes_word: I; G87 takes_word: I.",
+      "id": "ANILAM-6000I-29",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the I word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 102
+      },
+      "triggers": [
+        "G73",
+        "G83",
+        "G87"
+      ],
+      "why": "These cycles need the word I: the first or largest step-down. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "J"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.95): G87 takes_word: J.",
+      "id": "ANILAM-6000I-30",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the J word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 95
+      },
+      "triggers": [
+        "G87"
+      ],
+      "why": "G87 needs the word J: the amount that each peck is smaller than the one before. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.95): G87 takes_word: K.",
+      "id": "ANILAM-6000I-31",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the K word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 95
+      },
+      "triggers": [
+        "G87"
+      ],
+      "why": "G87 needs the word K: the smallest peck. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "A"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.102): G73 takes_word: A; G162 takes_word: A; G169 takes_word: A; G171 takes_word: A; G172 takes_word: A.",
+      "id": "ANILAM-6000I-32",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the A word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 102
+      },
+      "triggers": [
+        "G73",
+        "G162",
+        "G169",
+        "G171",
+        "G172"
+      ],
+      "why": "These cycles need the word A: the corner radius of G73, the island subprogram of G162, the step-over of G169, or the inside or outside choice of G171 and G172. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "B"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.129): G181 takes_word: B.",
+      "id": "ANILAM-6000I-33",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the B word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 129
+      },
+      "triggers": [
+        "G181"
+      ],
+      "why": "G181 needs the word B: the thread pitch of the thread mill cycle. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.104): G75 takes_word: C.",
+      "id": "ANILAM-6000I-34",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the C word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 104
+      },
+      "triggers": [
+        "G75"
+      ],
+      "why": "G75 needs the word C: the width of the frame. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.106): G76 takes_word: D; G77 takes_word: D; G82 takes_word: D; G89 takes_word: D; G171 takes_word: D; G177 takes_word: D; G181 takes_word: D; G211 takes_word: D.",
+      "id": "ANILAM-6000I-35",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the D word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 106
+      },
+      "triggers": [
+        "G76",
+        "G77",
+        "G82",
+        "G89",
+        "G171",
+        "G177",
+        "G181",
+        "G211"
+      ],
+      "why": "These cycles need the word D: the diameter of the hole, pocket, circle or thread, or the dwell of G82 and G89. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "E"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.102): G73 takes_word: E; G190 takes_word: E; G211 takes_word: E.",
+      "id": "ANILAM-6000I-36",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the E word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 102
+      },
+      "triggers": [
+        "G73",
+        "G190",
+        "G211"
+      ],
+      "why": "These cycles need the word E: the draft angle of G73, the character height of G190, the angle of the first slot end of G211. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.136): G211 takes_word: F.",
+      "id": "ANILAM-6000I-37",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the F word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 136
+      },
+      "triggers": [
+        "G211"
+      ],
+      "why": "G211 needs the word F: the sweep angle of the slot. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.102): G73 takes_word: H; G75 takes_word: H; G78 takes_word: H; G169 takes_word: H; G170 takes_word: H; G171 takes_word: H; G172 takes_word: H; G175 takes_word: H; G177 takes_word: H; G178 takes_word: H; G190 takes_word: H; G210 takes_word: H; G211 takes_word: H.",
+      "id": "ANILAM-6000I-38",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the H word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 102
+      },
+      "triggers": [
+        "G73",
+        "G75",
+        "G78",
+        "G169",
+        "G170",
+        "G171",
+        "G172",
+        "G175",
+        "G177",
+        "G178",
+        "G190",
+        "G210",
+        "G211"
+      ],
+      "why": "These cycles need the word H: the Z height where the cycle starts. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "M"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.104): G75 takes_word: M; G78 takes_word: M; G172 takes_word: M; G178 takes_word: M; G210 takes_word: M.",
+      "id": "ANILAM-6000I-39",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the M word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 104
+      },
+      "triggers": [
+        "G75",
+        "G78",
+        "G172",
+        "G178",
+        "G210"
+      ],
+      "why": "These cycles need the word M: the length along X. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.75): G65 takes_word: P; G66 takes_word: P; G181 takes_word: P.",
+      "id": "ANILAM-6000I-40",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the P word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 75
+      },
+      "triggers": [
+        "G65",
+        "G66",
+        "G181"
+      ],
+      "why": "These cycles need the word P: the macro number of G65 and G66, or the safe Z height of G181. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "U"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.104): G75 takes_word: U.",
+      "id": "ANILAM-6000I-41",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the U word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 104
+      },
+      "triggers": [
+        "G75"
+      ],
+      "why": "G75 needs the word U: the corner radius of the inner frame wall. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "V"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.93): G84 takes_word: V.",
+      "id": "ANILAM-6000I-42",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the V word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 93
+      },
+      "triggers": [
+        "G84"
+      ],
+      "why": "G84 needs the word V: the thread pitch of the tapping cycle. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "W"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.104): G75 takes_word: W; G78 takes_word: W; G169 takes_word: W; G172 takes_word: W; G178 takes_word: W; G210 takes_word: W; G211 takes_word: W.",
+      "id": "ANILAM-6000I-43",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the W word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 104
+      },
+      "triggers": [
+        "G75",
+        "G78",
+        "G169",
+        "G172",
+        "G178",
+        "G210",
+        "G211"
+      ],
+      "why": "These cycles need the word W: the width, or the subprogram with the pocket shape (G169). The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.102): G73 takes_word: X; G170 takes_word: X.",
+      "id": "ANILAM-6000I-44",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the X word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 102
+      },
+      "triggers": [
+        "G73",
+        "G170"
+      ],
+      "why": "These cycles need the word X: the length along X. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "Y"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000i p.102): G73 takes_word: Y; G170 takes_word: Y.",
+      "id": "ANILAM-6000I-45",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the Y word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000i manual 627785-22",
+        "page": 102
+      },
+      "triggers": [
+        "G73",
+        "G170"
+      ],
+      "why": "These cycles need the word Y: the width along Y. The manual's word list marks it as required."
+    }
+  ],
+  "title": "ANILAM 6000i CNC control (generated from ncfacts)"
+}

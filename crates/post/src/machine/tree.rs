@@ -147,6 +147,8 @@ pub fn parse_mch_tree(text: &str) -> Result<MachineTree, String> {
         return Err("machine file: expected a machine object".to_owned());
     }
     let mut tree = MachineTree::default();
+    // #8342: an unknown length unit refuses here too, also with no part tree.
+    let f = mm_factor(v.pointer("/kinematics/default/units"))?;
     let list = match v.pointer("/kinematics/default/parts") {
         None | Some(Value::Null) => {
             tree.urdf = super::urdf::parse_urdf(text, &v)?;
@@ -155,7 +157,6 @@ pub fn parse_mch_tree(text: &str) -> Result<MachineTree, String> {
         Some(Value::Array(list)) => list,
         Some(other) => return Err(format!("machine file: kinematics.default.parts must be a list, not {other}")),
     };
-    let f = mm_factor(v.pointer("/kinematics/default/units")).unwrap_or(1.0);
     walk(list, None, "kinematics.default.parts", f, &mut tree.parts)?;
     mark_moving_sides(&mut tree.parts);
     tree.urdf = super::urdf::parse_urdf(text, &v)?;

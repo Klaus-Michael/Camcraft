@@ -129,12 +129,12 @@ impl KindInfo {
             OpType::Trace | OpType::Engrave | OpType::Chamfer2D => PickCapability::Chain,
             // #3329 slice 3: the descent place of each level's first
             // pass, and the end of the last pass.
-            // #3325: the 2D Offset seats its first and last rings.
-            OpType::Pocket3D | OpType::Offset2D => PickCapability::Region,
+            // #3325: the 2D Offset seats its first and last rings; the
+            // flat Circular reads a pick as a ray from its centre.
+            OpType::Pocket3D | OpType::Offset2D | OpType::Circular => PickCapability::Region,
             // #3327: the entry of the first pass stands at the start pick.
             OpType::Adaptive2D => PickCapability::RegionStart,
             OpType::Pocket
-            | OpType::Circular
             | OpType::MultiAxisDeburr
             | OpType::Swarf
             | OpType::AdvancedSwarf
@@ -289,8 +289,8 @@ impl OpParams {
     /// keeps its own refusal. `None` when every pick is taken.
     pub(super) fn pick_refusal(&self) -> Option<String> {
         let picks = self.path_picks();
-        if let Some(why) = picks.refusal() {
-            return Some(why);
+        if let Some(why) = picks.refusal().or_else(|| super::pick_tabs::refusal(self, &picks)) {
+            return Some(why); // #7882: the contour's tab positions too
         }
         if picks.is_empty() {
             return None;
@@ -311,6 +311,7 @@ impl OpParams {
                 OpParams::Engrave { tilt: Some(_), .. } => Some("engrave"),
                 OpParams::Chamfer2D { tilt: Some(_), .. } => Some("2D Chamfer"),
                 OpParams::Offset2D { tilt: Some(_), .. } => Some("2D Offset"),
+                OpParams::Circular { tilt: Some(_), .. } => Some("circular"),
                 OpParams::Adaptive2D { tilt: Some(_), .. } => Some("2D Adaptive"),
                 _ => None,
             };

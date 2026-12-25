@@ -70,7 +70,7 @@
             "helix_radius": 1.0
           }
         },
-        "stamp": 3373882780810016538,
+        "stamp": 15511416759677197855,
         "cache": {
           "moves": [
             {
@@ -1375,7 +1375,7 @@
               "feed": 1200.0
             },
             {
-              "kind": "feed",
+              "kind": "rapid",
               "from": [
                 48.0,
                 11.355475331518505,
@@ -1383,26 +1383,15 @@
               ],
               "to": [
                 48.0,
-                7.355475331518505,
-                0.0
-              ],
-              "feed": 1200.0
-            },
-            {
-              "kind": "rapid",
-              "from": [
-                48.0,
-                7.355475331518505,
-                0.0
-              ],
-              "to": [
-                48.0,
-                7.355475331518505,
+                11.355475331518505,
                 21.0
               ]
             }
           ],
-          "warnings": []
+          "warnings": [],
+          "notes": [
+            "tabs: the tabbed levels have no lead-out - it starts beside a tab, where the levels above left the stock at its full height; the tool lifts off the wall there"
+          ]
         }
       }
     },

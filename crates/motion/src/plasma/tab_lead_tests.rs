@@ -199,7 +199,7 @@ fn the_bridge_law_reaches_past_a_lead_override_longer_than_the_leads_of_the_oper
     let loops = vec![rect(0.0, 0.0, 40.0, 40.0), rect(60.0, 0.0, 100.0, 40.0)];
     let part = Region::new(loops.clone()).unwrap();
     let tabs = Some(SheetTabs { count: 1, width: 4.0, at: vec![Point2::new(40.0, 20.0)], ..SheetTabs::default() });
-    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(60.0, 20.0))], exit: Vec::new() };
+    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(60.0, 20.0))], exit: Vec::new(), tabs: Vec::new() };
     let with = |lead_in: Option<f64>| {
         let own = ContourLead { contour: 2, style_in: Some(LeadStyle::Perpendicular), lead_in, ..Default::default() };
         let p = params(tabs.clone(), LeadPlan { contours: vec![own], ..Default::default() });

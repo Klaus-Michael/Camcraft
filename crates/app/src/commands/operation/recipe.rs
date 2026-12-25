@@ -78,8 +78,10 @@ fn has_saved_geometry(params: &OpParams) -> bool {
     if params.tilt().is_some() {
         return true;
     }
-    // A picked start or exit point (#1448, #1473) is a source coordinate.
-    if !params.path_picks().is_empty() {
+    // A picked start or exit point (#1448, #1473), or a stated tab
+    // position (#7882), is a source coordinate.
+    let picks = params.path_picks();
+    if !picks.is_empty() || !picks.tabs.is_empty() {
         return true;
     }
     // A typed pre-drilled entry point (#1449) is a source XY, and its "the

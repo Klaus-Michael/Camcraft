@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
     AccessoryPlacement, AddTool, Command, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, InsertAccessory, InsertVise, LoadMachine, SetStock, SetWcsOrigin, VisePlacement,
+    ImportModel, InsertAccessory, InsertVise, LoadMachine, SetPostOptions, SetStock, SetWcsOrigin, VisePlacement,
 };
 use camcraft_app::finishing3d::FinishPattern;
 use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, cube};
@@ -18,7 +18,7 @@ use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef, Tilt};
 use camcraft_app::project;
-use camcraft_app::schema::Location;
+use camcraft_app::schema::{BetweenSetups, Location, PostOptions};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::{self, FitKind};
 use camcraft_app::tools::{self, Tool};
@@ -224,8 +224,10 @@ pub(super) fn build_3d_world() -> World {
         picks: Default::default(),
     });
     create_and_gen(&world, &mut h, "3D Finish1", "BN-0600", SrcRef::Entity("Mold".into()), OpParams::Finish3D {
-        pattern: FinishPattern::Parallel, direction_angle: 0.0, stepover: Some(2.0), tolerance: 0.08,
-        chord_tolerance: None,
+        // #7769: 0.08 mm left the finish 0.06 mm into the model, and the
+        // program gate (0.01 mm) refused the guide. 0.01 mm posts.
+        pattern: FinishPattern::Parallel, direction_angle: 0.0, stepover: Some(2.0), tolerance: 0.01,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: top_clr, retract_z: Some(ret_z),
         top_z: Height::of(HeightReference::TopOfModel, 0.0),
         bottom_z: Height::of(HeightReference::BottomOfModel, 0.0),
@@ -238,6 +240,7 @@ pub(super) fn build_3d_world() -> World {
         waterlines: true,
         stepdown: None,
         pass_start: camcraft_app::machining2d::PassStart::Auto,
+        holder_tilt: None,
         picks: Default::default(),
         boundary_pass: false,
         boundary_feed: None,
@@ -271,11 +274,15 @@ pub(super) fn build_multiaxis_world() -> World {
         holes: Default::default(), blend_turns: false, blend_radius: None,
         // Preserve the persisted legacy basis of this documented unsafe example.
         tilt: Some(Tilt { basis_version: 0, a_deg: 0.0, b_deg: 20.0, origin: [100.0, 0.0, 20.0] }),
-        stepover: 3.5, clearance_z: Height::fixed(30.0), cut_z: Height::fixed(18.0),
-        top_z: Some(Height::fixed(21.0)), stepdown: Some(1.5),
+        stepover: 3.5, clearance_z: Height::fixed(34.0), cut_z: Height::fixed(18.0),
+        top_z: Some(Height::fixed(30.0)), stepdown: Some(1.5),
         feed: 900.0, plunge_feed: 200.0, climb: true,
         picks: Default::default(),
     });
+    // #7770: the setups are two parts with two work zeros on G54. A file for
+    // each setup lets the post name the unsafe paths, not the shared G54.
+    let split = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..Default::default() };
+    run(&world, &mut h, SetPostOptions::new(&world, split), "one file per setup");
     world
 }
 
@@ -358,9 +365,9 @@ fn indexed_guide_preserves_legacy_basis_and_path() {
     }
 }
 
-/// #3233: the saved cache predates #2991, which gives a 3+2 first-traverse
-/// warning in the user's frame (`tilted`). The guide documents both forms:
-/// the same stock or fixture top and the same raise, along the tool axis.
+/// #3233: a cache saved before #2991 gives a 3+2 first-traverse warning along
+/// the tool axis, a later one in the user's frame (`tilted`). Both forms name
+/// the same stock or fixture top and the same raise.
 /// Every other warning must come back exactly.
 fn same_warning(saved: &Warning, regenerated: &Warning) -> bool {
     match (saved, regenerated) {

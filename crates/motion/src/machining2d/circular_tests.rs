@@ -4,6 +4,7 @@
 
 use super::*;
 use super::circular_levels::{levels_from, under_top};
+use super::super::arcs::Seg;
 use super::super::levels::cut_levels;
 
 /// #2004: the rim ring and a flat disk start a stepdown under Top Z;
@@ -33,7 +34,7 @@ fn ring_chords_are_sized_by_the_tolerance() {
         assert!(sag(n) <= ARC_FIT_TOL, "rho {rho}: {n} chords sag {}", sag(n));
         assert!(n == 8 || sag(n / 2) > ARC_FIT_TOL, "rho {rho}: {n} is not the fewest");
         assert!(n.is_power_of_two() && RING_MAX_CHORDS.is_multiple_of(n));
-        let ring = ring_loop(Point2::new(0.0, 0.0), rho, true, 0);
+        let ring = ring_loop(Point2::new(0.0, 0.0), rho, true, 0, ARC_FIT_TOL);
         assert_eq!(ring.len(), n + 1, "closed");
     }
     assert_eq!(ring_chords(1.0, ARC_FIT_TOL), 32, "R1 (the issue's ring): 32, not 512");
@@ -45,9 +46,9 @@ fn ring_chords_are_sized_by_the_tolerance() {
 #[test]
 fn a_phase_turns_the_ring_start_only() {
     let c = Point2::new(1.0, 2.0);
-    let base = ring_loop(c, 3.0, false, 0);
+    let base = ring_loop(c, 3.0, false, 0, ARC_FIT_TOL);
     let n = base.len() - 1;
-    let turned = ring_loop(c, 3.0, false, n / 4);
+    let turned = ring_loop(c, 3.0, false, n / 4, ARC_FIT_TOL);
     assert_eq!(turned.len(), n + 1);
     assert_eq!(turned.first(), turned.last(), "closed");
     let same = |a: Point2, b: Point2| (a.x - b.x).hypot(a.y - b.y) < 1e-9;
@@ -71,7 +72,7 @@ fn ring_ramps_are_opt_in() {
 fn a_sub_resolution_ring_walks_its_polygon() {
     let c = Point2::new(1.0, 2.0);
     for (rho, arcs) in [(0.004, false), (0.0005, false), (0.006, true), (1.0, true)] {
-        let walk = ring_walk(c, &ring_loop(c, rho, true, 0), true);
+        let walk = ring_walk(c, &ring_loop(c, rho, true, 0, ARC_FIT_TOL), true);
         assert_eq!(walk.iter().all(|s| matches!(s, Seg::Arc { .. })), arcs, "rho {rho}");
     }
 }

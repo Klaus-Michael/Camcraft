@@ -66,6 +66,7 @@ struct Entry {
     len: usize,
     pose: [u64; 7],
     bounds: Bounds,
+    other: Option<([u64; 7], Bounds)>,
 }
 
 #[derive(Default)]
@@ -95,21 +96,29 @@ impl BodyExtents {
         {
             let mut inner = self.lock();
             inner.entries.retain(|e| e.facets.strong_count() > 0);
-            if let Some(e) = inner.entries.iter().find(|e| same_mesh(e) && e.pose == pose) {
-                return e.bounds;
+            if let Some(e) = inner.entries.iter_mut().find(|e| same_mesh(e)) {
+                if e.pose == pose {
+                    return e.bounds;
+                }
+                if let Some((old, b)) = e.other && old == pose {
+                    e.other = Some((e.pose, e.bounds));
+                    e.pose = old;
+                    e.bounds = b;
+                    return b;
+                }
             }
         }
-        let bounds = Bounds::of(facets, loc);
+        let bounds = crate::frame_cost::time("bounds/walk", || Bounds::of(facets, loc));
         let mut inner = self.lock();
         inner.walks = inner.walks.saturating_add(1);
-        // One entry per live mesh: a new pose replaces its mesh's entry,
-        // and a released mesh's entry is dropped above. The size follows
-        // the body count, so no number of bodies evicts a live entry.
+        // The floor reads the setup pose and the triad the stored pose.
+        // Keep both on a turned part, still bounded per live mesh.
         if let Some(e) = inner.entries.iter_mut().find(|e| same_mesh(e)) {
+            e.other = Some((e.pose, e.bounds));
             e.pose = pose;
             e.bounds = bounds;
         } else {
-            inner.entries.push(Entry { facets: Arc::downgrade(facets), len: facets.len(), pose, bounds });
+            inner.entries.push(Entry { facets: Arc::downgrade(facets), len: facets.len(), pose, bounds, other: None });
         }
         bounds
     }

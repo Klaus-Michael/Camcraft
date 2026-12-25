@@ -3,7 +3,7 @@
 
 mod common;
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::geo2d::{Loop, Region};
 use camcraft_geometry::sketch_chains::{ChainOptions, ClosedChain, LoopRole, chain};
 use common::*;

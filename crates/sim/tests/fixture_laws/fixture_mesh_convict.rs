@@ -101,7 +101,7 @@ fn stack(t: &ToolGeom) -> Vec<SteelBand> {
 /// the app's own composition (`posting::fixture_problems`).
 fn judge(path: &Toolpath, f: &MeshedFixture) -> (Vec<Warning>, Vec<Warning>) {
     let boxes = [f.aabb];
-    let wh = Workholding { turning: &boxes, fixed: &[], axis: None };
+    let wh = Workholding { a_turn_short: false, turning: &boxes, fixed: &[], axis: None , chain: None};
     let t = tool();
     let st = stack(&t);
     let steel = MeshSteel { fixtures: std::slice::from_ref(f), stack: &st, chord_tol: 0.01 };

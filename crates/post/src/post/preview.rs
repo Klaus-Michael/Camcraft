@@ -47,6 +47,7 @@ function onThcOff() {}
 function onThcOn() {}
 function onSignalOn() {}
 function onSignalOff() {}
+function onTorchDwell() {}
 function onComment() {}
 function onClose() {}
 "#;
@@ -111,6 +112,6 @@ impl PreviewSample {
         records.push(Record::Tool { number: 1, name: self.tool_name.into() });
         records.push(Record::Param { name: "SpindleSpeed".into(), value: json!(self.rpm) });
         records.extend(path);
-        Ok(cnc::serialize(&super::normalize_program_order(records)))
+        Ok(super::cnc_line::text(&super::normalize_program_order(records))?)
     }
 }

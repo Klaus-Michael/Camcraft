@@ -41,19 +41,23 @@ impl PostHold {
 #[must_use]
 pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
     let warns = super::first_traverse_entity_warnings(world, entity);
+    // #8143: a pair over the chip table is a warning of the operation (Review), and above twice the limit it stops the post.
+    let chip = crate::chip_pair::of_entity(world, entity).map(|f| f.factor);
     PostHold {
-        warnings: warns.len(),
-        blocking: warns.iter().filter(|w| w.blocks_post()).count(),
-        review: model::operation_meta_of(world, entity).needs_review.len(),
+        warnings: warns.len() + usize::from(chip.is_some()) + usize::from(crate::tool_body::drill_chuck::side_load(world, entity)),
+        blocking: warns.iter().filter(|w| w.blocks_post()).count() + usize::from(chip.is_some_and(|f| f > crate::chip_pair::BLOCK_FACTOR)),
+        // #7774: a V2 path holds the post like a review note.
+        review: crate::commands::turn_places::review_notes(world, entity).len()
+            + usize::from(crate::posting::is_experimental(world, entity)),
         suppressed: model::operation_of(world, entity).is_some_and(|op| op.suppressed),
     }
 }
 
 /// What a hold is computed from, read in place (no clone of the path or
-/// the operation): the operation's stamp, suppression, review notes, move
-/// count and cached warnings, and the modified time of the post file its
-/// setup mounts (the live recheck reads that file's rotary order, and an
-/// edit outside the app bumps no revision). The first-traverse revision
+/// the operation; the chip pair's judgement is not part of it, see `PostHoldCache`): the operation's stamp, suppression, review notes, move
+/// count and cached warnings, and the content digest of the post script its
+/// setup mounts (#8490: the live recheck reads that file's text, and an edit
+/// outside the app can keep its modified time). The first-traverse revision
 /// also tracks changes made directly to its world inputs (#5886).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HoldInputs {
@@ -62,7 +66,7 @@ pub struct HoldInputs {
     pub review: usize,
     pub moves: usize,
     pub cached: usize,
-    pub post_file: Option<(u64, u32)>,
+    pub post_digest: Option<[u8; 32]>,
     pub first_traverse_revision: u64,
 }
 
@@ -71,21 +75,14 @@ pub struct HoldInputs {
 pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
     let view = entity.entity_view(world);
     let (stamp, suppressed, setup) = view.try_get::<&Operation>(|o| (o.stamp, o.suppressed, o.setup.clone())).unwrap_or_default();
-    let review = view.try_get::<&OperationMeta>(|m| m.needs_review.len()).unwrap_or(0);
+    let review = view.try_get::<&OperationMeta>(|m| m.needs_review.len()).unwrap_or(0)
+        + usize::from(crate::commands::turn_places::waits(world, entity)); // #8412: a change of its folder
     let (moves, cached) = model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
     HoldInputs {
         stamp, suppressed, review, moves, cached,
-        post_file: post_file_time(world, setup.as_deref()),
+        post_digest: super::first_traverse_entry::mounted_script_digest(world, setup.as_deref()),
         first_traverse_revision: super::first_traverse_live::cache_revision(world),
     }
-}
-
-/// The modified time of the post file a setup mounts, if it mounts a file.
-fn post_file_time(world: &World, setup: Option<&str>) -> Option<(u64, u32)> {
-    let crate::schema::PostRef::File(path) = crate::setup_mount::post_of(world, setup) else { return None };
-    let at = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
-    let d = at.duration_since(std::time::UNIX_EPOCH).ok()?;
-    Some((d.as_secs(), d.subsec_nanos()))
 }
 
 /// The status word of an operation row: the generation status, except

@@ -221,7 +221,7 @@ pub(super) fn slide_links(path: &Toolpath, facets: &[Triangle], r: f64, tol: f64
         i = end;
     }
     let mut slid = Toolpath::new(out);
-    slid.notes = path.notes.clone();
+    path.copy_notes_to(&mut slid);
     (slid, swaps)
 }
 

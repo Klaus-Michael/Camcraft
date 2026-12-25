@@ -11,7 +11,9 @@
           { "id": "head", "name": "head", "type": "head",
             "spindle": { "min_speed": 100.0, "max_speed": 5140.0, "power": 1.12,
               "ranges": [{ "min_speed": 100.0, "max_speed": 2000.0 }, { "min_speed": 250.0, "max_speed": 5140.0 }],
-              "rigid_tapping": false },
+              "rigid_tapping": false,
+              "body_diameter": 3.375, "body_length": 1.2598, "body_nose_only": true,
+              "body_source": "Tormach PCNC 1100: nose diameter 3 3/8 in from 31138 Rev B1-4 Using Tormach PCNC 1100 Series II, page 9-2; spindle face to the lower edge of the head at the column side 32 mm from drawing D40283 Rev A, 1100 Spindle Head Assembly (31757). The head above the nose (250 mm wide, drawing D40283) is not stated" },
             "tool_station": {
               "coolants": [
                 { "name": "Flood", "mCode": "M8" },

@@ -99,7 +99,7 @@ impl Run {
 
     /// Runs `queue` (indices into `steps`, in pull order) on `lanes` threads of `jobs` each. A dry run
     /// prints the queue in pull order without threads. Results come back in step order.
-    fn drain(&mut self, steps: &[Step], queue: &[usize], lanes: usize, jobs: usize) -> Result<Vec<Done>, String> {
+    pub(crate) fn drain(&mut self, steps: &[Step], queue: &[usize], lanes: usize, jobs: usize) -> Result<Vec<Done>, String> {
         let (root, logs, dry, guard, built) = (&self.root, &self.log_dir, self.dry, &self.guard, &self.built);
         if dry {
             return queue.iter().map(|&i| Self::execute(root, logs, true, i + 1, &steps[i], jobs, built)).collect();

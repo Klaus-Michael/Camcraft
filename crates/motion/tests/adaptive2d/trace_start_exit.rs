@@ -50,7 +50,7 @@ fn params(climb: bool) -> TraceParams {
 
 fn picks(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> PathPicks {
     let one = |p: Option<(f64, f64)>| p.map(|(x, y)| PathPick::xy(Point2::new(x, y))).into_iter().collect();
-    PathPicks { start: one(start), exit: one(exit) }
+    PathPicks { start: one(start), exit: one(exit), tabs: Vec::new() }
 }
 
 fn picked(reg: &Region, climb: bool, k: &PathPicks) -> Result<Toolpath, String> {
@@ -223,7 +223,7 @@ fn a_pick_that_names_no_place_is_refused_by_name() {
     // A pick no planner can read.
     let nan = picked(&one(), true, &picks(Some((f64::NAN, 0.0)), None)).expect_err("not finite");
     assert!(nan.contains("start point") && nan.contains("finite"), "{nan}");
-    let k = PathPicks { start: vec![PathPick::xy(Point2::new(20.0, 3.0)), PathPick::xy(Point2::new(20.0, 4.0))], exit: Vec::new() };
+    let k = PathPicks { start: vec![PathPick::xy(Point2::new(20.0, 3.0)), PathPick::xy(Point2::new(20.0, 4.0))], exit: Vec::new(), tabs: Vec::new() };
     assert!(picked(&one(), true, &k).expect_err("two start picks").contains("one start point"));
 }
 

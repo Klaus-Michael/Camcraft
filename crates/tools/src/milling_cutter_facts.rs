@@ -6,6 +6,27 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::tools::Tool;
+
+/// Slack (mm) of a diameter against its body's range: rounding only.
+const RANGE_TOL: f64 = 1e-6;
+
+impl Tool {
+    /// The width that one straight pass of this mill leaves flat at its tip
+    /// plane, mm (#8127): the cutting diameter at the tip less two corner
+    /// radii. The one source of a Face's stepover limit and edge rows.
+    ///
+    /// `diameter` is that width for a square end mill only. An indexable
+    /// mill with a lead angle under 90 degrees sweeps `diameter` at the top
+    /// of its cut (`APMX`) and only `DC` at the face. Two full nose radii
+    /// come off at each lead angle: the true tangent flat is never narrower.
+    #[must_use]
+    pub fn face_width(&self) -> f64 {
+        let at_tip = self.indexable.as_ref().map_or(self.diameter, |f| f.nominal_diameter.min(self.diameter));
+        (at_tip - 2.0 * self.tip_corner_r().max(0.0)).max(0.0)
+    }
+}
+
 /// Cutter body material (kept separate from insert grade).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -162,5 +183,24 @@ impl IndexableFacts {
             return Some("indexable cutter must engage at least 1 edge per insert".into());
         }
         None
+    }
+}
+
+impl Tool {
+    /// #8054: why this diameter is not one of the tool's indexable cutter
+    /// body, or `None` (inside nominal to maximum, or no such body). The
+    /// body's APMX, lead angle, ramp and seats describe no other cutter, so
+    /// a tool command refuses it and a saved project holds the tool.
+    #[must_use]
+    pub fn indexable_diameter_refusal(&self) -> Option<String> {
+        let f = self.indexable.as_ref()?;
+        let (d, lo, hi) = (self.diameter, f.nominal_diameter, f.max_diameter);
+        if d >= lo - RANGE_TOL && d <= hi + RANGE_TOL {
+            return None;
+        }
+        let cuts = if hi - lo <= RANGE_TOL { format!("{lo} mm") } else { format!("{lo} to {hi:.3} mm") };
+        Some(format!(
+            "diameter {d} mm does not fit its indexable cutter body ({cuts}): the limits of that body are for its own size only - use a body of the correct size, or a plain mill"
+        ))
     }
 }

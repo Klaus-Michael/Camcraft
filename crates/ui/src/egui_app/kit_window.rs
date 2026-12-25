@@ -73,6 +73,43 @@ pub(crate) fn editor(
     window.show(ctx, true, body)
 }
 
+/// The sizes of a resizable editor window (#7413): the size it opens at
+/// and the smallest size the user can drag it to.
+#[derive(Clone, Copy)]
+pub(crate) struct Sizes {
+    pub(crate) default: egui::Vec2,
+    pub(crate) min: egui::Vec2,
+}
+
+/// A closable editor window that the user can resize (#7413): the kit's
+/// card frame and title row over a body that scrolls inside the size the
+/// user gave it. The kit has no resizable window (#6159, kit gap 2); the
+/// window itself is built in `window_chrome::kit_resizable`. Like
+/// [`editor`], only the title row's close closes it, and it takes no key.
+/// It opens above `clear` (the Issues card or its pill, which stays in
+/// sight). egui keeps the size in its memory under `id`, so a
+/// window closed and opened again in the same session opens at the size
+/// the user left it. Returns whether the title row's close was clicked.
+pub(crate) fn resizable_editor(ctx: &Context, id: Id, (icon, title): (&str, &str), sizes: Sizes, clear: Option<egui::Rect>, body: impl FnOnce(&mut Ui)) -> bool {
+    super::icons::ensure_kit_icons();
+    let t = solidcraft_theme::Tokens::get();
+    let (window, frame) = super::window_chrome::kit_resizable(ctx, id, title, (sizes.default, sizes.min), clear);
+    let mut close = false;
+    window.show(ctx, |ui| {
+        solidcraft_ui_kit::scope(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            solidcraft_ui_kit::panel::header(ui, icon, title, || close = true);
+            egui::Frame::NONE.inner_margin(t.space_12).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = t.form_gap_y;
+                wrap_text(ui);
+                egui::ScrollArea::vertical().id_salt("window_body").auto_shrink([false, false]).show(ui, body);
+            });
+        });
+        solidcraft_ui_kit::Container::finish_content(ui, frame);
+    });
+    close
+}
+
 /// A form dialog with a fixed footer (#5958, #6191): the primary action, the
 /// closing one and an optional third stay in the kit's footer, so a long
 /// body scrolls and its buttons never do. Enter picks nothing (the kit's

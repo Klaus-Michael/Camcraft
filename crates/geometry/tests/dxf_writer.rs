@@ -1,8 +1,10 @@
 //! #743: clean-room ASCII DXF writer round-trip and named refusal pins.
 //! Gate map (M4.4): covers camcraft_geometry::dxf.
 
-use camcraft_geometry::dxf::{
-    Document, DxfError, Layer, LayeredPrimitive, Primitive, Unit, Units, parse, write, write_bytes,
+use camcraft_geometry::dxf::{DxfError, parse, write, write_bytes};
+use camcraft_geometry::drawing::{
+    Drawing as Document, Entity2D as Primitive, Layer, LayeredEntity as LayeredPrimitive, Unit,
+    Units,
 };
 use camcraft_geometry::geo2d::Point2;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};

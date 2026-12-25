@@ -275,6 +275,7 @@ pub(crate) fn op_sdf_tool(op: &SimOp, flank: f64, shanked_ball: bool, drill: boo
 /// against the solid `spanning_flank` gives the column's reach.
 pub(crate) fn simulate_field_with(f: &mut SdfField, ops: &[SimOp], drill: bool) -> Result<(), StockError> {
     check_ops(ops)?;
+    super::taper_tip::field_refusal(ops)?;
     let chord_tol = (f.cell() * 0.25).max(1e-9);
     let flank = spanning_flank(f);
     for (i, op) in ops.iter().enumerate() {

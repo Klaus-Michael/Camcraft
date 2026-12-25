@@ -29,9 +29,9 @@ pub(super) const TOOLS: &[Tool] = &[
 
 fn thread_params(env: &Env, args: &Map<String, Value>) -> Result<(String, OpParams), String> {
     let key = find_op(env, req_str(args, "name")?)?;
-    let entity = model::find_by_name(&env.world, &key)
+    let entity = model::find_by_name(env.session.world(), &key)
         .ok_or_else(|| format!("no operation named '{key}'"))?;
-    let operation = model::operation_of(&env.world, &entity)
+    let operation = model::operation_of(env.session.world(), &entity)
         .ok_or_else(|| format!("'{key}' is not an operation"))?;
     if !matches!(operation.params, OpParams::Threading { .. }) {
         return Err(format!("'{key}' is not a Threading operation"));
@@ -47,7 +47,7 @@ fn plan_value(plan: ThreadInfeed) -> Value {
         "method": dto.method, "flank_angle": dto.flank_angle,
         "schedule": dto.schedule, "min_depth": dto.min_depth,
         "finish_allowance": dto.finish_allowance, "spring_passes": dto.spring_passes,
-        "repeat_each_depth": dto.repeat_each_depth, "starts": dto.starts,
+        "repeat_each_depth": dto.repeat_each_depth, "starts": dto.starts, "taper": dto.taper,
         "dips": { "interval": dto.dips.interval, "height": dto.dips.height, "length": dto.dips.length },
     })
 }
@@ -105,9 +105,9 @@ fn set(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
         .map(String::as_str)
         .collect::<Vec<_>>()
         .join(", ");
-    let command = EditOperationParams::new(&env.world, &key, params)
+    let command = EditOperationParams::new(env.session.world(), &key, params)
         .map_err(|error| format!("bad infeed_plan ({changed_fields}): {error}"))?;
-    env.history.execute(&env.world, command);
+    env.session.execute(command);
     Ok(json!({ "name": key, "infeed_plan": result }))
 }
 
@@ -133,6 +133,7 @@ fn s_set() -> Value {
                     "spring_passes": { "type": "integer", "minimum": 0 },
                     "repeat_each_depth": { "type": "boolean" },
                     "starts": { "type": "integer", "minimum": 1, "description": "Number of thread starts; the lead is starts x pitch." },
+                    "taper": { "type": "number", "description": "Thread taper (#5565): the change of diameter per unit of axial length along the cut, positive growing toward the chuck; 0 is a straight thread, 0.0625 (1 in 16) the NPT and BSPT pipe taper. Refused by name when not finite, at 1 or steeper, under 0.000001 but not 0, or with chip-break dips; a post whose script does not declare taperThreading refuses a tapered thread." },
                     "dips": { "type": "object", "additionalProperties": false, "properties": {
                         "interval": { "type": "number" }, "height": { "type": "number" }, "length": { "type": "number" }
                     } }

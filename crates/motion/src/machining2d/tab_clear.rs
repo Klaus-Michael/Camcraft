@@ -14,7 +14,7 @@ use super::contour_params::ContourParams;
 use super::contour_start::{seat, start_at};
 use super::fillet::Legal;
 use super::ring::{Ring, dist, tab_window, walked};
-use super::tab_bridge::{Cut, SLACK, TabFit, fit_tabs, held, pt_seg, seg_seg, tab_cuts};
+use super::tab_bridge::{Cut, SLACK, TabFit, held, pt_seg, seg_seg, tab_cuts};
 use super::tab_kerf::kerf_gap;
 
 /// The tab fit of every loop of a band (`loops` index to fit), each ring
@@ -37,7 +37,7 @@ pub(super) fn fit_loops(
         .iter()
         .enumerate()
         .map(|(li, l)| {
-            let pts = walked(l.points(), p.climb == legal.inside, legal.inside);
+            let (pts, _) = super::tab_round::ring(walked(l.points(), p.climb == legal.inside, legal.inside), p, legal);
             let picked = pick.filter(|&(pi, _)| pi == li).map(|(_, q)| q);
             Ring::new(seat(pts, picked, true, false, p, legal, &mut scratch))
         })
@@ -61,7 +61,7 @@ pub(super) fn level_start(seated: Vec<Point2>, raw: Vec<Point2>, fit: Option<&Ta
     start_at(&seated, ring.at(k0.rem_euclid(ring.len)))
 }
 
-/// Each ring's fit (`tab_bridge::fit_tabs`), then each tab against all the
+/// Each ring's fit (`tab_bridge::fit_tabs`, #7882 `contour_tab_at`), then each tab against all the
 /// other cuts of the level, as first fitted. A tab that another cut cuts
 /// into holds the whole loop (its tabbed levels cut nothing), by name. A
 /// tab that keeps its width but has less than that width of material
@@ -72,7 +72,7 @@ pub(super) fn level_start(seated: Vec<Point2>, raw: Vec<Point2>, fit: Option<&Ta
 /// height. A ring that stops on a shelf above the tabs cuts nothing beside
 /// them.
 fn fit_band(rings: &[Ring], levels: &[Vec<u64>], picked: Option<usize>, p: &ContourParams, legal: &Legal) -> Vec<TabFit> {
-    let mut fits: Vec<TabFit> = rings.iter().enumerate().map(|(i, r)| fit_tabs(r, p, picked == Some(i), legal)).collect();
+    let mut fits: Vec<TabFit> = super::contour_tab_at::fit_rings(rings, picked, p, legal); // #7882: or the stated positions
     let need = tab_window(p.tab_width, p.tool_diameter);
     let d = need - p.tab_width;
     let cuts: Vec<Vec<((f64, f64), Cut)>> = rings.iter().zip(&fits).map(|(r, f)| ring_cuts(r, &f.keeps, p, legal)).collect();

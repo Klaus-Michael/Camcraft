@@ -1,7 +1,7 @@
 //! Analytic centerline marking from directed sketch curves. Provenance: planar circle
 //! geometry, RS-274 XY arcs, and CamCraft's existing planar depth and entry laws.
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::sketch_chains::SketchChainRef;
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};

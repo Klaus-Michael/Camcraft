@@ -23,6 +23,10 @@ pub struct Row {
     /// ("42 %", "busy", "wait"). They take the place of
     /// the state word and bring a Cancel action.
     pub live: Option<String>,
+    /// #8179: a word where the row has no state word (a refused row) and
+    /// no generation is in work: "V2" on an operation whose path V2
+    /// planned. A stale or blocked row keeps its word.
+    pub mark: Option<&'static str>,
     /// Selection band: the world's selection mirrored, never a local flag.
     pub selected: bool,
     pub hidden: bool,
@@ -43,7 +47,6 @@ pub enum Kind {
     Fixture,
     Stock,
     Wcs,
-    Tool,
     Op,
     /// A setup node (#343): its radio, filled when it is the active setup.
     Setup(bool),

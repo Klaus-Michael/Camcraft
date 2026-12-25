@@ -5,7 +5,7 @@
 //! (`stock_follow::sim_frame`), so the page and the refusal never differ.
 //! Provenance: our own page state over our own stock command.
 
-use camcraft_app::commands::SetStock;
+use camcraft_app::commands::{SetStock, from_euler_degrees};
 use camcraft_app::geometry::Point3;
 use camcraft_app::geometry::stock_axis::stock_axis_rot;
 use camcraft_app::schema::Location;
@@ -19,6 +19,17 @@ pub const SIM_NOTE_TILTED: &str = "The simulation cannot cut a stock that is til
      The viewport shows it, but the simulation stops with a message.";
 
 impl StockUi {
+    /// Back to the first numbers for a setup without a stock (#8276). The
+    /// fit margins are no part of the stock, so they stay.
+    pub(super) fn reset_stock(&mut self) {
+        *self = Self {
+            fit_margin: self.fit_margin,
+            fit_per_side: self.fit_per_side,
+            fit_sides: self.fit_sides,
+            ..Self::default()
+        };
+    }
+
     /// The draft's shape, as Apply sends it.
     #[must_use]
     pub fn draft_shape(&self) -> StockShape {
@@ -48,6 +59,18 @@ impl StockUi {
 }
 
 impl State {
+    /// `CommandKind::SetStock`: the Stock page's shape at `pos` turned by
+    /// `yaw_deg` about Z, through the app's finite-angle law (#6884).
+    /// `quat_from_yaw` substitutes the identity for a non-finite angle, so
+    /// before this a NaN yaw set the stock unrotated and still said "stock
+    /// set" - the silent wrong answer, refused here by name instead.
+    pub(super) fn dispatch_set_stock_yaw(&mut self, shape: StockShape, pos: [f64; 3], yaw_deg: f64) {
+        match from_euler_degrees([0.0, 0.0, yaw_deg]) {
+            Ok(rot) => self.dispatch_set_stock(shape, pos, rot),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("stock not set: {err}")),
+        }
+    }
+
     /// One undoable `SetStock` for the active setup's stock at `pos`
     /// turned `rot`; a refusal is shown on the Setup scope.
     pub(super) fn dispatch_set_stock(&mut self, shape: StockShape, pos: [f64; 3], rot: [f64; 4]) {
@@ -62,3 +85,7 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "state_stock_pose_tests.rs"]
+mod tests;

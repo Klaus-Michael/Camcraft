@@ -11,10 +11,9 @@ use super::{arg_opt, arg_str, inventory, only_keys, Env};
 pub(crate) use super::generate::{outcome_text, v_generate};
 pub(crate) use super::op_view::{failure_view, mark_incomplete, op_view, ops_view};
 
-use crate::commands::{History, ImportMode, ImportModel, ImportTools};
-use crate::model;
-use crate::operation::OpStatus;
-use crate::posting;
+use crate::commands::{ImportMode, ImportModel, ImportTools};
+use crate::{model, operation::OpStatus, posting};
+#[path = "gate_ops.rs"] mod gate_ops; // #4812: the gate's problem_ops
 
 use flecs_ecs::prelude::Entity;
 use serde_json::{json, Value};
@@ -25,24 +24,21 @@ use std::path::{Path, PathBuf};
 /// the run owns that law here exactly as the app's menu does.
 pub(crate) fn v_load(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let path = PathBuf::from(arg_str(&args, 0, "a project path")?);
-    // Load in isolation: refusal leaves the current document and its undo/redo intact.
-    let world = crate::world::new_world();
-    // #3608: stamped before the read, so a write during the load refuses the next save.
-    let stamp = crate::project::DiskStamp::of(&path);
-    let notes = crate::project::load_noted(&world, &path).map_err(|e| e.to_string())?;
-    env.history = History::default();
-    env.world = world;
-    // #6629: the old world and history are gone; no kept answer names their meshes.
-    crate::world::forget_closed_document();
+    // #6881: the app's one open; a refused read leaves the document and its undo/redo intact.
+    let loaded = crate::project::load_document_path(&path).map_err(|e| e.to_string())?;
+    let notes = loaded.notes().to_vec();
+    crate::project::install_document(slots(env), loaded);
     env.posted = None;
-    env.doc_path = Some(path.clone());
-    env.doc_read_only = false;
-    env.doc_stamp = stamp;
     let mut out = json!({ "path": path.display().to_string(), "operations": ops_view(env) });
     if !notes.is_empty() {
         out["notes"] = json!(notes);
     }
     Ok(out)
+}
+
+/// The run's document, lent to the app's open and save (#6881).
+fn slots(env: &mut Env) -> crate::project::DocumentSlots<'_> {
+    env.session.document_slots(&mut env.doc_read_only)
 }
 
 /// `cam.save(path?, options?)` - write the document. With no path this saves
@@ -57,19 +53,14 @@ pub(crate) fn v_save(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     }
     let path = match arg_opt(&args, 0, "a project path")? {
         Some(p) => PathBuf::from(p),
-        None => env.doc_path.clone().ok_or("no document was loaded to save over - pass a path")?,
+        None => env.session.path().map(Path::to_path_buf).ok_or("no document was loaded to save over - pass a path")?,
     };
-    crate::project::refuse_read_only_save(env.doc_path.as_deref(), env.doc_read_only, &path)?;
-    super::save_guard::check(env.doc_stamp.as_ref(), &path, args.get(1))?;
-    // #3691: a save into another folder keeps relative model links on
-    // their files (one history step, undone when the save fails).
-    let (saved, _) = crate::commands::model_link_rebase::save_rebased(&env.world, &mut env.history, env.doc_path.as_deref(), &path, |w| {
-        crate::project::save(w, &path)
-    });
-    saved.map_err(|e| e.to_string())?;
-    env.doc_stamp = crate::project::DiskStamp::of(&path);
-    env.doc_path = Some(path.clone());
-    env.doc_read_only = false;
+    let overwrite = super::save_guard::overwrite(args.get(1))?;
+    // #6881: the app's one save; a script or an agent words the changed-on-disk refusal with its override.
+    crate::project::save_document(slots(env), &path, overwrite).map_err(|e| match e {
+        crate::project::SaveError::ChangedOnDisk(_) => super::save_guard::changed_refusal(&path),
+        e => e.to_string(),
+    })?;
     Ok(json!({ "path": path.display().to_string() }))
 }
 
@@ -91,27 +82,27 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     let explicit = crate::geometry::import::step_budget::from_json(args.get(2))?;
     // #1185: no budget given -> a re-import keeps the model's recorded one.
     let given_name = arg_opt(&args, 1, "a model name")?;
-    let budget = explicit.or_else(|| crate::model_fidelity::reimport_budget(&env.world, &path, given_name.as_deref()));
+    let budget = explicit.or_else(|| crate::model_fidelity::reimport_budget(env.session.world(), &path, given_name.as_deref()));
     let units = match arg_opt(&args, 3, "a length unit")? {
         None => None,
         Some(u) => Some(crate::units::Unit::parse(&u).ok_or_else(|| format!("the length unit must be \"mm\" or \"in\", got \"{u}\""))?),
     };
     let imp = ImportModel::within_in(&path, budget, units).map_err(|e| e.to_string())?;
-    let notes = imp.notes.clone();
+    let notes = imp.notes().to_vec();
     let landed =
         super::model_import::land(env, &path, imp, given_name.as_deref())?;
-    let entity = model::find_by_name(&env.world, &landed.name);
-    let facets = entity.and_then(|e| model::facets_of(&env.world, &e)).map_or(0, |a| a.len());
+    let entity = model::find_by_name(env.session.world(), &landed.name);
+    let facets = entity.and_then(|e| model::facets_of(env.session.world(), &e)).map_or(0, |a| a.len());
     let mut out = json!({ "model": landed.name, "facets": facets });
     if let Some(names) = landed.updated_models {
         out["updated_models"] = json!(names);
     }
     // #864: a mesh imported coarser than the importer promises says so,
     // with the error it carries; a full-fidelity import adds nothing.
-    if let Some((e, chord)) = entity.and_then(|e| crate::model_fidelity::chord_of(&env.world, &e).map(|c| (e, c))) {
-        out["reduced_fidelity"] = crate::mesh_open::facts(&env.world, &e, chord);
+    if let Some((e, chord)) = entity.and_then(|e| crate::model_fidelity::chord_of(env.session.world(), &e).map(|c| (e, c))) {
+        out["reduced_fidelity"] = crate::mesh_open::facts(env.session.world(), &e, chord);
     }
-    if let Some(b) = entity.and_then(|e| crate::model_fidelity::budget_of(&env.world, &e)) {
+    if let Some(b) = entity.and_then(|e| crate::model_fidelity::budget_of(env.session.world(), &e)) {
         out["facet_budget"] = json!(b);
     }
     // #1573 review: what the importer changed (a STEP face flipped to agree
@@ -153,15 +144,15 @@ pub(crate) fn export_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    let (format, text) =
-        crate::tool_table::export_for_path(&env.world, path, explicit_format, explicit_unit)?;
-    let count = model::named_entities(&env.world)
+    let out = crate::tool_table::export_for_path(env.session.world(), path, explicit_format, explicit_unit)?;
+    let count = model::named_entities(env.session.world())
         .iter()
-        .filter(|(_, e)| model::tool_of(&env.world, e).is_some())
+        .filter(|(_, e)| model::tool_of(env.session.world(), e).is_some())
         .count();
-    std::fs::write(path, text)
+    crate::data_dir::check_written_size(path, out.text.len(), crate::data_dir::MAX_LIBRARY_BYTES)
+        .and_then(|()| std::fs::write(path, out.text))
         .map_err(|e| format!("tool library not written to {}: {e}", path.display()))?;
-    Ok(json!({ "path": path.display().to_string(), "tools": count, "format": format.label() }))
+    Ok(json!({ "path": path.display().to_string(), "tools": count, "format": out.format.label() }))
 }
 
 /// `cam.importTools(path, mode?, holders?, format?, units?)` - read a
@@ -201,19 +192,19 @@ pub(crate) fn import_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    let text = std::fs::read_to_string(path)
+    let text = crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let (format, library) = crate::tool_table::parse_import_for(
-        &env.world,
+        env.session.world(),
         &text,
         path,
         explicit_format,
         explicit_unit,
     )?;
-    let cmd = ImportTools::with_options(&env.world, library, mode, holders)
+    let cmd = ImportTools::with_options(env.session.world(), library, mode, holders)
         .map_err(|e| e.to_string())?;
     let report = cmd.report().clone();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let renamed: Vec<Value> = report
         .renamed
         .iter()
@@ -254,7 +245,7 @@ pub(crate) fn generate_targets(env: &Env, args: &[Value]) -> Result<Vec<(String,
         let mut out = Vec::with_capacity(args.len());
         for i in 0..args.len() {
             let name = arg_str(args, i, "an operation name")?;
-            match all.iter().find(|(n, e, _)| *n == name || model::operation_label(&env.world, n, e) == name) {
+            match all.iter().find(|(n, e, _)| *n == name || model::operation_label(env.session.world(), n, e) == name) {
                 Some((key, e, _)) => out.push((key.clone(), *e)),
                 None => return Err(format!("no operation named '{name}'")),
             }
@@ -286,7 +277,7 @@ pub fn refusal_text(name: &str, e: &crate::commands::CommandError) -> String {
 /// generation status, so it said `true` for a program the post refused.
 /// #6123: the same predicate as every operation row's status word.
 fn holds_post(env: &Env, entity: &Entity) -> bool {
-    crate::operation::post_hold(&env.world, entity).holds()
+    crate::operation::post_hold(env.session.world(), entity).holds()
 }
 
 /// `cam.verify(...names)` - what the post would say, without writing:
@@ -314,7 +305,7 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         let mut out = Vec::with_capacity(args.len());
         for i in 0..args.len() {
             let name = arg_str(&args, i, "an operation name")?;
-            match all.iter().find(|(n, e, _)| *n == name || model::operation_label(&env.world, n, e) == name) {
+            match all.iter().find(|(n, e, _)| *n == name || model::operation_label(env.session.world(), n, e) == name) {
                 Some(row) => out.push(row.clone()),
                 None => return Err(format!("no operation named '{name}'")),
             }
@@ -325,9 +316,9 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     let mut not_in_program = Vec::new();
     for (n, e, _) in &scope {
         let mut row = op_view(env, n, e, true);
-        if crate::active_program::is_suppressed(&env.world, e) {
+        if crate::active_program::is_suppressed(env.session.world(), e) {
             row["suppressed"] = json!(true);
-            not_in_program.push(model::operation_label(&env.world, n, e));
+            not_in_program.push(model::operation_label(env.session.world(), n, e));
         }
         operations.push(row);
     }
@@ -335,15 +326,15 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     // document - so it runs (or not) on the program's freshness, whatever
     // slice the caller named. A judgment that could not run never reads
     // as passed.
-    let program = crate::active_program::membership(&env.world);
+    let program = crate::active_program::membership(env.session.world());
     let gate = if let Some(why) = program.refusal().filter(|_| !all.is_empty()) {
         // Every operation is suppressed: nothing posts, in the post's words.
-        json!({ "ok": false, "problems": [why] })
-    } else if program.is_fresh(&env.world) {
+        json!({ "ok": false, "problems": [why], "problem_kinds": [posting::GateProblemKind::EmptyProgram.name()] })
+    } else if program.is_fresh(env.session.world()) {
         // The not-judged line rides beside the problems: a gate that
         // passed without the material sim is said so, never silently.
-        let r = posting::verification_report(&env.world);
-        let mut g = json!({ "ok": r.problems.is_empty(), "problems": r.problems });
+        let r = posting::verify_report(env.session.world()); // #8606: and what only the post refuses
+        let mut g = gate_ops::gate_json(env, &r); // #4812: and problem_ops; #5859: and problem_kinds
         if let Some(line) = r.not_judged {
             g["not_judged"] = json!(line);
         }
@@ -352,7 +343,7 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         }
         g
     } else {
-        json!({ "ok": false, "problems": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
+        json!({ "ok": false, "problems": [], "problem_kinds": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
     };
     // #5942: an incomplete path is current and correct; it does not gate.
     let ops_ok = operations
@@ -361,7 +352,7 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     let held_by: Vec<String> = scope
         .iter()
         .filter(|(_, e, _)| holds_post(env, e))
-        .map(|(n, e, _)| model::operation_label(&env.world, n, e))
+        .map(|(n, e, _)| model::operation_label(env.session.world(), n, e))
         .collect();
     // A gate that was skipped or refused is never `ok`, so `gate.ok`
     // carries the program's freshness too.
@@ -385,8 +376,8 @@ fn gate_warnings(env: &Env, warnings: &[posting::GateWarning], operations: &mut 
         {
             list.push(json!(w.message));
         }
-        let label = model::find_by_name(&env.world, &w.op)
-            .map_or_else(|| w.op.clone(), |e| model::operation_label(&env.world, &w.op, &e));
+        let label = model::find_by_name(env.session.world(), &w.op)
+            .map_or_else(|| w.op.clone(), |e| model::operation_label(env.session.world(), &w.op, &e));
         out.push(json!({ "op": label, "kind": w.kind, "message": w.message }));
     }
     Value::Array(out)
@@ -429,53 +420,20 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         None | Some(Value::Null) => None,
         Some(v) => Some(posting::json_map_to_overrides(v)?),
     };
-    if posting::post_options(&env.world).per_op {
+    if posting::post_options(env.session.world()).per_op {
         let (dir, program) = super::report::per_op_target(&to)?;
-        let files = match &cps {
-            None => {
-                posting::post_per_op_with_script_options(&env.world, dir, program, extra.as_ref())
-            }
-            Some((post_ref, text)) => posting::post_per_op_for_post_with_options(
-                &env.world,
-                dir,
-                program,
-                post_ref,
-                text,
-                extra.as_ref(),
-            ),
-        }
-        .map_err(|e| crate::post_refusal_note::refused_in_folder(e, dir))?;
-        let warning = cps.as_ref().and_then(|(post_ref, _)| {
-            let mut setups = Vec::new();
-            for file in &files {
-                let setup = model::find_by_name(&env.world, &file.op)
-                    .and_then(|e| model::operation_of(&env.world, &e))
-                    .and_then(|op| op.setup);
-                let effective =
-                    crate::setup::effective(&env.world, setup.as_deref()).unwrap_or_default();
-                let group = vec![effective];
-                if !setups.contains(&group) {
-                    setups.push(group);
-                }
-            }
-            crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
-        });
-        super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
-        return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, warning.as_deref()));
+        let target = crate::post_run::PostTarget::PerOp { dir, program };
+        let run = crate::post_run::run_post(env.session.world(), target, cps.as_ref(), extra.as_ref())
+            .map_err(|e| crate::post_refusal_note::refused_in_folder(env.refuse(e), dir))?;
+        let files = run.files.into_per_op()?;
+        super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), run.warning.as_deref());
+        return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, run.warning.as_deref()));
     }
-    let files = match &cps {
-        None => posting::post_mounts_with_script_options(&env.world, &to, extra.as_ref()),
-        Some((post_ref, text)) => {
-            posting::post_mounts_for_post_with_options(&env.world, &to, post_ref, text, extra.as_ref())
-        }
-    }
-    .map_err(|e| crate::post_refusal_note::refused(e, &to))?;
-    let warning = cps.as_ref().and_then(|(post_ref, _)| {
-        let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
-        crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
-    });
-    super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
-    Ok(super::report::posted_view(env, files, with_program, warning.as_deref()))
+    let run = crate::post_run::run_post(env.session.world(), crate::post_run::PostTarget::Mounts(&to), cps.as_ref(), extra.as_ref())
+        .map_err(|e| crate::post_refusal_note::refused(env.refuse(e), &to))?;
+    let files = run.files.into_mounts()?;
+    super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), run.warning.as_deref());
+    Ok(super::report::posted_view(env, files, with_program, run.warning.as_deref()))
 }
 
 /// `cam.report()` - the job on one page: the tree, the tool list, the

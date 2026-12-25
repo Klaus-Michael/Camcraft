@@ -137,7 +137,7 @@ mod tests {
                 entry_z: 10.0,
                 peck: 0.0,
                 dwell: 0.0,
-                first_move: 1,
+                first_move: 1, deep: None,
             }],
             notes: Vec::new(),
             comps: Vec::new(),
@@ -145,7 +145,7 @@ mod tests {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
+            skipped: 0, lost: Vec::new(),
         }
     }
 

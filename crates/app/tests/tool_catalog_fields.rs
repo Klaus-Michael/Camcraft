@@ -1,8 +1,9 @@
 //! #898: a tool's catalog facts (part number, vendor, coating, helix,
-//! notes) round-trip through the project file and the tool library, edit
+//! the maximum ramp angle of #5447, notes) round-trip through the project file and the tool library, edit
 //! through the undoable tool commands (one undo step), are refused by
 //! name when unusable, are absent from files of tools without them, and
-//! change no toolpath input.
+//! change no toolpath input (the ramp angle marks its operations Stale,
+//! because verify's verdict on it is cached with the path).
 //! Provenance: our own tests over our own command model.
 //!
 //! Gate map (M4.4): covers app::commands (tool), app::project (ToolDto), app::tool_library.
@@ -26,6 +27,7 @@ fn facts() -> ToolCatalog {
         vendor: Some("Acme Tooling".into()),
         coating: Some("AlTiN".into()),
         helix_deg: Some(35.0),
+        max_ramp_deg: Some(6.5),
         notes: Some("roughing\nonly".into()),
     }
 }
@@ -58,7 +60,7 @@ fn catalog_facts_round_trip_the_project_file() {
 #[test]
 fn unstated_facts_write_no_keys_and_old_json_loads() {
     let json = project::tool_to_json(&base()).to_string();
-    for key in ["part_number", "vendor", "coating", "helix_deg", "notes"] {
+    for key in ["part_number", "vendor", "coating", "helix_deg", "max_ramp_deg", "notes"] {
         assert!(!json.contains(key), "{key} must not be written when empty");
     }
     let v: serde_json::Value = serde_json::from_str(&json).expect("json");
@@ -66,6 +68,7 @@ fn unstated_facts_write_no_keys_and_old_json_loads() {
     let on = project::tool_to_json(&stated());
     assert_eq!(on["part_number"], "XY-1234");
     assert_eq!(on["helix_deg"], 35.0);
+    assert_eq!(on["max_ramp_deg"], 6.5);
 }
 
 #[test]
@@ -118,6 +121,9 @@ fn unusable_facts_are_refused_by_tool_name_at_creation() {
         ToolCatalog { helix_deg: Some(91.0), ..ToolCatalog::default() },
         ToolCatalog { helix_deg: Some(-0.5), ..ToolCatalog::default() },
         ToolCatalog { helix_deg: Some(f64::NAN), ..ToolCatalog::default() },
+        // #5447: a ramp limit of nothing, or past a plunge.
+        ToolCatalog { max_ramp_deg: Some(0.0), ..ToolCatalog::default() },
+        ToolCatalog { max_ramp_deg: Some(91.0), ..ToolCatalog::default() },
         ToolCatalog { vendor: Some("v".repeat(500)), ..ToolCatalog::default() },
         ToolCatalog { coating: Some("a\u{7}b".into()), ..ToolCatalog::default() },
     ];

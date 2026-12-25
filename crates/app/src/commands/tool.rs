@@ -111,7 +111,7 @@ impl AddTool {
 
 impl AddTool {
     pub fn new(world: &World, name: &str, mut tool: Tool) -> Result<Self, CommandError> {
-        if let Some(err) = reserved(world, name) {
+        if let Some(err) = reserved(world, name).or_else(|| camcraft_tools::tool_name::refusal(name).map(CommandError::Invalid)) {
             return Err(err);
         }
         catalog_gate(name, &mut tool)?;

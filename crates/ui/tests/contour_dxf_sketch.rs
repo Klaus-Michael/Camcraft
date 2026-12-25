@@ -81,7 +81,8 @@ fn edge_pick_handles_sketch_chain_replace_shift_append_and_ctrl_toggle() {
     state.sync_ops_ui();
     assert_eq!(state.op_ui.geo, vec![c0.clone()]);
 
-    // Shift+click appends c1 without attempting 3D face-loop extension!
+    // Shift+click adds c1 (a toggle since #7559) and never tries a 3D
+    // face-loop extension.
     queue_edge_pick(&mut state, c1.clone(), Mods { shift: true, ..Mods::default() });
     state.drain_actions();
     state.sync_ops_ui();

@@ -76,7 +76,7 @@ pub fn start_live_generate(
     }
     let env = live_env(world, std::mem::take(history), doc_path, options);
     let targets = api::generate_targets(&env, &names);
-    *history = env.history;
+    *history = env.session.into_parts().1;
     match targets {
         Ok(t) => LiveStart::Started(LiveGenerate {
             id,
@@ -116,7 +116,7 @@ impl LiveGenerate {
         };
         let env = live_env(world, std::mem::take(history), None, &LiveOptions::default());
         self.done.push(api::op_view(&env, name, &entity, false));
-        *history = env.history;
+        *history = env.session.into_parts().1;
         Ok(())
     }
 

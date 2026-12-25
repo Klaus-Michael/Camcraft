@@ -78,9 +78,9 @@ fn pocket() -> OpParams {
     if let OpParams::Pocket { top_z, bottom_z, stepdown, stepover, feed, .. } = &mut p {
         *top_z = Height::fixed(20.0);
         *bottom_z = Height::fixed(14.0);
-        *stepdown = 3.0;
-        *stepover = 4.0;
-        *feed = 800.0;
+        *stepdown = 2.5; // #8143: the numbers of the Unknown row of `tabled()`: untyped, so a material row seeds them
+        *stepover = 2.0;
+        *feed = base().feed;
     }
     p
 }
@@ -195,7 +195,7 @@ fn the_row_is_picked_by_the_stock_then_the_document_then_unknown() {
     // Unknown: no material anywhere - its steps seed a new op.
     let mut p = pocket();
     cutting_rows::seed_feed_for_tool(&w, &mut p, &read(&w, "T"));
-    assert!(matches!(p, OpParams::Pocket { feed: 800.0, stepdown: 2.5, stepover: 2.0, .. }), "{p:?}");
+    assert!(matches!(p, OpParams::Pocket { stepdown: 2.5, stepover: 2.0, .. }) && camcraft_app::cutting::feed_of(&p) == Some(base().feed), "{p:?}");
     // The document says brass: brass's feed, Unknown's steps (brass states none).
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Brass)).expect("brass"));
     assert_eq!(numbers(&w, "Pocket1"), (950.0, 2.5, 2.0));
@@ -209,18 +209,20 @@ fn the_row_is_picked_by_the_stock_then_the_document_then_unknown() {
     let mut p = pocket();
     cutting_rows::seed_feed_for_tool(&w, &mut p, &read(&w, "T"));
     assert!(matches!(p, OpParams::Pocket { feed: 410.0, stepdown: 1.5, stepover: 2.0, .. }), "{p:?}");
-    // The tool's spindle follows the document's material, not a stock's.
-    assert_eq!(read(&w, "T").rpm, 8200.0);
-    // A document change leaves a stock-stated setup's ops alone.
+    // #8143: an operation runs its tool's row for the material in force on its setup.
+    let rpm_of = |w: &World| camcraft_app::posting::posted_rpm_in(w, &model::find_by_name(w, "Pocket1").and_then(|e| model::operation_of(w, &e)).expect("op"), &read(w, "T"));
+    assert_eq!(rpm_of(&w), 3100.0);
+    // A document change leaves a stock-stated setup's ops and speed alone.
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Plastics)).expect("plastics"));
     assert_eq!(numbers(&w, "Pocket1"), (410.0, 1.5, 2.0));
-    assert_eq!(read(&w, "T").rpm, base().rpm, "no plastics row: the Unknown row runs");
+    assert_eq!(rpm_of(&w), 3100.0, "the stock's steel row still runs under a plastics document");
     // Undo walks every step back.
     assert!(h.undo(&w) && h.undo(&w));
+    assert_eq!(rpm_of(&w), 8200.0, "the document's brass row runs again");
     assert_eq!(numbers(&w, "Pocket1"), (950.0, 2.5, 2.0));
     assert_eq!(stock_material::in_force(&w, None), Some(WorkMaterial::Brass));
     assert!(h.undo(&w));
-    assert_eq!(numbers(&w, "Pocket1"), (800.0, 3.0, 4.0));
+    assert_eq!(numbers(&w, "Pocket1"), (base().feed, 2.5, 2.0));
     assert!(SetStockMaterial::new(&w, None).is_err(), "already unstated: refused, no no-op step");
 }
 
@@ -234,7 +236,7 @@ fn a_second_setup_stock_material_seeds_only_its_own_operations() {
     h.execute(&w, CreateOperation::new(&w, "Pocket2", "T", SrcRef::Stock, pocket()).expect("op 2"));
     h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel"));
     assert_eq!(numbers(&w, "Pocket2"), (410.0, 1.5, 2.0));
-    assert_eq!(numbers(&w, "Pocket1"), (800.0, 3.0, 4.0), "the first setup's op is not this stock's");
+    assert_eq!(numbers(&w, "Pocket1"), (base().feed, 2.5, 2.0), "the first setup's op is not this stock's");
 }
 
 #[test]
@@ -273,7 +275,7 @@ fn a_project_with_no_new_rows_posts_the_same_s_and_f_words() {
     let after = post(&w2, "after.nc");
     let words = s_and_f(&before);
     assert!(words.iter().any(|w| w == &format!("S{}", base().rpm)), "{before}");
-    assert!(words.iter().any(|w| w == "F800."  || w == "F800" || w == "F800.0"), "{before}");
+    assert!(words.iter().any(|w| w.trim_end_matches(".0").trim_end_matches('.') == format!("F{}", base().feed)), "{before}");
     assert_eq!(words, s_and_f(&after), "the posted S and F words do not move");
 }
 

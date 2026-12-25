@@ -1,0 +1,167 @@
+{
+  "control": "heidenhain-tnc415",
+  "dialect": "heidenhain_iso",
+  "rule": [
+    {
+      "codes": [
+        "M02",
+        "M30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc415 p.139): M02 is_a: program end; M02 is_a: end of program; M30 note: equivalent to M02.",
+      "id": "HEIDENHAIN-TNC415-01",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 425/415 B/407 DIN/ISO (281 389 31)",
+        "page": 139
+      },
+      "suggest": [
+        {
+          "fix": "End the program with an M02 (or M30) block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A program ends with M02 or M30: both stop the spindle and the coolant and rewind to the first block. A program without either stops at its last block with the spindle still on."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc415 p.169): M114 conflicts_with: G41 or G42.",
+      "groups": [
+        [
+          "M114",
+          "G41"
+        ],
+        [
+          "M114",
+          "G42"
+        ]
+      ],
+      "id": "HEIDENHAIN-TNC415-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "HEIDENHAIN TNC 425/415 B/407 DIN/ISO (281 389 31)",
+        "page": 169
+      },
+      "suggest": [
+        {
+          "fix": "Program the contour with G40 while M114 is on, or switch M114 off (M115) before G41 or G42.",
+          "trade_off": "With G40 the tool path must already allow for the tool radius."
+        }
+      ],
+      "why": "Radius compensation G41 or G42 programmed with the tilted-axis geometry correction M114 stops the program with an error message: M114 takes no radius compensation."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc415 p.316): tool radius compensation conflicts_with: circular path block; G41 note: cannot start radius compensation in circular path block; G42 note: cannot start radius compensation in circular path block; G40 is_a: no tool radius compensation; G02 is_a: circular move clockwise (CW); G03 is_a: circular move counter-clockwise (CCW); G05 is_a: circular move without direction specification.",
+      "groups": [
+        [
+          "G41",
+          "G02"
+        ],
+        [
+          "G41",
+          "G03"
+        ],
+        [
+          "G41",
+          "G05"
+        ],
+        [
+          "G42",
+          "G02"
+        ],
+        [
+          "G42",
+          "G03"
+        ],
+        [
+          "G42",
+          "G05"
+        ],
+        [
+          "G40",
+          "G02"
+        ],
+        [
+          "G40",
+          "G03"
+        ],
+        [
+          "G40",
+          "G05"
+        ]
+      ],
+      "id": "HEIDENHAIN-TNC415-03",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 425/415 B/407 DIN/ISO (281 389 31)",
+        "page": 316
+      },
+      "suggest": [
+        {
+          "fix": "Start or cancel the compensation on a G01 block before or after the arc.",
+          "trade_off": "One more straight block, which may need room to approach or leave the contour."
+        }
+      ],
+      "why": "Radius compensation must not be started (G41, G42) or cancelled (G40) in a block with a circular path (G02, G03, G05): start and end it on a straight move."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc415 p.136): G24 takes_word: R; G25 takes_word: R; G26 takes_word: R; G27 takes_word: R; G24 is_a: chamfer of length R; G25 is_a: corner rounding with radius R.",
+      "id": "HEIDENHAIN-TNC415-04",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says how large the chamfer, the rounding or the approach arc is, so no fix can be suggested safely; add the R word.",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 425/415 B/407 DIN/ISO (281 389 31)",
+        "page": 136
+      },
+      "triggers": [
+        "G24",
+        "G25",
+        "G26",
+        "G27"
+      ],
+      "why": "A chamfer G24, a rounding G25 or a tangential approach or exit G26/G27 takes its size from the R word. Inferred: the manual gives R as the length or radius of each; without it the block has no size."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc415 p.176): G98 L note: format for label assignment; G98 is_a: label number initialization.",
+      "id": "HEIDENHAIN-TNC415-05",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which label number the calls use, so no fix can be suggested safely; add the L word.",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 425/415 B/407 DIN/ISO (281 389 31)",
+        "page": 176
+      },
+      "triggers": [
+        "G98"
+      ],
+      "why": "G98 sets a label, the jump target of a subprogram call or a repeat, and the L word gives its number (G98 L5). Inferred: without L the label has no number and no call can reach it."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc415 p.264): G04 takes_word: F; G04 is_a: dwell time with F in seconds.",
+      "id": "HEIDENHAIN-TNC415-06",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows how long the dwell should be, so no fix can be suggested safely; add the F word.",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 425/415 B/407 DIN/ISO (281 389 31)",
+        "page": 264
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "The dwell G04 takes its time from the F word, in seconds. Inferred: without F the block gives no dwell time."
+    }
+  ],
+  "title": "Heidenhain TNC 425 / TNC 415 B / TNC 407 (DIN/ISO programming, mill, generated from ncfacts)"
+}

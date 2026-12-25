@@ -88,13 +88,16 @@ fn refuse_heights(
             "the V-Carve's Top Z{top:.3} is under DXF profile '{name}' at Z{profile_z:.3}: the cone would cut past the outlines. Set Top to the profile."
         )));
     }
-    if let Some(stock) = crate::model::stock_world_aabb_for(world, setup)
-        && bottom < stock.min.z - Z_TOL
-    {
-        return Err(GenError::Invalid(format!(
-            "the V-Carve's Bottom Z{bottom:.3} is under the stock bottom Z{:.3}: the carve could cut through the stock",
-            stock.min.z
-        )));
+    match crate::stock_corner::read(world, setup) {
+        crate::stock_corner::Read::Unknown(why) => return Err(GenError::Invalid(why)),
+        crate::stock_corner::Read::Box(stock) if bottom < stock.min.z - Z_TOL => {
+            return Err(GenError::Invalid(format!(
+                "the V-Carve's Bottom Z{bottom:.3} is under the stock bottom Z{:.3}: the carve could cut through the stock",
+                stock.min.z
+            )));
+        }
+        // No stock: nothing to judge the bottom against, as before.
+        _ => {}
     }
     Ok(())
 }

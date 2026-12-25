@@ -82,3 +82,38 @@ fn plasma_mcp_path_rules_generate_save_reopen_and_post_their_thc_blocks() {
     assert!(!refused.exists());
     std::fs::remove_dir_all(dir).expect("clean temporary files");
 }
+
+#[test]
+fn plasma_mcp_sets_the_corner_dwell_caches_it_and_posts_g4_at_each_dwell() {
+    // #5053: the dwell rides the corner rule's key, is refused by name
+    // when the records cannot state it, and survives save and reopen in
+    // the rule and in the cached path.
+    let dir = tmp_dir("rules-dwell");
+    let mut c = plasma_job(&dir);
+    let corner = |dwell: Value| json!({ "feed": 2500.0, "corner_rule": { "angle": 100.0, "feed": 0.5, "before": 1.0, "after": 1.0, "dwell": dwell } });
+    let job = c.ok("get_job", json!({}));
+    for bad in [json!(-1.0), json!(0.0), json!(61.0)] {
+        let why = c.refused("edit_operation", json!({ "name": "Plasma1", "params": corner(bad) }));
+        assert!(why.contains("corner dwell must lie from 0.001 to 60 s"), "{why}");
+    }
+    assert_eq!(c.ok("get_job", json!({})), job, "a refused dwell changes nothing");
+    c.ok("edit_operation", json!({ "name": "Plasma1", "params": corner(json!(0.5)) }));
+    assert_eq!(c.params()["corner_rule"]["dwell"], json!(0.5));
+    let generated = c.ok("generate", json!({ "name": "Plasma1" }));
+    assert!(generated.to_string().contains("the torch dwells at"), "{generated}");
+    let file = dir.join("dwell.camproj");
+    c.ok("save_project", json!({ "path": file }));
+    let saved = std::fs::read_to_string(&file).expect("saved");
+    assert!(saved.contains("\"dwell\": 0.5") && saved.contains("\"dwells\""), "the file keeps the dwell and the cached dwells");
+    let mut d = Client::new();
+    d.ok("open_project", json!({ "path": file }));
+    assert_eq!(d.params(), c.params(), "the dwell round-trips the project file");
+    assert_eq!(d.ok("get_job", json!({}))["operations"][0]["status"], json!("ok"), "the cached dwells load whole");
+    d.ok("select_post", json!({ "post": POST }));
+    let out = dir.join("dwell.nc");
+    d.ok("post", json!({ "post": POST, "output": out }));
+    let nc = std::fs::read_to_string(&out).expect("posted file");
+    let dwells = nc.lines().filter(|l| *l == "G4 P0.5").count();
+    assert!(dwells >= 4 && dwells == nc.matches("G4 ").count(), "a G4 P0.5 at each ruled corner: {nc}");
+    std::fs::remove_dir_all(dir).expect("clean temporary files");
+}

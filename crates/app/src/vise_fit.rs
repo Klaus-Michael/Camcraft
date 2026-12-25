@@ -4,14 +4,19 @@
 //! the refusal) before Place - so the preview and the command can never
 //! disagree. Pure over the world's stock box and `vise::fit_to_stock`.
 //!
-//! Provenance: our own composition of `model::stock_world_aabb_for` and
-//! `vise::fit_to_stock`; no outside source.
+//! A setup that takes over the machined stock is fitted to that stock, and
+//! refused by name when it is not known (#8305): never to the raw block.
+//!
+//! Provenance: our own composition of `model::stock_world_aabb_for`,
+//! `held_stock`, `vise_grip` and `vise::fit_to_stock`; no outside source.
 
 use flecs_ecs::prelude::World;
 
 use crate::geometry::Point3;
+use crate::held_stock;
 use crate::model;
 use crate::vise::{self, ViseParams, ViseStyle};
+use crate::vise_grip;
 
 /// Why a fit could not be planned. Both read in plain English - the text
 /// is shown as is, in the dialog and after a refused Place.
@@ -58,12 +63,19 @@ pub fn has_stock(world: &World, setup: Option<&str>) -> bool {
 
 /// Fit vise `params` turned by `turn_deg` (0, 90, 180 or 270 degrees about
 /// +Z) to `setup`'s stock: the vise (opening set) and the pose of its frame.
+/// Under a machined stock it stands at that stock's lowest face, and the
+/// jaws close on what stands between them.
 pub fn fit(
     world: &World,
     params: &ViseParams,
     setup: Option<&str>,
     turn_deg: f64,
 ) -> Result<(ViseParams, crate::schema::Location), FitRefusal> {
+    if let Some(h) = held_stock::held(world, setup).map_err(FitRefusal::Refused)? {
+        let q = vise::quarter_turn(turn_deg).map_err(FitRefusal::Refused)?;
+        let stock = vise_grip::on_floor(&h, params, q).map_err(|e| FitRefusal::Refused(by_position(&e)))?;
+        return vise::fit_to_stock_turned(params, &stock, turn_deg).map_err(FitRefusal::Refused);
+    }
     let stock = model::stock_world_aabb_for(world, setup).ok_or_else(|| {
         FitRefusal::NoStock(format!(
             "{} - or place the vise by position instead",
@@ -71,6 +83,11 @@ pub fn fit(
         ))
     })?;
     vise::fit_to_stock_turned(params, &stock, turn_deg).map_err(FitRefusal::Refused)
+}
+
+/// The other way out of a refused fit to a machined stock.
+fn by_position(why: &str) -> String {
+    format!("{why} - or place the vise by position instead")
 }
 
 /// What the dialog says before Place.

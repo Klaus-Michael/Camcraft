@@ -9,7 +9,8 @@
 use std::collections::HashMap;
 use std::f64::consts::PI;
 
-use camcraft_geometry::dxf::{Unit, Units, parse};
+use camcraft_geometry::dxf::parse;
+use camcraft_geometry::drawing::{Unit, Units};
 use camcraft_geometry::dxf_profile::{
     ClosedProfile, ExtrudeAxis, HalfProfile, ProfileVertex, extruded_from_dxf, extruded_mesh,
     extruded_from_dxf_with_units, extruded_to_dxf, spun_from_dxf, spun_from_dxf_with_units,

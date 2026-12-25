@@ -133,19 +133,29 @@ fn open(entry: &Entry) -> std::io::Result<Stream> {
     };
     stream.set_read_timeout(Some(HELLO_TIMEOUT))?;
     stream.set_write_timeout(Some(HELLO_TIMEOUT))?;
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut challenge_raw = String::new();
+    reader.by_ref().take(4096).read_line(&mut challenge_raw)?;
+    let Ok(challenge_msg) = serde_json::from_str::<Value>(challenge_raw.trim()) else {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unreadable link challenge"));
+    };
+    let Some(server_nonce) = challenge_msg.get("challenge").and_then(Value::as_str).filter(|s| !s.is_empty()) else {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "the window sent no link challenge"));
+    };
     let mut writer = stream.try_clone()?;
     let nonce = link::new_nonce();
-    writeln!(writer, "{}", link::hello_line(&entry.token, &nonce))?;
+    writeln!(writer, "{}", link::hello_line_with_challenge(&entry.token, &nonce, server_nonce))?;
     writer.flush()?;
     let mut answer = String::new();
-    BufReader::new(stream.try_clone()?).take(4096).read_line(&mut answer)?;
+    reader.take(4096).read_line(&mut answer)?;
     let Ok(resp) = serde_json::from_str::<Value>(answer.trim()) else {
         return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unreadable hello answer"));
     };
     if resp.get("ok") != Some(&json!(true)) {
         return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "the window refused the link token"));
     }
-    let expected_proof = link::token_proof(&entry.token, &nonce, "server");
+    let full = link::combined_nonce(&nonce, server_nonce);
+    let expected_proof = link::token_proof(&entry.token, &full, "server");
     let Some(proof) = resp.get("proof").and_then(Value::as_str) else {
         return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "the window did not prove the link token"));
     };

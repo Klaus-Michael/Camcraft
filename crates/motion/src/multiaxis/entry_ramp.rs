@@ -136,7 +136,7 @@ pub(super) fn lead_first_entry(base: &Toolpath, facets: &[Triangle], r: f64, top
     out.push(Move::new(MoveKind::Feed, s, land, Some(feed)));
     out.extend(ms[i + 1..].iter().cloned());
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     path.cycles = base.cycles.clone();
     (path, true)
 }

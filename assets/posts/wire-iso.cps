@@ -68,6 +68,7 @@ var opName = "", opKind = "", setupName = "";
 var condition = "", side = "", afterOp = "";
 var inSection = false;     // between onSection and onSectionEnd
 var threaded = false;      // the wire is threaded through the work
+var threadOutside = false;  // the section starts outside the stock (PARAM WireThreadOutside)
 var mOnlyBlocks = 0;
 var cutZ = null;           // the section's one programmed plane (2-axis)
 var skim = 0;             // skim passes begun in this section (#538)
@@ -242,6 +243,7 @@ function onParameter(name, value) {
     if (threaded) skimPending = true;
   }
   else if (name === "WireSide") side = clean(value);
+  else if (name === "WireThreadOutside") threadOutside = value === true || value === "true";
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = clean(value);
@@ -340,7 +342,7 @@ function startCut(p) {
   block(["G0", wo("X", p.StartX, orgX), wo("Y", p.StartY, orgY)]);
   if (awt) block([code("thread")], true);
   else {
-    note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : "THREAD THE WIRE AT THE START HOLE");
+    note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : (threadOutside ? "THREAD THE WIRE OUTSIDE THE STOCK AT " + wo("X", p.StartX, orgX) + " " + wo("Y", p.StartY, orgY) : "THREAD THE WIRE AT THE START HOLE"));
     block(["M00"]);
   }
   block([code("condition").split("{id}").join(condition)], true);
@@ -525,6 +527,7 @@ function onSectionEnd() {
   skimPending = false;
   condition = "";
   side = "";
+  threadOutside = false;
   afterOp = "";
   taper = 0;
   fourAxis = "";

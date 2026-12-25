@@ -49,7 +49,7 @@ fn machine_warning(env: &Env, setup: Option<&str>, mode: CoolantMode) -> Option<
     if mode == CoolantMode::Off {
         return None;
     }
-    let (_, machine) = crate::setup_mount::machine_of(&env.world, setup);
+    let (_, machine) = crate::setup_mount::machine_of(env.session.world(), setup);
     let machine = machine?;
     let coded: Vec<Option<CoolantMode>> = machine
         .coolants
@@ -69,10 +69,10 @@ fn machine_warning(env: &Env, setup: Option<&str>, mode: CoolantMode) -> Option<
 fn set_operation_coolant(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;
     let mode = parse(req_str(a, "coolant")?)?;
-    let cmd = EditOperationParams::with_coolant(&env.world, &key, mode).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
-    let setup = model::find_by_name(&env.world, &key)
-        .and_then(|e| model::operation_of(&env.world, &e))
+    let cmd = EditOperationParams::with_coolant(env.session.world(), &key, mode).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
+    let setup = model::find_by_name(env.session.world(), &key)
+        .and_then(|e| model::operation_of(env.session.world(), &e))
         .and_then(|o| o.setup);
     let mut out = json!({ "operation": key, "coolant": word(mode) });
     if let Some(w) = machine_warning(env, setup.as_deref(), mode) {

@@ -67,3 +67,27 @@ fn a_test_after_an_attributed_fn_on_one_line_is_found_and_the_scan_ends() {
         assert_eq!(names, [("a1", 2)], "{head}");
     }
 }
+
+/// Names, starts and ends of every scanned test fn, for compact assertions.
+fn spans(text: &str) -> Vec<(String, usize, usize)> {
+    crate::scan::test_fns(text).expect("scan").into_iter().map(|t| (t.name, t.start, t.end)).collect()
+}
+
+#[test]
+fn braces_in_string_literals_do_not_swallow_the_next_test() {
+    // The #764 repro shape: refuse("{", ..) opens a brace the old counter never closed.
+    let text = "#[test]\nfn bad() {\n    refuse(\"{\", \"bad JSON\");\n}\n\n#[test]\nfn next() {\n    run();\n}\n";
+    assert_eq!(spans(text), [("bad".into(), 1, 4), ("next".into(), 6, 9)]);
+    // Escapes, and a string spanning lines.
+    let text = "#[test]\nfn a() {\n    let s = \"\\\"{\\\\\";\n    let t = \"x {\n    y\";\n}\n#[test]\nfn b() {}\n";
+    assert_eq!(spans(text), [("a".into(), 1, 6), ("b".into(), 7, 8)]);
+}
+
+#[test]
+fn braces_in_raw_strings_chars_comments_and_lifetimes_are_ignored() {
+    let text = "#[test]\nfn raw() {\n    let a = r#\"{ \"} \"#;\n    let b = r\"{\";\n}\n#[test]\nfn ch() {\n    let c = '}';\n    let d = '\\'';\n    let e = '\\u{7d}';\n}\n#[test]\nfn cm() {\n    // a stray { in a comment\n}\n#[test]\nfn lt<'a>(x: &'a str) {\n    let _ = x;\n}\n#[test]\nfn last() {}\n";
+    assert_eq!(
+        spans(text),
+        [("raw".into(), 1, 5), ("ch".into(), 6, 11), ("cm".into(), 12, 15), ("lt".into(), 16, 19), ("last".into(), 20, 21)]
+    );
+}

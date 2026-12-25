@@ -40,7 +40,7 @@ pub(super) fn keep_cut(
     // #7026: a seam inside an arc run keeps that run's circle across it;
     // the leads then see the tangent of that arc at the seam.
     let mut walk = super::seam_arc::wrap_seam(&poly, fit, p.tolerance, legal.air_left);
-    if p.blend_turns {
+    if super::tab_round::each_cut(p) {
         // #1759: the radius asked for; `validate` held it to the door,
         // and a radius the door refuses rounds nothing here.
         let rho = corner_arc_radius(p.blend_radius, p.tool_diameter).unwrap_or(0.0);
@@ -122,6 +122,11 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
     let l = ring.len;
     let n = p.tab_count as usize;
     let need = tab_window(p.tab_width, p.tool_diameter);
+    if !p.picks.tabs.is_empty() {
+        // #7882: stated positions are fitted for the whole band at once
+        // (`contour_tab_at`); a ring fitted alone stands whole under the tab top.
+        return held(p, "the stated tab positions are fitted with every ring of the band".into());
+    }
     if n == 0 || !(l > 0.0 && l.is_finite()) {
         return TabFit { keeps: vec![(0.0, l.max(0.0))], notes: Vec::new() };
     }
@@ -134,8 +139,7 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
         return fill(p);
     }
     let s = l / n as f64;
-    // (anchor, extent before it, extent after it, share of growth before)
-    let mut tabs: Vec<(f64, f64, f64, f64)> = (0..n)
+    let tabs: Vec<Window> = (0..n)
         .map(|i| {
             if picked {
                 ((i + 1) as f64 * s, need, 0.0, 1.0)
@@ -144,6 +148,18 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
             }
         })
         .collect();
+    grow(ring, tabs, p, picked, legal)
+}
+
+/// One tab window: (anchor, extent before it, extent after it, share of
+/// growth before).
+pub(super) type Window = (f64, f64, f64, f64);
+
+/// The growth rounds of [`fit_tabs`] from the windows `tabs` (#7882: the
+/// stated positions start here too, `contour_tab_at`).
+pub(super) fn grow(ring: &Ring, mut tabs: Vec<Window>, p: &ContourParams, picked: bool, legal: &Legal) -> TabFit {
+    let l = ring.len;
+    let need = tab_window(p.tab_width, p.tool_diameter);
     let mut worst = None;
     for _ in 0..ROUNDS {
         let windows: Vec<(f64, f64)> = tabs.iter().map(|t| (t.0 - t.1, t.0 + t.2)).collect();

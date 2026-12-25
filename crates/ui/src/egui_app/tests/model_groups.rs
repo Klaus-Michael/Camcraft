@@ -43,10 +43,9 @@ fn model_rows(state: &State) -> Vec<(String, usize, Leaf)> {
         .iter()
         .position(|leaf| *leaf == Leaf::Parent(super::super::browser_tree::BrowserSection::Models))
         .expect("Models section");
-    let end = leaves[start + 1..]
-        .iter()
-        .position(|leaf| *leaf == Leaf::Parent(super::super::browser_tree::BrowserSection::Tools))
-        .map_or(rows.len(), |index| start + 1 + index);
+    // #7697: nothing follows the Models section any more (the tools' own
+    // section left the Browser), so it runs to the last row.
+    let end = rows.len();
     rows[start + 1..end]
         .iter()
         .zip(&leaves[start + 1..end])
@@ -62,7 +61,7 @@ fn tree_click(label: &str) -> Vec<Act> {
         suffix: String::new(),
         kind: tree_rows::Kind::ModelGroup(false),
         icon: None,
-        state: None, live: None,
+        state: None, live: None, mark: None,
         selected: false,
         hidden: false,
         depth: 1,

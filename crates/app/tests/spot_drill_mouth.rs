@@ -68,7 +68,7 @@ fn spot_warnings(part: Mesh, r_plane: f64, floor: f64) -> Vec<Warning> {
         plunge_feed: 80.0,
         holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: HOLE, entry_z: MOUTH, floor_z: 0.0, through: true, stepped: false }],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     history.execute(
         &world,

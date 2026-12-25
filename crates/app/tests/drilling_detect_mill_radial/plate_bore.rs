@@ -52,7 +52,7 @@ fn bore_job(declare: impl Fn(usize, &mut Hole)) -> Job {
     let world = new_world();
     let mut h = History::default();
     let imp = ImportModel::new(&plate()).expect("the interface plate imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let stock = StockShape::FromModel { source: name.clone() };

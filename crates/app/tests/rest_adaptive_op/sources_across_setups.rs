@@ -11,7 +11,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupRelative, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupMachine,
+    SetSetupRelative, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -46,7 +47,9 @@ fn face(world: &World, h: &mut History, name: &str, generate: bool) {
 
 /// Setup1 holds "Cut1" (generated) and "Idle1" (never generated); Setup2
 /// holds the consumer "Rest2". `second` places Setup2 ("link" carries the
-/// body, "turn" asks for a turn the lattice refuses, anything else clips).
+/// body, "turn" carries it through 30 degrees (#5435), "machine" turns it
+/// so and puts Setup2 on another machine, which refuses the carry (#404),
+/// anything else clips).
 fn program(second: &str) -> World {
     let world = new_world();
     let mut h = History::default();
@@ -61,6 +64,10 @@ fn program(second: &str) -> World {
     match second {
         "link" => h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as")),
         "turn" => h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees")),
+        "machine" => {
+            h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees"));
+            h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
+        }
         _ => {}
     }
     face(&world, &mut h, "Rest2", false);
@@ -82,7 +89,9 @@ fn a_setup_with_its_own_block_names_nothing_of_the_earlier_setup() {
 
 #[test]
 fn a_refused_carry_is_a_refusal_not_a_list() {
-    let world = program("turn");
+    let turned = program("turn");
+    assert_eq!(rest_sources(&turned, "Rest2", Some("Setup2")), Ok(vec!["Cut1".to_owned()]), "a 30 degree turn carries");
+    let world = program("machine");
     let why = rest_sources(&world, "Rest2", Some("Setup2")).expect_err("the carry is refused");
     assert!(why.starts_with(REST_CARRY_REFUSAL), "{why}");
     assert_eq!(camcraft_app::rest::carry_refusal(&world, "Rest2", Some("Setup2")), Some(why), "the generator's own refusal");

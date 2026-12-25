@@ -122,3 +122,22 @@ fn a_hundred_bodies_walk_once_each_and_an_orbit_frame_walks_none() {
     }
     assert_eq!(cache.walks(), 101, "one pose change walks one body once");
 }
+
+/// The grid reads the active setup's pose. The triad reads the stored one.
+/// Both poses belong to the same live mesh on a turned part.
+#[test]
+fn alternating_document_and_setup_poses_reuse_both_bounds() {
+    let cache = BodyExtents::default();
+    let tris = cube(Point3::ZERO, Point3::new(1.0, 3.0, 9.0)).facets;
+    let stored = Location::default();
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let turned = Location { pos: Point3::new(3.0, 4.0, 5.0), rot: [half, 0.0, 0.0, half] };
+    let moved = Location { pos: Point3::new(3.0, 4.0, 7.0), ..turned };
+    for (pose, walks) in [(stored, 1), (turned, 2), (stored, 2), (turned, 2), (moved, 3), (moved, 3)] {
+        let expected = Bounds::of(&tris, &pose);
+        let got = cache.bounds(&tris, &pose);
+        assert!(got.any);
+        assert_eq!((got.min, got.max), (expected.min, expected.max));
+        assert_eq!(cache.walks(), walks, "{pose:?}");
+    }
+}

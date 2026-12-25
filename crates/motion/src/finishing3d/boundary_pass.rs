@@ -103,7 +103,7 @@ pub fn parallel_with_boundary_plan(
     let dir = parallel_direction(direction_angle);
     let seam = RasterSeam::default();
     let ask = Ask { feed: boundary_feed, plan: RefCell::new(None) };
-    let ends = raster_pass_seamed(&mut b, p, r, &sups, dir, false, p.tolerance, &seam, Some(&ask))?;
+    let ends = raster_pass_seamed(&mut b, p, r, &sups, dir, false, p.tolerance, &seam, Some(&ask), None)?;
     // No raster line was cut (an all-steep model): the rings alone would
     // run, without the pass that the user asked for.
     let Some(plan) = ask.plan.into_inner().filter(|_| ends.is_some()) else {

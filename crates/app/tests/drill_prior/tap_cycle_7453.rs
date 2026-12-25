@@ -103,3 +103,38 @@ fn a_drill_after_a_refused_tap_gets_no_opening_from_it() {
     assert!(msg.contains("Drill2") && msg.contains("R plane Z 15.000 is below the stock top Z 20.000"), "the rapid to R crosses uncut stock: {msg}");
     assert_eq!(status(&world, "Drill2"), OpStatus::Never, "{msg}");
 }
+
+/// #8143: a tap's feed is the pitch times the speed that its operation runs,
+/// which is the speed of the tool's row for the material in force on the
+/// operation's setup - not the tool's stored speed. The stamp follows, so a
+/// path made under the old speed reads out of date.
+#[test]
+fn a_taps_feed_is_the_pitch_times_the_speed_of_its_setups_row() {
+    use camcraft_app::commands::SetStockMaterial;
+    use camcraft_app::tool_cutting_rows::CuttingRow;
+    use camcraft_app::tools::WorkMaterial;
+    let steel_row = CuttingRow::plain(Some(WorkMaterial::MildSteel), 400.0, 500.0);
+    let tap = Tool { diameter: 8.0, shank_d: 8.0, pitch: 1.25, flute_len: 25.0, cutting: vec![steel_row], ..catalog_tool("TAP-M6") };
+    let own = tap.rpm;
+    let (world, mut history) = bare_world(R_M8, &[(TAP, tap)]);
+    drill_ahead(&world, &mut history, tap_drill_for(R_M8), DRILL_FLOOR);
+    assert_eq!(make(&world, &mut history, "Tap1", TAP, with_cycle(drill(4.0, FLOOR), CycleChoice::Tap)), "");
+    let tap_feeds = |world: &World| -> Vec<f64> {
+        let e = model::find_by_name(world, "Tap1").expect("op");
+        let cache = model::toolpath_of(world, &e).expect("a path");
+        cache.path.moves.iter().filter_map(|m| m.feed).filter(|f| f.is_finite()).collect()
+    };
+    let before = tap_feeds(&world);
+    eprintln!("no material: tool rpm {own}, tap feeds {before:?}");
+    assert!(before.iter().any(|f| (f - 1.25 * own).abs() < 1e-6), "the Unknown row runs the tool's speed: {before:?}");
+    assert_eq!(status(&world, "Tap1"), OpStatus::Ok);
+
+    history.execute(&world, SetStockMaterial::new(&world, Some(WorkMaterial::MildSteel)).expect("steel stock"));
+    eprintln!("stock mild steel: tool rpm {}", model::find_by_name(&world, TAP).and_then(|e| model::tool_of(&world, &e)).expect("tool").rpm);
+    assert_eq!(status(&world, "Tap1"), OpStatus::Stale, "the speed of the row in force is in the stamp");
+    regen_paired(&world, &mut history, "Tap1");
+    history.execute(&world, GenerateOperation::new(&world, "Tap1").expect("regenerate"));
+    let after = tap_feeds(&world);
+    assert!(after.iter().any(|f| (f - 1.25 * 400.0).abs() < 1e-6), "F = pitch x the steel row's speed: {after:?}");
+    assert!(!after.iter().any(|f| (f - 1.25 * own).abs() < 1e-6), "not the tool's stored speed: {after:?}");
+}

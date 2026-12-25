@@ -110,7 +110,7 @@ pub fn finish_seamed(
     let sups = build_sups(facets, r);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let dir = parallel_direction(direction_angle);
-    let Some(ends) = raster_pass_seamed(&mut b, p, r, &sups, dir, false, p.tolerance, seam, None)? else {
+    let Some(ends) = raster_pass_seamed(&mut b, p, r, &sups, dir, false, p.tolerance, seam, None, None)? else {
         return Err(GenError::Invalid(format!(
             "{}: the raster has no pass to read it on - no shallow ground stands inside the depths",
             named(role, &q)

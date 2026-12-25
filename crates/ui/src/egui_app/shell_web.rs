@@ -130,6 +130,10 @@ impl WebShell {
             .wgpu_render_state
             .as_ref()
             .ok_or_else(|| "the web runner started without a wgpu device".to_string())?;
+        // #853 Part 2: the web shell has no prefs file, so `load_prefs` never
+        // runs; initialise the one-run language override here, as the window
+        // shell does inside `load_prefs`.
+        camcraft_i18n::init_from_env();
         let mut state = State::new();
         let gpu_line = gpu::describe(&rs.adapter).log_line();
         console_log(&gpu_line);

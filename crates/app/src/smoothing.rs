@@ -23,8 +23,11 @@
 //!   lathe kinds and anything else: `None`, the stream says nothing and
 //!   the post writes nothing for that op.
 
+use flecs_ecs::prelude::World;
+
 use crate::operation::OpParams;
 use crate::post::Smoothing;
+use crate::schema::Operation;
 
 /// The share of a finish op's tolerance the control may deviate by.
 pub const FINISH_SHARE: f64 = 0.5;
@@ -79,4 +82,16 @@ pub fn of(params: &OpParams) -> Option<Smoothing> {
         | OpParams::MultiAxisRough { stock_to_leave, .. } => Some(by_leave(*stock_to_leave, FINISH_FLOOR_MM)),
         _ => None,
     }
+}
+
+/// The deviation, mm, that the control may take from this operation's
+/// path (#5773): the `tol_mm` of its smoothing ask where its own setup's
+/// post options turn smoothing on, else `0`. A fixture check that judges
+/// only the nominal path cannot prove a clamp clear inside this band.
+#[must_use]
+pub fn deviation_of(world: &World, op: &Operation) -> f64 {
+    if !crate::setup_post_options::of(world, op.setup.as_deref()).smoothing {
+        return 0.0;
+    }
+    of(&op.params).map(|s| s.tol_mm).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.0)
 }

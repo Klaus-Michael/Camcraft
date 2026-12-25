@@ -51,18 +51,20 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
+/// A git repo of its own at `dir`, committed once; returns its `file://` URL for a git dependency.
+fn repo(dir: &Path) -> String {
+    git(dir, &["init", "-q"]);
+    git(dir, &["add", "."]);
+    git(dir, &["commit", "-q", "-m", "fixture"]);
+    let path = dir.display().to_string().replace('\\', "/");
+    format!("file://{}{path}", if path.starts_with('/') { "" } else { "/" })
+}
+
 /// A git dependency with a build script that writes the source the library includes from OUT_DIR, as
 /// serde and the solidcore crates do; and one checkout `a` of a package that uses it, built once.
 fn fixture(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
     let root = scratch(tag);
     let (home, base, dep, a) = (root.join("home"), root.join("base"), root.join("dep"), root.join("a"));
-    let repo = |dir: &Path| {
-        git(dir, &["init", "-q"]);
-        git(dir, &["add", "."]);
-        git(dir, &["commit", "-q", "-m", "fixture"]);
-        let path = dir.display().to_string().replace('\\', "/");
-        format!("file://{}{path}", if path.starts_with('/') { "" } else { "/" })
-    };
     write(&base.join("Cargo.toml"), "[package]\nname = \"seedbase\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
     write(&base.join("src/lib.rs"), "pub const B: u32 = 3;\n");
     let base_url = repo(&base);
@@ -254,4 +256,158 @@ fn both_artifact_layouts_copy_dependencies_and_exclude_local_packages() {
         }
     }
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// #7762: The seed copies each unit hash of a package on its own. A hash that only the target
+/// holds is a unit of this worktree. The seed never removes it.
+#[test]
+fn a_unit_hash_only_the_target_holds_is_kept() {
+    let root = scratch("keep-hash");
+    let (source, dest) = (root.join("source"), root.join("dest"));
+    // The source holds hashes 00 and 11 of one package. The target holds its own hash 22.
+    write(&source.join("target/debug/build/serde/00/fingerprint/lib-serde"), "fp");
+    write(&source.join("target/debug/build/serde/00/out/libserde.rlib"), "src-00");
+    write(&source.join("target/debug/build/serde/11/fingerprint/lib-serde"), "fp");
+    write(&source.join("target/debug/build/serde/11/out/libserde.rlib"), "src-11");
+    write(&dest.join("target/debug/build/serde/22/fingerprint/lib-serde"), "fp");
+    write(&dest.join("target/debug/build/serde/22/out/libserde.rlib"), "mine-22");
+    // The target also holds hash 00 with older content. The seed replaces it with the source copy.
+    write(&dest.join("target/debug/build/serde/00/fingerprint/lib-serde"), "fp");
+    write(&dest.join("target/debug/build/serde/00/out/libserde.rlib"), "old-00");
+    let note = seed::seed(&dest, &[source], &[]).expect("seed").expect("note");
+    assert!(note.contains("seeded"), "the source scan finds the nested layout: {note}");
+    // The unit that only the target holds stays as it is.
+    let kept = dest.join("target/debug/build/serde/22/out/libserde.rlib");
+    assert!(
+        dest.join("target/debug/build/serde/22").is_dir(),
+        "the seed keeps the unit hash 22 of this worktree"
+    );
+    assert_eq!(std::fs::read_to_string(&kept).expect("read 22"), "mine-22");
+    // A hash the target does not hold is copied in.
+    let added = dest.join("target/debug/build/serde/11/out/libserde.rlib");
+    assert_eq!(std::fs::read_to_string(&added).expect("read 11"), "src-11");
+    // A hash both sides hold: the source copy replaces it. The inputs are the same, and the times
+    // of the copied units stay consistent.
+    let same = dest.join("target/debug/build/serde/00/out/libserde.rlib");
+    assert_eq!(std::fs::read_to_string(&same).expect("read 00"), "src-00");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// #7762 (review finding, the real-cargo probe): two checkouts of a workspace whose local crates
+/// (`seedmid`, `seedapp`) use a build-script dependency. Each checkout builds on its own; the unit
+/// hashes are the same in both, but the build-script crate includes a file from `OUT_DIR`, so its
+/// crate metadata names the worktree that built it. A seed that replaces that unit leaves the local
+/// crates `Fresh` over a replaced crate, and the next build of `seedapp` fails with E0460 "found
+/// possibly newer version". The seed refuses a worktree that has built local crates, so the build
+/// stays green.
+#[test]
+fn a_worktree_that_built_local_crates_is_not_seeded() {
+    let root = scratch("probe");
+    let (home, dep, a, b) = (root.join("home"), root.join("dep"), root.join("a"), root.join("b"));
+    write(
+        &dep.join("Cargo.toml"),
+        "[package]\nname = \"seeddep\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    );
+    write(
+        &dep.join("build.rs"),
+        "fn main() {\n    let out = std::env::var(\"OUT_DIR\").unwrap();\n \
+         std::fs::write(format!(\"{out}/gen.rs\"), \"pub const N: u32 = 7;\").unwrap();\n}\n",
+    );
+    write(&dep.join("src/lib.rs"), "include!(concat!(env!(\"OUT_DIR\"), \"/gen.rs\"));\n");
+    let dep_url = repo(&dep);
+    let workspace = |dir: &Path| {
+        write(&dir.join("Cargo.toml"), "[workspace]\nmembers = [\"mid\", \"app\"]\nresolver = \"2\"\n");
+        write(
+            &dir.join("mid/Cargo.toml"),
+            &format!(
+                "[package]\nname = \"seedmid\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+                 [dependencies]\nseeddep = {{ git = \"{dep_url}\" }}\n"
+            ),
+        );
+        write(&dir.join("mid/src/lib.rs"), "pub fn m() -> u32 { seeddep::N }\n");
+        write(
+            &dir.join("app/Cargo.toml"),
+            &format!(
+                "[package]\nname = \"seedapp\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+                 [dependencies]\nseedmid = {{ path = \"../mid\" }}\nseeddep = {{ git = \"{dep_url}\" }}\n"
+            ),
+        );
+        write(&dir.join("app/src/lib.rs"), "pub fn n() -> u32 { seedmid::m() + seeddep::N }\n");
+    };
+    workspace(&a);
+    let (ok, err) = cargo(&a, &home, &["build"]);
+    assert!(ok, "checkout a builds: {err}");
+    // B is the same workspace, built on its own: the same unit hashes, and crate metadata that
+    // names B's worktree.
+    workspace(&b);
+    std::fs::copy(a.join("Cargo.lock"), b.join("Cargo.lock")).expect("lock");
+    let (ok, err) = cargo(&b, &home, &["build"]);
+    assert!(ok, "checkout b builds: {err}");
+    let local = local_packages(&b, &home);
+    assert!(
+        local.contains(&"seedmid".to_string()) && local.contains(&"seedapp".to_string()),
+        "both workspace members are local: {local:?}"
+    );
+    // The seed refuses B: it has built local crates. No unit of A reaches B and no marker is
+    // written, so a later gate tries again.
+    let note = seed::seed(&b, std::slice::from_ref(&a), &local).expect("seed").expect("note");
+    assert!(
+        note.contains("built local crates") && note.contains("not seeded"),
+        "the refusal names the reason: {note}"
+    );
+    assert!(!b.join("target/debug").join(seed::MARKER).exists(), "no marker: a later gate tries again");
+    // The edit of the probe: B builds again. Without the guard, the replaced build-script unit
+    // fails this build with E0460.
+    write(&b.join("app/src/lib.rs"), "pub fn n() -> u32 { seedmid::m() + seeddep::N + 1 }\n");
+    let (ok, err) = cargo(&b, &home, &["build"]);
+    assert!(ok, "checkout b builds after the refused seed: {err}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// #7762 (review finding): the seed guard. A worktree that holds a unit of a local package other
+/// than `xtask` has built local crates: the seed refuses it, copies nothing and writes no marker.
+/// `xtask` is exempt: the gate builds `xtask` before it seeds, so every worktree holds its units.
+#[test]
+fn the_seed_guard_exempts_xtask_and_refuses_a_built_local_crate() {
+    let root = scratch("guard");
+    let local = ["xtask".to_string(), "camcraft-app".to_string()];
+    let source = root.join("source");
+    write(&source.join("target/debug/build/serde/00/fingerprint/lib-serde"), "fp");
+    write(&source.join("target/debug/build/serde/00/out/libserde.rlib"), "src-00");
+    // The dest holds only units of `xtask`: the seed goes on, and the xtask units are never touched.
+    let exempt = root.join("exempt");
+    write(&exempt.join("target/debug/.fingerprint/xtask-00/lib-xtask"), "fp");
+    write(&exempt.join("target/debug/deps/xtask-00"), "bin");
+    let note = seed::seed(&exempt, std::slice::from_ref(&source), &local).expect("seed").expect("note");
+    assert!(note.contains("seeded"), "an xtask-only worktree is seeded: {note}");
+    assert_eq!(
+        std::fs::read_to_string(exempt.join("target/debug/deps/xtask-00")).expect("read xtask"),
+        "bin",
+        "the units of xtask are untouched"
+    );
+    assert!(
+        exempt.join("target/debug/build/serde/00/out/libserde.rlib").is_file(),
+        "the registry unit is copied in"
+    );
+    // The dest holds a unit of a local package other than `xtask`: the seed refuses it. Nothing is
+    // copied and no marker is written; a later gate tries again.
+    let built = root.join("built");
+    write(&built.join("target/debug/.fingerprint/camcraft-app-00/lib-camcraft_app"), "fp");
+    write(&built.join("target/debug/deps/libcamcraft_app-00.rlib"), "mine");
+    let note = seed::seed(&built, std::slice::from_ref(&source), &local).expect("seed").expect("note");
+    assert!(
+        note.contains("built local crates") && note.contains("not seeded"),
+        "the refusal names the reason: {note}"
+    );
+    assert!(!built.join("target/debug").join(seed::MARKER).exists(), "no marker: a later gate tries again");
+    assert_eq!(
+        std::fs::read_to_string(built.join("target/debug/deps/libcamcraft_app-00.rlib")).expect("read local"),
+        "mine",
+        "the local unit of the target is untouched"
+    );
+    assert!(
+        !built.join("target/debug/build/serde").exists(),
+        "nothing is copied into the refused worktree"
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }

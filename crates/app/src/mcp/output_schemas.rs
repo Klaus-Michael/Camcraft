@@ -27,7 +27,7 @@ pub(super) fn of(name: &str) -> Option<Value> {
         "undo" => Some(history("undone", "true: the last change is taken back.")),
         "redo" => Some(history("redone", "true: the last undone change is made again.")),
         "get_selection" => Some(selection()),
-        _ => None,
+        _ => super::document_tools::output_schema(name),
     }
 }
 

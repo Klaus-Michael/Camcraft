@@ -126,6 +126,50 @@ fn a_cfg_attr_path_keeps_the_heavy_step() {
     assert!(heavy_with(entry, &[("b.rs", CLEAN), ("other.rs", IGNORED)]));
 }
 
+#[test]
+fn resolved_path_modules_and_ignore_words_in_comments_get_no_heavy_step() {
+    // #7384: single-line `#[path = "..."] mod ...;` modules are resolved into `sources`, and
+    // comments/strings/names mentioning `ignore` are not `#[ignore]` attributes.
+    let entry = "const NOTE: &str = \"#[ignore]\";\n/// Use `#[ignore]`.\nfn ignores_zero() {}\n#[path = \"sub/a.rs\"]\nmod a;\n";
+    assert!(!heavy_with(entry, &[("sub/a.rs", CLEAN)]));
+    assert!(heavy_with(entry, &[("sub/a.rs", IGNORED)]));
+    // Unconsumed or multiline `#[path]` attributes still conservatively keep the heavy step.
+    assert!(heavy_with("#[path = \"sub\"]\nmod sub {\n    mod inner;\n}\n", &[("sub/inner.rs", CLEAN)]));
+    assert!(heavy_with("#[path = \"sub\"] mod sub {\n    mod inner;\n}\n", &[("sub/inner.rs", CLEAN)]));
+    assert!(heavy_with("#[path =\n    \"sub/a.rs\"]\nmod a;\n", &[("sub/a.rs", CLEAN)]));
+    assert!(heavy_with("#[cfg_attr(unix, ignore)]\n#[test]\nfn t() {}\n", &[]));
+    // #8217: one-line `#[path = "..."] mod ...;` declarations resolve like the two-line form.
+    assert!(!heavy_with("#[path = \"sub/a.rs\"] mod a;\n", &[("sub/a.rs", CLEAN)]));
+    assert!(heavy_with("#[path = \"sub/a.rs\"] mod a;\n", &[("sub/a.rs", IGNORED)]));
+}
+
+#[test]
+fn a_one_line_path_module_with_a_gate_map_selects_its_suite() {
+    let f = fixture();
+    f.write(
+        "crates/app/tests/one_line.rs",
+        "#[path = \"one_line/child.rs\"] mod child;\n#[path = \"one_line/pub_child.rs\"] pub(crate) mod pub_child;\n",
+    );
+    f.write(
+        "crates/app/tests/one_line/child.rs",
+        "//! Gate map: covers app::stock_play.\n#[test]\nfn from_child() {}\n",
+    );
+    f.write(
+        "crates/app/tests/one_line/pub_child.rs",
+        "//! Gate map: covers app::view_mode.\n#[test]\nfn from_pub_child() {}\n",
+    );
+    f.write("crates/app/src/stock_play.rs", "pub fn step() {}\n");
+    f.write("crates/app/src/view_mode.rs", "pub fn toggle() {}\n");
+    for file in ["crates/app/src/stock_play.rs", "crates/app/src/view_mode.rs"] {
+        let p = quick_files(&f, &[file], "@@ -1 +1 @@");
+        assert!(
+            args(&p).iter().any(|a| a.contains("--test one_line")),
+            "{file}: one_line missing from {:?}",
+            args(&p)
+        );
+    }
+}
+
 /// A directory suite `many` with two private submodules, a shared helper module and a cfg-gated one.
 fn many() -> Fixture {
     let f = fixture();
@@ -228,7 +272,7 @@ fn a_submodule_step_runs_only_that_submodule_in_real_cargo() {
     // The fixture suite `many` holds five tests: top, alpha::a1, beta::b1, shared::s1, gated::g1.
     let f = many();
     let p = quick_files(&f, &["crates/app/tests/many/alpha.rs"], "@@ -1 +1 @@");
-    assert_eq!(p.steps.len(), 1, "{:?}", args(&p));
+    assert_eq!(p.steps.len(), 2, "the submodule step and the clippy step (#7702): {:?}", p.steps.iter().map(|s| &s.name).collect::<Vec<_>>());
     let stdout = run_step(&f.0, &p.steps[0], 1);
     assert!(stdout.contains("alpha::a1"), "{stdout}");
     assert!(stdout.contains("4 filtered out"), "the other submodules must not run: {stdout}");

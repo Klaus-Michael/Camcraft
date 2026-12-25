@@ -209,7 +209,9 @@ fn camproj_roundtrip_uses_conditional_v93_and_keeps_ordinary_v88_when_unset() {
     // v93 stands above main's conditional v89 / v90 / v91 steps. Later
     // conditional steps can stand above it (#1449's "pre-drilled only" is
     // v94, #4670's coarse cause is v95, #5985's shared geometry is v96, #5455's
-    // WCS-from-pivot is v97);
+    // WCS-from-pivot is v97, #4718's floor stock is v98, #6132's doc work
+    // offset is v99, #6509's edge follow is v100, #5172's op spindle rpm
+    // is v101, #7127's manual load is v102, #5447's ramp limit is v112);
     // anything past the newest stays refused. v92 is a gap this build does
     // not know: it is refused too.
     const { assert!(RETRACT_FEED_PROJECT_VERSION > project::MODEL_GROUP_PROJECT_VERSION) };

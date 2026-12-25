@@ -17,7 +17,9 @@ use super::NotCopyable;
 use crate::model;
 use crate::modeled_threads::ModeledThreads;
 use crate::operation::planner_choice::PlannerChoice;
+use crate::operation::ProbeResults;
 use crate::post_source::{PostRef, PostSource};
+use crate::fixture_clearance::FixtureClearanceThreshold;
 use crate::schema::*;
 
 /// How a copy made through the project file holds a component.
@@ -139,6 +141,7 @@ pub fn rows() -> Vec<Row> {
         row!(SourceFaces, entity),
         row!(BrepFaces, entity),
         row!(StockDef, entity),
+        row!(CopiedStock, tag),
         row!(StockSourceOnly, Collected, Some(ACKNOWLEDGEMENT), Some(|l: &World, c: &World| by_entity("StockSourceOnly", l, c, |w, e| {
             e.entity_view(w).try_get::<&StockSourceOnly>(|v| format!("{v:?}"))
         }))),
@@ -161,6 +164,7 @@ pub fn rows() -> Vec<Row> {
         row!(ModelGroupDef, entity),
         row!(GeometryDef, entity),
         row!(Toolpath, entity),
+        row!(ProbeResults, entity),
         row!(GenFailure, entity),
         row!(Units, singleton),
         row!(MachineDef, singleton),
@@ -175,6 +179,7 @@ pub fn rows() -> Vec<Row> {
         row!(SetupDef, entity),
         row!(ActiveSetup, singleton),
         row!(FixtureDef, entity),
+        row!(FixtureClearanceThreshold, singleton),
         row!(ModeledThreads, entity),
         row!(PlannerChoice, SessionOnly, Some(PLANNER), None),
     ]

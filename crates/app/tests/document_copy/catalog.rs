@@ -74,6 +74,7 @@ mod the_copy_posts_the_catalog_byte_for_byte {
         edge_work => "2d/edge-work",
         first_part => "2d/first-part",
         hole_work => "2d/hole-work",
+        qa_q01_plate => "2d/qa-q01-plate",
         slots => "2d/slots",
         rest => "3d/rest",
         rough_finish => "3d/rough-finish",

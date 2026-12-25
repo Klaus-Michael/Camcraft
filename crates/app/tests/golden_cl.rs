@@ -115,6 +115,7 @@ fn contour_disc_hole_matches_golden() {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     let t = contour(&region, &p).unwrap();
     assert!(t.has_arcs(), "a fine polygon bore rim must fit to arcs");
@@ -154,6 +155,7 @@ fn contour_tangential_lead_matches_golden() {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     let t = contour(&region, &p).unwrap();
     assert!(t.has_arcs());
@@ -166,6 +168,7 @@ fn face_square_40x40_matches_golden() {
     // default parameters: five rows, rapids only at the ends.
     let p = FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 8.0,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -191,6 +194,7 @@ fn face_square_40x40_blended_matches_golden() {
     // blends are opt-in.
     let p = FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 8.0,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -216,6 +220,7 @@ fn face_square_40x40_stepped_matches_golden() {
     // clearance and re-enters above the first row's start.
     let p = FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 8.0,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -264,6 +269,7 @@ fn contour_plate_with_hole_matches_golden() {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     let t = contour(&plate_with_hole(), &p).unwrap();
     write_golden("contour_plate_with_hole.cl", &gen_to_cltext(&t));
@@ -328,6 +334,7 @@ fn contour_plate_with_hole_blended_matches_golden() {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     let t = contour(&plate_with_hole(), &p).unwrap();
     let sharp = contour(&plate_with_hole(), &ContourParams { blend_turns: false, ..p }).unwrap();
@@ -503,6 +510,7 @@ fn cycle_tool(kind: ToolKind, diameter: f64, tip_angle: f64, pitch: f64) -> Tool
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 
@@ -545,7 +553,7 @@ fn drill_plate_matches_golden() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).unwrap();
     assert_eq!(t.cycles.len(), 2);
@@ -584,7 +592,7 @@ fn drill_peck_matches_golden() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).unwrap();
     assert_eq!(t.cycles.len(), 1);
@@ -621,7 +629,7 @@ fn tap_plate_matches_golden() {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).unwrap();
     assert_eq!(t.cycles.len(), 1);

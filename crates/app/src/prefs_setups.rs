@@ -39,11 +39,16 @@ pub struct PanelSetups {
     pub last: Option<String>,
     /// In the order the user saved them.
     pub setups: Vec<SavedSetup>,
+    /// The arrangement as it stood when the window last closed (#7841):
+    /// the dock's own JSON, kept opaque like a saved setup's. The next
+    /// start shows it while `auto_load` is on, so a pane moved by hand
+    /// stays where the user put it without a named setup.
+    pub at_close: Option<serde_json::Value>,
 }
 
 impl Default for PanelSetups {
     fn default() -> Self {
-        Self { auto_load: true, last: None, setups: Vec::new() }
+        Self { auto_load: true, last: None, setups: Vec::new(), at_close: None }
     }
 }
 
@@ -60,6 +65,8 @@ struct SetupsOnDisk {
     last: Option<String>,
     #[serde(default)]
     setups: Vec<SavedOnDisk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    at_close: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -97,6 +104,7 @@ impl PanelSetups {
                 .iter()
                 .map(|s| SavedOnDisk { name: s.name.clone(), dock: s.dock.clone() })
                 .collect(),
+            at_close: self.at_close.clone(),
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
             tracing::warn!("panel setups not serialised: {e}");
@@ -146,7 +154,14 @@ impl PanelSetups {
                 None
             }
         };
-        Ok((Self { auto_load, last, setups }, notes))
+        let at_close = match disk.at_close {
+            Some(dock) if !dock.is_object() => {
+                notes.push(String::from("the arrangement at the last close is dropped: it is not a saved dock"));
+                None
+            }
+            other => other,
+        };
+        Ok((Self { auto_load, last, setups, at_close }, notes))
     }
 
     /// The setup under `name`, if it is saved.

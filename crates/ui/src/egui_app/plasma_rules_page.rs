@@ -1,9 +1,9 @@
 //! The plasma path rules and action points (#4583) on the operation page
-//! (#5055): the small-hole THC lock, the corner rule and the cut end rule
-//! on Passes, the lead-in rule on Lead in / Lead out, and the list of
-//! action points on Passes. Every value edits the page draft; Apply rides
-//! the command history (EditOperationParams, undoable). A feed factor
-//! shows as a percent of the cut feed.
+//! (#5055): the small-hole THC lock, the corner rule (and its dwell,
+//! #5053) and the cut end rule on Passes, the lead-in rule on Lead in /
+//! Lead out, and the list of action points on Passes. Every value edits
+//! the page draft; Apply rides the command history (EditOperationParams,
+//! undoable). A feed factor shows as a percent of the cut feed.
 //!
 //! Provenance: our own UI over our own path-rule parameters (LinuxCNC
 //! Plasma Primer THC guidance; SheetCam TNG manual for the rule names);
@@ -42,13 +42,18 @@ fn on_off<T>(ui: &mut Ui, label: &str, slot: &mut Option<T>, make: impl FnOnce()
 /// points: the Passes tab.
 pub(super) fn pass_rows(ui: &mut Ui, u: Unit, rules: &mut PathRules) {
     check_row(ui, "Lock THC on small holes", &mut rules.small_hole_thc_lock);
-    on_off(ui, "Corner rule", &mut rules.corner, || CornerRule { angle: 90.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true });
+    on_off(ui, "Corner rule", &mut rules.corner, || CornerRule { angle: 90.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true, dwell: None });
     if let Some(c) = &mut rules.corner {
         prop_row(ui, "Corner under angle", |ui| num_unit(ui, &mut c.angle, "deg"));
         factor_row(ui, "Corner feed", &mut c.feed);
         prop_row(ui, "Corner before", |ui| num(ui, u, &mut c.before));
         prop_row(ui, "Corner after", |ui| num(ui, u, &mut c.after));
         check_row(ui, "Corner THC lock", &mut c.thc_lock);
+        // #5053: the optional dwell at each ruled corner, seconds.
+        on_off(ui, "Corner dwell", &mut c.dwell, || 0.25);
+        if let Some(w) = &mut c.dwell {
+            prop_row(ui, "Corner dwell time", |ui| num_unit(ui, w, "s"));
+        }
     }
     on_off(ui, "Cut end rule", &mut rules.cut_end, || EndRule { distance: 10.0, feed: 0.5, thc_lock: true });
     if let Some(e) = &mut rules.cut_end {
@@ -56,7 +61,7 @@ pub(super) fn pass_rows(ui: &mut Ui, u: Unit, rules: &mut PathRules) {
         factor_row(ui, "Cut end feed", &mut e.feed);
         check_row(ui, "Cut end THC lock", &mut e.thc_lock);
     }
-    hint(ui, "a corner under the angle, the last stretch of a cut and the small holes run at a share of the feed; the THC lock holds the torch height there; the rules need the computer's kerf offset (not G41/G42)");
+    hint(ui, "a corner under the angle, the last stretch of a cut and the small holes run at a share of the feed; the THC lock holds the torch height there; the corner dwell stops the lit torch at the corner; the rules need the computer's kerf offset (not G41/G42)");
     action_rows(ui, u, &mut rules.actions);
 }
 

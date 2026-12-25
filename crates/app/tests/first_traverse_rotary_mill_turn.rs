@@ -7,6 +7,16 @@
 //! the station (the machine frame's -X) stays clear, as fixed steel is
 //! read where it stands, not revolved.
 //!
+//! #3123 pins the two arms the first tests left bare (existing
+//! behaviour, nothing here changes what is cut): a chuck (steel that
+//! turns with the part) in the swept band refuses the Rotary Contour
+//! by name, and the Rotary Offset arm refuses a steady on the station
+//! and stays clear of one opposite it. At generation the order is:
+//! the Rotary Offset arm's own axis and letter gates, the path made and
+//! stamped with C, then `rotary_traverse::judge_about` over the work
+//! (the part, kept and neighbour parts, stock, then the steel that
+//! turns: the chuck), then the fixed steel on the station.
+//!
 //! Provenance: our own fixtures (c_axis_live's standing bar); the shop
 //! rule "never traverse through uncut stock or steel" (machine-tool
 //! handbooks). No vendor material.
@@ -90,6 +100,7 @@ fn contour() -> Operation {
         spindle_rpm: None,
         src: SrcRef::Entity("bar".into()),
         params: OpParams::RotaryContour {
+            pass_lead: Default::default(),
             tolerance: 0.05,
             chord_tolerance: None,
             clearance_z: Height::fixed(25.0),
@@ -160,5 +171,106 @@ fn the_same_steady_opposite_the_station_stays_clear() {
     // every C (read revolved, it would refuse).
     steady(&world, &mut h, Point3::new(-(r + 150.0), 0.0, z));
     let (path, _) = operation::generate(&world, &contour(), "C wrap").unwrap_or_else(|e| panic!("off the station the rapid is clear: {e}"));
+    assert_eq!(path.moves, bare.moves, "the steady changes no move");
+}
+
+// #3123: the chuck (steel that turns with the part) and the Rotary Offset arm.
+
+/// A chuck: a 4 mm cube about `at`, tagged as a fixture that is NOT
+/// declared fixed, so it turns with the part.
+fn chuck(world: &World, h: &mut History, at: Point3) {
+    let e = model::spawn(world, "Chuck1");
+    let (lo, hi) = (Point3::new(at.x - 2.0, at.y - 2.0, at.z - 2.0), Point3::new(at.x + 2.0, at.y + 2.0, at.z + 2.0));
+    model::set_facets(world, &e, cube(lo, hi).facets.to_vec().into());
+    model::set_rev(world, &e, 1);
+    h.execute(world, TagFixture::new(world, "Chuck1", None).expect("tagged"));
+}
+
+/// The Rotary Offset twin of [`contour`]: same bar, ball mill and heights.
+fn offset() -> Operation {
+    let params = OpParams::RotaryOffset {
+        links: camcraft_app::links::Links::ROUGH3D,
+        tolerance: 0.1,
+        stepover: 3.5,
+        stock_to_leave: 0.5,
+        clearance_z: Height::fixed(25.0),
+        top_z: Height::fixed(6.0),
+        bottom_z: Height::fixed(-8.0),
+        clearance_r: None,
+        top_r: None,
+        stepdown: 4.0,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: true,
+        strategy: camcraft_app::machining2d::PocketStrategy::Auto,
+        entry: camcraft_app::machining3d::Entry3D::Plunge,
+        helix_radius: 1.0,
+        optimal_load: camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: 60.0,
+        stated_axis: None,
+        picks: Default::default(),
+    };
+    Operation { params, ..contour() }
+}
+
+/// The bare op's first rapid: its path, and the radius and height it goes to.
+fn first_point_of(op: &Operation) -> (Toolpath, f64, f64) {
+    let (world, _) = world();
+    let (path, _) = operation::generate(&world, op, "C wrap").unwrap_or_else(|e| panic!("the bare op is clear: {e}"));
+    let m = path.moves[0];
+    assert!(m.rotary.is_some(), "the path states the spindle C: {m:?}");
+    (path, m.to.x.hypot(m.to.y), m.to.z)
+}
+
+/// The refusal text of the live-tool first-traverse law for `kind`.
+fn assert_refused_by(err: &str, kind: &str, what: &str) {
+    let lead = format!("{kind}: the first rapid comes from the turret's index position");
+    for text in [lead.as_str(), what, "raise the clearance height"] {
+        assert!(err.contains(text), "{text}: {err}");
+    }
+}
+
+#[test]
+fn a_chuck_in_the_band_refuses_the_rotary_contour_by_name() {
+    let (bare, r, z) = first_point_of(&contour());
+    let (world, mut h) = world();
+    // Out past the first point along its own radial line, at its height:
+    // the band the rapid sweeps from the index position. The chuck turns
+    // with C, so it is read in the part frame, where the first point stands.
+    let to = bare.moves[0].to;
+    chuck(&world, &mut h, Point3::new(to.x * (r + 150.0) / r, to.y * (r + 150.0) / r, z));
+    let err = operation::generate(&world, &contour(), "C wrap").map(|_| ()).expect_err("the chuck holds the contour");
+    assert_refused_by(&err.to_string(), "Rotary Contour", "a fixture that turns with the part (a chuck)");
+}
+
+#[test]
+fn the_same_chuck_below_the_band_stays_clear() {
+    let (bare, r, z) = first_point_of(&contour());
+    let (world, mut h) = world();
+    // The same radial spot, 60 mm under the first point: below the band,
+    // which runs from the tool's lowest point up.
+    let to = bare.moves[0].to;
+    chuck(&world, &mut h, Point3::new(to.x * (r + 150.0) / r, to.y * (r + 150.0) / r, z - 60.0));
+    let (path, _) = operation::generate(&world, &contour(), "C wrap").unwrap_or_else(|e| panic!("below the band the rapid is clear: {e}"));
+    assert_eq!(path.moves, bare.moves, "the chuck changes no move");
+}
+
+#[test]
+fn a_steady_on_the_station_line_refuses_the_rotary_offset_by_name() {
+    let (_, r, z) = first_point_of(&offset());
+    let (world, mut h) = world();
+    steady(&world, &mut h, Point3::new(r + 150.0, 0.0, z));
+    let err = operation::generate(&world, &offset(), "C wrap").map(|_| ()).expect_err("the steady holds the offset");
+    assert_refused_by(&err.to_string(), "Rotary Offset", "a fixed fixture");
+}
+
+#[test]
+fn the_same_steady_opposite_the_station_leaves_the_rotary_offset_clear() {
+    let (bare, r, z) = first_point_of(&offset());
+    let (world, mut h) = world();
+    steady(&world, &mut h, Point3::new(-(r + 150.0), 0.0, z));
+    let (path, _) = operation::generate(&world, &offset(), "C wrap").unwrap_or_else(|e| panic!("off the station the rapid is clear: {e}"));
     assert_eq!(path.moves, bare.moves, "the steady changes no move");
 }

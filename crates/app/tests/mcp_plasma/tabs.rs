@@ -149,3 +149,66 @@ fn plasma_mcp_clears_the_suppressed_tabs_with_an_empty_list() {
     assert!(why.contains("unknown field tabs.suppressed"), "{why}");
     std::fs::remove_dir_all(dir).expect("clean temporary files");
 }
+
+/// #5319: the automatic tabs that `list_sheet_tabs` names.
+fn autos(listed: &Value) -> Vec<Value> {
+    listed["tabs"].as_array().expect("tab list").iter().filter(|t| t["auto"] == json!(true)).cloned().collect()
+}
+
+fn xy(tab: &Value) -> [f64; 2] {
+    [tab["xy"][0].as_f64().expect("x"), tab["xy"][1].as_f64().expect("y")]
+}
+
+/// #5319: the viewport's tab pick over MCP. A point on the outline clear
+/// of every tab places a manual tab; a point within half a tab gap of an
+/// automatic tab's middle suppresses it (one undo step), a point just
+/// past that reach does not; the cut then holds the tabs left, and a
+/// point off every contour is refused by name and changes nothing.
+#[test]
+fn plasma_mcp_places_and_suppresses_tabs_by_a_point_and_refuses_by_name() {
+    let dir = tmp_dir("tabs-pick");
+    let mut c = plasma_job(&dir);
+    c.ok("edit_operation", json!({ "name": "Plasma1", "params": auto_tabs() }));
+    let listed = c.ok("list_sheet_tabs", json!({ "name": "Plasma1" }));
+    assert_eq!(autos(&listed).len(), 4, "{listed}");
+    let half = listed["half_gap"].as_f64().expect("half gap");
+    assert!(half > 1.0 && half < 2.0, "the tab width / 2 + the kerf / 2: {half}");
+    // The outline's right edge (x = 20), clear of the mid-edge tab and the corners.
+    let placed = c.ok("pick_sheet_tab", json!({ "name": "Plasma1", "at": [20.0, 10.0] }));
+    assert_eq!(placed["action"], json!("placed"), "{placed}");
+    assert_eq!(c.params()["tabs"]["at"], json!([[20.0, 10.0]]));
+    assert_eq!(c.params()["tabs"]["count"], json!(1));
+    // The automatic tabs may slide clear of the manual one: read them again.
+    let listed = c.ok("list_sheet_tabs", json!({ "name": "Plasma1" }));
+    assert_eq!(listed["tabs"].as_array().map(Vec::len), Some(5), "{listed}");
+    let target = autos(&listed).into_iter().min_by(|a, b| xy(a)[1].total_cmp(&xy(b)[1])).expect("the bottom tab");
+    let [x, y] = xy(&target);
+    assert!(y < -20.0 && x.abs() < 5.0, "the bottom edge's tab: {target}");
+    let before = c.params();
+    // Within reach (0.9 of the half gap, out into the scrap): suppressed.
+    let hit = c.ok("pick_sheet_tab", json!({ "name": "Plasma1", "at": [x, y - 0.9 * half] }));
+    assert_eq!(hit["action"], json!("suppressed"), "{hit}");
+    assert_eq!(c.params()["tabs"]["suppress"], json!([[x, y]]), "the tab's own gap middle is stated");
+    c.ok("undo", json!({}));
+    assert_eq!(c.params(), before, "one undo step brings the tab back");
+    // Just past the reach (1.1 of the half gap): no suppression.
+    let (_, past) = c.call("pick_sheet_tab", json!({ "name": "Plasma1", "at": [x, y - 1.1 * half] }));
+    assert_ne!(past["action"], json!("suppressed"), "{past}");
+    assert_eq!(c.params()["tabs"].get("suppress"), None, "past the reach states no suppression");
+    if c.params() != before {
+        c.ok("undo", json!({}));
+    }
+    assert_eq!(c.params(), before);
+    let hit = c.ok("pick_sheet_tab", json!({ "name": "Plasma1", "at": [x, y] }));
+    assert_eq!(hit["action"], json!("suppressed"), "{hit}");
+    assert_eq!(hit["tabs"].as_array().map(Vec::len), Some(4), "{hit}");
+    let generated = c.ok("generate", json!({ "name": "Plasma1" }));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert!(generated.to_string().contains("4 tab(s)"), "three automatic tabs and the manual one: {generated}");
+    assert_eq!(c.ok("verify", json!({}))["ok"], json!(true));
+    let job = c.ok("get_job", json!({}));
+    let why = c.refused("pick_sheet_tab", json!({ "name": "Plasma1", "at": [200.0, 200.0] }));
+    assert!(why.contains("no tab is placed") && why.contains("nearest cut"), "{why}");
+    assert_eq!(c.ok("get_job", json!({})), job, "a refused pick changes nothing");
+    std::fs::remove_dir_all(dir).expect("clean temporary files");
+}

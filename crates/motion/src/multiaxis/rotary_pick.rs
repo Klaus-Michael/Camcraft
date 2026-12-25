@@ -187,20 +187,39 @@ fn spans(a: Point3, b: Point3, r: f64, sh: &Shadow) -> Vec<(f64, f64)> {
 /// ([`super::rotary_ends::clip`]'s own law). An arc the shadow cuts
 /// rides as its chords at `ARC_FIT_TOL`.
 pub(super) fn clip(base: &Toolpath, r: f64, sh: &Shadow) -> Toolpath {
+    clip_with(base, &mut |a, b, _| spans(a, b, r, sh))
+}
+
+/// [`clip`] with the kept spans of each cut chord (tips) read by
+/// `spans_of(a, b, fresh)`; `fresh` is false while the cut before the
+/// chord, on the same pass, already ended outside the kept spans. The
+/// "Do not touch" trim (#7407) rides the same pieces and plunge markers
+/// ([`super::rotary_keepout`]).
+pub(super) fn clip_with(base: &Toolpath, spans_of: &mut dyn FnMut(Point3, Point3, bool) -> Vec<(f64, f64)>) -> Toolpath {
     let mut out: Vec<Move> = Vec::with_capacity(base.moves.len());
     // Where the last kept cut piece ended; None after a link.
     let mut cut_end: Option<Point3> = None;
+    // Whether the cut so far on this pass ended outside the kept spans.
+    let mut left = false;
     for m in &base.moves {
         if m.kind != MoveKind::Feed {
             out.push(*m);
             cut_end = None;
+            left = false;
             continue;
         }
         let chords: Vec<(Point3, Point3)> = match m.arc {
             None => vec![(m.from, m.to)],
             Some(_) => m.segments3(ARC_FIT_TOL),
         };
-        let kept: Vec<Vec<(f64, f64)>> = chords.iter().map(|(a, b)| spans(*a, *b, r, sh)).collect();
+        let kept: Vec<Vec<(f64, f64)>> = chords
+            .iter()
+            .map(|(a, b)| {
+                let ss = spans_of(*a, *b, !left);
+                left = ss.last().is_none_or(|(_, e)| *e < 1.0);
+                ss
+            })
+            .collect();
         let whole = kept.iter().all(|s| matches!(s.as_slice(), [(s0, s1)] if *s0 <= 0.0 && *s1 >= 1.0));
         let pieces: Vec<(Point3, Point3)> = if whole {
             vec![(m.from, m.to)]
@@ -223,7 +242,7 @@ pub(super) fn clip(base: &Toolpath, r: f64, sh: &Shadow) -> Toolpath {
         }
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     path
 }
 

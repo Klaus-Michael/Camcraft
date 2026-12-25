@@ -93,37 +93,6 @@ pub enum ChainLost {
     NewUnverified,
 }
 
-impl ChainLost {
-    /// The reason in a few words, for the re-import report.
-    #[must_use]
-    pub fn reason(&self) -> String {
-        match self {
-            ChainLost::NotPickable => {
-                "it ran along the mesh's own triangles, not a model edge".into()
-            }
-            ChainLost::Unnamed => "part of it does not lie between two named faces".into(),
-            ChainLost::InsideFace => "part of it lies inside one SolidCraft face".into(),
-            ChainLost::Unverified(name) => format!("SolidCraft did not verify the name '{name}'"),
-            ChainLost::NameTwice => "two of the faces it joins have the same name".into(),
-            ChainLost::TwinNames => "another edge joined the same faces".into(),
-            ChainLost::NoMatch => "no edge joins these faces now".into(),
-            ChainLost::Many(n) => format!("{n} edges join these faces now"),
-            ChainLost::ClosedChanged => {
-                "the edge that joins these faces changed between open and closed".into()
-            }
-            ChainLost::UnitChanged => {
-                "the edge that joins these faces was joined to its neighbours or split from them"
-                    .into()
-            }
-            ChainLost::NotNew => "the edge that joins these faces was in the model before".into(),
-            ChainLost::Shared => {
-                "the edge that joins these faces also carries another edge's names".into()
-            }
-            ChainLost::NewUnverified => "SolidCraft did not verify a name of the new edge".into(),
-        }
-    }
-}
-
 /// What the follow says about one chain pick whose id went missing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainVerdict {
@@ -171,6 +140,8 @@ impl<'a> ChainRevision<'a> {
         let mut pickable = pickable.to_vec();
         pickable.sort_unstable();
         pickable.dedup();
+        // #6930: the chains of the pick graph, on the same source sides.
+        let sides = feature::source_sides(features, &pickable, |t| record.face_of(t));
         let mut rev = ChainRevision {
             features,
             record,
@@ -179,8 +150,8 @@ impl<'a> ChainRevision<'a> {
             runs: Vec::new(),
             edges: OnceCell::new(),
         };
-        rev.chains = rev.index(feature::chains(features));
-        rev.runs = rev.index(feature::edge_runs(features));
+        rev.chains = rev.index(feature::chains_in(features, Some(&sides)));
+        rev.runs = rev.index(feature::edge_runs_in(features, Some(&sides)));
         Some(rev)
     }
 
@@ -415,6 +386,8 @@ fn claimants(old: &ChainRevision, new: &ChainRevision, unit: Unit, one: &Entry) 
         })
         .count()
 }
+
+mod reason;
 
 #[cfg(test)]
 mod tests;

@@ -7,7 +7,7 @@
 
 use super::{WALL_Y, chamfer_params, least_gap, move_guard, no_avoid_hit, protect, saved_path, setup};
 use crate::do_not_touch_support::Client;
-use camcraft_app::cl::Toolpath;
+use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{ChangeOperationKind, History};
 use camcraft_app::operation::{AreaControls, OpType};
 use camcraft_app::{model, project, world::new_world};
@@ -99,10 +99,23 @@ fn chamfer_without_protection_keeps_its_toolpath() {
         let (dir, mut c, _) = setup("chamfer-golden", 24.0, 14.5);
         let name = add(&mut c, &dir, source);
         c.ok("generate", json!({ "name": name }));
-        let path = saved_path(&mut c, &dir, &name);
+        let path = without_retract_rapid(saved_path(&mut c, &dir, &name));
         assert_eq!(digest(&path), want, "{source:?}: {} moves", path.moves.len());
         std::fs::remove_dir_all(dir).expect("remove test files");
     }
+}
+
+/// The ride as it was before #7442, which added one move: the vertical
+/// rapid from clearance (Z50) to the retract plane (Z45) over the entry.
+/// Everything else must still be the pinned ride.
+fn without_retract_rapid(mut path: Toolpath) -> Toolpath {
+    let down = path.moves.remove(1);
+    assert_eq!((down.kind, down.from.z, down.to.z), (MoveKind::Rapid, 50.0, 45.0), "the rapid to the retract plane");
+    assert_eq!((down.from.x, down.from.y), (down.to.x, down.to.y), "it is vertical");
+    let plunge = &mut path.moves[1];
+    assert_eq!((plunge.kind, plunge.from), (MoveKind::Plunge, down.to), "the feed down starts at the retract plane");
+    plunge.from = down.from;
+    path
 }
 
 /// FNV-1a over each move's kind, endpoints, feed and arc.

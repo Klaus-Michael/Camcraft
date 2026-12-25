@@ -299,6 +299,19 @@ fn open_fixtures_activates_the_setup_and_opens_its_fixtures_page() {
     );
 }
 
+/// #6877: the allowance field starts empty; type `mm` and commit by Enter.
+pub(super) fn state_allowance(h: &mut H, mm: &str) {
+    use crate::egui_app::setup_sheet_job_row::ALLOWANCE_LABEL;
+    let field = h.query_all_by_label(ALLOWANCE_LABEL).find(|n| n.accesskit_node().role() == egui::accesskit::Role::TextInput);
+    let field = field.map(|n| n.accesskit_node().id()).unwrap_or_else(|| panic!("an empty allowance field"));
+    h.get_by(|n| n.id() == field).click();
+    h.run_steps(2);
+    h.get_by(|n| n.id() == field).type_text(mm);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+}
+
 /// #3070: a milling setup's page carries the "Sheet job" checklist between
 /// the part orientation and the setup's actions, the allowance row always
 /// shown; Apply lands ONE undoable `SetSheetJob` (stock, WCS, record),
@@ -312,11 +325,12 @@ fn the_sheet_job_checklist_applies_one_undoable_step() {
     assert!(top(&h, GROUPS[2]) < top(&h, GROUP), "under the part orientation");
     assert!(h.query_by_label_contains("No sheet job stated").is_some());
     gone(&h, CLEAR);
+    state_allowance(&mut h, "0.3");
     h.get_by_label(APPLY).click();
     h.run_steps(3);
     let world = &h.state().state.world;
     let job = camcraft_app::sheet_job::of(world, "Setup1");
-    assert_eq!(job.map(|j| j.allowance), Some(0.3), "the shown allowance, applied: {}", h.state().state.status);
+    assert_eq!(job.map(|j| j.allowance), Some(0.3), "the stated allowance, applied: {}", h.state().state.status);
     assert!(camcraft_app::model::stock_world_aabb_for(world, Some("Setup1")).is_some(), "the sheet is the stock");
     assert!(h.query_by_label_contains("Stated: Z0 on the sheet top").is_some());
     assert!(h.query_by_label(CLEAR).is_some(), "Clear shows once stated");
@@ -333,9 +347,12 @@ fn the_sheet_job_checklist_refuses_an_inactive_setup() {
     let mut h = setups(2, "Setup2");
     open(&mut h, "Setup1");
     let before = h.state().state.history.done_len();
+    // #6877: state the allowance, so the refusal is the inactive setup's.
+    state_allowance(&mut h, "0.3");
     h.get_by_label(crate::egui_app::setup_sheet_job_row::APPLY).click();
     h.run_steps(3);
     let st = &h.state().state;
+    assert_ne!(st.status, camcraft_app::sheet_job::ALLOWANCE_UNSTATED, "refused for the setup, not the allowance");
     assert_eq!(camcraft_app::sheet_job::of(&st.world, "Setup1"), None);
     assert_eq!(st.history.done_len(), before, "nothing entered the history");
 }
@@ -356,6 +373,7 @@ fn the_sheet_job_group_shows_on_a_router_and_not_on_a_mill() {
     mount(&mut h, "Tormach 24R");
     open(&mut h, "Setup1");
     assert!(h.query_by_label(GROUP).is_some(), "a router shows the Sheet job group");
+    state_allowance(&mut h, "0.3");
     h.get_by_label(APPLY).click();
     h.run_steps(3);
     mount(&mut h, "VMC 3-axis");

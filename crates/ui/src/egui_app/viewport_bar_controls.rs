@@ -9,7 +9,8 @@
 use camcraft_app::units::{self, Unit};
 
 use crate::egui_app::fields::numeric::{Field, add};
-use crate::state::{CommandKind, ErrorScope, State};
+use crate::state::{CommandKind, ErrorScope, ModelGroupAction, State, UiTarget};
+use crate::transform_target::{self, TransformTarget};
 
 /// Default grid step for Shift-snapped Move drags, mm.
 pub(crate) const DEFAULT_MOVE_SNAP_MM: f64 = 1.0;
@@ -100,8 +101,16 @@ pub(crate) fn clear_live_draft(state: &mut State, move_mode: bool) {
     }
 }
 
-/// Parse a bar field, check finiteness, verify a single selected shown part
-/// exists, and reject zero values with a clear status line.
+/// Parse a bar field, verify a single selected shown part exists, and
+/// reject a zero value with a clear status line.
+///
+/// The field is text, so the parse is this page's own business; the
+/// finiteness of the number it yields is not. `MoveModel` refuses a
+/// non-finite placement and `commands::about_axis` a non-finite angle
+/// (#6884), so neither check is repeated here: a typed `NaN` or `inf`
+/// reaches the command and comes back with its own named refusal. The zero
+/// guard stays: it saves an empty undo step, and a zero move or turn is a
+/// legal command (a locate can land a part where it stands).
 fn checked_input(
     state: &mut State,
     raw: &str,
@@ -109,7 +118,7 @@ fn checked_input(
     noun: &str,
     min_abs: f64,
     to_world: impl FnOnce(f64) -> f64,
-) -> Option<(String, f64)> {
+) -> Option<(TransformTarget, f64)> {
     if raw.is_empty() {
         *state.status = format!("part not {verb}: {noun} is zero");
         return None;
@@ -121,27 +130,29 @@ fn checked_input(
         );
         return None;
     };
-    if !parsed.is_finite() {
-        state.refuse(
-            ErrorScope::Setup,
-            format!("part not {verb}: '{raw}' is not a finite number"),
-        );
-        return None;
-    }
     let world = to_world(parsed);
-    if !world.is_finite() {
-        state.refuse(ErrorScope::Setup, format!("part not {verb}: the {noun} must be finite"));
-        return None;
-    }
-    let Some((name, _)) = crate::move_drag::one_part(state) else {
-        state.refuse(ErrorScope::Setup, format!("part not {verb}: select one shown part"));
-        return None;
+    let target = match transform_target::resolve(state) {
+        Ok(Some(target)) => target,
+        Ok(None) => {
+            state.refuse(
+                ErrorScope::Setup,
+                format!("part not {verb}: select one shown part or a model group"),
+            );
+            return None;
+        }
+        Err(error) => {
+            state.refuse(
+                ErrorScope::Setup,
+                format!("model group not {verb}: {error}"),
+            );
+            return None;
+        }
     };
     if world.abs() <= min_abs {
         *state.status = format!("part not {verb}: {noun} is zero");
         return None;
     }
-    Some((name, world))
+    Some((target, world))
 }
 
 /// Apply the typed Move distance along `state.handle_bar.axis` via the
@@ -149,7 +160,7 @@ fn checked_input(
 pub(crate) fn apply_move_text(state: &mut State) {
     let raw = state.handle_bar.move_draft.trim().to_owned();
     let u = state.units();
-    let Some((name, mm)) = checked_input(state, &raw, "moved", "distance", crate::move_drag::MIN_MOVE_MM, |v| {
+    let Some((target, mm)) = checked_input(state, &raw, "moved", "distance", crate::move_drag::MIN_MOVE_MM, |v| {
         if u == Unit::Millimeters { v } else { units::from_display(v, u) }
     }) else {
         return;
@@ -161,14 +172,27 @@ pub(crate) fn apply_move_text(state: &mut State) {
         return;
     };
     *slot = mm;
-    state.pending.push_back(CommandKind::MoveModelBy { delta, name });
+    match target {
+        TransformTarget::Model { name, .. } => {
+            state.pending.push_back(CommandKind::MoveModelBy { delta, name });
+        }
+        TransformTarget::Group { plan, .. } => {
+            state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::MoveBy {
+                    group: plan,
+                    axis,
+                    distance: mm,
+                },
+            ));
+        }
+    }
 }
 
 /// Apply the typed Rotate angle about `state.handle_bar.axis` via the same
 /// `TurnModelBy` command a ring drag releases.
 pub(crate) fn apply_turn_text(state: &mut State) {
     let raw = state.handle_bar.rotate_draft.trim().to_owned();
-    let Some((name, rad)) = checked_input(state, &raw, "turned", "angle", crate::turn_drag::MIN_TURN_RAD, f64::to_radians) else {
+    let Some((target, rad)) = checked_input(state, &raw, "turned", "angle", crate::turn_drag::MIN_TURN_RAD, f64::to_radians) else {
         return;
     };
     let axis = state.handle_bar.axis;
@@ -176,7 +200,22 @@ pub(crate) fn apply_turn_text(state: &mut State) {
         state.refuse(ErrorScope::Setup, format!("part not turned: axis {axis} is not X, Y or Z"));
         return;
     }
-    state.pending.push_back(CommandKind::TurnModelBy { name, axis, angle_rad: rad });
+    match target {
+        TransformTarget::Model { name, .. } => state.pending.push_back(CommandKind::TurnModelBy {
+            name,
+            axis,
+            angle_rad: rad,
+        }),
+        TransformTarget::Group { plan, .. } => {
+            state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::TurnBy {
+                    group: plan,
+                    axis,
+                    angle_rad: rad,
+                },
+            ));
+        }
+    }
 }
 
 /// Paint the interactive Move / Rotate controls inside `rect` (the upper
@@ -219,22 +258,32 @@ pub(crate) fn draw(ui: &mut egui::Ui, state: &mut State, rect: egui::Rect) {
                 }
                 ui.separator();
                 let (draft, hint, field_name, suffix, field_tip, set_tip) = if move_mode {
+                    let group = matches!(state.pane_target(), UiTarget::ModelGroup(_));
                     (
                         &mut state.handle_bar.move_draft,
                         "0.000",
                         "Move distance",
                         u.suffix(),
                         "Signed distance to move along the chosen axis",
-                        "Move the selected part along the chosen axis",
+                        if group {
+                            "Move every member of the selected model group"
+                        } else {
+                            "Move the selected part along the chosen axis"
+                        },
                     )
                 } else {
+                    let group = matches!(state.pane_target(), UiTarget::ModelGroup(_));
                     (
                         &mut state.handle_bar.rotate_draft,
                         "0.0",
                         "Rotate angle",
                         "\u{b0}",
                         "Signed angle in degrees to turn about the chosen axis",
-                        "Turn the selected part about the chosen axis",
+                        if group {
+                            "Turn every member of the selected model group"
+                        } else {
+                            "Turn the selected part about the chosen axis"
+                        },
                     )
                 };
                 let edit = crate::egui_app::fields::named(

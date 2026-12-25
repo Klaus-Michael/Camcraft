@@ -165,7 +165,18 @@ fn rest_group_defaults_off_on_pocket_passes_only_and_hides_fields_when_off() {
     }
 
     h.state_mut().op_tab = sec_index("Passes");
-    for ty in [OpType::Face, OpType::Adaptive2D, OpType::Offset2D] {
+    // #2884: 2D Adaptive carries its own rest group now - off by
+    // default, its own seed and refusals (rest_adaptive_tests.rs). The
+    // Pocket's group must not leak into it, but the label is there.
+    let cur = h.state().op_ui.params.clone();
+    h.state_mut().op_ui.params = crate::operations::retype(&cur, kind_index(OpType::Adaptive2D));
+    h.run();
+    assert_eq!(
+        on_row(&h, "Rest machining", Role::CheckBox).accesskit_node().toggled(),
+        Some(Toggled::False),
+        "2D Adaptive shows its own rest group, off by default"
+    );
+    for ty in [OpType::Face, OpType::Offset2D] {
         let cur = h.state().op_ui.params.clone();
         h.state_mut().op_ui.params = crate::operations::retype(&cur, kind_index(ty));
         h.run();

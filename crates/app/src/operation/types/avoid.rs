@@ -49,7 +49,8 @@ impl DoNotTouch {
 
 /// Operations that honor "Do not touch" across generation and
 /// verification; 2D Pocket (#3345), 2D Adaptive with both methods (#3346),
-/// 3D Finish (#3347), Engrave (#3349), Slot (#5370) and 2D Chamfer (#5371).
+/// 3D Finish (#3347), Engrave (#3349), Slot (#5370), 2D Chamfer (#5371),
+/// Rotary Parallel and Rotary Guided (#7407).
 #[must_use]
 pub fn do_not_touch_applies(kind: OpType) -> bool {
     matches!(
@@ -65,7 +66,28 @@ pub fn do_not_touch_applies(kind: OpType) -> bool {
             | OpType::Engrave
             | OpType::Slot
             | OpType::Chamfer2D
+            | OpType::RotaryParallel
+            | OpType::RotaryGuided
     )
+}
+
+/// Kinds whose final path is judged against "Do not touch" after the
+/// kernel and fixture routing, in the frame of the protected geometry.
+/// #1869: a sketch Engrave has no keep-out plan (strokes are not loops),
+/// so it is judged and refused by name, as a Trace is; #5370, #5371: a
+/// Slot's authored line and a 2D Chamfer's cone; #7407: the rotary
+/// kinds' trim is proved here too.
+#[must_use]
+pub fn judged_after_kernel(kind: OpType, sketch_engrave: bool) -> bool {
+    matches!(kind, OpType::Trace | OpType::Finish3D | OpType::Slot | OpType::Chamfer2D)
+        || posed_links(kind)
+        || (kind == OpType::Engrave && sketch_engrave)
+}
+
+/// The rotary kinds (#7407): their posed links are never lifted along Z.
+#[must_use]
+pub fn posed_links(kind: OpType) -> bool {
+    matches!(kind, OpType::RotaryParallel | OpType::RotaryGuided)
 }
 
 /// User-facing refusal when "Do not touch" is set on an unsupported operation kind.
@@ -75,7 +97,7 @@ pub fn do_not_touch_unsupported(kind: OpType) -> Option<String> {
         None
     } else {
         Some(format!(
-            "'Do not touch' is supported on 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave, Slot and 2D Chamfer operations - clear it on {kind}"
+            "'Do not touch' is supported on 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave, Slot, 2D Chamfer, Rotary Parallel and Rotary Guided operations - clear it on {kind}"
         ))
     }
 }

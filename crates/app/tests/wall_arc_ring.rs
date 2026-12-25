@@ -55,6 +55,7 @@ fn wall_params(entry: Entry3D, tabs: u32) -> ContourParams {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -100,7 +101,8 @@ fn a_single_wall_ring_retracts_and_reenters_by_default() {
     // #2004: Top Z 20 is the material top (the verify stock top), so the
     // ladder starts one stepdown under it.
     assert_eq!(f.len(), 3, "levels 15, 10, 5 each enter on one arc");
-    assert_eq!(approach(&t, f[0].0), ["rapid-across", "rapid-down"]);
+    // #8279: the rapid stops at the plunge height over the stock top.
+    assert_eq!(approach(&t, f[0].0), ["rapid-across", "rapid-down", "plunge"]);
     let tr = transitions(&t);
     assert_eq!(tr.len(), 2, "15 -> 10 -> 5 (#2004: no air level at Z 20)");
     for (above, below, between) in &tr {
@@ -149,7 +151,10 @@ fn a_single_wall_ring_stays_down_and_ramps_when_asked() {
             }
             assert_eq!(between.last().map(|m| m.to.z), Some(*below), "the ramp lands on the level");
         }
-        assert!(!t.moves.iter().any(|m| m.kind == MoveKind::Plunge), "{:?}", t.notes);
+        // The one plunge is the first entry's, in air: from the plunge
+        // height (2 mm) down to the stock top (#8279).
+        let plunges: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| (m.from.z, m.to.z)).collect();
+        assert_eq!(plunges, [(22.0, 20.0)], "{:?}", t.notes);
     }
 }
 

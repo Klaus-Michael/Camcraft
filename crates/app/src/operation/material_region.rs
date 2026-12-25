@@ -304,6 +304,11 @@ pub(crate) fn selection_drives_region(params: &OpParams) -> bool {
     !matches!(
         params,
         OpParams::Slot { .. }
+            // #1523: the Trochoidal slot's picks bound the slot room the
+            // confine law judges; its region is the authored stadium, as
+            // for a typed slot on the stock - a picked loop could only
+            // disagree with the path.
+            | OpParams::TrochoidalSlot { .. }
             | OpParams::Drill { .. }
             // The hole-list rides: the recognized circles author the
             // boundary; a pick could only disagree with them

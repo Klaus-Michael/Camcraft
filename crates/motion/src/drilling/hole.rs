@@ -110,6 +110,11 @@ pub enum CycleChoice {
     BackBore,
     /// Explicit floating-holder intent; Auto and legacy Tap remain rigid.
     FloatingTap,
+    /// A rigid tap that breaks the chip (#3482): the tap cuts the stated
+    /// peck depth, backs out to the R plane in step with the spindle and
+    /// cuts on ([`CycleKind::Tap`] with a peck). Never automatic; the
+    /// chain is in `tap_peck`.
+    ChipBreakTap,
     /// Reaming (#1445): feed in, feed out ([`CycleKind::Ream`]). Never
     /// automatic - a reamer is the user's word, like Spot.
     Ream,
@@ -178,6 +183,9 @@ pub struct CycleParams<'a> {
     /// stock over a mouth counts as material. Empty (or a non-finite
     /// entry): the mouth alone.
     pub material_top: &'a [f64],
+    /// The Deep cycle's optional deep-hole pecking group (#4095): the chain
+    /// is then made by [`super::deep_peck`] and posted as plain moves.
+    pub deep: Option<crate::cl::DeepPeck>,
 }
 
 /// A spot drill's dimple depth below the entry plane, unless the floor
@@ -229,7 +237,7 @@ pub fn drill_point_length(tool: &Tool) -> Result<f64, crate::machining2d::GenErr
 /// Tip travel past a through hole's floor (`floor_z`) for `through_clear`
 /// and `from` (#2441): adds [`drill_point_length`] only when `from` is
 /// [`BreakThroughFrom::FullDiameter`] and the cycle/tool is a twist drill
-/// (not `Spot`, `Tap`, `FloatingTap`, or `Ream`).
+/// (not `Spot`, `Tap`, `FloatingTap`, `ChipBreakTap`, or `Ream`).
 pub fn through_tip_run(
     tool: &Tool,
     choice: CycleChoice,
@@ -243,7 +251,7 @@ pub fn through_tip_run(
     };
     let non_drill_cycle = matches!(
         choice,
-        CycleChoice::Spot | CycleChoice::SpotTo { .. } | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Ream
+        CycleChoice::Spot | CycleChoice::SpotTo { .. } | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap | CycleChoice::Ream
     );
     let extra = match from {
         BreakThroughFrom::Tip => 0.0,

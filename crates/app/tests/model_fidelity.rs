@@ -93,15 +93,15 @@ fn an_over_budget_step_import_is_flagged_and_one_that_fits_is_not() {
     let world = new_world();
     let mut h = History::default();
     let full = ImportModel::new(&path).expect("imports");
-    assert_eq!(full.coarse_mm, None, "a model that fits the budget carries no flag");
+    assert_eq!(full.coarse_mm(), None, "a model that fits the budget carries no flag");
     h.execute(&world, full.renamed("full"));
     let e = model::find_by_name(&world, "full").expect("landed");
     assert_eq!(model_fidelity::chord_of(&world, &e), None);
     assert_eq!(model_fidelity::excess_of(&world, "full"), 0.0);
 
     let coarse = step::with_facet_budget(2_000, || ImportModel::new(&path)).expect("imports at reduced fidelity");
-    assert!(!coarse.file_tolerance, "a facet budget cannot opt in to the wider law");
-    let chord = coarse.coarse_mm.expect("the kept mesh's own chord error rides the command");
+    assert!(!coarse.file_tolerance(), "a facet budget cannot opt in to the wider law");
+    let chord = coarse.coarse_mm().expect("the kept mesh's own chord error rides the command");
     assert!(chord > step::CHORD_CAP && chord.is_finite(), "{chord}");
     h.execute(&world, coarse.renamed("coarse"));
     let e = model::find_by_name(&world, "coarse").expect("landed");
@@ -153,18 +153,18 @@ fn an_inch_step_and_a_metre_step_are_full_fidelity_by_measure() {
     // The inch twin of the fixture meets the promise: no flag (#839's cap
     // is unit-correct, and the unit round trip is not an excess).
     let inch = ImportModel::new(&model("Milling-test-inch.step")).expect("the inch part imports");
-    assert_eq!(inch.coarse_mm, None);
+    assert_eq!(inch.coarse_mm(), None);
     // A metre file has no floor of its own since #917 (the old reader
     // stopped at 1e-5 m, 0.01 mm, and was flagged): the kernel meshes it in
     // millimetres at the cap, and its measured deviation proves it.
     let metre = ImportModel::new(&model("sample_ap214.step")).expect("the metre sample imports");
-    assert_eq!(metre.coarse_mm, None, "a metre file meets the promise");
+    assert_eq!(metre.coarse_mm(), None, "a metre file meets the promise");
     // The measured deviation at the cap is pinned where the reader lives:
     // camcraft-geometry tests/step_metre_unit.rs (#2904 review).
     let bytes = std::fs::read(model("sample_ap214.step")).expect("read");
     let (mesh, chord) = step::parse_with_chord(&bytes).expect("the metre sample meshes");
     assert_eq!(chord, step::CHORD_CAP, "meshed at the cap, not coarser");
-    assert_eq!(mesh.facets.len(), metre.mesh.facets.len(), "the same mesh the import landed");
+    assert_eq!(mesh.facets.len(), metre.mesh().facets.len(), "the same mesh the import landed");
 }
 
 #[test]

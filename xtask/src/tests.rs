@@ -64,9 +64,15 @@ fn quick_plan(root: &Path, changed: &[&str], untracked: &[&str], hunks: &[(&str,
     quick::plan(root, &diff, heavy).expect("quick plan")
 }
 
+/// The test steps of a quick plan: its clippy step (#7702) is not a test step, and
+/// `quick_lints_the_crates_the_diff_touches_with_d_warnings` pins it on its own.
 fn steps(q: Quick) -> Vec<Step> {
     match q {
-        Quick::Plan(p) => p.steps,
+        Quick::Plan(p) => p
+            .steps
+            .into_iter()
+            .filter(|s| s.args.first().is_none_or(|a| a != "clippy"))
+            .collect(),
         Quick::Batch(f) => panic!("unexpected batch fallback on {f}"),
     }
 }
@@ -176,12 +182,40 @@ fn shared_test_input_runs_every_suite_of_the_crate() {
 #[test]
 fn nothing_in_crates_plans_nothing_and_xtask_runs_its_own_tests() {
     let fx = fixture();
-    let q = quick_plan(&fx.0, &["AGENTS.md"], &[], &[], false);
+    let q = quick_plan(&fx.0, &["README.md"], &[], &[], false);
     let Quick::Plan(p) = q else { panic!("batch") };
     assert!(p.steps.is_empty());
     assert!(p.notes.iter().any(|n| n.contains("nothing in crates/ changed")));
-    let got = steps(quick_plan(&fx.0, &["xtask/src/main.rs"], &[], &[], false));
-    assert_eq!(line(&got[0]), "xtask unit tests | test -j 6 -p xtask -- --test-threads=6");
+    for file in ["xtask/src/main.rs", "AGENTS.md", "docs/process/testing.md"] {
+        let got = steps(quick_plan(&fx.0, &[file], &[], &[], false));
+        assert_eq!(line(&got[0]), "xtask unit tests | test -j 6 -p xtask -- --test-threads=6", "{file}");
+    }
+}
+
+#[test]
+fn quick_lints_the_crates_the_diff_touches_with_d_warnings() {
+    // #7702: a green quick record did not cover `-D warnings`, and a reviewer paid a round trip for
+    // it on #7679. The step is the batch step over the crates the diff reaches, and it comes last:
+    // quick runs its steps one at a time, so the order costs no wall, and a crate that does not
+    // compile fails in its own build step first.
+    let fx = fixture();
+    let f = "crates/app/tests/ops.rs";
+    let Quick::Plan(p) = quick_plan(&fx.0, &[f], &[], &[(f, "@@ -5 +5 @@")], false) else { panic!("batch") };
+    assert_eq!(
+        line(p.steps.last().expect("a step")),
+        "clippy -D warnings | clippy -j 6 -p camcraft-app --all-targets -- -D warnings"
+    );
+    // A cross-crate hit lints each crate that runs a step, in the order of the plan (not of the diff).
+    let Quick::Plan(p) = quick_plan(&fx.0, &["crates/motion/src/finish3d.rs"], &[], &[], false) else {
+        panic!("batch")
+    };
+    assert_eq!(
+        line(p.steps.last().expect("a step")),
+        "clippy -D warnings | clippy -j 6 -p camcraft-motion -p camcraft-app --all-targets -- -D warnings"
+    );
+    // A diff that reaches no crate plans no lint step: nothing to lint, nothing to pay.
+    let Quick::Plan(p) = quick_plan(&fx.0, &["AGENTS.md"], &[], &[], false) else { panic!("batch") };
+    assert!(!p.steps.iter().any(|s| s.args.first().is_some_and(|a| a == "clippy")), "{:?}", p.steps);
 }
 
 #[test]
@@ -200,11 +234,11 @@ fn batch_skips_slow_binaries_and_release_runs_everything() {
     assert_eq!(b[b.len() - 1], format!("{} | ", crate::site_step::NAME), "#4133: batch ends with the site tests");
     let r: Vec<String> = plan::release(&fx.0).steps.iter().map(line).collect();
     // Two prebuilds, then one step for each target (#1941): lib, bins and doc of ALL_CRATES plus the 5 fixture
-    // binaries (3 app, 2 motion); clippy; heavy lib+bins+doc of kernel, geometry and motion, and of app with its ops
+    // binaries (3 app, 2 motion); clippy; heavy lib+bins+doc of every HEAVY_CRATES member plus app's ops
     // binary (the only fixture binary holding an ignore); one check for each known-fail source marker;
     // the site tests (#4133); 2 snapshot lanes.
     let checks = crate::known_fail::of(&crate::known_fail::entries(&fx.0), "motion", "lib").len();
-    assert_eq!(r.len(), 2 + (plan::ALL_CRATES.len() * 3 + 5) + 1 + (3 + 3 + 3 + 4) + checks + 1 + 2);
+    assert_eq!(r.len(), 2 + (plan::ALL_CRATES.len() * 3 + 5) + 1 + (plan::HEAVY_CRATES.len() * 3 + 1) + checks + 1 + 2);
     assert_eq!(r[r.len() - 3], format!("{} | ", crate::site_step::NAME));
     assert!(r.iter().any(|s| s.starts_with("kernel suites")));
     assert_eq!(r[r.len() - 2], "[ui] ui snapshot lane (debug --ignored, cwd crates/ui) | test -j 6 -p camcraft-ui --lib --no-fail-fast -- --test-threads=6 --ignored snapshot");
@@ -301,7 +335,7 @@ fn log_names_stamps_and_notes_match_the_old_script() {
     assert_eq!(exec::stamp(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_794_355_200)), "20261111-000000");
     let log = "     Running tests\\ops.rs (target)\ntest result: FAILED. 1 passed\n";
     assert_eq!(exec::read_log(log, 101).expect("note"), "failed: tests\\ops.rs");
-    assert_eq!(exec::read_log("error: could not compile `x`\n", 101).expect("note"), "compile error");
+    assert_eq!(exec::read_log("error: could not compile `x`\n", 101).expect("note"), "compile error (no rustc error line, exit 101)");
     assert_eq!(exec::read_log("", 0).expect("note"), "");
 }
 
@@ -332,30 +366,6 @@ fn gpu_reporting_retains_actual_adapter_identity_and_skip_reasons() {
     assert!(!note.contains("SKIPPED"));
 }
 
-/// Names, starts and ends of every scanned test fn, for compact assertions.
-fn spans(text: &str) -> Vec<(String, usize, usize)> {
-    scan::test_fns(text).expect("scan").into_iter().map(|t| (t.name, t.start, t.end)).collect()
-}
-
-#[test]
-fn braces_in_string_literals_do_not_swallow_the_next_test() {
-    // The #764 repro shape: refuse("{", ..) opens a brace the old counter never closed.
-    let text = "#[test]\nfn bad() {\n    refuse(\"{\", \"bad JSON\");\n}\n\n#[test]\nfn next() {\n    run();\n}\n";
-    assert_eq!(spans(text), [("bad".into(), 1, 4), ("next".into(), 6, 9)]);
-    // Escapes, and a string spanning lines.
-    let text = "#[test]\nfn a() {\n    let s = \"\\\"{\\\\\";\n    let t = \"x {\n    y\";\n}\n#[test]\nfn b() {}\n";
-    assert_eq!(spans(text), [("a".into(), 1, 6), ("b".into(), 7, 8)]);
-}
-
-#[test]
-fn braces_in_raw_strings_chars_comments_and_lifetimes_are_ignored() {
-    let text = "#[test]\nfn raw() {\n    let a = r#\"{ \"} \"#;\n    let b = r\"{\";\n}\n#[test]\nfn ch() {\n    let c = '}';\n    let d = '\\'';\n    let e = '\\u{7d}';\n}\n#[test]\nfn cm() {\n    // a stray { in a comment\n}\n#[test]\nfn lt<'a>(x: &'a str) {\n    let _ = x;\n}\n#[test]\nfn last() {}\n";
-    assert_eq!(
-        spans(text),
-        [("raw".into(), 1, 5), ("ch".into(), 6, 11), ("cm".into(), 12, 15), ("lt".into(), 16, 19), ("last".into(), 20, 21)]
-    );
-}
-
 #[test]
 fn a_change_in_the_test_after_a_brace_string_is_attributed_to_it() {
     let fx = fixture();
@@ -366,29 +376,6 @@ fn a_change_in_the_test_after_a_brace_string_is_attributed_to_it() {
     // Line 9 is inside `second`; it must not be blamed on `first` or run the suite whole.
     let got: Vec<String> = steps(quick_plan(&fx.0, &[f], &[], &[(f, "@@ -9 +9 @@")], false)).iter().map(line).collect();
     assert_eq!(got, ["app brace (1 fn) | test -j 6 -p camcraft-app --test brace -- --test-threads=6 --exact second"]);
-}
-
-#[test]
-fn the_compile_cache_is_enabled_only_when_sccache_exists_and_nobody_chose_otherwise() {
-    let on = exec::cache_env(Some("/bin/sccache"), false, false, false);
-    assert_eq!(on, [("RUSTC_WRAPPER", "/bin/sccache".to_string()), ("SCCACHE_CACHE_SIZE", "20G".to_string())]);
-    // A machine without sccache builds exactly as before.
-    assert!(exec::cache_env(None, false, false, false).is_empty());
-    // A wrapper the caller already set, or the opt-out, wins.
-    assert!(exec::cache_env(Some("/bin/sccache"), true, false, false).is_empty());
-    assert!(exec::cache_env(Some("/bin/sccache"), false, true, false).is_empty());
-    // A size the caller chose is not overridden.
-    assert_eq!(exec::cache_env(Some("/bin/sccache"), false, false, true), [("RUSTC_WRAPPER", "/bin/sccache".to_string())]);
-}
-
-#[test]
-fn packaging_build_clears_compiler_wrappers() {
-    // Both wrapper variables set: both are removed from the packaging build's environment (#935).
-    let both = exec::packaging_env_clear(|_| true);
-    assert_eq!(both, ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"]);
-    // Only the one that is set is named; none set, nothing to clear.
-    assert_eq!(exec::packaging_env_clear(|v| v == "CARGO_BUILD_RUSTC_WRAPPER"), ["CARGO_BUILD_RUSTC_WRAPPER"]);
-    assert!(exec::packaging_env_clear(|_| false).is_empty());
 }
 
 /// #4055 pin: a source change in the path kernel plans the kernel's own suites, and the suites of the

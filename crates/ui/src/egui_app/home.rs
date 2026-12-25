@@ -82,12 +82,6 @@ pub(crate) fn shown_path(path: &std::path::Path) -> String {
     }
 }
 
-/// The Home button of the application bar (#5232): a click shows or
-/// hides the page. View state only.
-pub(super) fn toggle(state: &mut State) {
-    if is_open(state) { close(state) } else { open(state) }
-}
-
 /// What a click on the page asks for.
 enum Pick {
     Recent(std::path::PathBuf),

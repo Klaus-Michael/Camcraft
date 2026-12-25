@@ -26,6 +26,33 @@ fn the_updates_check_flips_and_cancel_restores_it() {
 }
 
 #[test]
+fn the_reopen_last_project_check_flips_and_cancel_restores_it() {
+    flips_and_cancel_restores(Section::Appearance, settings::REOPEN_LAST_PROJECT, |h| h.state().state.reopen_last_project);
+}
+
+#[test]
+fn the_reopen_last_project_check_is_on_by_default_and_reset_turns_it_on() {
+    let dir = temp_dir("kit-pages-reopen");
+    let mut h = open_on(&dir, Section::Appearance);
+    let file = dir.join(prefs::FILE_NAME);
+    assert_eq!(
+        super::row_check(&h, settings::REOPEN_LAST_PROJECT).accesskit_node().toggled(),
+        Some(Toggled::True)
+    );
+    super::row_check(&h, settings::REOPEN_LAST_PROJECT).click_accesskit();
+    h.run_steps(3);
+    assert!(!h.state().state.reopen_last_project);
+    super::press(&mut h, settings::OK);
+    assert!(!prefs::load(&file).0.reopen_last_project, "OK keeps it off");
+    let mut h = open_on(&dir, Section::Appearance);
+    assert!(!h.state().state.reopen_last_project, "read back at the next start");
+    super::press(&mut h, settings::RESET);
+    assert!(h.state().state.reopen_last_project, "the page default is on");
+    super::press(&mut h, settings::OK);
+    assert!(prefs::load(&file).0.reopen_last_project);
+}
+
+#[test]
 fn the_ai_check_flips_and_cancel_restores_it() {
     flips_and_cancel_restores(Section::Ai, moved::OFFLINE_ONLY, |h| h.state().state.ai_chat.offline_only);
 }

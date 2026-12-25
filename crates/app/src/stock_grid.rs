@@ -100,6 +100,50 @@ pub fn stock_grid(
     Ok(dex)
 }
 
+/// #7236 (review of #7435): a box that holds ALL of `setup`'s uncut stock,
+/// in the frame [`stock_grid`] builds in - read from the stock's own
+/// shape, not from a grid sampled at cell centres, so a rib between two
+/// centres stays inside it. A laid cylinder is bounded by its diameter
+/// and length on every axis. `None` when the stock cannot be read or a
+/// bound is not finite: the caller then has no bound.
+pub fn stock_bounds(
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+) -> Option<(crate::geometry::Point3, crate::geometry::Point3)> {
+    use crate::geometry::{Point3, transform_point};
+    use crate::model;
+    use crate::stock::StockShape;
+    let stock_e = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))?;
+    let shape = model::stock_def_of(world, &stock_e)?;
+    let (shape, loc) = crate::stock_follow::sim_frame(&shape, model::transform_of(world, &stock_e).unwrap_or_default()).ok()?;
+    let p = loc.pos;
+    let (lo, hi) = match &shape {
+        StockShape::Box { dx, dy, dz } => (Point3::new(p.x - dx * 0.5, p.y - dy * 0.5, p.z), Point3::new(p.x + dx * 0.5, p.y + dy * 0.5, p.z + dz)),
+        StockShape::Cylinder { diameter, height } => {
+            let axis = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::ZERO, loc.rot);
+            if axis.z.abs() < 0.5 {
+                let s = diameter.max(*height);
+                (Point3::new(p.x - s, p.y - s, p.z - s), Point3::new(p.x + s, p.y + s, p.z + s))
+            } else {
+                let r = diameter * 0.5;
+                (Point3::new(p.x - r, p.y - r, p.z), Point3::new(p.x + r, p.y + r, p.z + height))
+            }
+        }
+        StockShape::FromModel { .. } => {
+            let mut b = (Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY), Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
+            for t in model::facets_of(world, &stock_e)?.iter() {
+                for v in [t.a, t.b, t.c] {
+                    let w = transform_point(v, loc.pos, loc.rot);
+                    b = (Point3::new(b.0.x.min(w.x), b.0.y.min(w.y), b.0.z.min(w.z)), Point3::new(b.1.x.max(w.x), b.1.y.max(w.y), b.1.z.max(w.z)));
+                }
+            }
+            b
+        }
+    };
+    let finite = |q: Point3| q.x.is_finite() && q.y.is_finite() && q.z.is_finite();
+    (finite(lo) && finite(hi) && lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z).then_some((lo, hi))
+}
+
 /// World-frame XY footprint `(x0, x1, y0, y1)` of `setup`'s stock when it is
 /// an axis-aligned analytic box (`None` for cylinders, meshes, oblique boxes,
 /// or missing stock).

@@ -78,7 +78,7 @@ fn ride(start: f64, x: f64, zs: &[f64]) -> Toolpath {
         moves.push(mv(MoveKind::Feed, p(x, at), p(x, z)));
         at = z;
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// A box over x `x`, y `y`, z -4..4 (world).

@@ -37,6 +37,7 @@ The exit code is the verdict. Read it before you read the output.
 
 - `0`: the job stood. The last answer (JSON) is on stdout.
 - `1`: a verb, a tool or the verify report refused. The reason is on stderr.
+  A refused post also prints `{reason, findings}` as JSON on stdout.
 - `2`: the command line was wrong, or a file could not be read.
 - `3` (`--ui` only): no CamCraft window runs. The CLI never falls back to a
   headless document, so start the app or drop `--ui`.
@@ -55,6 +56,10 @@ camcraft-cli process part.cc -o part.nc --cps my-post.cps
 
 # Check a project without posting it: the exit code says if it is clean.
 camcraft-cli process part.cc
+
+# Plan it with the path kernel (V2, DEBUGGING V2 PATHS): an experimental path
+# is checked and simulated, and the post refuses it.
+camcraft-cli process part.cc --planner v2
 
 # Ask which MCP tools exist, then call one of them in the open window.
 camcraft-cli mcp reference

@@ -37,13 +37,15 @@ pub(super) fn rpm_for(vc: f64, d_mm: f64, u: Unit) -> Option<f64> {
     rpm.is_finite().then_some(rpm)
 }
 
-/// The `ChangeTool` that sets `tool`'s spindle speed to `rpm`, or `None`
-/// when `rpm` is not a usable speed or is the tool's already.
-pub(super) fn set_rpm(name: &str, tool: &Tool, rpm: f64) -> Option<CommandKind> {
-    if !(rpm.is_finite() && rpm > 0.0) || (rpm - tool.rpm).abs() < 1e-6 {
+/// #8143: the `ChangeTool` that sets the speed that posts for `material` to
+/// `rpm`: it writes the tool's row in force (`cutting_rows::with_row_speed`),
+/// or `None` when `rpm` is not usable or is the speed that posts already.
+pub(super) fn set_row_rpm(name: &str, tool: &Tool, material: Option<camcraft_app::tools::WorkMaterial>, now: f64, rpm: f64) -> Option<CommandKind> {
+    if !(rpm.is_finite() && rpm > 0.0) || (rpm - now).abs() < 1e-6 {
         return None;
     }
-    Some(CommandKind::ChangeTool { name: name.to_owned(), tool: Tool { rpm, ..tool.clone() } })
+    let tool = camcraft_app::cutting_rows::with_row_speed(tool, material, rpm, None);
+    Some(CommandKind::ChangeTool { name: name.to_owned(), tool })
 }
 
 /// Why a committed value `v` set no speed, for the status line, or
@@ -73,19 +75,23 @@ pub(super) fn hold_to_machine(rpm: f64, spindle_max: Option<f64>) -> (f64, Optio
 
 /// The row: the speed in the chosen unit, the rpm / surface switch, and
 /// the commit law above.
-pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
+pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool, op: &Operation) {
     let u = state.units();
     let as_vc = state.spindle_as_vc;
-    let shown = if as_vc { surface_speed(tool.rpm, tool.diameter, u) } else { tool.rpm };
+    // #8143: the speed that posts is the row's for the op's material, not `tool.rpm`.
+    let material = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
+    let posted = camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool);
+    let source = camcraft_app::cutting_rows::speed_source(tool, material);
+    let shown = if as_vc { surface_speed(posted, tool.diameter, u) } else { posted };
     let suffix = match (as_vc, u) {
         (false, _) => " rpm",
         (true, Unit::Millimeters) => " m/min",
         (true, Unit::Inches) => " SFM",
     };
-    let spindle_max = camcraft_app::machine::of(&state.world).1.and_then(|m| m.spindle_max);
+    let spindle_max = camcraft_app::machine::of_setup(&state.world, op.setup.as_deref()).1.and_then(|m| m.spindle_max);
     let help = match spindle_max {
-        Some(hi) => format!("edits tool '{name}' - every operation using it; the machine's maximum is {hi:.0} rpm"),
-        None => format!("edits tool '{name}' - every operation using it"),
+        Some(hi) => format!("{posted:.0} rpm from {source} of tool '{name}': an edit writes that row, for every operation with this material; the machine's maximum is {hi:.0} rpm"),
+        None => format!("{posted:.0} rpm from {source} of tool '{name}': an edit writes that row, for every operation with this material"),
     };
     let mut flip = false;
     let mut commit = None;
@@ -128,8 +134,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
         if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
             *state.status = String::from(why);
         } else if let Some(r) = rpm {
-            // #6878: the command holds the speed to the machine's maximum and says so.
-            if let Some(cmd) = set_rpm(name, tool, r) {
+            // #6878, #8143: `ChangeTool` holds the row in force to its setup's machine maximum and says so.
+            if let Some(cmd) = set_row_rpm(name, tool, material, posted, r) {
                 state.pending.push_back(cmd);
             }
         }
@@ -167,6 +173,7 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
         format!("{:.0} rpm", tool.rpm)
     };
     let hint_text = format!("tool ({tool_shown})");
+    let source = camcraft_app::cutting_rows::speed_source(tool, camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref()));
     let suffix = match (as_vc, u) {
         (false, _) => "rpm",
         (true, Unit::Millimeters) => "m/min",
@@ -177,11 +184,11 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
         .and_then(|m| m.spindle_max);
     let help = match spindle_max {
         Some(hi) => format!(
-            "optional spindle speed for '{op_name}' only (blank uses tool '{}' at {tool_shown}); the machine's maximum is {hi:.0} rpm",
+            "optional spindle speed for '{op_name}' only (blank uses tool '{}' at {tool_shown} from {source}); the machine's maximum is {hi:.0} rpm",
             op.tool
         ),
         None => format!(
-            "optional spindle speed for '{op_name}' only (blank uses tool '{}' at {tool_shown})",
+            "optional spindle speed for '{op_name}' only (blank uses tool '{}' at {tool_shown} from {source})",
             op.tool
         ),
     };
@@ -282,7 +289,7 @@ mod tests {
     #[test]
     fn a_new_speed_is_one_change_tool_and_a_same_or_bad_one_is_none() {
         let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
-        match set_rpm(name, &tool, 9000.0) {
+        match set_row_rpm(name, &tool, None, tool.rpm, 9000.0) {
             Some(CommandKind::ChangeTool { name: n, tool: t }) => {
                 assert_eq!(n, name);
                 assert_eq!(t.rpm, 9000.0);
@@ -290,8 +297,47 @@ mod tests {
             }
             other => panic!("expected a ChangeTool, got {other:?}"),
         }
-        assert!(set_rpm(name, &tool, tool.rpm).is_none(), "the same speed is no command");
-        assert!(set_rpm(name, &tool, 0.0).is_none() && set_rpm(name, &tool, f64::NAN).is_none());
+        assert!(set_row_rpm(name, &tool, None, tool.rpm, tool.rpm).is_none(), "the same speed is no command");
+        assert!(set_row_rpm(name, &tool, None, tool.rpm, 0.0).is_none() && set_row_rpm(name, &tool, None, tool.rpm, f64::NAN).is_none());
+    }
+
+    #[test]
+    fn the_speed_field_writes_the_row_that_posts() {
+        use camcraft_app::tool_cutting_rows::CuttingRow;
+        use camcraft_app::tools::WorkMaterial;
+        let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
+        let steel = Some(WorkMaterial::MildSteel);
+        let tool = Tool { cutting: vec![CuttingRow::plain(steel, 1500.0, 120.0)], ..tool };
+        let Some(CommandKind::ChangeTool { tool: t, .. }) = set_row_rpm(name, &tool, steel, 1500.0, 1800.0) else {
+            panic!("a new speed is one ChangeTool");
+        };
+        assert_eq!((t.rpm, t.cutting[0].rpm), (tool.rpm, 1800.0), "the steel row moves; the tool's own speed stays");
+        let Some(CommandKind::ChangeTool { tool: t, .. }) = set_row_rpm(name, &tool, None, tool.rpm, 8000.0) else {
+            panic!("a new speed is one ChangeTool");
+        };
+        assert_eq!((t.rpm, t.cutting[0].rpm), (8000.0, 1500.0), "no row names the material: the tool's own speed moves");
+        assert!(set_row_rpm(name, &tool, steel, 1500.0, 1500.0).is_none());
+    }
+
+    #[test]
+    fn a_row_speed_over_the_machine_maximum_lands_held_and_the_status_line_says_so() {
+        use camcraft_app::commands::{AddTool, LoadMachine, SetStock, SetStockMaterial};
+        use camcraft_app::{machine::Machine, model, stock::StockShape, tool_cutting_rows::CuttingRow, tools::WorkMaterial};
+        let steel = Some(WorkMaterial::MildSteel);
+        let (_, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
+        let tool = Tool { cutting: vec![CuttingRow::plain(steel, 1500.0, 120.0)], ..tool };
+        let mut st = State::new();
+        let mill = Machine { model: "HoldMill".into(), spindle_max: Some(12_000.0), ..Default::default() };
+        st.history.execute(&st.world, LoadMachine::new(&st.world, "hold.mch".into(), Some(mill)).expect("machine"));
+        st.history.execute(&st.world, AddTool::new(&st.world, "EM", tool.clone()).expect("tool"));
+        st.history.execute(&st.world, SetStock::new(&st.world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        st.history.execute(&st.world, SetStockMaterial::new(&st.world, steel).expect("steel stock"));
+        // What the field commits for a typed 30000.
+        st.pending.push_back(set_row_rpm("EM", &tool, steel, 1500.0, 30_000.0).expect("a new speed"));
+        st.drain_actions();
+        let t = model::find_by_name(&st.world, "EM").and_then(|e| model::tool_of(&st.world, &e)).expect("tool");
+        assert_eq!((t.cutting[0].rpm, t.rpm), (12_000.0, tool.rpm), "the row lands at the maximum");
+        assert!(st.status.contains("Mild steel row held to the machine's maximum 12000"), "{}", *st.status);
     }
 
     #[test]

@@ -10,6 +10,11 @@ use super::*;
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
+// #6888: the Auto row wiring walk, a sibling page walk. Declared here, not
+// in the 400-line-plus `tests.rs`.
+#[path = "auto_row_wiring.rs"]
+mod auto_row_wiring;
+
 fn is_input(role: Role) -> bool {
     matches!(role, Role::SpinButton | Role::TextInput | Role::MultilineTextInput | Role::ComboBox | Role::Slider)
 }

@@ -6,10 +6,11 @@ use super::laws::{boundary_samples, dist2_seg};
 use super::reach::ReachStats;
 use super::reach_points::{reach_cut, reach_points, reach_step};
 use super::rest::Rest;
+use super::slice_index::IndexedSlice;
 use super::types::{VerifyContext, Warning};
 use super::upright::is_upright;
 use crate::cl::{MoveKind, Toolpath};
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::Point2;
 
 /// One band's upright or leaning column, after the skip the law names.
 pub(super) struct Column {
@@ -54,12 +55,15 @@ pub(super) fn judge(
 ) {
     let r = cx.tool.radius;
     let (kerf_tol, grow) = (cx.tightened(cx.gouge_tol), cx.band_growth());
-    let z_deepest = path
+    let (deepest_move, z_deepest) = path
         .moves
         .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| m.from.z.min(m.to.z))
-        .fold(f64::INFINITY, f64::min);
+        .enumerate()
+        .filter(|(_, m)| m.kind != MoveKind::Rapid)
+        .fold((0usize, f64::INFINITY), |(bi, bz), (i, m)| {
+            let z = m.from.z.min(m.to.z);
+            if z < bz { (i, z) } else { (bi, bz) }
+        });
     let judged = super::Cutter::judged(cx.tool, cx.cutter);
     let groups = [judged.shank_bands(), judged.holder_bands()];
     let bands: Vec<(f64, f64, f64)> = groups.iter().flat_map(|g| g.iter().copied()).collect();
@@ -69,9 +73,17 @@ pub(super) fn judge(
     // single grid used).
     let cell = (narrow / 2.0).max(wide / 8.0) + grow + 1e-9;
     let step = reach_step(r, &bands, chord_tol);
-    let deepest_island: Option<Option<Region>> = cx.model.map(|f| rest.islands_at(f, z_deepest));
+    let deepest_island: Option<Option<std::rc::Rc<IndexedSlice>>> =
+        z_deepest.is_finite().then(|| cx.model.map(|f| rest.island_slice(f, z_deepest, deepest_move))).flatten();
+    if rest.law_failed() {
+        return;
+    }
+    // #7121: each walked column asks the part test once. Both regions answer
+    // through the exact edge index (`IndexedSlice::contains` is
+    // `Region::contains`, bit for bit): a query reads the edges near its Y.
+    let region = IndexedSlice::new(cx.region.clone());
     let part_at = |q: Point2| -> bool {
-        !cx.region.contains(q)
+        !region.contains(q)
             || deepest_island
                 .as_ref()
                 .and_then(|o| o.as_ref())
@@ -107,6 +119,9 @@ pub(super) fn judge(
     );
     // Plane counters land after the closure: it writes `sample_tests` on `stats`.
     let (slices, max_raw, raw_sum) = for_each_grid(cx, rest, &mut |samples| {
+        if rest.law_failed() {
+            return;
+        }
         let law = PlaneCtx {
             path,
             groups: &groups,
@@ -137,7 +152,7 @@ pub(super) fn judge(
     });
     // #7121: a scan that a stop cut short names no finding. Its caller
     // refuses the whole job (`crate::stop::cut_short`).
-    if crate::stop::cut_short() {
+    if crate::stop::cut_short() || rest.law_failed() {
         return;
     }
     stats.slices += slices;
@@ -196,20 +211,24 @@ fn for_each_grid(
     let Some(facets) = cx.model else {
         return (0, max_raw, raw_sum);
     };
-    let mut zs: Vec<u64> = rest.cut().iter().map(|c| c.2.to_bits()).collect();
+    let mut zs: Vec<(u64, usize)> = rest.cut().iter().map(|c| (c.2.to_bits(), c.3)).collect();
     zs.sort_unstable();
-    zs.dedup();
+    zs.dedup_by_key(|p| p.0);
     let mut slices = 0usize;
-    for k in zs {
+    for (k, at) in zs {
         // #7121: a stopped job ends here, one plane at most after its stop.
-        if crate::stop::requested() {
+        if crate::stop::requested() || rest.law_failed() {
             break;
         }
         slices += 1;
-        let raw = rest
-            .reach_slice(facets, f64::from_bits(k))
-            .map(|s| boundary_samples(s.region()))
-            .unwrap_or_default();
+        let z = f64::from_bits(k);
+        if !z.is_finite() {
+            continue;
+        }
+        let Some(s) = rest.reach_slice(facets, z, at) else {
+            break;
+        };
+        let raw = boundary_samples(s.region());
         emit(&raw, &mut max_raw, &mut raw_sum, each);
     }
     (slices, max_raw, raw_sum)

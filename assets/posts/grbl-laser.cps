@@ -105,7 +105,7 @@ function clean(s) {
 // Grbl 1.1 shows a (MSG,..) comment as a message, and grbl-family
 // senders read more comment words as commands. A comment whose text
 // would open with one is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { s = rtFree(s); block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // #2996 header notes and WARN records: one comment, delimiters removed.
 function onComment(s) { note(commentText(rtFree(s))); }

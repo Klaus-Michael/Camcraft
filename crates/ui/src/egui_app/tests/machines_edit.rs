@@ -14,6 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 
 use super::machines_pane::{assert_no_commands, harness_with_user_dir, open_machines};
 use super::*;
@@ -71,7 +72,7 @@ pub(super) fn type_into(h: &mut Harness<'static, ShellUi>, field: &str, text: &s
     h.get_by_role_and_label(Role::TextInput, field).scroll_to_me();
     h.run_steps(6);
     h.get_by_role_and_label(Role::TextInput, field).click();
-    h.run();
+    h.run_steps(10);
     h.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
     h.input_mut().events.push(Event::Key {
         key: Key::A,
@@ -80,7 +81,7 @@ pub(super) fn type_into(h: &mut Harness<'static, ShellUi>, field: &str, text: &s
         repeat: false,
         modifiers: Modifiers::COMMAND,
     });
-    h.run();
+    h.run_steps(10);
     h.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
     h.get_by_role_and_label(Role::TextInput, field).type_text(text);
     h.run_steps(3);
@@ -102,7 +103,7 @@ pub(super) fn read_json(p: &Path) -> serde_json::Value {
 fn a_template_machine_takes_new_travels_and_codes_and_saves_to_the_user_folder() {
     let dir = user_dir("template");
     let mut h = harness_with_user_dir(Some(dir.clone()));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     select_row(&mut h, "Lathe");
     act(&mut h, "Duplicate");
@@ -152,7 +153,7 @@ fn a_template_machine_takes_new_travels_and_codes_and_saves_to_the_user_folder()
 fn a_backwards_travel_is_refused_on_its_field_and_nothing_is_written() {
     let dir = user_dir("refused");
     let mut h = harness_with_user_dir(Some(dir.clone()));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     new_blank(&mut h, "Mill");
     type_into(&mut h, "X travel min", "100");
@@ -177,7 +178,7 @@ fn a_backwards_travel_is_refused_on_its_field_and_nothing_is_written() {
 fn a_bare_m_code_is_refused_on_its_field_and_blocks_the_save() {
     let dir = user_dir("bare_m");
     let mut h = harness_with_user_dir(Some(dir.clone()));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     select_row(&mut h, "Lathe");
     act(&mut h, "Duplicate");
@@ -206,7 +207,7 @@ fn a_bare_m_code_is_refused_on_its_field_and_blocks_the_save() {
 fn editing_a_shipped_machine_saves_as_a_copy() {
     let dir = user_dir("shipped");
     let mut h = harness_with_user_dir(Some(dir.clone()));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     select_row(&mut h, "VMC 3-axis");
     act(&mut h, "Edit machine");
@@ -232,7 +233,7 @@ fn a_hand_written_user_file_keeps_its_unknown_keys_through_an_edit_and_save() {
     }"#;
     std::fs::write(&path, text).expect("write");
     let mut h = harness_with_user_dir(Some(dir.clone()));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     select_row(&mut h, "SHOP MILL");
     act(&mut h, "Edit machine");
@@ -254,13 +255,17 @@ pub(super) fn pick_kind(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) 
     // A dropdown below the pane's fold is scrolled into view first.
     h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now)).scroll_to_me();
     h.run_steps(6);
-    let at = h
-        .get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now))
-        .rect()
-        .center();
-    super::machines_pane::click(h, at);
+    let combo = h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now)).rect();
+    super::machines_pane::click(h, combo.center());
     h.run_steps(10);
-    let at = h.get_by_label(to).rect().center();
+    // The library table can show the same word (a machine's Post column):
+    // the entry to pick is the one in the popup, under the dropdown.
+    let at = h
+        .query_all_by_label(to)
+        .map(|n| n.rect())
+        .find(|r| r.min.y >= combo.max.y - 1.0 && r.center().x >= combo.min.x && r.center().x <= combo.max.x)
+        .unwrap_or_else(|| panic!("no entry {to:?} under the dropdown"))
+        .center();
     super::machines_pane::click(h, at);
     h.run_steps(3);
 }
@@ -271,12 +276,13 @@ pub(super) fn pick_kind(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) 
 fn the_new_menu_offers_every_kind_and_opens_a_blank_of_the_pick() {
     use crate::egui_app::machines_window::rows::GROUPS;
     let mut h = harness_with_user_dir(None);
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     for (kind, label) in GROUPS.into_iter().filter_map(|(k, l)| Some((k?, l))) {
         new_blank(&mut h, label);
         assert_eq!(draft_at(&h, "/general/kind").as_ref().and_then(|v| v.as_str()), Some(kind.word()));
-        assert!(h.query_by_role_and_label(Role::ComboBox, "New...").is_none(), "no second draft over an open one");
+        let menu = h.get_by_role_and_label(Role::ComboBox, "New...");
+        assert!(menu.accesskit_node().is_disabled(), "no second draft over an open one");
         h.state_mut().state.machines_pane.editor = None;
         h.run_steps(3);
     }
@@ -291,7 +297,7 @@ fn the_new_menu_offers_every_kind_and_opens_a_blank_of_the_pick() {
 fn a_blank_mill_swaps_its_flood_for_air_m7_and_keeps_it_through_save_and_reload() {
     let dir = user_dir("air");
     let mut h = harness_with_user_dir(Some(dir.clone()));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     new_blank(&mut h, "Mill");
     let list = "/kinematics/default/parts/0/parts/3/tool_station/coolants";
@@ -342,7 +348,7 @@ pub(super) fn paint_of(h: &Harness<'static, ShellUi>, label: &str) -> (egui::Col
 #[test]
 fn the_primary_label_reads_at_the_body_tier_on_its_fill() {
     let mut h = harness_with_user_dir(None);
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     let lathe = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().position(|e| e.name == "Lathe")).expect("listed");
     for (t, name) in [(theme::Tokens::DARK, "dark"), (theme::Tokens::LIGHT, "light")] {
@@ -364,7 +370,7 @@ fn the_primary_label_reads_at_the_body_tier_on_its_fill() {
 #[test]
 fn the_new_label_reads_at_the_body_tier_on_its_fill() {
     let mut h = harness_with_user_dir(None);
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     for (t, name) in [(theme::Tokens::DARK, "dark"), (theme::Tokens::LIGHT, "light")] {
         theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(name.to_owned()));

@@ -72,7 +72,7 @@ var _EXPLAIN_WORDS = {
 };
 // Words a control may execute when a comment opens with them (LinuxCNC
 // "Comments" / "Messages" / "Logging"; #594's list), any case.
-var _EXPLAIN_ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var _EXPLAIN_ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule
 // A post's own meanings (#1399). The table above is the mill reading;
 // a control that reads a word differently says so in its manifest:
 //   explainWords = { G99: "FEED PER REVOLUTION", G7: "" , G50: { said: "SPINDLE SPEED LIMIT", takes: "S" } }

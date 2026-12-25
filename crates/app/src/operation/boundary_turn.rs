@@ -248,6 +248,7 @@ mod law {
     fn facing() -> machining2d::FaceParams {
         machining2d::FaceParams {
             tool_diameter: 10.0,
+            edge_over: [0.0; 2],
             stepover: 6.0,
             clearance_z: 40.0,
             cut_z: 10.0,
@@ -275,7 +276,7 @@ mod law {
         .expect("loop")])
         .expect("region");
         let pick = Point2::new(29.0, 9.0);
-        let picks = crate::path_picks::PathPicks { start: vec![crate::path_picks::PathPick::xy(pick)], exit: Vec::new() };
+        let picks = crate::path_picks::PathPicks { start: vec![crate::path_picks::PathPick::xy(pick)], exit: Vec::new(), tabs: Vec::new() };
         for turn in [0.0, std::f64::consts::FRAC_PI_2, std::f64::consts::PI, 3.0 * std::f64::consts::FRAC_PI_2] {
             let laid = turn_region(&part, turn).expect("laid");
             let path = face_over_back(&laid, &facing(), 0.0, None, turn, None, &picks).expect("faced");

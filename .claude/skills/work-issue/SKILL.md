@@ -34,6 +34,10 @@ order of the steps. Load the `gh-issues` skill for the `gh` mechanics.
   a PR that **Waits on a different agent** (`docs/process/issues.md`).
   If one is left, do not claim N: report the PR numbers to the caller and
   stop, so that it sends a worker to fix them first.
+- **Only a session with `coor` that picks its own work** (no brief names an
+  issue): before a new issue, take the next review or audit from the list,
+  as step 8 of the `agent-startup` skill says. A subagent worker does the
+  issue that its brief names and runs no `coor` command.
 
 ## 1. Claim and branch
 - **Caller-dispatched:** read the supplied record URL and verify the named

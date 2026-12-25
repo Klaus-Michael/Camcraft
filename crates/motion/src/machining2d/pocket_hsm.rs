@@ -14,7 +14,12 @@
 use crate::entry::{Entry3D, dive_room};
 use crate::geo2d::{Loop, Point2, Region};
 
-use super::adaptive::{AdaptiveSpec, Return, Travel, boundary_dist, central_point, corner_radius, first_crossing, plan, preferred_seed};
+use super::adaptive::{
+    AdaptiveSpec, Return, Travel, boundary_dist, central_point, corner_radius, first_crossing, plan, preferred_seed,
+};
+pub(crate) use super::pocket_hsm_thin::in_air;
+pub(super) use super::pocket_hsm_thin::triangle_about;
+use super::pocket_hsm_thin::{air_plan, try_thin_aware};
 use super::face::GenError;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide};
@@ -45,21 +50,44 @@ pub(crate) struct EntryRoom {
 /// Issue #1950: with `stock` (the stock outline of an open-side level), a
 /// piece of `center` that reaches past it is cut from the air
 /// (`adaptive::plan_from_air`) on the material clipped to the stock.
+#[cfg(test)]
 pub(crate) fn adaptive_passes(center: &Region, p: &PocketParams, what: &str, trochoid: bool, stock: Option<&Region>) -> Result<Planned, GenError> {
-    adaptive_ordered(None, center, p, what, trochoid, stock, PassStart::Auto, false, None)
+    adaptive_passes_with_feeds(center, p, what, trochoid, stock, None).map(|(pl, _)| pl)
 }
 
-/// [`adaptive_passes`] under a pass start (#3355). `Auto` is that
-/// function, byte for byte. `Outside` plans every piece from the air
-/// (`air_plan`) or refuses the HSM plan; the fallback rings take
-/// `start`, so the forced order holds on every path
-/// (`pocket_hsm_start`). `region` is the material area: the fallback
-/// rings read it for [`ring_plan`]'s order and completeness guard, and
-/// the Auto callers pass `None`. `around_part` says the area surrounds
-/// the part (an Outside band), which names the start wall.
-#[allow(clippy::too_many_arguments)] // the HSM plan, its stock, and the #3316/#3355 start drawn from both
-pub(super) fn adaptive_ordered(region: Option<&Region>, center: &Region, p: &PocketParams, what: &str, trochoid: bool, stock: Option<&Region>, start: PassStart, around_part: bool, seat: Option<EntryRoom>) -> Result<Planned, GenError> {
-    let (passes, notes, rest, room, joins, travel, refused) = hsm_passes(center, p, stock, start == PassStart::Outside, seat)?;
+/// [`adaptive_passes`] returning per-pass feed scale factors (`1.0` nominal,
+/// `< 1.0` near thin walls) and accepting an explicit freestanding wall height
+/// (`None`: `(p.top_z - p.bottom_z).max(p.stepdown)`).
+pub(crate) fn adaptive_passes_with_feeds(
+    center: &Region, p: &PocketParams, what: &str, trochoid: bool, stock: Option<&Region>, wall_height_mm: Option<f64>,
+) -> Result<(Planned, FeedScales), GenError> {
+    adaptive_ordered_with_feeds(None, center, p, what, trochoid, stock, stock, PassStart::Auto, false, None, wall_height_mm)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn adaptive_ordered(
+    region: Option<&Region>, center: &Region, p: &PocketParams, what: &str, trochoid: bool,
+    stock: Option<&Region>, start: PassStart, around_part: bool, seat: Option<EntryRoom>,
+) -> Result<Planned, GenError> {
+    Ok(adaptive_ordered_with_feeds(region, center, p, what, trochoid, stock, None, start, around_part, seat, None)?.0)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn adaptive_ordered_with_feeds(
+    region: Option<&Region>,
+    center: &Region,
+    p: &PocketParams,
+    what: &str,
+    trochoid: bool,
+    stock: Option<&Region>,
+    thin_stock: Option<&Region>,
+    start: PassStart,
+    around_part: bool,
+    seat: Option<EntryRoom>,
+    wall_height_mm: Option<f64>,
+) -> Result<(Planned, FeedScales), GenError> {
+    let (passes, notes, rest, room, joins, feed_scales, travel, refused) =
+        hsm_passes(center, p, stock, thin_stock, start == PassStart::Outside, seat, wall_height_mm)?;
     // A plan that would cross itself is never posted (the verifier's
     // crossing law, asked of the plan first); one refused past its
     // planning budget (issue #13) has no passes to judge.
@@ -67,7 +95,7 @@ pub(super) fn adaptive_ordered(region: Option<&Region>, center: &Region, p: &Poc
     let levels = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach,p.bottom_z, p.stepdown)?.len();
     let budget = refused.or_else(|| over_budget(&travel, levels));
     if rest <= HSM_REST_MAX && cross.is_none() && budget.is_none() {
-        return Ok((passes, notes, PocketStrategy::Adaptive, room, joins));
+        return Ok(((passes, notes, PocketStrategy::Adaptive, room, joins), feed_scales));
     }
     let s = PocketStrategy::OffsetRings;
     let why = match (cross, budget) {
@@ -75,12 +103,18 @@ pub(super) fn adaptive_ordered(region: Option<&Region>, center: &Region, p: &Poc
         (None, Some(why)) => why,
         (None, None) => format!("left {:.0}% of the area it could not cut within twice the load", rest * 100.0),
     };
+    let thin_declines: Vec<String> = notes
+        .iter()
+        .filter(|n| n.starts_with("adaptive: thin-wall plan declined ("))
+        .cloned()
+        .collect();
     let troch = if trochoid { super::pocket_troch::trochoid_passes(center, p)? } else { Err("is not tried here".to_owned()) };
     let note = match troch {
         Ok((passes, tnotes, room, joins)) => {
-            let mut notes = vec![format!("adaptive: the HSM plan {why} - trochoidal loops cut {what} instead")];
-            notes.extend(tnotes);
-            return Ok((passes, notes, PocketStrategy::Adaptive, Some(room), joins));
+            let mut out_notes = thin_declines;
+            out_notes.push(format!("adaptive: the HSM plan {why} - trochoidal loops cut {what} instead"));
+            out_notes.extend(tnotes);
+            return Ok(((passes, out_notes, PocketStrategy::Adaptive, Some(room), joins), Vec::new()));
         }
         Err(t) if trochoid => format!("adaptive: the HSM plan {why}; a trochoid {t}{RINGS_FALLBACK}{what} instead"),
         Err(_) if start == PassStart::Auto => format!("adaptive: the HSM plan {why}{RINGS_FALLBACK}{what} instead"),
@@ -99,7 +133,9 @@ pub(super) fn adaptive_ordered(region: Option<&Region>, center: &Region, p: &Poc
             (plan_passes(center, step, p.climb, s)?, Vec::new())
         }
     };
-    Ok((passes, super::pocket_hsm_start::area_notes(note, ring_notes), s, None, Vec::new()))
+    let mut out_notes = thin_declines;
+    out_notes.extend(super::pocket_hsm_start::area_notes(note, ring_notes));
+    Ok(((passes, out_notes, s, None, Vec::new()), Vec::new()))
 }
 
 /// The words of each note that says the Offset rings cut an area in
@@ -121,9 +157,12 @@ pub(super) type Walks = Vec<Vec<Point2>>;
 /// plan's entry and its joins.
 pub(crate) type Planned = (Walks, Vec<String>, PocketStrategy, Option<EntryRoom>, Joins);
 
+/// Per-pass cutting feed scale factor (`1.0` nominal, `< 1.0` near thin walls).
+pub(crate) type FeedScales = Vec<f64>;
+
 /// The HSM plan's passes, notes, share of stock left, entry, joins,
-/// travel and - refused past its planning budget - why.
-type HsmPlanned = (Walks, Vec<String>, f64, Option<EntryRoom>, Joins, Travel, Option<String>);
+/// per-pass feed scales, travel and - refused past its planning budget - why.
+pub(super) type HsmPlanned = (Walks, Vec<String>, f64, Option<EntryRoom>, Joins, FeedScales, Travel, Option<String>);
 
 /// The HSM plan's budget (round 4): it may travel at most this many times
 /// its cutting length out of cut (floor air and lifted returns) ...
@@ -197,18 +236,6 @@ pub(super) fn components(center: &Region) -> Result<Vec<Region>, GenError> {
     Ok(out)
 }
 
-/// The triangle whose centroid is `c` and whose inscribed circle has
-/// radius `inr`: `dive_room` finds exactly `c` in it.
-pub(super) fn triangle_about(c: Point2, inr: f64) -> Result<Region, GenError> {
-    let pts = (0..3)
-        .map(|k| {
-            let a = std::f64::consts::FRAC_PI_2 + k as f64 * std::f64::consts::TAU / 3.0;
-            Point2::new(c.x + 2.0 * inr * a.cos(), c.y + 2.0 * inr * a.sin())
-        })
-        .collect();
-    Ok(Region::new(vec![Loop::new(pts)?])?)
-}
-
 /// The entry the plan chooses for a helix or plunge: the morph spiral's
 /// kernel spot when the area is one star cell, else the roomy spot of
 /// least geodesic eccentricity (round 3: where the growth rings finish
@@ -243,14 +270,24 @@ pub(crate) fn choose_entry(center: &Region, p: &PocketParams, notes: &mut Vec<St
 /// `air_only` (#3355, Pass starts at Outside) a piece that the air plan
 /// cannot start refuses the plan by name: the growth spiral would start
 /// it inside, not at its outer edge.
-fn hsm_passes(center: &Region, p: &PocketParams, stock: Option<&Region>, air_only: bool, seat: Option<EntryRoom>) -> Result<HsmPlanned, GenError> {
+fn hsm_passes(
+    center: &Region,
+    p: &PocketParams,
+    stock: Option<&Region>,
+    thin_stock: Option<&Region>,
+    air_only: bool,
+    seat: Option<EntryRoom>,
+    wall_height_mm: Option<f64>,
+) -> Result<HsmPlanned, GenError> {
     let r = p.tool_diameter * 0.5;
     let mut notes = Vec::new();
     let mut passes = Vec::new();
     let mut joins = Vec::new();
+    let mut feed_scales = Vec::new();
     let mut travel = Travel::default();
     let (mut rest, mut area) = (0.0, 0.0);
-    let room = if seat.is_some() { seat } else { choose_entry(center, p, &mut notes)? };
+    let has_seat = seat.is_some();
+    let room = if has_seat { seat } else { choose_entry(center, p, &mut notes)? };
     // Where the entry law stands the tool (`run_level_walks`): the room
     // the plan chose, or the ladder's own - a helix orbits the widest
     // room's center and ends on its west side; every other arm dives
@@ -284,6 +321,12 @@ fn hsm_passes(center: &Region, p: &PocketParams, stock: Option<&Region>, air_onl
         helix_r,
         smooth: r * SMOOTH_PER_R,
     };
+    if !has_seat
+        && let Some(st) = thin_stock.filter(|s| !s.is_empty())
+        && let Some(planned) = try_thin_aware(center, p, &first, st, air_only, room.clone(), wall_height_mm, &mut notes)?
+    {
+        return Ok(planned);
+    }
     for (i, comp) in comps.iter().enumerate() {
         let reach = comp.offset(r)?;
         let spec = if i == 0 {
@@ -307,68 +350,28 @@ fn hsm_passes(center: &Region, p: &PocketParams, stock: Option<&Region>, air_onl
             Some(Ok((pl, a))) => (pl, a),
             // Over the load bound: no pass of it is posted, the level is
             // refused by name (the Offset rings cut it, said).
-            Some(Err(why)) => return Ok((Vec::new(), notes, 1.0, room, Vec::new(), travel, Some(why))),
+            Some(Err(why)) => return Ok((Vec::new(), notes, 1.0, room, Vec::new(), Vec::new(), travel, Some(why))),
             None if air_only => {
                 let why = "cannot start a piece of the area in the air past the stock edge".to_owned();
-                return Ok((Vec::new(), notes, 1.0, room, Vec::new(), travel, Some(why)));
+                return Ok((Vec::new(), notes, 1.0, room, Vec::new(), Vec::new(), travel, Some(why)));
             }
             None => (plan(&reach, comp, &spec)?, reach.area()),
         };
         if let Some(why) = pl.refused {
-            return Ok((Vec::new(), notes, 1.0, room, Vec::new(), travel, Some(why)));
+            return Ok((Vec::new(), notes, 1.0, room, Vec::new(), Vec::new(), travel, Some(why)));
         }
         rest += pl.rest;
         area += cut_area;
         // Each piece's passes after its first may be microlift-joined.
         joins.extend((0..pl.passes.len()).map(|k| if k > 0 { pl.joins.get(k).cloned().flatten() } else { None }));
+        feed_scales.extend((0..pl.passes.len()).map(|k| pl.feed_scales.get(k).copied().unwrap_or(1.0)));
         passes.extend(pl.passes);
         let t = pl.travel;
         (travel.cut, travel.air, travel.lift, travel.moves) = (travel.cut + t.cut, travel.air + t.air, travel.lift + t.lift, travel.moves + t.moves);
         travel.hops += t.hops;
         notes.extend(pl.notes);
     }
-    Ok((passes, notes, if area > 0.0 { rest / area } else { 0.0 }, room, joins, travel, None))
-}
-
-/// Issue #1950: the piece `comp` planned from the air outside `stock` -
-/// its plan and the stock-clipped area it cuts, or why it is over the
-/// load bound; `None` where no stock is given or the piece has no air
-/// side (the growth spiral plans it).
-type AirPlanned = Option<Result<(super::adaptive::AdaptivePlan, f64), String>>;
-
-fn air_plan(reach: &Region, comp: &Region, spec: &AdaptiveSpec, stock: Option<&Region>) -> Result<AirPlanned, GenError> {
-    let Some(st) = stock.filter(|s| !s.is_empty()) else { return Ok(None) };
-    let mat = reach.intersect(st)?;
-    let Some(air) = super::adaptive::plan_from_air(&mat, st, comp, spec)? else { return Ok(None) };
-    Ok(Some(match air.over {
-        Some(why) => Err(format!("cut from the air {why}")),
-        None => {
-            let mut pl = air.plan;
-            pl.notes.push(format!(
-                "adaptive: the air plan reads at most {:.1}% of D at ({:.2}, {:.2}) ({:.1}% at a run end; {:.2} deg under the bound; {} spiral and {} open fronts)",
-                air.worst.0 * 100.0,
-                air.worst.1.x,
-                air.worst.1.y,
-                air.ends.0 * 100.0,
-                air.slack_deg,
-                air.fronts.0,
-                air.fronts.1
-            ));
-            Ok((pl, mat.area()))
-        }
-    }))
-}
-
-/// Issue #1950: the gap (mm) between the stock and the tool's disc at an
-/// air entry - the plunge touches no stock.
-pub(crate) const AIR_ENTRY_GAP: f64 = 0.005;
-
-/// Issue #1950: is the tool's disc of radius `r` about `e` fully in the
-/// air outside `stock` (the stock outline, a prism in Z), with
-/// [`AIR_ENTRY_GAP`] to spare? A plunge there from the clearance plane
-/// meets no stock at any height. `false` for a non-finite point.
-pub(crate) fn in_air(stock: &Region, e: Point2, r: f64) -> bool {
-    e.x.is_finite() && e.y.is_finite() && !stock.is_empty() && !stock.contains(e) && boundary_dist(stock, e) >= r + AIR_ENTRY_GAP
+    Ok((passes, notes, if area > 0.0 { rest / area } else { 0.0 }, room, joins, feed_scales, travel, None))
 }
 
 #[cfg(test)]

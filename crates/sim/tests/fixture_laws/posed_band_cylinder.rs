@@ -55,7 +55,7 @@ fn rotary_x() -> RotaryAxis {
 fn a_fixed_clamp_half_a_millimetre_under_the_holder_is_clear_at_any_lean() {
     let tool = wide_holder();
     let steel = clamp(29.5);
-    let wh = Workholding { turning: &[], fixed: &steel, axis: Some(rotary_x()) };
+    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &steel, axis: Some(rotary_x()) , chain: None};
     for deg in [0.01, 0.5, 5.0, 40.0, -40.0] {
         let cut = bands_vs_workholding(&run(MoveKind::Feed, deg), &tool, &wh, None, 0.01);
         assert!(cut.is_empty(), "feed leaning {deg} deg: {cut:?}");
@@ -70,7 +70,7 @@ fn a_fixed_clamp_half_a_millimetre_under_the_holder_is_clear_at_any_lean() {
 fn a_fixed_clamp_reaching_into_the_holder_convicts_at_any_lean() {
     let tool = wide_holder();
     let steel = clamp(30.5);
-    let wh = Workholding { turning: &[], fixed: &steel, axis: Some(rotary_x()) };
+    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &steel, axis: Some(rotary_x()) , chain: None};
     for deg in [0.01, 0.5, 5.0, 40.0, -40.0] {
         let cut = bands_vs_workholding(&run(MoveKind::Feed, deg), &tool, &wh, None, 0.01);
         assert_eq!(cut, vec![Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder }], "feed leaning {deg} deg");

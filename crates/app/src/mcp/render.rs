@@ -74,10 +74,11 @@ pub(super) fn render_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
         Some(Value::Bool(b)) => *b,
         Some(other) => return Err(format!("\"toolpath\" must be a boolean, got {other}")),
     };
-    let w = &env.world;
+    let w = env.session.world();
     let sim = crate::stock_sim::simulate_document(w).map_err(|e| format!("no stock simulation to render: {e}"))?;
-    let floor = crate::model::stock_world_aabb_for(w, crate::setup::active(w).as_deref()).map(|b| b.min.z);
-    let tris = scene(&sim.surface, floor, sim.dev.cell);
+    // #7379: the walls run down to the bottom of the stock the sim
+    // reads, not the active setup's declared box.
+    let tris = scene(&sim.surface, sim.stock_floor, sim.dev.cell);
     if tris.is_empty() {
         return Err("the simulated stock has no surface to render (no material stands above the stock floor)".into());
     }

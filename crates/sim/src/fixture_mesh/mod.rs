@@ -32,10 +32,12 @@
 
 mod bvh;
 mod column;
+mod distance;
 mod gjk;
 mod prism;
 mod ray;
 
+pub use distance::band_signed_distance_box;
 pub use prism::{BoxSteel, PrismReading};
 
 use std::collections::HashMap;

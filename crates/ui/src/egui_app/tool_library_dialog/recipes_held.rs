@@ -5,7 +5,9 @@
 //! user's alone: no edit swaps it. A result that cannot be derived, or
 //! that is not a finite number of zero or more (or is over a stated
 //! limit), is refused by name and the edit is put back; nothing is
-//! clamped. The state line is the one short line of the editor.
+//! clamped. A feed the user enters (the Feed field, or the Chip load
+//! field that sets it) is judged by the same limits and put back the
+//! same way. The state line is the one short line of the editor.
 //! #6889: the limits an edit is judged by are the machine's stated
 //! limits (`camcraft_app::cutting_limits`), read from the same judged
 //! machine the suggestion reads; the formulas are `camcraft_app::tool_cutting`.
@@ -192,11 +194,12 @@ fn stands(t: &ToolUi, rpm: f64, feed: f64) -> bool {
 
 /// The limits an edit is judged by (#6889): the stated limits of the
 /// machine the document answers to, read through the app - the same
-/// judged machine the cutting suggestion reads. Read once per drawn
-/// frame, never per row.
+/// judged machine the cutting suggestion reads - with the draft tool's
+/// stated maximum chip load (#6137). Read once per drawn frame, never
+/// per row.
 #[must_use]
-pub(crate) fn limits_of(world: &World) -> Limits {
-    Limits::judged(world, None)
+pub(crate) fn limits_of(world: &World, t: &ToolUi) -> Limits {
+    Limits::judged(world, None).with_tool_chip_load(t.max_chip_load)
 }
 
 #[cfg(test)]
@@ -256,11 +259,35 @@ pub(crate) fn kind_switched(ui: &Ui, t: &ToolUi, rpm0: f64) {
     }
 }
 
-/// One row after the user edited its rpm (the feed as it was): keep the
-/// held value, or put the rpm back and say why.
+/// Whether an input moved from `v0` (a NaN that stays NaN did not).
+fn moved(v: f64, v0: f64) -> bool {
+    v != v0 && !(v.is_nan() && v0.is_nan())
+}
+
+/// #6137: a feed the user entered - the Feed field, or the Chip load field
+/// that sets it - is judged as it stands: the rpm, the feed and the chip
+/// load it gives against the stated limits, the same `apply` check as an
+/// rpm edit. Nothing is held (the feed is the input); the refusal, if any.
+fn entered_feed(rpm: f64, feed: f64, z: Option<u32>, lim: Limits) -> Option<String> {
+    match apply(Held::Feed, (rpm, feed, z), rpm, z, lim) {
+        Outcome::Refused(why) => Some(why),
+        Outcome::Done { .. } => None,
+    }
+}
+
+/// One row after the user edited it. A feed or chip load edit is judged
+/// against the limits and put back when refused; an rpm edit (the feed as
+/// it was) keeps the held value, or puts the rpm back and says why.
 pub(crate) fn held_edit(ui: &Ui, who: &Arc<ToolKey>, choice: Held, before: (f64, f64, Option<u32>), row: &mut CuttingRow, u: Unit, lim: Limits) {
     let (rpm0, feed0, z) = before;
-    if row.rpm == rpm0 || row.feed != feed0 {
+    if moved(row.feed, feed0) {
+        if let Some(why) = entered_feed(row.rpm, row.feed, z, lim) {
+            (row.rpm, row.feed) = (rpm0, feed0);
+            notice(ui, who, rpm0, feed0, z, format!("Refused: {why}. The feed stays."));
+        }
+        return;
+    }
+    if !moved(row.rpm, rpm0) {
         return;
     }
     match apply(choice, before, row.rpm, z, lim) {
@@ -275,12 +302,20 @@ pub(crate) fn held_edit(ui: &Ui, who: &Arc<ToolKey>, choice: Held, before: (f64,
     }
 }
 
-/// The tool's own spindle rpm (the base row under the table) after the user
-/// edited it, with the draft's feed as it was: the same hold as a table row.
+/// The tool's own spindle rpm and feed (the base row under the table) after
+/// the user edited one: the same judgement and hold as a table row.
 /// A frame with no edit returns first and builds nothing.
 pub(crate) fn held_base(ui: &Ui, before: (f64, f64), t: &mut ToolUi, u: Unit, lim: Limits) {
     let (rpm0, feed0) = before;
-    if t.rpm == rpm0 || t.feed != feed0 {
+    if moved(t.feed, feed0) {
+        if let Some(why) = entered_feed(t.rpm, t.feed, t.flutes, lim) {
+            (t.rpm, t.feed) = (rpm0, feed0);
+            let who = owner(ui, t);
+            notice(ui, &who, rpm0, feed0, t.flutes, format!("Refused: {why}. The feed stays."));
+        }
+        return;
+    }
+    if !moved(t.rpm, rpm0) {
         return;
     }
     let (choice, who) = (held(ui), owner(ui, t));

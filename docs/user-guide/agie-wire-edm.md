@@ -12,7 +12,7 @@ CamCraft writes the nominal contour, resource manifest and piece script directly
 
 ### Select a die opening
 
-Use a 20 mm thick retained plate with one through-opening, planar caps and vertical walls. Other plate thicknesses are refused: the control checked the die cycle at 20 mm only. In the Wire Contour **Geometry** tab, choose **Edges** and Shift-click the connected edges of the upper rim of the opening. Set the wire side to **Die** and set **Freed piece captured** when the setup holds the released slug. CamCraft compares the selected rim with the full-height opening of the plate. A blind pocket, an outer edge or an incomplete rim is refused.
+Use a 20 mm thick retained plate with one through-opening, planar caps and vertical walls. Other plate thicknesses are refused: the control checked the die cycle at 20 mm only. In the Wire Contour **Geometry** tab, choose **Edges** and double-click one edge of the upper rim of the opening to take the whole rim, or Ctrl+click or Shift+click its connected edges one by one. Set the wire side to **Die** and set **Freed piece captured** when the setup holds the released slug. CamCraft compares the selected rim with the full-height opening of the plate. A blind pocket, an outer edge or an incomplete rim is refused.
 
 The opening must be convex. The control offsets a die toward the inside of the opening, so each corner of the opening is an inside corner of the plate. Each corner fails if the rough offset of the 20 mm row (0.245 mm) leaves more than 0.002 mm at the nominal vertex. A square corner fails. Fine facets, as on the faceted ends of the example, pass. Leave at least 0.4 mm of plate and stock between each wall and the stock edge.
 

@@ -42,7 +42,7 @@ const OVAL: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSE
 pub(super) fn start_at(p: [f64; 2]) -> camcraft_app::path_picks::PathPicks {
     camcraft_app::path_picks::PathPicks {
         start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(p[0], p[1]))],
-        exit: Vec::new(),
+        exit: Vec::new(), tabs: Vec::new(),
     }
 }
 

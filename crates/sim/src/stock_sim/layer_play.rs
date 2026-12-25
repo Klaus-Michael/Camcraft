@@ -83,8 +83,23 @@ pub fn layer_tool(op: &SimOp, stock: &Stock) -> Result<SdfTool, StockError> {
     let lowest = op.moves.iter().flat_map(|m| [m.from.z, m.to.z]).fold(f64::INFINITY, f64::min);
     let slack = 2.0 * f.cap() + 4.0 * f.cell();
     let flank = if lowest.is_finite() && ceiling.is_finite() { (ceiling - lowest).max(0.0) + slack } else { slack };
+    super::taper_tip::field_refusal(std::slice::from_ref(op))?;
     let tool = super::backend::op_sdf_tool(op, flank, false, false);
     twin_refusal(op.moves, &tool)?;
+    Ok(tool)
+}
+
+/// The twin tool of a turning op (#2628): its footprint about its
+/// spindle (`SdfTool::Lathe`, as `simulate_lathe_profile` cuts it), or
+/// why it stays on the field: a stock with no field, a form crown past
+/// the kernel's hull, or a move the twin refuses (a skewed chord refuses
+/// when its window is built, as on the field).
+pub fn lathe_layer_tool(moves: &[Move], plan: &super::LathePlan, stock: &Stock) -> Result<SdfTool, StockError> {
+    if stock.field().is_none() {
+        return Err(StockError::Invalid("layer playback: the stock has no field".into()));
+    }
+    let tool = SdfTool::Lathe { profile: plan.profile, axis: plan.axis };
+    twin_refusal(moves, &tool)?;
     Ok(tool)
 }
 
@@ -155,20 +170,24 @@ impl LayerPlay {
 
     /// The layer at `k` whole moves, plus the travelled fraction `frac`
     /// of move `k` when move `k` is a layer op's (on a copy: the layer at
-    /// `k` stays exact).
+    /// `k` stays exact). Every span that holds move `k` cuts it (an
+    /// undercut op is two spans: its head and its neck, #2628).
     pub fn frame(&mut self, k: usize, frac: f64, spans: &[LayerSpan<'_>]) -> Result<Arc<Vec<f32>>, StockError> {
         self.seek(k, spans)?;
-        let flight = spans.iter().find_map(|s| {
-            let i = k.checked_sub(s.start)?;
-            s.moves.get(i).map(|m| (m, s.tool))
-        });
-        let Some((m, tool)) = flight else {
-            return Ok(Arc::clone(&self.cur.0));
-        };
-        let Some(sub) = partial_move(m, frac) else {
-            return Ok(Arc::clone(&self.cur.0));
-        };
-        Ok(Arc::new(self.cut_onto(std::slice::from_ref(&sub), tool, &self.cur.0)?.unwrap_or_else(|| (*self.cur.0).clone())))
+        let mut shown: Option<Vec<f32>> = None;
+        for s in spans {
+            let Some(m) = k.checked_sub(s.start).and_then(|i| s.moves.get(i)) else {
+                continue;
+            };
+            let Some(sub) = partial_move(m, frac) else {
+                continue;
+            };
+            let base = shown.as_deref().unwrap_or(&self.cur.0);
+            if let Some(next) = self.cut_onto(std::slice::from_ref(&sub), s.tool, base)? {
+                shown = Some(next);
+            }
+        }
+        Ok(shown.map_or_else(|| Arc::clone(&self.cur.0), Arc::new))
     }
 
     /// Cut (or restore) the layer to exactly `k` moves.

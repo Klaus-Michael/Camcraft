@@ -97,9 +97,15 @@ fn a_cutter_that_is_not_centre_cutting_ramps_into_an_undrilled_bore_never_plunge
         "the substitution is named: {:?}",
         path.notes
     );
-    // Every Plunge move it does post lands on a column the ride already cut.
+    // #3756: the ride no longer posts a ring re-entry plunge at all. The
+    // rings of a level link at depth by the ring law, and every descent of
+    // this cutter is the named ramp substitution above, so no Plunge move
+    // stands. The audit's None is therefore witnessed by the named
+    // substitution (the law fired and rewrote the descent), and the
+    // centre-cutting test below still convicts a real axial dive, so the
+    // audit is not blind.
     let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-    assert!(plunges > 0, "the ring re-entries are plunges into cut columns");
+    assert_eq!(plunges, 0, "the NC ride ramps every descent: no plunge stands");
     // The ride still reaches the floor of the hole.
     let low = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
     assert!((low - 5.0).abs() < 1e-6, "the ride bottoms at the floor: {low}");

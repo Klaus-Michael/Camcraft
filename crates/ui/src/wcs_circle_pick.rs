@@ -50,8 +50,7 @@ pub(crate) fn take_click(state: &mut State, p: [f32; 2]) -> bool {
     if state.wcs_ui.pick_anchor
         && let Some((k, pos)) = crate::interact::anchor_hit(state, p, MARKER_PX)
     {
-        state.wcs_ui.anchor_xy = k;
-        queue_origin(state, pos);
+        crate::wcs_anchor_z::place_cell(state, k, pos);
         return true;
     }
     state.wcs_ui.pick_anchor && part_point_click(state, p)

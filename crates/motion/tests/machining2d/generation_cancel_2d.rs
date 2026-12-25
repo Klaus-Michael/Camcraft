@@ -62,6 +62,7 @@ fn contour_params() -> ContourParams {
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -69,6 +70,7 @@ fn face_params() -> FaceParams {
     FaceParams {
         holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 5.0,
         clearance_z: 15.0,
         cut_z: 2.0,

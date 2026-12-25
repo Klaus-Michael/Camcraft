@@ -5,6 +5,10 @@
 //!
 //! Provenance: our own domain model.
 
+use flecs_ecs::prelude::World;
+
+use crate::commands::CommandError;
+use crate::model;
 use crate::operation::OpParams;
 use crate::project;
 
@@ -24,7 +28,7 @@ const POSITIVE: [&str; 7] = [
 const NON_NEGATIVE: [&str; 1] = ["stock_to_leave"];
 
 /// Top-level counts that every kind carrying them asks to be 1 or more
-/// (#7470: Rotary Flow's cap on its stepdown levels).
+/// (#7470, #7471: the rotary kinds' cap on their stepdown levels).
 const AT_LEAST_ONE: [&str; 1] = ["max_passes"];
 
 /// The refusal for parameters that failed `is_sane`: the generic
@@ -57,7 +61,9 @@ fn field_problem(params: &OpParams) -> Option<String> {
                 .map(|v| format!("{key} must be greater than 0 (got {v})"))
         })
         .or_else(|| {
-            NON_NEGATIVE.iter().find_map(|&key| {
+            // #7434: a 2D Contour's wall stock may be negative.
+            let signed = matches!(params, OpParams::Contour { .. });
+            NON_NEGATIVE.iter().filter(|_| !signed).find_map(|&key| {
                 number(key)
                     .filter(|v| !(v.is_finite() && *v >= 0.0))
                     .map(|v| format!("{key} must be 0 or more (got {v})"))
@@ -72,10 +78,15 @@ fn field_problem(params: &OpParams) -> Option<String> {
         .or_else(|| cap_problem(params))
 }
 
-/// #7470: Rotary Flow's cap on its stepdown levels has nothing to cap
-/// without the stepdown.
+/// #7470, #7471, #7472: Rotary Flow's, Rotary Guided's and Rotary
+/// Parallel's cap on their stepdown levels has nothing to cap without it.
 fn cap_problem(params: &OpParams) -> Option<String> {
-    let OpParams::RotaryFlow { stepdown: None, max_passes: Some(m), .. } = params else { return None };
+    let (OpParams::RotaryFlow { stepdown: None, max_passes: Some(m), .. }
+    | OpParams::RotaryGuided { stepdown: None, max_passes: Some(m), .. }
+    | OpParams::RotaryParallel { stepdown: None, max_passes: Some(m), .. }) = params
+    else {
+        return None;
+    };
     Some(format!("max_passes caps the stepdown's levels - set stepdown, or clear max_passes (got {m} with no stepdown)"))
 }
 
@@ -84,4 +95,19 @@ fn window_problem(params: &OpParams) -> Option<String> {
     let OpParams::RotaryGuided { axial_window: Some([a, b]), .. } = params else { return None };
     (!crate::operation::rotary_guided_window_sane(Some([*a, *b])))
         .then(|| format!("axial_window: From must come before To, both finite (got [{a}, {b}])"))
+}
+
+/// #7434: a 2D Contour's negative wall stock (an undersize wall) against
+/// the mounted tool's radius, refused by name when the operation is made,
+/// edited or re-tooled. Open for every other kind and for a tool name that
+/// does not resolve (the tool door names that one); the generator asks
+/// the same question at Generate.
+pub(super) fn wall_stock_gate(world: &World, params: &OpParams, tool: &str) -> Result<(), CommandError> {
+    let OpParams::Contour { stock_to_leave, .. } = params else {
+        return Ok(());
+    };
+    let Some(def) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) else {
+        return Ok(());
+    };
+    crate::machining2d::wall_stock_refusal(*stock_to_leave, def.diameter * 0.5).map_or(Ok(()), |why| Err(CommandError::Invalid(why)))
 }

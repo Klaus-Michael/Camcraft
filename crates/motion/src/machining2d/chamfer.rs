@@ -282,7 +282,7 @@ pub fn chamfer_picked(
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     // The one level the ride owns: not a ladder - the cone's
     // generatrix meets the wall at exactly one depth.
-    let motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed);
+    let motion = ride_motion(p);
     let fit_tolerance = tolerance.min(ARC_FIT_TOL);
     let walks: Vec<_> = passes.iter()
         .map(|pass| fit_arcs_sided(pass, fit_tolerance, Some(p.climb)))
@@ -312,6 +312,13 @@ pub fn chamfer_picked(
         .filter(EdgeBreak::is_sane)
         .collect();
     Ok(path)
+}
+
+/// The ride's heights (#7442): the first entry rapids to the hop plane and
+/// feeds only from there. With no retract plane that plane is clearance.
+pub(super) fn ride_motion(p: &ChamferParams) -> Motion {
+    Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
+        .with_top(p.retract_z.unwrap_or(p.clearance_z))
 }
 
 /// Join the first and last stretch of a closed loop's clip when they meet

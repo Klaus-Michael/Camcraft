@@ -45,6 +45,7 @@ pub fn wire_tool(diameter: f64) -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 

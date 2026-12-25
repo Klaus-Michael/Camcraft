@@ -54,11 +54,21 @@ const WARNING: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64
 const DELETE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M12 18L52 18M26 18L26 11L38 11L38 18M17 18L20 54L44 54L47 18M27 28L27 44M37 28L37 44" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const COPY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M22 22L50 22L50 52L22 52Z M14 42L14 12L42 12" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const STATUS_PIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 54L32 36M20 36L44 36L40 14L24 14Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+/// Original CamCraft mark for the document-strip plus.
+const PLUS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 16L32 48M16 32L48 32" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none"/></svg>"#;
 
 /// #6570: a search box's glass, and the circling arrow of Refresh, our own
 /// strokes on the 64 grid.
 const ZOOM: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="27" cy="27" r="16" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M39 39L54 54" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const REFRESH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M50 24A20 20 0 1 0 52 36" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M51 11L51 25L37 25" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+
+/// #6570: the library's star, off (an outline) and on (filled), our own strokes on the 64 grid.
+const STAR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32.0 10.0L38.5 26.1L55.8 27.3L42.5 38.4L46.7 55.2L32.0 46.0L17.3 55.2L21.5 38.4L8.2 27.3L25.5 26.1Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const STAR_FILLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32.0 10.0L38.5 26.1L55.8 27.3L42.5 38.4L46.7 55.2L32.0 46.0L17.3 55.2L21.5 38.4L8.2 27.3L25.5 26.1Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"/></svg>"#;
+
+/// #7556: the view compass's turn-around button: two arrows round a circle, a half turn. Our own
+/// strokes on the 64 grid.
+const TURN_AROUND: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M12 30A20 20 0 0 1 52 30M45 23L52 31L59 23M52 36A20 20 0 0 1 12 36M5 41L12 33L19 41" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 
 /// CamCraft's kit icon data: one colour role (`line`, the stroke of both
 /// masters) and the masters. The role's light and dark values only
@@ -92,6 +102,10 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[18], "flat", STATUS_PIN),
         (KIT_GLYPHS[19], "flat", ZOOM),
         (KIT_GLYPHS[20], "flat", REFRESH),
+        (KIT_GLYPHS[21], "flat", STAR),
+        (KIT_GLYPHS[22], "flat", STAR_FILLED),
+        (KIT_GLYPHS[23], "flat", PLUS),
+        (KIT_GLYPHS[24], "flat", TURN_AROUND),
     ],
     aliases: &[],
     icon_accents: &[],
@@ -136,6 +150,29 @@ mod tests {
                 assert!(inked >= 16, "{name} (dark {dark}) paints {inked} pixels of 256");
             }
         }
+    }
+
+    #[test]
+    fn the_document_tab_plus_glyph_resolves_and_paints() {
+        ensure_installed();
+        let resolved = icons::resolve("plus");
+        assert!(!resolved.placeholder, "plus resolves to a master");
+        let document = icons::doc_for(resolved.master, 16).expect("plus has a master");
+        let look = Look::themed(
+            true,
+            resolved.accent,
+            solidcraft_theme::ColorVision::default(),
+        );
+        let pixels = icons::render(document, look, 16).expect("plus renders");
+        assert!(
+            pixels
+                .pixels()
+                .iter()
+                .filter(|pixel| pixel.alpha() > 0)
+                .count()
+                >= 16,
+            "plus paints visible pixels"
+        );
     }
 
     /// Every textured mesh (not the font atlas) that the frame painted.

@@ -1,0 +1,465 @@
+{
+  "control": "mitsubishi-m800",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 05, 06, 07, 08, 09, 10, 12, 13, 14, 17) must not share a block (verified ncfacts claims, mitsubishi-m800 p.39).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G02.1",
+          "G02.2",
+          "G02.3",
+          "G02.4",
+          "G03",
+          "G03.1",
+          "G03.2",
+          "G03.3",
+          "G03.4",
+          "G06.2",
+          "G33"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G41.2",
+          "G42",
+          "G42.2"
+        ],
+        [
+          "G43",
+          "G43.1",
+          "G43.4",
+          "G43.5",
+          "G43.7",
+          "G43.8",
+          "G43.9",
+          "G44",
+          "G49"
+        ],
+        [
+          "G70",
+          "G71",
+          "G72",
+          "G73",
+          "G74",
+          "G74.5",
+          "G75",
+          "G76",
+          "G77",
+          "G78",
+          "G79",
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G84.5",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89",
+          "G187"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G61.1",
+          "G61.2",
+          "G61.4",
+          "G62",
+          "G63",
+          "G64"
+        ],
+        [
+          "G66",
+          "G66.1",
+          "G67"
+        ],
+        [
+          "G96",
+          "G97"
+        ]
+      ],
+      "id": "MITSUBISHI-M800-01",
+      "impact": "costly",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 39
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G94 and G95). The control keeps the last one and ignores the other, which may not be the mode you meant."
+    },
+    {
+      "codes": [
+        "G08.5",
+        "G12.1",
+        "G13.1",
+        "G130",
+        "G135",
+        "G136",
+        "G53.1",
+        "G53.6",
+        "G54.2",
+        "G54.4",
+        "G68.2",
+        "G68.3",
+        "G68.4"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.1040): G68.2 same_block: must be commanded alone in block; G68.3 same_block: must be commanded alone in block; G68.4 same_block: must be commanded alone in block; G53.1 same_block: must be commanded alone in block; G53.6 same_block: must be commanded alone in block; G54.2 same_block: must be commanded alone in a block; G54.4 same_block: must be commanded alone in block; G12.1 same_block: must be commanded alone in block; G13.1 same_block: must be commanded alone in block; G08.5 same_block: Must be commanded alone without other G codes; G130 same_block: no other G codes allowed; G135 same_block: Must be commanded alone without other G codes; G136 same_block: Must be commanded alone without other G codes.",
+      "id": "MITSUBISHI-M800-02",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 1040
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own before or after it.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The inclined surface codes (G68.2, G68.3, G68.4), the tool axis alignment G53.1 and G53.6, the workpiece setting errors G54.2 and G54.4, polar interpolation G12.1 and G13.1, and a few mode codes are written in a block without other G codes. With another G code in the block the control stops with a program error."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.56): G20 conflicts_with: G05, G07.1, G12.1 in same block; G21 conflicts_with: G05, G07.1, G12.1 in same block.",
+      "groups": [
+        [
+          "G20",
+          "G05"
+        ],
+        [
+          "G20",
+          "G07.1"
+        ],
+        [
+          "G20",
+          "G12.1"
+        ],
+        [
+          "G21",
+          "G05"
+        ],
+        [
+          "G21",
+          "G07.1"
+        ],
+        [
+          "G21",
+          "G12.1"
+        ]
+      ],
+      "id": "MITSUBISHI-M800-03",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 56
+      },
+      "suggest": [
+        {
+          "fix": "Give G20 or G21 in a block of its own before the other code.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The inch or metric switch G20/G21 is not taken in one block with the high-speed mode G05, cylindrical interpolation G07.1 or polar interpolation G12.1. The control stops with a program error."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G54.1/G54.2/G54.4 needs the word P (verified ncfacts claim, mitsubishi-m800 p.1128).",
+      "id": "MITSUBISHI-M800-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which offset set is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 1128
+      },
+      "triggers": [
+        "G54.1",
+        "G54.2",
+        "G54.4"
+      ],
+      "why": "The extended work offset G54.1, the fixture offset G54.2 and the workpiece setting error compensation G54.4 need P with the number of the offset set. Without P the control stops with a program error."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G0.5/G08.5/G162.1 needs the word P (verified ncfacts claim, mitsubishi-m800 p.228).",
+      "id": "MITSUBISHI-M800-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows whether the mode is to be switched on or off, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 228
+      },
+      "triggers": [
+        "G0.5",
+        "G08.5",
+        "G162.1"
+      ],
+      "why": "The rapid traverse block overlap G0.5, the vibration cutting mode G08.5 and the cutting load control G162.1 are switched on or off by P. Without P the control does not know which and stops with a program error."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "G12/G13 needs the word D (verified ncfacts claim, mitsubishi-m800 p.106).",
+      "id": "MITSUBISHI-M800-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which offset number holds the tool radius, so no fix can be suggested safely; add the D word.",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 106
+      },
+      "triggers": [
+        "G12",
+        "G13"
+      ],
+      "why": "The circle cutting cycles G12 and G13 need D with the tool radius offset number. Without D the control stops with a program error."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.174): G93 requires_word: F; G01 in_modal_group: 01; G02 in_modal_group: 01; G03 in_modal_group: 01.",
+      "id": "MITSUBISHI-M800-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "The F value depends on the length and the wanted time of each move, so no fix can be suggested safely; give F on every move in G93.",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 174
+      },
+      "state": "inverse_time",
+      "triggers": [
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "In inverse time feed (G93) the F word is the inverse of the move time, and it holds for one block only. Each cutting move needs its own F; without it the control stops with a program error."
+    },
+    {
+      "codes": [
+        "G02.3",
+        "G03.3",
+        "G06.2",
+        "G12",
+        "G13",
+        "G31",
+        "G33",
+        "G37",
+        "G96"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.176): G93 conflicts_with: G02.3, G03.3, G06.2, G12, G13, G31-G31.3; G93 conflicts_with: G33, G34-G36, G37, G37.1, G73-G89, G96.",
+      "id": "MITSUBISHI-M800-08",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 176
+      },
+      "state": "inverse_time",
+      "suggest": [
+        {
+          "fix": "Switch to feed per minute (G94) before the block.",
+          "trade_off": "The feed of the move must be given again in the new mode."
+        }
+      ],
+      "why": "Exponential and NURBS interpolation, the circle cutting cycles, skip moves, threading, tool length measurement and constant surface speed are not allowed in inverse time feed (G93). The control stops with a program error."
+    },
+    {
+      "codes": [
+        "G54.4",
+        "G68.2",
+        "G68.3",
+        "G68.4"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.1078): inclined-surface-machining conflicts_with: G41/G42, G51, G51.1, G81-G89, G96, G16, G12.1; G68.2 same_block: must be commanded alone in block; G68.3 same_block: must be commanded alone in block; G68.4 same_block: must be commanded alone in block; G54.4 conflicts_with: G43/G44, G41/G42, G68.x, G22, G51, G51.1, G81-G89, G96.",
+      "id": "MITSUBISHI-M800-09",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 1078
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel cutter compensation with G40 before the block, and start it again in the new plane.",
+          "trade_off": "The approach and departure moves of the compensation must be written again."
+        }
+      ],
+      "why": "An inclined working plane (G68.2, G68.3, G68.4) or the workpiece setting error compensation G54.4 cannot be started while cutter radius compensation G41/G42 is on. The control stops with a program error."
+    },
+    {
+      "codes": [
+        "G45",
+        "G54.4",
+        "G68.2",
+        "G68.3",
+        "G68.4"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.1078): inclined-surface-machining conflicts_with: G41/G42, G51, G51.1, G81-G89, G96, G16, G12.1; G68.2 same_block: must be commanded alone in block; G68.3 same_block: must be commanded alone in block; G68.4 same_block: must be commanded alone in block; G54.4 conflicts_with: G43/G44, G41/G42, G68.x, G22, G51, G51.1, G81-G89, G96; G45 conflicts_with: fixed cycle mode.",
+      "id": "MITSUBISHI-M800-10",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 1078
+      },
+      "state": "canned_cycle",
+      "suggest": [
+        {
+          "fix": "Cancel the cycle with G80 before the block.",
+          "trade_off": "The cycle must be called again after it if more holes follow."
+        }
+      ],
+      "why": "An inclined working plane (G68.2, G68.3, G68.4) or G54.4 cannot be started while a drilling cycle is active; the control stops with a program error. A tool position offset G45 in a drilling cycle is ignored, so the tool goes to a point you did not mean."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.304): D same_block: only last D in block is valid.",
+      "id": "MITSUBISHI-M800-12",
+      "impact": "costly",
+      "kind": "max_per_block",
+      "letter": "D",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 304
+      },
+      "suggest": [
+        {
+          "fix": "Keep one D word in the block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The control uses the last D word of a block and ignores the others, so the radius offset that is used may not be the one you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.304): H same_block: only last H in block is valid.",
+      "id": "MITSUBISHI-M800-13",
+      "impact": "costly",
+      "kind": "max_per_block",
+      "letter": "H",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 304
+      },
+      "suggest": [
+        {
+          "fix": "Keep one H word in the block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The control uses the last H word of a block and ignores the others, so the length offset that is used may not be the one you meant, and the tool can end at a wrong height."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.261): M limit: 0 to 99999999; M needs_decimal_point: no (decimal point invalid).",
+      "id": "MITSUBISHI-M800-14",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 261
+      },
+      "suggest": [
+        {
+          "fix": "Write the M code as a whole number without a decimal point (M08).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "An M code is a whole number of at most eight digits, without a decimal point. A decimal point is not valid on M.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.61): N needs_decimal_point: no (decimal point invalid).",
+      "id": "MITSUBISHI-M800-15",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "min": 0,
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 61
+      },
+      "suggest": [
+        {
+          "fix": "Write the block number as a whole number (N100), or leave the N word out.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A block number is a whole number without a decimal point. A decimal point is not valid on N.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m800 p.61): O needs_decimal_point: no (decimal point invalid).",
+      "id": "MITSUBISHI-M800-16",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "min": 0,
+      "source": {
+        "doc": "MITSUBISHI-IB-1501621",
+        "page": 61
+      },
+      "suggest": [
+        {
+          "fix": "Write the program number as a whole number (O1234).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A program number is a whole number without a decimal point. A decimal point is not valid on O.",
+      "word": "O"
+    }
+  ],
+  "title": "Mitsubishi M800V/M80V machining centre control (generated from ncfacts)"
+}

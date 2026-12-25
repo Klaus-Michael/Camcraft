@@ -4,6 +4,7 @@
 //! the readings are equal and lie on the part, not at the envelope centre.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
+use camcraft_app::testkit;
 use super::*;
 use camcraft_app::machine::{self, AxisLimits, Machine};
 
@@ -24,7 +25,7 @@ fn mill() -> Machine {
 /// The seeded demo (block, fitted stock, WCS) with the mill mounted.
 fn seeded_with_mill() -> State {
     let state = ShellUi::seeded().state;
-    machine::set(&state.world, "pivot.mch", Some(&mill()));
+    testkit::machine(&state.world, "pivot.mch", Some(&mill()));
     state
 }
 
@@ -60,15 +61,15 @@ fn frame_target_is_the_same_with_the_envelope_on_and_off() {
 #[test]
 fn open_frames_the_part_with_the_envelope_on_and_off() {
     let path = std::env::temp_dir().join(format!("camcraft-1997-pivot-{}.camproj", std::process::id()));
-    let mut state = seeded_with_mill();
-    state.run(CommandKind::SaveProjectFile(path.clone()));
-    assert!(state.status.starts_with("saved"), "{}", state.status);
-    let framed = frame(&mut state);
+    let mut fixture = seeded_with_mill();
+    fixture.run(CommandKind::SaveProjectFile(path.clone()));
+    assert!(fixture.status.starts_with("saved"), "{}", fixture.status);
+    let framed = frame(&mut fixture);
 
     let mut readings = Vec::new();
     for shown in [false, true] {
-        // A camera parked far away (the last document's view, or the
-        // default at the world origin) must not survive the open.
+        let mut state = State::new();
+        // A camera parked far away must not survive the load.
         state.cam.target = [400.0, 400.0, 400.0];
         state.show_work_envelope = shown;
         state.run(CommandKind::OpenProjectFile(path.clone()));

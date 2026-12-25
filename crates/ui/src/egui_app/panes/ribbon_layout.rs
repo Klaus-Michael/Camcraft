@@ -28,8 +28,9 @@ pub(in crate::egui_app) fn view_rows_of(
     button: Rect,
     strip: Rect,
     pal: &Tokens,
+    debug_op_graph: bool,
 ) -> Vec<(layout::ViewRow, Rect)> {
     let g = pal.dropdown();
     let width = g.fit_width(g.menu_width, strip.width());
-    layout::view_rows(button, strip, pal.row_height, width, g.gap)
+    layout::view_rows(button, strip, pal.row_height, width, g.gap, debug_op_graph)
 }

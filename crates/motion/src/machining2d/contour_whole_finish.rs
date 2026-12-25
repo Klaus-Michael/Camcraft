@@ -16,6 +16,7 @@ use super::contour_params::{ContourParams, Side};
 use super::contour_depth::PlaneScope;
 use super::contour_whole::plan_whole;
 use super::contour_whole_fence::room;
+use super::contour_part_gap::say_part_gaps;
 use super::contour_whole_gap::say_gap;
 use super::face::GenError;
 
@@ -78,6 +79,7 @@ pub fn contour_finish_whole(
     // The stock that stays is outside the sweeps of every radial band (#2672).
     if let Some(first) = plans.first_mut() {
         say_gap(&mut first.lead_notes, &first.walked, &all, p)?;
+        say_part_gaps(&mut first.lead_notes, &first.walked, p);
     }
     let rooms = (0..all.len()).map(|i| room(&all, i, false)).collect::<Result<Vec<_>, _>>()?;
     let mut fenced = all.into_iter().zip(rooms);

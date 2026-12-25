@@ -89,7 +89,7 @@ fn judge(p: &Toolpath, top: f64, x1: f64) -> Vec<Warning> {
 fn rapid(x0: f64, z: f64, axis: Option<[f64; 3]>) -> Toolpath {
     let mut m = Move::new(MoveKind::Rapid, Point3::new(x0, 0.0, z), Point3::new(13.0, 0.0, z), None);
     m.axis = axis;
-    Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// A 60-degree lean toward -Y: the flute tops out 2 mm above the tip
@@ -213,7 +213,7 @@ mod part_message {
         let path = Toolpath {
             cycles: vec![Cycle {
                 kind: CycleKind::FineBore, xy: Point2::new(0.0, 0.0), r_z: 20.0,
-                bottom_z: 0.0, entry_z: 20.0, peck: 0.0, dwell: 0.0, first_move: 0,
+                bottom_z: 0.0, entry_z: 20.0, peck: 0.0, dwell: 0.0, first_move: 0, deep: None,
             }],
             ..Toolpath::new(vec![
                 Move::new(MoveKind::Plunge, p(0.0, 0.0, 20.0), p(0.0, 0.0, 0.0), Some(60.0)),

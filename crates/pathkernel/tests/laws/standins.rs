@@ -87,6 +87,9 @@ impl StockRead for ShapeReader {
     fn material_at(&self, p: Point2) -> Option<bool> {
         Some(self.0.contains(p))
     }
+    fn boundary(&self) -> Vec<&Loop> {
+        self.0.loops().iter().collect()
+    }
 }
 
 fn case(name: &'static str, region: fn(MaterialSide) -> Result<KernelRegion, Refusal>, side: f64, no_split: bool) -> Result<Case, Refusal> {

@@ -15,6 +15,8 @@ use crate::model;
 /// targeting the same entity in one `stale_reason` check.
 struct EntityIds {
     features: Arc<Features>,
+    /// The source sides of the entity's pick graph (#6930): its chain ids.
+    sides: Option<Arc<[feature::SourceSides]>>,
     faces: Option<Vec<u64>>,
     patches: Option<Vec<u64>>,
     chains: Option<Vec<u64>>,
@@ -22,9 +24,10 @@ struct EntityIds {
 }
 
 impl EntityIds {
-    fn new(features: Arc<Features>) -> Self {
+    fn new(features: Arc<Features>, sides: Option<Arc<[feature::SourceSides]>>) -> Self {
         Self {
             features,
+            sides,
             faces: None,
             patches: None,
             chains: None,
@@ -43,11 +46,13 @@ impl EntityIds {
                 (ids.binary_search(&id).is_ok(), "welded face")
             }
             FeatureSel::Chain(id) => {
-                let ids = self.chains.get_or_insert_with(|| revision::chain_ids(&self.features));
+                let ids = self.chains.get_or_insert_with(|| revision::chain_ids_in(&self.features, self.sides.as_deref()));
                 // A tangent chain id is in the sorted list. A Run pick or
                 // an Alt (segment) pick is not: ask the resolver the
-                // generator asks (#6962), memoized per feature set.
-                let present = ids.binary_search(&id).is_ok() || crate::model::resolve_chain(&self.features, id).is_some();
+                // generator asks (#6962), memoized per feature set, with
+                // the pick graph's source sides (#6930).
+                let present = ids.binary_search(&id).is_ok()
+                    || crate::model::resolve_chain_in(&self.features, self.sides.as_ref(), id).is_some();
                 (present, "edge chain")
             }
             FeatureSel::Vertex(id) => {
@@ -65,10 +70,13 @@ impl EntityIds {
 pub(super) fn source_stale_reason(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<String> {
     match src {
         SrcRef::Stock => {
-            let stock_name = crate::setup::stock_entity_name(world, setup);
-            model::find_by_name(world, &stock_name)
-                .is_none()
-                .then(|| "the stock no longer exists - set it up again".into())
+            let missing = if crate::setup_stock::uses_carried_stock(world, setup) {
+                crate::setup_stock::carried_origin_stock(world, setup).is_none()
+            } else {
+                let stock_name = crate::setup::stock_entity_name(world, setup);
+                model::find_by_name(world, &stock_name).is_none()
+            };
+            missing.then(|| "the stock no longer exists - set it up again".into())
         }
         SrcRef::Entity(name) => model::find_by_name(world, name)
             .is_none()
@@ -105,7 +113,8 @@ pub(super) fn selection_stale_reason(world: &World, items: &[GeoSel]) -> Option<
                 let Some(features) = model::features_of(world, &e) else {
                     return Some(format!("'{}' no longer carries geometry", g.entity));
                 };
-                v.insert(EntityIds::new(features))
+                let sides = crate::pick::chain_sides(world, &e, &features);
+                v.insert(EntityIds::new(features, sides))
             }
         };
         let (present, what) = ids.contains(&g.feature);
@@ -167,5 +176,49 @@ mod tests {
         with_missing.push(GeoSel { entity: "plate".into(), feature: FeatureSel::Chain(u64::MAX) });
         let reason = selection_stale_reason(&world, &with_missing).expect("missing chain reported");
         assert!(reason.contains("edge chain"), "unexpected reason: {reason}");
+    }
+
+    /// #6930: a pick of a shallow source-face line (its pieces joined on
+    /// the pick graph's source sides) is still there for the stale check.
+    #[test]
+    fn a_joined_source_line_pick_is_not_reported_gone() {
+        use crate::commands::{History, ImportModel};
+        use crate::geometry::Mesh;
+        use crate::geometry::source_faces::{FaceName, SourceFaces};
+        let tri = |a: [f64; 3], b: [f64; 3], c: [f64; 3]| Triangle {
+            a: Point3::new(a[0], a[1], a[2]),
+            b: Point3::new(b[0], b[1], b[2]),
+            c: Point3::new(c[0], c[1], c[2]),
+        };
+        // A wall (z 0..5) under a strip that rises 3 mm over 1 mm in, along
+        // a quarter circle of 12 chords: an 18.4 degree bend, one patch.
+        let (n, r) = (12usize, 20.0);
+        let at = |i: usize, rad: f64, z: f64| {
+            let t = (i as f64) * std::f64::consts::FRAC_PI_2 / (n as f64);
+            [rad * t.cos(), rad * t.sin(), z]
+        };
+        let (mut tris, mut faces) = (Vec::new(), Vec::new());
+        for i in 0..n {
+            let (a0, a1, b0, b1) = (at(i, r, 0.0), at(i + 1, r, 0.0), at(i, r, 5.0), at(i + 1, r, 5.0));
+            let (c0, c1) = (at(i, r - 1.0, 8.0), at(i + 1, r - 1.0, 8.0));
+            tris.extend([tri(a0, a1, b1), tri(a0, b1, b0), tri(b0, b1, c1), tri(b0, c1, c0)]);
+            faces.extend([0, 0, 1, 1]);
+        }
+        let names = (0..2).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
+        let record = SourceFaces::from_tri_face(&faces, names).expect("named");
+        let cmd = ImportModel::from_mesh("band", Mesh { facets: tris.into(), solids: Arc::from(Vec::new()) })
+            .with_source_faces(Some(Arc::new(record)));
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        h.execute(&world, cmd);
+        let g = crate::pick::graph_of(&world, "band").expect("graph");
+        let at_5 = |e: &u32| {
+            let te = g.features.edges[*e as usize];
+            [te.a, te.b].iter().all(|&v| (g.features.verts[v as usize][2] - 5.0).abs() < 1e-9)
+        };
+        let joined = crate::pick::feature_chains(&g).into_iter().find(|c| c.edges.iter().all(at_5)).expect("the source line");
+        assert_eq!(joined.edges.len(), n, "the source line is one chain");
+        let pick = GeoSel { entity: "band".into(), feature: FeatureSel::Chain(joined.id) };
+        assert_eq!(selection_stale_reason(&world, &[pick]), None);
     }
 }

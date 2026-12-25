@@ -55,6 +55,23 @@ declaredOptions = {
   probeCheckStop: { type: "boolean", title: "Stop after a measure-only probe (M0)", group: "Behavior", description: "Stop (M0) after each measure-only probe operation whose result is in tolerance; a result out of tolerance always ends the program (M2)", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   probeLogFile: { type: "string", title: "Probe results log file", group: "Probing", description: "File name for the probe result summary (LOGOPEN / LOG); empty writes the summary on screen only", default: "" },
+  recordVideo: { type: "boolean", title: "Record video", group: "Header & comments", description: "Start USB camera recording (M301) after the program header and stop (M302) before M30 (PathPilot 2.10.0+)", default: false },
+  photoAtEnd: { type: "boolean", title: "Photo at the end", group: "Header & comments", description: "Take a USB camera picture (M303) before stopping video (M302) at program end", default: false },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
+  // #7148: keep a job in one belt range of the machine (.mch spindle.ranges).
+  spindleRange: {
+    type: "enum",
+    title: "Spindle belt range",
+    group: "Behavior",
+    description: "Keep the job in one belt range of the machine: Low is its lowest range, High its highest. Each operation whose speed falls outside the chosen range is warned by name; Any lets every speed pick its own range",
+    choices: [
+      { id: "any", title: "Any" },
+      { id: "low", title: "Low" },
+      { id: "high", title: "High" },
+    ],
+    default: "any",
+  },
 };
 afterModes = true; // #1532: reads PARAM AfterOperation (stop / optional stop) and PARAM SetupChange; a trip home is refused by name
 rotariesBeforeTraverse = true; // #3100: each section turns A at the safe Z (G53 G0 Z, then G0 A) before its first X/Y traverse (indexFor, xyFirst); pinned by posting_rotaries_first.rs
@@ -400,7 +417,7 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // keyword in any case (LinuxCNC G-code manual, "Comments", "Messages",
 // "Probe Logging", "Logging", "Debug Messages"). A comment whose text
 // would open with one is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }
@@ -454,6 +471,8 @@ function onOpen() {
   block(["G64", blendP()]);
   var z = safeZ();
   if (z !== null && z !== 0) block(["(SAFE RETRACT G53 Z" + fu(z) + " - STATED BY THE MACHINE)"]);
+  if (optBool("recordVideo", false)) block(["M301"]);
+  writeStartProgramLines();
 }
 // The machine's inverted linear axes (#375): the engine has mirrored the
 // stream into the controller's frame, and the header says so, one note
@@ -620,22 +639,75 @@ function onToolChange(number, name, manual) {
 // the spindle starts; a speed several ranges serve says nothing, and a
 // machine stating fewer than two ranges has no belt to name. A speed
 // past every range names the nearest one (the rpm check refuses it).
-function beltNote(rpm) {
+// #7148: the post option spindleRange (low / high) keeps the job in one
+// range - the lowest or the highest the machine states. A speed that
+// range serves names it (also where several ranges serve the speed, so
+// the operator leaves the belt where it is); a speed outside it is
+// warned by name for its operation and names the range it needs.
+function beltRanges() {
   var rs = (typeof machine !== "undefined" && machine.spindleRanges) || [];
-  if (rs.length < 2 || !(rpm > 0)) return "";
-  var lo = 0, hi = 0, serving = [];
+  var lo = 0, hi = 0;
   for (var i = 0; i < rs.length; i++) {
     if (rs[i][0] < rs[lo][0]) lo = i;
     if (rs[i][1] > rs[hi][1]) hi = i;
+  }
+  return { rs: rs, lo: lo, hi: hi };
+}
+function beltName(b, i) {
+  return b.rs.length === 2 ? (i === b.lo ? "LOW" : "HIGH")
+    : ni(b.rs[i][0]) + "-" + ni(b.rs[i][1]) + " RPM";
+}
+// The chosen range's index, or -1 for "any" (and for a machine with no belt).
+var beltRefused = false;   // the no-belt warning for a chosen range, once per program
+function chosenBelt(b) {
+  var ask = optStr("spindleRange", "any");
+  if (ask === "any") return -1;
+  if (ask !== "low" && ask !== "high") {
+    if (!beltRefused) msg("unknown spindle belt range " + ask + " - choose any, low or high");
+    beltRefused = true;
+    return -1;
+  }
+  if (b.rs.length < 2) {
+    // A note, not a refusal: a machine with one range runs every speed in it.
+    if (!beltRefused) block(["(SPINDLE BELT RANGE " + ask.toUpperCase() + " IGNORED - THE MACHINE STATES FEWER THAN TWO RANGES)"]);
+    beltRefused = true;
+    return -1;
+  }
+  return ask === "low" ? b.lo : b.hi;
+}
+function beltNote(rpm) {
+  var b = beltRanges(), rs = b.rs;
+  if (rs.length < 2 || !(rpm > 0)) return "";
+  var want = chosenBelt(b);
+  if (want >= 0 && rpm >= rs[want][0] && rpm <= rs[want][1]) {
+    return "(SPINDLE " + ni(rpm) + " RPM IN THE " + beltName(b, want) + " BELT RANGE)";
+  }
+  var serving = [];
+  for (var i = 0; i < rs.length; i++) {
     if (rpm >= rs[i][0] && rpm <= rs[i][1]) serving.push(i);
   }
   var pick = -1;
   if (serving.length === 1) pick = serving[0];
-  else if (serving.length === 0) pick = rpm > rs[hi][1] ? hi : (rpm < rs[lo][0] ? lo : -1);
+  else if (serving.length === 0) pick = rpm > rs[b.hi][1] ? b.hi : (rpm < rs[b.lo][0] ? b.lo : -1);
+  // Outside the chosen range, a speed several ranges serve names the first.
+  else if (want >= 0) pick = serving[0];
   if (pick < 0) return "";
-  var name = rs.length === 2 ? (pick === lo ? "LOW" : "HIGH")
-    : ni(rs[pick][0]) + "-" + ni(rs[pick][1]) + " RPM";
-  return "(SPINDLE " + ni(rpm) + " RPM NEEDS THE " + name + " BELT RANGE)";
+  return "(SPINDLE " + ni(rpm) + " RPM NEEDS THE " + beltName(b, pick) + " BELT RANGE)";
+}
+// #7148: each operation whose speed is outside the chosen range is
+// warned in the program, not refused (a host message() blocks the post):
+// a comment the operator reads before the spindle starts, then the belt
+// note names the range the speed needs. Verify warns the same
+// (posting_belt_range.rs).
+function beltCheck(rpm) {
+  var b = beltRanges();
+  if (!(rpm > 0)) return;
+  var want = chosenBelt(b);
+  if (want < 0) return;
+  var r = b.rs[want], name = beltName(b, want);
+  var side = rpm < r[0] ? "BELOW THE " + name + " BELT RANGE MINIMUM OF " + ni(r[0])
+    : (rpm > r[1] ? "ABOVE THE " + name + " BELT RANGE MAXIMUM OF " + ni(r[1]) : "");
+  if (side) block(["(SPINDLE " + ni(rpm) + " RPM IS " + side + " RPM)"]);
 }
 
 // The preamble closes over everything a raw motion line needs to be a
@@ -814,6 +886,7 @@ function startPreamble() {
     msg("part-in-spindle section" + inOp() + " states no spindle speed - the part must turn under a table tool");
   }
   if (spindleWait && sRpm > 0 && !kept) {
+    beltCheck(sRpm);
     block([beltNote(sRpm)]);
     block(["S" + ni(sRpm), pis ? pisSpin : (spinRev ? "M4" : "M3")]);
     spindleOn = true;
@@ -1980,5 +2053,10 @@ function onClose() {
   unloadManual(false);  // #7127: the hand-loaded tool comes out before the end
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
+  if (optBool("recordVideo", false)) {
+    if (optBool("photoAtEnd", false)) block(["M303"]);
+    block(["M302"]);
+  }
   block(["M30"]);
 }

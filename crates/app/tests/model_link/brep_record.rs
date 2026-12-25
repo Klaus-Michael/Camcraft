@@ -293,7 +293,7 @@ fn undo_and_redo_keep_the_table_a_file_holds() {
 
     // An update to a new table, its undo and its redo.
     let fresh = box_import(PART);
-    let (mesh, new_table) = (fresh.mesh.clone(), fresh.brep_faces.clone());
+    let (mesh, new_table) = (fresh.mesh().clone(), fresh.brep_faces());
     history.execute(&world, UpdateModel::new(&world, PART, mesh).expect("update").with_brep_faces(new_table));
     let second = table(&world, PART).expect("the update lands its table");
     assert!(!Arc::ptr_eq(&first, &second));

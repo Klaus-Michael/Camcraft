@@ -84,18 +84,18 @@ impl ArcKind {
 /// from bearing `b0` through `span` radians in `dir`, Z linear from
 /// `z0` to `z1`.
 pub(crate) struct ArcPiece {
-    ox: f64,
-    oy: f64,
-    rad: f64,
-    b0: f64,
-    dir: f64,
-    span: f64,
-    z0: f64,
+    pub(super) ox: f64,
+    pub(super) oy: f64,
+    pub(super) rad: f64,
+    pub(super) b0: f64,
+    pub(super) dir: f64,
+    pub(super) span: f64,
+    pub(super) z0: f64,
     z1: f64,
     sag: f64,
-    p0: Point3,
-    p1: Point3,
-    kind: ArcKind,
+    pub(super) p0: Point3,
+    pub(super) p1: Point3,
+    pub(super) kind: ArcKind,
 }
 
 impl ArcPiece {
@@ -108,7 +108,7 @@ impl ArcPiece {
         )
     }
 
-    fn level(&self) -> bool {
+    pub(super) fn level(&self) -> bool {
         self.z0 == self.z1
     }
 

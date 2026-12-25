@@ -207,7 +207,7 @@ pub(crate) fn at_post<'a>(
     script: Option<&str>,
 ) -> Result<(), String> {
     use crate::post::dialect::WorkVoice;
-    let voice = crate::post::dialect::work_voice(cps).map_err(|e| format!("post engine: {e}"))?;
+    let voice = crate::post::dialect::work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))?;
     if voice == WorkVoice::ToolSpindle {
         return Ok(());
     }

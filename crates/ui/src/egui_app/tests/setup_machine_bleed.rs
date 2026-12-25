@@ -6,7 +6,7 @@
 //! and the page says by name which of the two a pick does.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
-use super::setup_mount_pages::{library_label, pick, two_setups};
+use super::setup_mount_pages::{pick_machine, two_setups};
 use super::*;
 use crate::state::SetupPage;
 use camcraft_app::schema::PostRef;
@@ -116,8 +116,7 @@ fn the_setup2_machine_page_says_and_does_its_own_pick() {
     two_setups(&mut h, SetupPage::Machine);
     let own = crate::egui_app::setup_pages::target_line("machine", "Setup2", true);
     assert!(h.query_by_label(&own).is_some(), "the page names where a pick lands: {own}");
-    let shown = library_label(&h);
-    pick(&mut h, &shown, "Lathe");
+    pick_machine(&mut h, "Lathe");
     let st = &h.state().state;
     assert_eq!(machine::of_setup(&st.world, Some("Setup2")).0, lathe(), "status: {}", st.status);
     assert_eq!(machine::of_setup(&st.world, Some("Setup1")), (String::new(), None), "Setup1 is untouched");

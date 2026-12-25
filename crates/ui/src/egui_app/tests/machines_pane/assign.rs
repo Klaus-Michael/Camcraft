@@ -14,7 +14,7 @@ fn double_click(h: &mut Harness<'static, ShellUi>, label: &str) {
     // Age the preceding menu/selection click so egui does not count a triple-click.
     h.run_steps(40);
     h.get_by_label(label).scroll_to_me();
-    h.run();
+    h.run_steps(10);
     let at = h.get_by_label(label).rect().center();
     h.input_mut().events.push(Event::PointerMoved(at));
     h.run_steps(1);
@@ -39,7 +39,7 @@ fn gesture_harness() -> Harness<'static, ShellUi> {
 #[test]
 fn selected_machine_names_the_unapplied_selection() {
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     let entry = lathe(&h);
     super::click_row(&mut h, &row_label(&entry));
@@ -61,7 +61,7 @@ fn selected_machine_names_the_unapplied_selection() {
 #[test]
 fn assign_button_works_after_details_scroll_to_bottom_and_undo_restores() {
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     let before = camcraft_app::machine::of(&h.state().state.world);
     open_machines(&mut h);
     let entry = lathe(&h);
@@ -90,7 +90,7 @@ fn assign_button_works_after_details_scroll_to_bottom_and_undo_restores() {
 #[test]
 fn double_click_assigns_the_clicked_machine_and_undo_restores() {
     let mut h = gesture_harness();
-    h.run();
+    h.run_steps(10);
     let before = camcraft_app::machine::of(&h.state().state.world);
     open_machines(&mut h);
     let entry = lathe(&h);
@@ -108,7 +108,7 @@ fn double_click_uses_the_clicked_rows_guard_and_skips_the_mounted_machine() {
     let mut h = gesture_harness();
     h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(
         camcraft_app::machine::library::MachineSource::Builtin("Lathe")));
-    h.run();
+    h.run_steps(10);
     h.state_mut().state.history.clear();
     open_machines(&mut h);
     let mounted = lathe(&h);
@@ -133,7 +133,7 @@ fn double_click_refused_machine_does_not_queue_an_assignment() {
     let path = std::env::temp_dir().join(format!("camcraft_3776_refused_{}.mch", std::process::id()));
     std::fs::write(&path, "{}").expect("write refused machine");
     let mut h = gesture_harness();
-    h.run();
+    h.run_steps(10);
     let before = camcraft_app::machine::of(&h.state().state.world);
     open_machines(&mut h);
     let valid = lathe(&h);

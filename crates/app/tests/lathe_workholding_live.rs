@@ -134,6 +134,7 @@ fn wrapped(m: Machine, chuck: Option<f64>) -> World {
         h.execute(&world, SetSetupWorkholdingRpm::new(&world, "Setup1", chuck).expect("chuck limit"));
     }
     let params = OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.05,
         chord_tolerance: None,
         clearance_z: Height::fixed(40.0),

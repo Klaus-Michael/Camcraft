@@ -42,7 +42,7 @@ fn open(h: &mut Harness<'static, ShellUi>) {
 #[test]
 fn a_viewed_refused_machine_raises_no_issue_and_the_machine_in_use_does() {
     let mut h = harness();
-    h.run();
+    h.run_steps(10);
     open(&mut h);
     let bad = bad_entry("sel");
     {
@@ -77,7 +77,7 @@ fn a_viewed_refused_machine_raises_no_issue_and_the_machine_in_use_does() {
 #[test]
 fn a_machine_file_that_does_not_open_says_cannot_open_and_the_reason_is_an_issues_row() {
     let mut h = harness();
-    h.run();
+    h.run_steps(10);
     open(&mut h);
     h.state_mut().state.machines_pane.open_error = Some(("broken.mch".to_owned(), "the file is not JSON".to_owned()));
     h.run_steps(3);
@@ -94,7 +94,7 @@ fn a_machine_file_that_does_not_open_says_cannot_open_and_the_reason_is_an_issue
 #[test]
 fn the_editor_keeps_its_reasons_for_the_issues_card_and_drops_them_on_close() {
     let mut h = harness();
-    h.run();
+    h.run_steps(10);
     open(&mut h);
     let path = std::env::temp_dir().join(format!("camcraft_6300_draft_{}.mch", std::process::id()));
     std::fs::write(&path, BAD).expect("write the fixture file");

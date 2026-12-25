@@ -15,6 +15,7 @@
 //! Provenance: our own editor over our own component commands; no
 //! HSMWorks material involved.
 
+use crate::egui_app::layout::{button, button_enabled};
 use egui::{RichText, Ui};
 
 use camcraft_app::component::{ADAPTIVE_PORT, ComponentKind, CuttingItem, ToolComponent};
@@ -163,16 +164,14 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     // #4334: Apply component stands in the frame's footer.
     ui.horizontal_wrapped(|ui| {
         let differs = matches!(status, SyncStatus::UpdateAvailable { .. });
-        if ui
-            .add_enabled(differs, egui::Button::new(super::components::SYNC))
+        if button_enabled(ui, differs, super::components::SYNC)
             .on_hover_text("take the library copy into the document; each tool built from it follows (one undo step)")
             .on_disabled_hover_text("the component does not differ from a library copy")
             .clicked()
         {
             ask = Some(ComponentAction::Sync { id: d.id.clone() });
         }
-        if ui
-            .add(egui::Button::new(super::components::SAVE))
+        if button(ui, super::components::SAVE)
             .on_hover_text("write this component to your library file and link it (the file write has no undo)")
             .clicked()
         {
@@ -180,7 +179,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         }
         if super::holder_form::outline::editable(&row) {
             let clean = d == draft_of(&row);
-            let edit = ui.add_enabled(clean, egui::Button::new(super::holder_form::EDIT_OUTLINE));
+            let edit = button_enabled(ui, clean, super::holder_form::EDIT_OUTLINE);
             let edit = edit.on_disabled_hover_text(super::holder_form::OUTLINE_DIRTY);
             if edit.on_hover_text("edit the holder's outline point by point; each tool built from it follows").clicked() {
                 super::holder_form::outline::open(ui.ctx(), &row);

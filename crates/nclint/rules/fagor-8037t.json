@@ -1,0 +1,341 @@
+{
+  "control": "fagor-8037t",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8037t p.76): G00 conflicts_with: G01, G02, G03, G33, G34, G75; G01 conflicts_with: G00, G02, G03, G33, G34; G02 conflicts_with: G00, G01, G03, G33, G34; G03 conflicts_with: G00, G01, G02, G33, G34; G33 conflicts_with: G00, G01, G02, G03, G34, G75; G34 conflicts_with: G00, G01, G02, G03, G33, G75.",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G33",
+          "G34"
+        ]
+      ],
+      "id": "FAGOR-8037T-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 76
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the motion code you mean in this block.",
+          "trade_off": "A second move in the other mode needs its own block."
+        }
+      ],
+      "why": "The motion codes G00, G01, G02, G03, G33 and G34 exclude each other; one block can hold only one. With two the move type is not defined."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8037t p.37): G16 conflicts_with: G17, G18, G19; G17 conflicts_with: G16, G18, G19; G18 conflicts_with: G16, G17, G19; G19 conflicts_with: G16, G17, G18; G70 conflicts_with: G71; G71 conflicts_with: G70; G90 conflicts_with: G91; G91 conflicts_with: G90; G151 conflicts_with: G152; G152 conflicts_with: G151.",
+      "groups": [
+        [
+          "G16",
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G151",
+          "G152"
+        ]
+      ],
+      "id": "FAGOR-8037T-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 37
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two codes of one mode in a block contradict each other (two planes, inch and mm, absolute and incremental, diameter and radius for X). The program may run in a mode you did not mean."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8037t p.119): G41 conflicts_with: G42; G42 conflicts_with: G41.",
+      "groups": [
+        [
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "FAGOR-8037T-03",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 119
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the side you mean in this block.",
+          "trade_off": "The other side cuts on the other side of the path."
+        }
+      ],
+      "why": "G41 (compensation left) and G42 (compensation right) exclude each other. With both in one block the side of the tool nose compensation is not defined."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8037t p.102): G05 conflicts_with: G07, G50, G51; G07 conflicts_with: G05, G50, G51; G50 conflicts_with: G05, G07, G51; G51 conflicts_with: G05, G07, G50.",
+      "groups": [
+        [
+          "G05",
+          "G07",
+          "G50",
+          "G51"
+        ]
+      ],
+      "id": "FAGOR-8037T-04",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 102
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the corner mode you mean in this block.",
+          "trade_off": "Round corners are faster; square corners are more exact."
+        }
+      ],
+      "why": "The corner modes G05 (round corner), G07 (square corner), G50 (controlled corner) and G51 (look-ahead) exclude each other; one block can select only one."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8037t p.192): G75 conflicts_with: G76, G00, G02, G03, G33, G34, G41, G42; G76 conflicts_with: G75, G00, G02, G03, G33, G34, G41, G42.",
+      "groups": [
+        [
+          "G75",
+          "G00"
+        ],
+        [
+          "G75",
+          "G02"
+        ],
+        [
+          "G75",
+          "G03"
+        ],
+        [
+          "G75",
+          "G33"
+        ],
+        [
+          "G75",
+          "G34"
+        ],
+        [
+          "G75",
+          "G41"
+        ],
+        [
+          "G75",
+          "G42"
+        ],
+        [
+          "G75",
+          "G76"
+        ],
+        [
+          "G76",
+          "G00"
+        ],
+        [
+          "G76",
+          "G02"
+        ],
+        [
+          "G76",
+          "G03"
+        ],
+        [
+          "G76",
+          "G33"
+        ],
+        [
+          "G76",
+          "G34"
+        ],
+        [
+          "G76",
+          "G41"
+        ],
+        [
+          "G76",
+          "G42"
+        ]
+      ],
+      "id": "FAGOR-8037T-05",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 192
+      },
+      "suggest": [
+        {
+          "fix": "Give the probing move a block of its own, with only its axis words and feed.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A probing move (G75 or G76) cannot share its block with a rapid, an arc, a thread, a radius compensation code or the other probing code."
+    },
+    {
+      "codes": [
+        "G14",
+        "G16",
+        "G54",
+        "G55",
+        "G56",
+        "G57",
+        "G58",
+        "G59",
+        "G72",
+        "G74",
+        "G93",
+        "G159",
+        "G233"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8037t p.54): G14 same_block: must be programmed alone in block; G16 same_block: must be programmed alone in its block; G54 same_block: must be programmed alone in the block; G55 same_block: must be programmed alone in the block; G56 same_block: must be programmed alone in the block; G57 same_block: must be programmed alone in the block; G58 same_block: must be programmed alone in the block; G59 same_block: must be programmed alone in the block; G72 same_block: must be programmed alone in block; G74 same_block: no other preparatory G-code allowed in block; G93 same_block: must be programmed alone in the block; G159 same_block: must be programmed alone in the block; G233 same_block: must be programmed alone in its block.",
+      "id": "FAGOR-8037T-06",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 54
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own, before or after this one.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "On this control these codes (zero offsets G54 to G59 and G159, home search G74, scaling G72, polar origin G93, mirror image G14, main plane G16, thread withdrawal G233) are programmed without any other G code in the block. A typical post that writes G90 G54 on one line is refused."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G36/G37/G38/G39 needs the word R (verified ncfacts claim, fagor-8037t p.87).",
+      "id": "FAGOR-8037T-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the radius or chamfer size the part needs, so no fix can be suggested safely; add the R word.",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 87
+      },
+      "triggers": [
+        "G36",
+        "G37",
+        "G38",
+        "G39"
+      ],
+      "why": "Corner rounding G36, tangential entry G37, tangential exit G38 and chamfer G39 need R, the radius or the size of the chamfer. Without R the control has no size to make."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8037t p.89): G33 requires_word: X..C and L; G34 requires_word: X..C, L, and K.",
+      "id": "FAGOR-8037T-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the thread pitch, so no fix can be suggested safely; add the L word.",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 89
+      },
+      "triggers": [
+        "G33",
+        "G34"
+      ],
+      "why": "A threading move G33 or G34 needs its pitch in L. Without L the control cannot couple the feed to the spindle."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "G20/G21 needs the word K (verified ncfacts claim, fagor-8037t p.47).",
+      "id": "FAGOR-8037T-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which work zone is meant, so no fix can be suggested safely; add the K word.",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 47
+      },
+      "triggers": [
+        "G20",
+        "G21"
+      ],
+      "why": "The work zone limit codes G20 (lower limits) and G21 (upper limits) need K, the number of the work zone. Without K the control does not know which zone is meant."
+    },
+    {
+      "any_of": [
+        "N"
+      ],
+      "fact": "G159 needs the word N (verified ncfacts claim, fagor-8037t p.55).",
+      "id": "FAGOR-8037T-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which zero offset the part uses, so no fix can be suggested safely; add the N word.",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 55
+      },
+      "triggers": [
+        "G159"
+      ],
+      "why": "G159 selects one of the extra zero offsets, and N says which. Without N the control does not know which offset to use."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8037t p.68): M limit: up to 7 M functions per block.",
+      "id": "FAGOR-8037T-11",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 7,
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 68
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M functions to another block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block can hold at most seven M functions. More are not accepted."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fagor-8037t p.68): M limit: 0 to 9999 (M4 format).",
+      "id": "FAGOR-8037T-12",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "no_safe_suggestion": "The tool cannot tell which M function was meant, so it offers no fix; look at the machine's M function list.",
+      "source": {
+        "doc": "Fagor-8037T-PM",
+        "page": 68
+      },
+      "why": "M functions on this control are whole numbers from 0 to 9999. Another number is not an M function.",
+      "word": "M"
+    }
+  ],
+  "title": "Fagor CNC 8037 T (generated from ncfacts)"
+}

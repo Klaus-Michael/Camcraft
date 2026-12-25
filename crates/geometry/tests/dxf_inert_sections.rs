@@ -1,7 +1,8 @@
 //! Provenance: synthetic space-block and dictionary examples from public DXF group definitions.
 //! Gate map (M4.4): covers camcraft_geometry::dxf.
 
-use camcraft_geometry::dxf::{Limits, parse, parse_with_limits};
+use camcraft_geometry::dxf::{parse, parse_with_limits};
+use camcraft_geometry::drawing::ImportLimits as Limits;
 
 fn section(name: &str, content: &str) -> String {
     format!("0\nSECTION\n2\n{name}\n{content}0\nENDSEC\n")

@@ -80,3 +80,17 @@ fn the_offset_states_and_clears_its_start_and_exit() {
     assert_eq!(harness.query_all_by_label("Pick start").count(), 1);
     assert_eq!(harness.query_all_by_label("Pick exit").count(), 1);
 }
+
+/// #3325: the Circular's rows, on its Lead tab, with the viewport pick.
+#[test]
+fn the_circular_states_and_clears_its_start_and_exit() {
+    check_chain_kind_states_and_clears_start_and_exit("Circular", "EM-0600-4FL");
+    let params = crate::operations::retype(&face(), kind("Circular"));
+    assert_eq!(crate::start_exit_pick::pick_tab(&params), Some(SEC_LEADS), "the Circular takes a viewport pick");
+    let mut state = crate::egui_app::dialog_tests::opened_with(params, "EM-0600-4FL");
+    state.op_tab = SEC_LEADS;
+    let mut harness = page(state);
+    harness.run();
+    assert_eq!(harness.query_all_by_label("Pick start").count(), 1);
+    assert_eq!(harness.query_all_by_label("Pick exit").count(), 1);
+}

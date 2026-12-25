@@ -4,7 +4,9 @@
 //! certifies the links is a region on the micron grid; the rings are
 //! exact. A ring start that the grid rounded to the outside of that
 //! area failed the chord proof. These pin the same path for a centre on
-//! and off the grid: the rings link in plane and every entry ramps.
+//! and off the grid: the rings link in plane within a level, every entry
+//! ramps, and a level return that crosses a ring lifts by the ring law
+//! (#7576) - named, never a silent feed through the rings.
 //!
 //! Provenance: our own fixture (the issue's numbers: R15 hole, Ø10 flat
 //! end mill, stepover 4, stepdown 3, Z0 to Z-9, ramp entry), specced from
@@ -79,7 +81,14 @@ fn same_path(on: &Toolpath, off: &Toolpath, d: Point2, what: &str) {
 
 fn assert_ramped(t: &Toolpath, what: &str) {
     assert_eq!(plunges(t), 0, "{what}: a requested ramp must not become a plunge; notes {:?}", t.notes);
-    assert!(lift_notes(t).is_empty(), "{what}: the rings link in plane: {:?}", lift_notes(t));
+    // #7576: the level return of this ramp-entry hole crosses the rings
+    // between, so the ring law lifts it and names the lift; no other
+    // lift may appear, and the rings still link in plane within a level.
+    let lifts = lift_notes(t);
+    assert!(!lifts.is_empty(), "{what}: a level return crosses the rings, so a ring-law lift is named: {:?}", t.notes);
+    for n in lifts {
+        assert!(n.contains("crossed the rings of the hole"), "{what}: only a ring-law lift may lift: {n}");
+    }
 }
 
 /// The reported case: centre (-20.0000015, 0) gives the path of (-20, 0).

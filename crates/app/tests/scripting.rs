@@ -327,6 +327,53 @@ fn script_tool_library_verbs_roundtrip() {
     assert_eq!(out.result["added"], json!(["EM-0400-2FL"]));
 }
 
+/// #7045 review r4978553850 (SHOULD-FIX of #7624): the script door
+/// `cam.importTools` pins the relaxed clash behaviour. A `.camtools`
+/// entry each says `renumber_on_clash: true`, and the per-entry flag
+/// wins over the `false` that `ImportTools::with_options` - the script
+/// and MCP door - passes: a clash with the document renumbers instead
+/// of refusing. The old strict refusal is gone on this path on purpose;
+/// this is the one script-path test the review asked for.
+#[test]
+fn script_import_of_a_colliding_camtools_file_renumbers_not_refuses() {
+    // The document holds T1: the fixture's catalog tool.
+    let world = fixture();
+    let camp = tmp("toollib-collide", "camproj");
+    project::save(&world, &camp).expect("save fixture");
+    // The file wants T1 for a tool the document does not hold.
+    let src = new_world();
+    let mut src_h = History::default();
+    let alpha = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .map(|(_, t)| t)
+        .expect("catalog entry");
+    src_h.execute(&src, AddTool::new(&src, "Alpha", alpha).expect("add alpha"));
+    let json = camcraft_app::tool_library::export_tool_library(&src).expect("export");
+    let lib = tmp("toollib-collide", "camtools");
+    std::fs::write(&lib, &json).expect("write lib");
+
+    let out = script::run(&format!(
+        "cam.load({0}); cam.importTools({1})",
+        json_str(&camp),
+        json_str(&lib)
+    ));
+    let _ = std::fs::remove_file(&camp);
+    let _ = std::fs::remove_file(&lib);
+
+    assert!(
+        out.ok,
+        "a clash renumbers instead of refusing on the script path: {:?}",
+        out.errors
+    );
+    assert_eq!(out.result["added"], json!(["Alpha"]), "{:?}", out.result);
+    let summary = out.result["summary"].as_str().expect("summary text");
+    assert!(
+        summary.contains("Alpha: T1 -> T2 (changed)"),
+        "the report must name the clash and the renumber: {summary}"
+    );
+}
+
 #[test]
 fn cam_post_with_per_op_writes_standalone_files() {
     use camcraft_app::commands::{CreateSetup, SetPostOptions};

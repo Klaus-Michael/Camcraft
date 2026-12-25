@@ -11,7 +11,7 @@
 //! always the chains of its primitives. An edit that would change which primitives form which
 //! chain is refused by name. This module has no file I/O and no application state.
 
-use crate::dxf::{ImportSummary, LayeredPrimitive};
+use crate::drawing::{ImportSummary, LayeredEntity as LayeredPrimitive};
 use crate::sketch_chains::{ChainError, ChainId, ClosedChain, SketchChainRef, SketchChains};
 use crate::sketch_data::{SketchData, SketchError};
 use std::collections::{BTreeMap, BTreeSet, HashMap};

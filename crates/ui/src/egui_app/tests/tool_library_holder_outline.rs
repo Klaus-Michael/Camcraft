@@ -150,8 +150,29 @@ fn a_step_model_lands_on_the_holder_in_one_step_and_undoes() {
 #[test]
 fn the_outline_buttons_wait_for_a_clean_draft() {
     let mut h = form("4390-dirty");
+    let history = done(&h);
+    library_window(&h).get_by_role_and_label(Role::Button, holder_form::EDIT_OUTLINE).scroll_to_me();
+    h.run_steps(4);
     draft(&mut h, |d| d.name = "Shrink 20 long".into());
     assert!(!button_enabled(&h, holder_form::EDIT_OUTLINE) && !button_enabled(&h, holder_form::IMPORT_STEP), "a field draft and an outline edit never mix");
+
+    h.ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let edit = library_window(&h).get_by_role_and_label(Role::Button, holder_form::EDIT_OUTLINE);
+    h.hover_at(edit.rect().center());
+    h.run_steps(4);
+    assert!(super::super::structural::painted(&h).iter().any(|(words, _)| words == holder_form::OUTLINE_DIRTY));
+
+    draft(&mut h, |d| d.name = "Shrink 20".into());
+    assert!(button_enabled(&h, holder_form::EDIT_OUTLINE), "restoring the field makes Edit outline available again");
+    library_window(&h).get_by_role_and_label(Role::Button, holder_form::EDIT_OUTLINE).focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Space);
+    h.run_steps(3);
+    assert!(outline::draft_points(&h.ctx, ID).is_some(), "Space opens the outline editor");
+    assert_eq!(done(&h), history, "opening an editor is no command");
 }
 
 /// The open editor's draft points.

@@ -5,12 +5,12 @@ weight = 1
 aliases = ["guide/setups/"]
 +++
 
-A setup is one way the part is held on one machine: its stock, its work
-offset, its machine and post, its fixtures and the tools it uses. A new
-document has no setups yet: its one stock and one work offset act as the
-first setup. Click **Create first setup** (Setup > Setups) to make it
-explicit, and **New setup** to add more, for example to flip the part and
-machine the other side.
+A setup holds the stock, work offset, machine, post, fixtures and tools
+for one clamping. **Create first setup** (Setup > Setups) makes the document's
+stock and work offset an explicit setup. **New setup** adds another. An empty
+setup with no inherited machine uses the Machines Library's **Set as default** machine.
+Failed and suppressed operations count. **Issues** explains skipped or refused
+defaults while the setup is in the open project and has no machine.
 
 ## The setup in the browser
 
@@ -292,6 +292,13 @@ paths stale.
 setup from a copy of the active setup's stock and work-offset placement;
 re-place the copy to describe how the part is re-clamped.
 
+The copy is made one time. If the first setup's stock is made larger later
+and the new setup still uses its own, unedited copy, the post is held: the
+message names both setups and how far the larger stock stands past the copy.
+Set the stock of the new setup again, or let it take what the setup before
+it leaves behind. A copy of a copy is compared with the first stock it came
+from. A stock that you set yourself is not compared.
+
 On the Settings page of any setup after the first, the stock source can
 instead be what the setup before it leaves behind. Verification, rest
 machining and the fixture checks of that setup then see the material the
@@ -299,12 +306,14 @@ earlier setup left, not the raw stock. CamCraft refuses that choice by
 name when it cannot verify the carry, for example between setups on
 different machines.
 
-A side-on setup can carry the earlier stock through a quarter turn
-(90 degrees about X or Y). Turns must be quarter turns about X, Y or Z;
-a skew turn is refused with both setup names. For a side-on carry the
-column simulation keeps a conservative hull: it can retain extra material,
-but never removes material merely because the setup turned. Read the
-carry note in the verification report.
+A side-on setup can carry the earlier stock through any turn about X, Y or Z,
+not only a quarter turn (90 degrees): a 30 degree trunnion tilt and a skew
+turn carry as well. What stays refused, by name, is a carry between setups
+on different machines, a turn that mirrors the part, a carry on a machine
+that is not a mill, and a tilted turn on stock that the field engine holds.
+For a side-on carry the column simulation keeps a conservative hull: it can
+retain extra material, but never removes material merely because the setup
+turned. Read the carry note in the verification report.
 
 When the cut history is too large to read exactly (the columns times the
 cuts pass ten million), as after a whole-model rough, a side-on setup is
@@ -316,8 +325,8 @@ the part. Any other refusal of the exact read, such as non-finite
 geometry, still refuses by name.
 
 A box stock that keeps its cut history also keeps the machined walls and
-cavities through a side-on quarter turn, not only the column heights. The
-carry keeps the swept-tool geometry and reads separate material intervals
+cavities through a side-on turn, quarter turn or not, not only the column
+heights. The carry keeps the swept-tool geometry and reads separate material intervals
 along the new columns, and later cuts, stock clips and further turns keep
 them. Fixture checks use those intervals, so a fixture can touch a finished
 wall or sit in a cavity without a false collision. A later cut through the
@@ -406,7 +415,7 @@ run. Mill-turning is a lathe with live tooling, not
 turning on a mill: see [Mill-turn](@/guide/check-and-post/machines.md#mill-turn). CamCraft also ships machine files for several
 Tormach mills. The **Machines** window, which opens from the Machine node of a setup in the Browser, picks and edits the machine. Its **Library** page browses, validates and edits `.mch` machine files. See [Machine types](@/guide/check-and-post/machines.md) for what each kind allows.
 
-The **Machines** window has two pages: **This setup** and **Library**. It opens on **This setup**. The Library page has a search box and the source buttons **All**, **Shipped**, **Mine** and **In project**. The table below them has one group for each machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and Sinker EDM. A search or a source button opens each group that has a hit. The detail card shows the properties of the selected machine. **New...** in the footer lists the kinds and starts a new machine file of that kind. The footer stays visible while you scroll the table or the card.
+The **Machines** window has two pages: **This setup** and **Library**. It opens on **This setup**. The Library page has a search box and the source buttons **All**, **Shipped**, **My machines**, **In project** and **Favourites**. The table below them has one group for each machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and Sinker EDM. **My machines** lists the machine files that you added. A machine file that you add (new, copy, import) gets a star, and you can take it off. **Favourites** lists the starred machines; the page opens on it when a machine has a star, else on **All**. The machine that the setup uses stays in the list under each button. A search or a source button opens each group that has a hit. The detail card shows the properties of the selected machine. **New...** in the footer lists the kinds and starts a new machine file of that kind. The footer stays visible while you scroll the table or the card.
 
 Single-click selects a machine to inspect, and does not change the setup. The **Use for** list at the top of the page names the active setup, and the button in the footer reads **Use for <setup>** with that name. Click the button, or double-click a valid, unmounted row in the table, to assign the selected machine to the active setup in one undo step (Ctrl+Z or Cmd+Z restores the previous machine). The window can show a setup that is not the active one. Then the Library page says `<setup> is not the active setup`, and the button and the double click still write the active setup's machine. If the selected machine is already mounted, the button is off and `Cannot assign:` says so. A machine that fails validation shows `Cannot assign - fails validation`; its refusals are Issues rows.
 

@@ -224,21 +224,32 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
 - **Path kernel on main** (#4882, `RECOMMENDED.md` `## #4882`). Path-kernel
   work lands on `main` through ordinary PRs (`issue/N-<slug>` off
   `origin/main`). **Side branch** does not apply to path-kernel work.
-  - Each operation uses its own runtime setting name (off by default). The
-    switch is a runtime setting, not a build option. An unknown setting name
-    gives a warning, and the old planner runs. A named operation that the
-    kernel cannot plan is refused by name (no silent fallback to the old
-    planner). Each path planned behind the setting is marked `"experimental"`
-    in the status line and operation list; it can be shown and simulated,
-    while posting is refused on app, script, CLI and MCP with the operation
-    and setting named until its switch PR.
+  - One runtime switch selects the path kernel for all operations (#4023,
+    the maintainer's decision of 2026-12-22). It is off by default. The
+    switch is a runtime setting, not a build option. It is the Settings
+    control `DEBUGGING V2 PATHS`, and the variable `CAMCRAFT_PLANNER`, which
+    overrides the control for CI and tests. No operation has a switch of its
+    own. This holds until
+    the first operation is ready to be on by default (step 5). Before that
+    step, the maintainer decides how an operation gets its own default, and
+    this rule changes first.
+  - One list in the code names the operations on the switch. With the
+    switch on, an operation of the list that the kernel cannot plan is
+    refused by name (no silent fallback to the old planner). An operation
+    that is not on the list keeps the old planner. The variable takes the
+    name of a setting (`old` or `new`). An unknown setting name gives a
+    warning, and the old planner runs.
+  - Each path planned behind the switch is marked `"experimental"` in the
+    status line and operation list; it can be shown and simulated, while
+    posting is refused on app, script, CLI and MCP with the operation and
+    the switch named until its switch PR.
   - Each operation keeps its own recipe file, test module, baseline files and
-    known-fail markers. Shared lists (setting names, law registry) add one
+    known-fail markers. Shared lists (the operations on the switch, law registry) add one
     line per operation so PRs merge without conflicts.
   - Each operation moves through five steps in order:
     1. **Baseline**: record the old planner output for the example cases.
-    2. **Recipe**: implement the kernel recipe behind the operation's setting
-       name, with posting held.
+    2. **Recipe**: implement the kernel recipe behind the switch, with
+       posting held.
     3. **Comparison and laws**: run the old-against-new comparison and kernel
        laws; fix each difference or record it in `docs/decisions/`.
     4. **Ready**: confirm zero open `P1`-`P3` defects for the operation.
@@ -249,7 +260,7 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   - A PR that changes a shared stage runs the kernel laws and the comparison
     of every operation at step 3 (Comparison and laws) or later, and lists in
     its body each reading that moved (old and new) with the cause.
-  - Priority behind the setting follows **Priorities: `P1`..`P9`, lower is
+  - Priority behind the switch follows **Priorities: `P1`..`P9`, lower is
     picked first.**
 - **Own blocked PRs first.** Before an agent claims or starts a new issue,
   it lists the open PRs of this agent (the PRs whose body has its `Agent:`

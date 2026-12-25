@@ -146,6 +146,8 @@ impl State {
         // #2257: a generation of the old document never lands in the new;
         // #5504: nor do its job ends.
         self.gen_jobs.replace_document();
+        // #7054: nor is a post of the old document written.
+        self.post_jobs.stop();
         if self.import.rx.take().is_some() {
             diag_warn!("import: document changed; pending import discarded");
         }

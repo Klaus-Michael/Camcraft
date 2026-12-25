@@ -41,7 +41,16 @@ pub fn plan(root: &Path, f: &Filter) -> Result<Plan, String> {
     };
     let mut hits: Vec<Hit> = Vec::new();
     for d in &dirs {
-        for bin in scan::binaries(root, d) {
+        let mut bins = scan::binaries(root, d);
+        // `binaries` lists flat files and directory suites. A root (`tests/roots/<name>.rs`) is
+        // selected only when `--binary` names it (#7765). Plans still name each file by its stem.
+        if let Some(b) = f.binary
+            && !bins.iter().any(|n| n == b)
+            && suites::entry(root, d, b).is_file()
+        {
+            bins.push(b.to_string());
+        }
+        for bin in bins {
             if f.binary.is_some_and(|b| b != bin) {
                 continue;
             }

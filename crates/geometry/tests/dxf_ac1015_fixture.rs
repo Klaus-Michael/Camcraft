@@ -160,7 +160,8 @@ fn a_mutated_ac1015_export_never_panics() {
 
 #[test]
 fn many_inert_objects_stop_at_the_entity_limit() {
-    use camcraft_geometry::dxf::{Limits, parse_with_limits};
+    use camcraft_geometry::dxf::parse_with_limits;
+    use camcraft_geometry::drawing::ImportLimits as Limits;
     let mut body = "0\nDICTIONARY\n5\nA\n330\n0\n100\nAcDbDictionary\n".to_owned();
     for handle in 0x100..0x200 {
         body += &format!("0\nXRECORD\n5\n{handle:X}\n330\nA\n100\nAcDbXrecord\n");

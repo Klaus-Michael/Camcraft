@@ -2,7 +2,8 @@
 //! expected sizes are computed by hand. Issue 1862.
 //! Gate map (M4.4): covers camcraft_geometry::sketch_data, camcraft_geometry::dxf (units).
 
-use camcraft_geometry::dxf::{Unit, Units, parse};
+use camcraft_geometry::dxf::parse;
+use camcraft_geometry::drawing::{Unit, Units};
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::sketch_data::{SketchData, SketchError, SourceUnits, bounds};
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -132,7 +133,7 @@ fn arc_bounds_count_the_axis_extremes_the_sweep_passes() {
 
 #[test]
 fn invalid_summary_counts_are_refused_by_both_sketch_constructors() {
-    use camcraft_geometry::dxf::{ImportSummary, Limits};
+    use camcraft_geometry::drawing::{ImportLimits as Limits, ImportSummary};
     use std::collections::BTreeMap;
 
     let limits = Limits::default();

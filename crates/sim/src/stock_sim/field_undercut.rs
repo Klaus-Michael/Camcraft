@@ -16,11 +16,16 @@
 //!   leaves its stock as it stood and the undercut stays rest there.
 //! - **Upright or refused.** A posed cutting move is refused by name
 //!   before a cell is written; the neck's start is measured along +Z.
+//! - **The layer cuts the same two pieces** (#2628). Layer playback takes
+//!   an undercut op as the head and the neck lifted by the head height
+//!   ([`undercut_layer_pieces`]), each cut by the f32 twin: the same
+//!   union, after the same checks.
 
 use camcraft_tools::undercut::{Head, Undercut};
 
 use super::backend::Stock;
 use super::cut::{first_posed, POSED_REFUSAL};
+use super::cut_twin_work::twin_refusal;
 use super::field_cut::SdfTool;
 use super::kernel::StockError;
 
@@ -30,11 +35,51 @@ use crate::cl::{Move, MoveKind};
 /// tip its moves ride at.
 fn pieces(cutter: &Undercut, neck_len: f64) -> [(f64, SdfTool); 2] {
     let head = match cutter.head {
-        Head::Disc => SdfTool::Flat { r: cutter.r, flank: cutter.height },
+        Head::Disc { .. } => SdfTool::Flat { r: cutter.r, flank: cutter.height },
         Head::Dove { cot, corner_r } => SdfTool::Dovetail { r: cutter.r, cot, corner: corner_r, flank: cutter.height },
         Head::Ball => SdfTool::Ball { r: cutter.r },
     };
     [(0.0, head), (cutter.height, SdfTool::Flat { r: cutter.neck_r, flank: neck_len })]
+}
+
+/// The cutter, the moves and the neck checked by name (the module law),
+/// before any write.
+fn check_undercut(moves: &[Move], cutter: &Undercut, neck_len: f64) -> Result<(), StockError> {
+    let nums = [cutter.r, cutter.height, cutter.neck_r, neck_len];
+    if nums.iter().any(|v| !(v.is_finite() && *v > 0.0)) || cutter.neck_r >= cutter.r {
+        return Err(StockError::Invalid(format!(
+            "undercut cutter (head radius {}, head height {}, neck radius {}, neck length {neck_len}) needs positive finite sizes and a neck under its head",
+            cutter.r, cutter.height, cutter.neck_r
+        )));
+    }
+    if !moves.iter().all(|m| m.is_finite()) {
+        return Err(StockError::Invalid("an undercut move has a non-finite endpoint".into()));
+    }
+    if let Some(k) = first_posed(moves) {
+        return Err(StockError::Invalid(format!("move {k}: {POSED_REFUSAL}")));
+    }
+    Ok(())
+}
+
+/// The undercut op's two layer pieces (#2628): each piece's lift above
+/// the tip path and its tool, exactly as `simulate_undercut` cuts them,
+/// or why the op stays on the field (the undercut's own checks, a stock
+/// with no field, or a move the twin refuses).
+pub fn undercut_layer_pieces(
+    moves: &[Move],
+    cutter: &Undercut,
+    neck_len: f64,
+    stock: &Stock,
+) -> Result<[(f64, SdfTool); 2], StockError> {
+    if stock.field().is_none() {
+        return Err(StockError::Invalid("layer playback: the stock has no field".into()));
+    }
+    check_undercut(moves, cutter, neck_len)?;
+    let out = pieces(cutter, neck_len);
+    for (_, tool) in &out {
+        twin_refusal(moves, tool)?;
+    }
+    Ok(out)
 }
 
 impl Stock {
@@ -44,19 +89,7 @@ impl Stock {
     /// nothing on either arm. Bad input is refused by name before any
     /// write.
     pub fn simulate_undercut(&mut self, moves: &[Move], cutter: &Undercut, neck_len: f64) -> Result<(), StockError> {
-        let nums = [cutter.r, cutter.height, cutter.neck_r, neck_len];
-        if nums.iter().any(|v| !(v.is_finite() && *v > 0.0)) || cutter.neck_r >= cutter.r {
-            return Err(StockError::Invalid(format!(
-                "undercut cutter (head radius {}, head height {}, neck radius {}, neck length {neck_len}) needs positive finite sizes and a neck under its head",
-                cutter.r, cutter.height, cutter.neck_r
-            )));
-        }
-        if !moves.iter().all(|m| m.is_finite()) {
-            return Err(StockError::Invalid("an undercut move has a non-finite endpoint".into()));
-        }
-        if let Some(k) = first_posed(moves) {
-            return Err(StockError::Invalid(format!("move {k}: {POSED_REFUSAL}")));
-        }
+        check_undercut(moves, cutter, neck_len)?;
         let Stock::Field(f) = self else {
             return Ok(());
         };

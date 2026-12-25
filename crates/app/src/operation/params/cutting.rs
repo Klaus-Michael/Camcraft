@@ -245,6 +245,12 @@ impl OpParams {
                 stamp_leads(h, &p.leads);
                 // #3047: the material that picks the recipe, only when on.
                 super::super::waterjet_recipe::stamp_material(world, setup, self, h);
+                // #5052: the path rules, only when any is set - a cut
+                // without rules keeps the stamp it always had.
+                if !p.rules.is_empty() {
+                    h.write(format!("{:?}", p.rules).as_bytes());
+                    h.write_u8(0xfe);
+                }
             }
             // The laser profile (#4081): the waterjet's numbers with the
             // power in place of the abrasive delay.
@@ -277,6 +283,12 @@ impl OpParams {
                 }
                 stamp_finish(h, &p.finish);
                 stamp_leads(h, &p.leads);
+                // #5052: the path rules, only when any is set - a cut
+                // without rules keeps the stamp it always had.
+                if !p.rules.is_empty() {
+                    h.write(format!("{:?}", p.rules).as_bytes());
+                    h.write_u8(0xfe);
+                }
             }
             // The center punch (#4587): the two planes, the band, the
             // dwell and the head.

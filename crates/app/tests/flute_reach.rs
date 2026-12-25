@@ -67,7 +67,7 @@ fn job_at(step: f64, grind: impl Fn(&mut camcraft_app::tools::Tool)) -> (World, 
     let world = new_world();
     let mut h = History::default();
     let imp = ImportModel::new(&fig8_path()).expect("fig8.step imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let e = model::find_by_name(&world, &name).expect("part");
     let b = model::entity_world_aabb(&world, &e).expect("part aabb");

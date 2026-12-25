@@ -37,13 +37,13 @@ const NO_TABLE: &str = "no B-rep face table is held for this model: it is not a 
 
 fn model_brep(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
-    let entity = model::find_by_name(&env.world, name).ok_or_else(|| format!("model_brep: no model named {name:?}"))?;
-    if !model::is_model(&env.world, &entity) {
+    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("model_brep: no model named {name:?}"))?;
+    if !model::is_model(env.session.world(), &entity) {
         return Err(format!("model_brep: {name:?} is not a model"));
     }
-    let facets = model::facets_of(&env.world, &entity);
+    let facets = model::facets_of(env.session.world(), &entity);
     let facet_count = facets.as_ref().map_or(0, |f| f.len());
-    let Some(table) = crate::brep_faces::of(&env.world, &entity) else {
+    let Some(table) = crate::brep_faces::of(env.session.world(), &entity) else {
         return Ok(json!({ "model": name, "facets": facet_count, "has_table": false, "reason": NO_TABLE }));
     };
     let vertex_check = match facets.as_ref().map(|f| table.vertex_check(f)) {

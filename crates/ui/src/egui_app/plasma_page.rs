@@ -19,6 +19,7 @@ const DIRS: [&str; 2] = ["Outer CW, holes CCW", "Reversed: outer CCW, holes CW"]
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
+    let kind = params.kind();
     let OpParams::PlasmaProfile(p) = params else {
         return;
     };
@@ -41,7 +42,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         finish,
     } = p;
     if tab == SEC_GEO {
-        auto_opt(ui, "Kerf width", "Torch", kerf, "the torch's diameter", 1.5, |ui, v| num(ui, u, v));
+        // #6888: the process's stated kerf (no tool needed); Auto still cuts
+        // with the head's diameter.
+        let kerf_seed = auto_seed(kind, AutoField::Kerf, SeedInputs::new());
+        auto_opt(ui, "Kerf width", "Torch", kerf, "the torch's diameter", kerf_seed, |ui, v| num(ui, u, v));
         let mut ci = usize::from(*comp == PlasmaComp::Control);
         prop_row(ui, "Compensation", |ui| combo(ui, "plasma.comp", &mut ci, &COMPS));
         *comp = if ci == 1 { PlasmaComp::Control } else { PlasmaComp::Computer };
@@ -55,8 +59,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         height_editor(ui, "Clearance (torch off)", world, op_ctx.as_deref(), clearance_z, "plasma.clearance");
         height_editor(ui, "Top of plate", world, op_ctx.as_deref(), top_z, "plasma.top");
         height_editor(ui, "Bottom of plate", world, op_ctx.as_deref(), bottom_z, "plasma.bottom");
-        auto_opt(ui, "Pierce height", "Controller", pierce_height, "set by the controller", 3.8, |ui, v| num(ui, u, v));
-        auto_opt(ui, "Cut height", "Controller", cut_height, "set by the controller", 1.5, |ui, v| num(ui, u, v));
+        auto_opt(ui, "Pierce height", "Controller", pierce_height, "set by the controller", auto_seed(kind, AutoField::PierceHeight, SeedInputs::new()), |ui, v| num(ui, u, v));
+        auto_opt(ui, "Cut height", "Controller", cut_height, "set by the controller", auto_seed(kind, AutoField::CutHeight, SeedInputs::new()), |ui, v| num(ui, u, v));
         hint(ui, "one through-cut at the plate top - no depth steps; blank heights are the controller's material table");
     }
     if tab == SEC_PASSES {
@@ -80,10 +84,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Lead-out length", |ui| num(ui, u, lead_out));
         hint(ui, "arcs on the scrap side; under G41/G42 straight leads, each longer than half the kerf");
         super::plasma_rules_page::lead_rows(ui, rules);
-        super::sheet_leads_page::lead_plan_rows(ui, u, "plasma", leads, *lead_in, *lead_out, super::sheet_leads_page::EDGE_TORCH);
+        super::sheet_leads_page::lead_plan_rows(ui, u, kind, "plasma", leads, *lead_in, *lead_out, super::sheet_leads_page::EDGE_TORCH);
     }
     if tab == SEC_FEEDS {
-        auto_opt(ui, "Cut feed", "AutoFS", feed, "the material table's", 2500.0, |ui, v| num_feed(ui, u, v));
-        auto_opt(ui, "Pierce delay", "AutoFS", pierce_delay, "the material table's", 0.5, |ui, v| num_unit(ui, v, "s"));
+        auto_opt(ui, "Cut feed", "AutoFS", feed, "the material table's", auto_seed(kind, AutoField::CutFeed, SeedInputs::new()), |ui, v| num_feed(ui, u, v));
+        auto_opt(ui, "Pierce delay", "AutoFS", pierce_delay, "the material table's", auto_seed(kind, AutoField::PierceDelay, SeedInputs::new()), |ui, v| num_unit(ui, v, "s"));
     }
 }

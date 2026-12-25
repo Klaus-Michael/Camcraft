@@ -205,21 +205,22 @@ fn a_plunge_and_a_lead_out_are_judged_as_the_cut_is() {
     c.ok("generate", json!({ "name": name }));
     let plain = saved_path(&mut c, &dir, &name);
     let kinds: Vec<MoveKind> = plain.moves.iter().map(|m| m.kind).collect();
-    assert_eq!(kinds, [MoveKind::Rapid, MoveKind::Plunge, MoveKind::Feed, MoveKind::Feed, MoveKind::Feed, MoveKind::Rapid]);
+    // Move 2 is the rapid to the retract plane (#7442).
+    assert_eq!(kinds, [MoveKind::Rapid, MoveKind::Rapid, MoveKind::Plunge, MoveKind::Feed, MoveKind::Feed, MoveKind::Feed, MoveKind::Rapid]);
     let by_hand = |i: usize, x: f64| least_gap_to(&plain.moves[i..=i], &as_is, step(x));
-    // By the run's start: the plunge (move 2) goes into the step, the cut
-    // (move 4) passes it at 0.5 / sqrt(2).
-    assert!(by_hand(1, 30.0) < 1e-9, "by hand the plunge strikes the step: {}", by_hand(1, 30.0));
-    assert!((by_hand(3, 30.0) - 0.5 / 2.0_f64.sqrt()).abs() < 0.01, "by hand the cut is clear: {}", by_hand(3, 30.0));
+    // By the run's start: the plunge (move 3) goes into the step, the cut
+    // (move 5) passes it at 0.5 / sqrt(2).
+    assert!(by_hand(2, 30.0) < 1e-9, "by hand the plunge strikes the step: {}", by_hand(2, 30.0));
+    assert!((by_hand(4, 30.0) - 0.5 / 2.0_f64.sqrt()).abs() < 0.01, "by hand the cut is clear: {}", by_hand(4, 30.0));
     protect(&mut c, &name, 0.2, &picks);
     let problem = c.refused("generate", json!({ "name": name }));
-    assert!(problem.contains("guard face") && problem.contains(" at move 2 (Flute, 0.783 mm short of 0.20 mm clearance)"), "{problem}");
-    // By its end: the cut still passes; the lead-out (move 5) strikes.
+    assert!(problem.contains("guard face") && problem.contains(" at move 3 (Flute, 0.783 mm short of 0.20 mm clearance)"), "{problem}");
+    // By its end: the cut still passes; the lead-out (move 6) strikes.
     stand(&mut c, -30.0);
-    assert!((by_hand(3, -30.0) - 0.5 / 2.0_f64.sqrt()).abs() < 0.01, "by hand the cut is clear: {}", by_hand(3, -30.0));
-    assert!(by_hand(4, -30.0) < 1e-9, "by hand the lead-out strikes the step: {}", by_hand(4, -30.0));
+    assert!((by_hand(4, -30.0) - 0.5 / 2.0_f64.sqrt()).abs() < 0.01, "by hand the cut is clear: {}", by_hand(4, -30.0));
+    assert!(by_hand(5, -30.0) < 1e-9, "by hand the lead-out strikes the step: {}", by_hand(5, -30.0));
     let problem = c.refused("generate", json!({ "name": name }));
-    assert!(problem.contains("guard face") && problem.contains(" at move 5 (Flute, 0.783 mm short of 0.20 mm clearance)"), "{problem}");
+    assert!(problem.contains("guard face") && problem.contains(" at move 6 (Flute, 0.783 mm short of 0.20 mm clearance)"), "{problem}");
     // Beside the middle of the run no move reaches it.
     stand(&mut c, 0.0);
     c.ok("generate", json!({ "name": name }));

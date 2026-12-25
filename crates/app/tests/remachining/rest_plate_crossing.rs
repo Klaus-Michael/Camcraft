@@ -25,6 +25,13 @@ use camcraft_app::tools::{catalog, ToolKind};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
+// #8220: the helices of one rest-rough 3D Pocket on a pyramid.
+#[path = "rest_pyramid_helix.rs"]
+mod rest_pyramid_helix;
+// #7122: the rest leg's restarts against the coarse leg, on a cube.
+#[path = "rest_cube_crossing.rs"]
+mod rest_cube_crossing;
+
 /// Grid cell of the height field, mm.
 const CELL: f64 = 0.508;
 const NX: usize = 150;
@@ -92,10 +99,16 @@ fn quad(out: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, d: Point3) {
     out.push(Triangle::new(a, c, d));
 }
 
+/// The plate of [`height`].
+fn plate() -> Mesh {
+    field(height, &[0.0, SUNK, TOP, RAISED, BOSS])
+}
+
 /// A closed height-field solid: one top quad per cell, walls between cells
 /// of different heights split at every level (no T-junction on a wall
-/// edge), and a fan floor at Z0 through every perimeter grid point.
-fn plate() -> Mesh {
+/// edge), and a fan floor at Z0 through every perimeter grid point. A cell
+/// of height 0 is outside the solid; its floor then runs cell by cell.
+fn field(height: impl Fn(f64, f64) -> f64, levels: &[f64]) -> Mesh {
     let mut grid = vec![0.0; NX * NY];
     for j in 0..NY {
         for i in 0..NX {
@@ -103,7 +116,7 @@ fn plate() -> Mesh {
             grid[j * NX + i] = height(x, y);
         }
     }
-    let levels = [0.0, SUNK, TOP, RAISED, BOSS];
+    let hollow = grid.contains(&0.0);
     let px = |i: usize| X0 + i as f64 * CELL;
     let py = |j: usize| Y0 + j as f64 * CELL;
     let mut f = Vec::new();
@@ -111,7 +124,13 @@ fn plate() -> Mesh {
         for i in 0..NX {
             let z = grid[j * NX + i];
             let (x0, x1, y0, y1) = (px(i), px(i + 1), py(j), py(j + 1));
+            if z <= 0.0 {
+                continue;
+            }
             quad(&mut f, Point3::new(x0, y0, z), Point3::new(x1, y0, z), Point3::new(x1, y1, z), Point3::new(x0, y1, z));
+            if hollow {
+                quad(&mut f, Point3::new(x0, y0, 0.0), Point3::new(x0, y1, 0.0), Point3::new(x1, y1, 0.0), Point3::new(x1, y0, 0.0));
+            }
         }
     }
     // Walls on x = const edges: between cell (i-1, j) and (i, j).
@@ -145,6 +164,9 @@ fn plate() -> Mesh {
                 }
             }
         }
+    }
+    if hollow {
+        return Mesh::from_facets(f);
     }
     // Floor: a fan from the centre through the perimeter, CCW from above.
     let mut rim = Vec::new();
@@ -228,33 +250,46 @@ fn bad(w: &[Warning]) -> Vec<&Warning> {
     w.iter().filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. })).collect()
 }
 
-/// The 3.175 mm rest pass at stepdown 0.635 with a helix entry. Before
+/// The 3.175 mm rest pass with a helix entry. At stepdown 0.635, before
 /// the fix it was held for 4 crossings: its first rest-level ramp, in air
 /// over the channel between the 15 x 12 boss and the raised "A", crossed
 /// the short side legs of the rough levels' ramps 0.26 to 0.32 mm above
 /// or below them at the meeting point.
-fn rest_pass_is_clean(strategy: PocketStrategy) {
-    let rest = pocket(0.3, 0.635, 0.0, 0.0, strategy, 3.175, true);
+fn rest_pass_is_clean(strategy: PocketStrategy, stepdown: f64) {
+    let rest = pocket(0.3, stepdown, 0.0, 0.0, strategy, 3.175, true);
     let (path, warns, notes) = run(rest);
     assert!(path.moves.len() > 1000, "{strategy:?}: the rest pass cuts ({} moves)", path.moves.len());
     let found = bad(&warns);
     assert!(
         found.is_empty(),
-        "{strategy:?}: {} crossing/gouge findings on {} moves, first {:?}; notes {:?}",
+        "{strategy:?} at stepdown {stepdown}: {} crossing/gouge findings on {} moves, first {:#?}; notes {:?}",
         found.len(),
         path.moves.len(),
-        found.iter().take(5).collect::<Vec<_>>(),
+        found.iter().take(5).map(|w| (w, with_moves(&path, w))).collect::<Vec<_>>(),
         notes
     );
 }
 
+/// The two moves of a crossing, each with the move before it (its start).
+fn with_moves(path: &Toolpath, w: &Warning) -> Vec<String> {
+    let Warning::Crossing { moves } = w else { return Vec::new() };
+    moves.iter().map(|&i| format!("{i}: {:?} -> {:?}", path.moves.get(i.wrapping_sub(1)), path.moves.get(i))).collect()
+}
+
 #[test]
 fn offset_rings_rest_pass_on_the_plate_never_crosses_or_gouges() {
-    rest_pass_is_clean(PocketStrategy::OffsetRings);
+    rest_pass_is_clean(PocketStrategy::OffsetRings, 0.635);
+}
+
+/// The same pass at stepdown 0.508, which an early survey of the issue
+/// read with 3 crossings and the current laws and planner read with none.
+#[test]
+fn offset_rings_rest_pass_at_a_fine_stepdown_never_crosses_or_gouges() {
+    rest_pass_is_clean(PocketStrategy::OffsetRings, 0.508);
 }
 
 #[test]
 #[ignore = "heavy lane (#7122 rest crossing): the adaptive rest pass over the plate exceeds its 60 s debug budget (~80 s) - run with --release -- --ignored"]
 fn adaptive_rest_pass_on_the_plate_never_crosses_or_gouges() {
-    rest_pass_is_clean(PocketStrategy::Adaptive);
+    rest_pass_is_clean(PocketStrategy::Adaptive, 0.635);
 }

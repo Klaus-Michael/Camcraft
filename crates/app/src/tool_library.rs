@@ -93,6 +93,11 @@ pub const HOLE_KINDS_VERSION: u64 = 9;
 /// #897: a library with a spot drill or a center drill says this version,
 /// for the same reason. A library without one keeps its older number.
 pub const SPOT_KINDS_VERSION: u64 = 10;
+/// #6137: older readers must refuse libraries whose tools state a maximum
+/// chip load (`max_chip_load`): they would ignore the key and drop the
+/// limit on their next save, and the held edits would no longer refuse a
+/// chip load over it. A library without one keeps its older number.
+pub const MAX_CHIP_LOAD_VERSION: u64 = 11;
 /// The extension the file dialogs offer.
 pub const EXTENSION: &str = "camtools";
 
@@ -118,9 +123,13 @@ pub struct LibraryTool {
     /// against it), `None` for a tool with only its holder cylinder.
     pub body: Option<ToolBody>,
     /// #2566: explicit controller tool number (`T..` / `H..`) carried by
-    /// a machine tool-table file (PathPilot `.csv` or Hurco `.TCM`),
-    /// `None` for `.camtools` JSON which leaves numbers to the document.
+    /// a machine tool-table file (PathPilot `.csv` or Hurco `.TCM`) or by
+    /// `.camtools` JSON (#7045); `None` when the file states no number.
     pub number: Option<u32>,
+    /// #7045: when `true` (CamCraft `.camtools`), a colliding `number`
+    /// is renumbered to a free slot instead of refusing the import.
+    /// Controller tool tables keep `false` so clashes are refused.
+    pub renumber_on_clash: bool,
     /// #3904: the drawn cutter the file carries for this tool (already
     /// judged against it), `None` for the outline its numbers draw.
     pub cutter: Option<SpunProfile>,
@@ -133,7 +142,7 @@ impl LibraryTool {
     /// A library tool with no body and no explicit controller number.
     #[must_use]
     pub fn bare(name: impl Into<String>, tool: Tool) -> Self {
-        Self { name: name.into(), tool, body: None, number: None, cutter: None, assembly: None }
+        Self { name: name.into(), tool, body: None, number: None, renumber_on_clash: false, cutter: None, assembly: None }
     }
 }
 
@@ -170,6 +179,9 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
         if matches!(t.kind, crate::tools::ToolKind::SpotDrill | crate::tools::ToolKind::CenterDrill) {
             version = version.max(SPOT_KINDS_VERSION);
         }
+        if t.max_chip_load.is_some() {
+            version = version.max(MAX_CHIP_LOAD_VERSION);
+        }
         let mut def = project::tool_to_json(&t);
         if let Some(b) = tool_body::body_of(world, &e) {
             // #2016: a library holder is written as its reference.
@@ -198,7 +210,13 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
                 o.insert("assembly".into(), stack);
             }
         }
-        tools.push(json!({ "name": n, "definition": def }));
+        let mut entry = json!({ "name": n, "definition": def });
+        if let Some(num) = model::tool_number_of(world, &e)
+            && let Value::Object(o) = &mut entry
+        {
+            o.insert("number".into(), json!(num));
+        }
+        tools.push(entry);
     }
     if tools.is_empty() {
         return Err("the document has no tools to export".into());
@@ -232,19 +250,22 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
             match o.get("version").and_then(Value::as_u64) {
                 Some(
                     VERSION | LEFT_HAND_VERSION | CUTTING_STEPS_VERSION | HOLDER_REF_VERSION | CUTTER_VERSION
-                        | TIP_FORM_VERSION | CUTTER_HAND_VERSION | ASSEMBLY_VERSION | HOLE_KINDS_VERSION | SPOT_KINDS_VERSION,
+                        | TIP_FORM_VERSION | CUTTER_HAND_VERSION | ASSEMBLY_VERSION | HOLE_KINDS_VERSION | SPOT_KINDS_VERSION
+                        | MAX_CHIP_LOAD_VERSION,
                 ) => version = o.get("version").and_then(Value::as_u64),
                 Some(v) => {
                     return Err(format!(
-                        "tool library version {v} is not supported (this build reads {VERSION} to {SPOT_KINDS_VERSION})"
+                        "tool library version {v} is not supported (this build reads {VERSION} to {MAX_CHIP_LOAD_VERSION})"
                     ));
                 }
                 None => return Err("not a tool library: no \"version\"".into()),
             }
-            if let Some(u) = o.get("units").and_then(Value::as_str)
-                && u != "mm"
-            {
-                return Err(format!("tool library units '{u}' are not supported (lengths are mm)"));
+            // #8342: absent, null or "mm" is mm; any other value, text or not, refuses by name.
+            match o.get("units") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(u)) if u == "mm" => {}
+                Some(Value::String(u)) => return Err(format!("tool library units '{u}' are not supported (lengths are mm)")),
+                Some(other) => return Err(format!("tool library units {other} are not a unit word (lengths are mm)")),
             }
             o.get("tools")
                 .and_then(Value::as_array)
@@ -262,6 +283,9 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| format!("tool #{n} has no name"))?;
+        if let Some(why) = camcraft_tools::tool_name::refusal(name) {
+            return Err(why);
+        }
         if out.iter().any(|t| t.name == name) {
             return Err(format!("tool '{name}' appears twice in the library"));
         }
@@ -274,10 +298,29 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
         if let Some(why) = tool.why_not_sane() {
             return Err(format!("tool '{name}' is refused: {why}"));
         }
+        let number = match row.get("number") {
+            None | Some(Value::Null) => None,
+            Some(v) => {
+                let n = v
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .filter(|&n| n > 0)
+                    .ok_or_else(|| format!("tool '{name}': invalid tool number"))?;
+                Some(n)
+            }
+        };
         let body = read_body(def, &tool, name)?;
         let cutter = read_cutter(def, &tool, name)?;
         let (assembly, body) = assembly::read_assembly(def, name, tool.kind, &table, version, body)?;
-        out.push(LibraryTool { name: name.to_owned(), tool, body, number: None, cutter, assembly });
+        out.push(LibraryTool {
+            name: name.to_owned(),
+            tool,
+            body,
+            number,
+            renumber_on_clash: true,
+            cutter,
+            assembly,
+        });
     }
     if out.is_empty() {
         return Err("the tool library holds no tools".into());

@@ -90,7 +90,8 @@ fn exact_helix(ctx: &mut Ctx<'_>) -> Result<Result<Entry, crate::Refusal>, crate
         let approach = vec![PlanePoint::new(h.start_point(), h.start_depth().max(ctx.depth()))?];
         let made = Lead::new(flat, &ctx.legal_area)
             .and_then(|lead| Entry::led(EntryKind::Helix, approach, descent, Some(lead), proof, ctx.choice, ctx.tool()))
-            .and_then(|e| e.with_arcs(h.arcs().to_vec()));
+            .and_then(|e| e.with_arcs(h.arcs().to_vec()))
+            .and_then(|e| ctx.feeds_in_level(e));
         match made {
             Ok(e) => return Ok(Ok(e)),
             Err(r) => why = r,
@@ -134,7 +135,8 @@ pub(super) fn ramp(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> {
     }
     let area = Area::new(geo(Region::sweep(&[path], ROOM_TOL))?)?;
     let proof = Proof::IntoMaterial { area, angle_or_pitch: Positive::new(Stage::Entry, deg)? };
-    let made = Entry::new(EntryKind::Ramp, vec![ctx.above(ctx.start.at())?], descent, proof, ctx.choice, ctx.tool());
+    let made = Entry::new(EntryKind::Ramp, vec![ctx.above(ctx.start.at())?], descent, proof, ctx.choice, ctx.tool())
+        .and_then(|e| ctx.feeds_in_level(e));
     Ok(ctx.checked(EntryKind::Ramp, made))
 }
 
@@ -149,6 +151,7 @@ pub(super) fn plunge(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal>
         return Ok(None);
     }
     let proof = Proof::IntoMaterial { area: disc(s, ROOM_TOL)?, angle_or_pitch: Positive::new(Stage::Entry, 90.0)? };
-    let made = Entry::new(EntryKind::Plunge, vec![ctx.above(s)?], vec![ctx.start], proof, ctx.choice, ctx.tool());
+    let made = Entry::new(EntryKind::Plunge, vec![ctx.above(s)?], vec![ctx.start], proof, ctx.choice, ctx.tool())
+        .and_then(|e| ctx.feeds_in_level(e));
     Ok(ctx.checked(EntryKind::Plunge, made))
 }

@@ -47,12 +47,14 @@ pub enum Stop {
 }
 
 /// The outcome: the stop, the work-offset registers as the program
-/// left them, and every physical point a G31 tripped at.
+/// left them, every physical point a G31 tripped at, and the macro
+/// variables (`#100..#199`, `#500..#999`) as the program left them.
 #[derive(Clone, Debug)]
 pub struct Run {
     pub stop: Stop,
     pub offsets: [Pt; 6],
     pub trips: Vec<Pt>,
+    pub vars: HashMap<u32, f64>,
 }
 
 /// The sweep step, mm: finer than any feature the tests probe.
@@ -128,10 +130,10 @@ pub fn run(program: &str, flip: [bool; 3], offsets: [Pt; 6], material: &dyn Fn(P
                     })
                     .ok_or_else(|| format!("line {n}: GOTO {label} names no block"))?;
             }
-            Flow::Stop(stop) => return Ok(Run { stop, offsets: c.offsets, trips: c.trips }),
+            Flow::Stop(stop) => return Ok(Run { stop, offsets: c.offsets, trips: c.trips, vars: c.vars }),
         }
     }
-    Ok(Run { stop: Stop::End, offsets: c.offsets, trips: c.trips })
+    Ok(Run { stop: Stop::End, offsets: c.offsets, trips: c.trips, vars: c.vars })
 }
 
 enum Flow {

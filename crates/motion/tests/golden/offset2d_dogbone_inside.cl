@@ -1,4 +1,4 @@
-; HSMW-CL v2 scale=0.001mm moves=1354
+; HSMW-CL v2 scale=0.001mm moves=1366
 START 0 0 10000
 Rapid -14584 -16591 10000
 Rapid -14584 -16591 2000
@@ -7,13 +7,17 @@ Arc -14584 -16591 0 F1000000 I-15644 J-17652 S1
 Arc -16705 -18712 -1000 F1000000 I-15644 J-17652 S1
 Arc -14584 -16591 -2000 F1000000 I-15644 J-17652 S1
 Feed -15098 -15999 -2000 F1000000
-Arc -1147 -8000 -2000 F1000000 I-14998 J-8 S1
+Arc -1227 -8141 -2000 F1000000 I-15000 J0 S1
+Feed -1147 -8000 -2000 F1000000
 Feed 1147 -8000 -2000 F1000000
-Arc 30999 -98 -2000 F1000000 I15001 J0 S1
-Arc 1147 8000 -2000 F1000000 I15001 J0 S1
+Arc 2091 -9452 -2000 F1000000 I12357 J-1743 S1
+Arc 30999 -98 -2000 F1000000 I15000 J0 S1
+Arc 1227 8141 -2000 F1000000 I15000 J0 S1
+Feed 1147 8000 -2000 F1000000
 Feed -1147 8000 -2000 F1000000
-Arc -28672 8309 -2000 F1000000 I-15001 J-1 S1
-Arc -15098 -15999 -2000 F1000000 I-15001 J-1 S1
+Arc -2091 9452 -2000 F1000000 I-12357 J1743 S1
+Arc -28672 8309 -2000 F1000000 I-15000 J0 S1
+Arc -15098 -15999 -2000 F1000000 I-15000 J0 S1
 Feed -15098 -17999 -2000 F1000000
 Arc -35 -10000 -2000 F1000000 I-15000 J-1 S1
 Feed 35 -10000 -2000 F1000000
@@ -1119,7 +1123,11 @@ Feed 7 -24823 -2000 F1000000
 Feed 176 -24924 -2000 F1000000
 Feed 307 -25000 -2000 F1000000
 Feed 31581 -25000 -2000 F1000000
-Arc 40000 -16581 -2000 F1000000 I15001 J-1 S1
+Arc 39355 -17513 -2000 F1000000 I14975 J21 S1
+Feed 39694 -17031 -2000 F1000000
+Feed 39889 -16748 -2000 F1000000
+Feed 39998 -16585 -2000 F1000000
+Feed 40000 -16581 -2000 F1000000
 Feed 40000 16581 -2000 F1000000
 Feed 39998 16585 -2000 F1000000
 Feed 39889 16748 -2000 F1000000
@@ -1193,7 +1201,11 @@ Feed -39889 16748 -2000 F1000000
 Feed -39998 16585 -2000 F1000000
 Feed -40000 16581 -2000 F1000000
 Feed -40000 -16581 -2000 F1000000
-Arc -31581 -25000 -2000 F1000000 I-15001 J-1 S1
+Arc -32513 -24355 -2000 F1000000 I-14979 J25 S1
+Feed -32031 -24694 -2000 F1000000
+Feed -31748 -24889 -2000 F1000000
+Feed -31585 -24998 -2000 F1000000
+Feed -31581 -25000 -2000 F1000000
 Feed -40000 -19971 -2000 F1000000
 Arc -34971 -25000 -2000 F1000000 I-15152 J-152 S1
 Rapid -34971 -25000 2000
@@ -1358,4 +1370,4 @@ Rapid -38040 -25000 10000
 ; note: entry: Pass starts at Inside: the Helix entry is used as selected, but Arc is recommended, because an Arc entry starts in the air outside the stock where it fits and never plunges into the material
 ; note: link: the tool lifted to the retract plane 10 time(s) instead of the keep-down level/pass link - the in-plane link would cross a cut planned on that plane; it went back down at the next entry (first lift at (-7.677, -23.902), Z -2.000)
 ; note: link: the tool lifted to the retract plane 1 time(s) instead of the keep-down level/pass link - the in-plane link would leave the area that keeps the tool off the part; it went back down at the next entry (first lift at (-0.307, 25.000), Z -2.000)
-; note: arc output: of 71 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 12 would cross another feed - those stay chords
+; note: arc output: of 73 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 12 would cross another feed - those stay chords

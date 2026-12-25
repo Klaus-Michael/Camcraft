@@ -1,0 +1,45 @@
+{
+  "control": "flow-flowcut",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (flow-flowcut p.56): G00 in_modal_group: 1; G01 in_modal_group: 1; G02 in_modal_group: 1; G03 in_modal_group: 1; G90 in_modal_group: 2; G91 in_modal_group: 2; G40 in_modal_group: 3; G41 in_modal_group: 3; G42 in_modal_group: 3; G20 in_modal_group: 4; G21 in_modal_group: 4.",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G20",
+          "G21"
+        ]
+      ],
+      "id": "FLOW-FLOWCUT-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Flow FlowCUT Online Help",
+        "page": 56
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other code must stand in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one group in a block contradict each other (for example G90 and G91), so only one of them can hold."
+    }
+  ],
+  "title": "Flow FlowCUT NC import (generated from ncfacts)"
+}

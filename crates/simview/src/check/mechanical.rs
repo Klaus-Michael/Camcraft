@@ -19,7 +19,7 @@ use camcraft_sim::machine_model::{BodySource, LimitFinding};
 use super::frames::span;
 use super::inputs::MachineFile;
 use super::program::Program;
-use super::report::Report;
+use super::report::{Frame, Position, Report};
 use super::urdf;
 
 const CHECK: &str = "mechanical limits";
@@ -70,7 +70,8 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
                 found += 1;
                 let what = f.to_string();
                 let what = what.strip_prefix("machine model: ").unwrap_or(&what);
-                report.fail(CHECK, &format!("line {line}: {what} (at machine X{:.3} Y{:.3} Z{:.3})", at[0], at[1], at[2]));
+                let what = format!("line {line}: {what} (at machine X{:.3} Y{:.3} Z{:.3})", at[0], at[1], at[2]);
+                report.fail_at(CHECK, &what, Position { x: at[0], y: at[1], z: at[2], frame: Frame::Machine });
             }
         }
     }

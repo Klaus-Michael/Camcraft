@@ -215,7 +215,9 @@ pub(super) fn selection_geometry_in(
     // Per entity first, then across entities (M13.11); the cross walk's
     // refusals - a three-way junction, runs on different planes - are
     // the Prime Directive's kind and come back by name.
-    let (rings, stitched) = stitch_open_runs(world, setup, items, frame)?;
+    // #6594 S3a: the exact edges' points, where every pick has them.
+    let exact = super::exact_loop::of_items(world, setup, items, params);
+    let (rings, stitched) = stitch_open_runs(world, setup, items, frame, &exact)?;
     let mut stitched_runs = 0usize;
     let mut stitched_rings = 0usize;
     for (label, pts, runs) in rings {
@@ -250,6 +252,7 @@ pub(super) fn selection_geometry_in(
             envelope: envelope.as_ref(),
             material_sil: material_sil.as_ref(),
             opframe: &opframe,
+            exact: &exact,
             frame,
         },
         &mut picks::Sink { loops: &mut loops, rims: &mut rims, chains: &mut chains, strips: &mut strips },

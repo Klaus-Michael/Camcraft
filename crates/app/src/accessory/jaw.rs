@@ -7,9 +7,10 @@
 //! (`commands::InsertAccessory`, `commands::SetAccessory`), over MCP and
 //! from a script (`cam.call("add_accessory", ...)`).
 //!
-//! This slice records the bolt centres, the screw and the material only:
-//! the jaw's mesh stays the plain block (the holes are a later slice), and
-//! no check or feed reads the material yet.
+//! The bolt centres, the screw and the material are recorded only: the
+//! holes are a later slice, and no check or feed reads the material yet.
+//! A jaw may also carry a nest (#1511 part 3, `nest`): its mesh then has
+//! the pocket cut in.
 //!
 //! Units: the file names its unit (`in` or `mm`); every value is stored in
 //! millimetres, on the micron lattice (`units::from_display`).
@@ -23,6 +24,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use super::Accessory;
+use super::nest::Nest;
 use crate::units::{self, Unit};
 
 /// The preset file's `format` word.
@@ -83,14 +85,19 @@ pub struct JawSpec {
     pub screw: Option<String>,
     #[serde(default, skip_serializing_if = "JawMaterial::is_default")]
     pub material: JawMaterial,
+    /// The pocket cut down from the jaw's top (#1511 part 3); `None`: a
+    /// plain block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nest: Option<Nest>,
 }
 
 impl JawSpec {
     /// The soft-jaw law beyond the three sizes: bolt centres a finite
     /// length over zero and less than the jaw's `width` (both holes are
     /// in the jaw); a screw text that is not blank, at most
-    /// `MAX_SCREW_CHARS` long and without control characters.
-    pub fn check(&self, what: &str, width: f64) -> Result<(), String> {
+    /// `MAX_SCREW_CHARS` long and without control characters; a nest
+    /// that keeps `Nest::check` on the jaw's sizes.
+    pub fn check(&self, what: &str, width: f64, height: f64, thickness: f64) -> Result<(), String> {
         if let Some(c) = self.bolt_centres {
             if !c.is_finite() {
                 return Err(format!("{what} bolt centres must be a finite length (got {c})"));
@@ -110,7 +117,7 @@ impl JawSpec {
                 return Err(format!("{what} screw must be plain text of at most {MAX_SCREW_CHARS} characters"));
             }
         }
-        Ok(())
+        self.nest.as_ref().map_or(Ok(()), |n| n.check(what, width, height, thickness))
     }
 }
 
@@ -163,7 +170,7 @@ impl JawPreset {
             width: self.length,
             height: self.height,
             thickness: self.thickness,
-            spec: JawSpec { bolt_centres: self.bolt_centres, screw: self.screw.clone(), material },
+            spec: JawSpec { bolt_centres: self.bolt_centres, screw: self.screw.clone(), material, nest: None },
         }
     }
 }

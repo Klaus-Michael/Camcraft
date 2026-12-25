@@ -14,7 +14,7 @@ fn orbit(kind: OrbitKind, radius: f64) -> Orbit {
 
 fn picks(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> PathPicks {
     let list = |q: Option<(f64, f64)>| q.map(|(x, y)| PathPick::xy(Point2::new(x, y))).into_iter().collect();
-    PathPicks { start: list(start), exit: list(exit) }
+    PathPicks { start: list(start), exit: list(exit), tabs: Vec::new() }
 }
 
 fn params(orbit: Option<Orbit>) -> SinkerParams {

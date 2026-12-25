@@ -1,7 +1,7 @@
 //! Tests of #7417: a set of NC files in which two names reach one file
 //! is refused by name before any file is written, and the old files stay.
 
-use super::{write_all, write_all_with};
+use super::write_all;
 use std::path::Path;
 
 fn read(path: &Path) -> String {
@@ -46,12 +46,16 @@ fn one_old_file_given_twice_keeps_its_text() {
 
 #[cfg(unix)]
 mod unix {
-    use super::{listing, read, write_all, write_all_with};
+    use super::super::write_all_with;
+    use super::{listing, read, write_all};
     use std::os::unix::fs::symlink;
+    use std::path::Path;
 
-    /// The case of the issue: two output names are links to one file.
-    #[test]
-    fn two_links_to_one_file_are_refused_by_name() {
+    fn assert_linked_outputs_refused(
+        link_one: impl FnOnce(&Path, &Path),
+        link_two: impl FnOnce(&Path, &Path),
+        expect_symlinks: bool,
+    ) {
         let tmp = tempfile::tempdir().expect("temp folder");
         let (out, share) = (tmp.path().join("out"), tmp.path().join("share"));
         std::fs::create_dir(&out).expect("out");
@@ -59,17 +63,54 @@ mod unix {
         let shared = share.join("mount.nc");
         std::fs::write(&shared, "OLD").expect("old");
         let (one, two) = (out.join("job_MOUNT-ONE.nc"), out.join("job_MOUNT-TWO.nc"));
-        symlink(&shared, &one).expect("link one");
-        symlink(&shared, &two).expect("link two");
+        link_one(&shared, &one);
+        link_two(&shared, &two);
 
         let err = write_all(&[(&one, "MOUNT-ONE"), (&two, "MOUNT-TWO")]).expect_err("must refuse");
         assert!(err.contains("job_MOUNT-ONE.nc") && err.contains("job_MOUNT-TWO.nc"), "names the two: {err}");
-        assert!(err.contains("mount.nc"), "names the file: {err}");
-        assert_eq!(read(&shared), "OLD", "the old program stays");
-        assert_eq!(listing(&share), ["mount.nc"], "no temp left at the target");
-        for link in [&one, &two] {
-            assert!(std::fs::symlink_metadata(link).expect("meta").file_type().is_symlink(), "still a link");
+        assert!(err.contains("both names reach one file"), "says why: {err}");
+        if expect_symlinks {
+            assert!(err.contains("mount.nc"), "names the file: {err}");
         }
+        assert_eq!(read(&shared), "OLD", "the old program stays");
+        assert_eq!(read(&one), "OLD");
+        assert_eq!(read(&two), "OLD");
+        assert_eq!(listing(&share), ["mount.nc"], "no temp left at the target");
+        if expect_symlinks {
+            for link in [&one, &two] {
+                assert!(std::fs::symlink_metadata(link).expect("meta").file_type().is_symlink(), "still a link");
+            }
+        }
+    }
+
+    /// The case of the issue: two output names are links to one file.
+    #[test]
+    fn two_links_to_one_file_are_refused_by_name() {
+        assert_linked_outputs_refused(
+            |src, dst| symlink(src, dst).expect("link one"),
+            |src, dst| symlink(src, dst).expect("link two"),
+            true,
+        );
+    }
+
+    /// Two hard links to one file in one multi-file write (#7707).
+    #[test]
+    fn two_hard_links_to_one_file_are_refused_by_name() {
+        assert_linked_outputs_refused(
+            |src, dst| std::fs::hard_link(src, dst).expect("hard link one"),
+            |src, dst| std::fs::hard_link(src, dst).expect("hard link two"),
+            false,
+        );
+    }
+
+    /// One hard link and one symbolic link to the same file (#7707).
+    #[test]
+    fn a_hard_link_and_a_symlink_to_one_file_are_refused_by_name() {
+        assert_linked_outputs_refused(
+            |src, dst| std::fs::hard_link(src, dst).expect("hard link"),
+            |src, dst| symlink(src, dst).expect("symlink"),
+            false,
+        );
     }
 
     /// A link and the file it points to, in one set.

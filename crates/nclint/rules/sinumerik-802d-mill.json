@@ -1,0 +1,400 @@
+{
+  "control": "sinumerik-802d-mill",
+  "rule": [
+    {
+      "codes": [
+        "G4"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.269): G4 same_block: requires a separate block; G4 same_block: must be programmed in a separate block.",
+      "id": "SINUMERIK-802D-MILL-01",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 269
+      },
+      "why": "A dwell G4 must have its own block. This check finds only another G code."
+    },
+    {
+      "any_of": [
+        "F",
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.269): G4 requires_word: F or S.",
+      "id": "SINUMERIK-802D-MILL-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 269
+      },
+      "triggers": [
+        "G4"
+      ],
+      "why": "A dwell G4 needs its duration: F in seconds or S in spindle turns."
+    },
+    {
+      "codes": [
+        "G74",
+        "G75"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.252): G75 same_block: requires its own separate block; G74 same_block: requires its own separate block; G74 same_block: must be programmed in a separate block; G75 same_block: must be programmed in a separate block.",
+      "id": "SINUMERIK-802D-MILL-03",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 252
+      },
+      "why": "The reference point approach G74 and the fixed point approach G75 must have their own block. This check finds only another G code."
+    },
+    {
+      "codes": [
+        "G110",
+        "G111",
+        "G112"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.205): G110 same_block: must be programmed in a separate block; G111 same_block: must be programmed in a separate block; G112 same_block: must be programmed in a separate block.",
+      "id": "SINUMERIK-802D-MILL-04",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 205
+      },
+      "why": "A pole definition G110, G111 or G112 must have its own block. This check finds only another G code."
+    },
+    {
+      "codes": [
+        "G25",
+        "G26"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.283): G25 same_block: requires a separate block; G26 same_block: requires a separate block; G25 same_block: must be programmed in a separate block; G26 same_block: must be programmed in a separate block.",
+      "id": "SINUMERIK-802D-MILL-05",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 283
+      },
+      "why": "The limits G25 and G26 (spindle speed or working area) must have their own block. This check finds only another G code."
+    },
+    {
+      "fact": "G codes of one modal group (groups 1, 2, 3, 6, 7, 8, 9, 10, 12, 13, 14, 15, 18, 44, 47) must not share a block (verified ncfacts claims, sinumerik-802d-mill p.205).",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G33",
+          "G331",
+          "G332"
+        ],
+        [
+          "G4",
+          "G63",
+          "G74",
+          "G75",
+          "G147",
+          "G148",
+          "G247",
+          "G248",
+          "G347",
+          "G348"
+        ],
+        [
+          "G25",
+          "G26",
+          "G110",
+          "G111",
+          "G112"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59",
+          "G500"
+        ],
+        [
+          "G53",
+          "G153"
+        ],
+        [
+          "G60",
+          "G64"
+        ],
+        [
+          "G601",
+          "G602"
+        ],
+        [
+          "G70",
+          "G71",
+          "G700",
+          "G710"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G450",
+          "G451"
+        ],
+        [
+          "G340",
+          "G341"
+        ],
+        [
+          "G290",
+          "G291"
+        ]
+      ],
+      "id": "SINUMERIK-802D-MILL-06",
+      "kind": "same_group",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 205
+      },
+      "why": "A block may hold at most one G function of each group; two of one group contradict each other (for example G0 and G1)."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.247): G33 requires_word: X, Y, or Z.",
+      "id": "SINUMERIK-802D-MILL-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 247
+      },
+      "triggers": [
+        "G33"
+      ],
+      "why": "A thread G33 needs its end point on the thread axis: X, Y or Z."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.247): G33 requires_word: I, J, or K.",
+      "id": "SINUMERIK-802D-MILL-08",
+      "kind": "requires_word",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 247
+      },
+      "triggers": [
+        "G33"
+      ],
+      "why": "A thread G33 needs its pitch: I, J or K for the X, Y or Z axis."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.250): G331 requires_word: X, Y, or Z; G332 requires_word: X, Y, or Z.",
+      "id": "SINUMERIK-802D-MILL-09",
+      "kind": "requires_word",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 250
+      },
+      "triggers": [
+        "G331",
+        "G332"
+      ],
+      "why": "Rigid tapping G331 and its retraction G332 need the end point on the tapping axis: X, Y or Z."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.250): G331 requires_word: I, J, or K; G332 requires_word: I, J, or K.",
+      "id": "SINUMERIK-802D-MILL-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 250
+      },
+      "triggers": [
+        "G331",
+        "G332"
+      ],
+      "why": "Rigid tapping G331 and its retraction G332 need the thread pitch: I, J or K. The sign gives the direction."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.298): G41 same_block: selectable only with linear interpolation G0 or G1; G42 same_block: selectable only with linear interpolation G0 or G1; G40 same_block: deselectable only with linear interpolation G0 or G1.",
+      "id": "SINUMERIK-802D-MILL-11",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 298
+      },
+      "state": "arc_motion",
+      "why": "Tool radius compensation can only be turned on or off in a straight move, with G0 or G1 active. Only a warning: a G1 in a block with an assignment such as CHF= is not read."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.306): M limit: max 5 M functions per block; M same_block: maximum five M functions per block.",
+      "id": "SINUMERIK-802D-MILL-12",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 5,
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 306
+      },
+      "why": "A block may hold at most five M functions. Only a warning: no claim names the control's reaction."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.207): M limit: 0 to 99, unsigned integer only.",
+      "id": "SINUMERIK-802D-MILL-13",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 207
+      },
+      "why": "An M function is a whole number from 0 to 99. Only a warning: no claim names the control's reaction.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.209): T limit: 1 to 32000, unsigned integer only; T limit: 1 to 32000.",
+      "id": "SINUMERIK-802D-MILL-14",
+      "integer": true,
+      "kind": "word_range",
+      "max": 32000,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 209
+      },
+      "why": "A tool number T is a whole number from 1 to 32000, or T0 for no tool. Only a warning: no claim names the control's reaction.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.202): D limit: 0 to 9, unsigned integer only; D limit: 1 to 9 offset blocks per tool.",
+      "id": "SINUMERIK-802D-MILL-15",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 202
+      },
+      "why": "A tool has at most nine offset records, D1 to D9; D0 turns the offset off. Only a warning: no claim names the control's reaction.",
+      "word": "D"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.202): F limit: 0.001 to 99999.999; F limit: 0.001 to 99999.999.",
+      "id": "SINUMERIK-802D-MILL-16",
+      "kind": "word_range",
+      "max": 99999.999,
+      "min": 0.001,
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 202
+      },
+      "why": "A feed rate F, and a dwell time F in a G4 block, is between 0.001 and 99999.999. Only a warning: no claim names the control's reaction.",
+      "word": "F"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.208): N limit: 0 to 99999999, unsigned integer only.",
+      "id": "SINUMERIK-802D-MILL-17",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 208
+      },
+      "why": "A block number N is a whole number of at most eight digits. Only a warning: no claim names the control's reaction.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.208): P limit: 1 to 9999, unsigned integer only; P limit: 1 to 9999.",
+      "id": "SINUMERIK-802D-MILL-18",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 208
+      },
+      "why": "The number of passes P of a subroutine call is a whole number from 1 to 9999. Only a warning: no claim names the control's reaction.",
+      "word": "P"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.207): L limit: L1 to L9999999 (up to 7 unsigned integer digits); L limit: up to 7 integer digits.",
+      "id": "SINUMERIK-802D-MILL-19",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 207
+      },
+      "why": "A subroutine number L has one to seven digits. Only a warning: no claim names the control's reaction.",
+      "word": "L"
+    },
+    {
+      "codes": [
+        "M2",
+        "M30",
+        "M17"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-802d-mill p.207): M2 note: ends main program and returns to program beginning; M30 is_a: end of main program (equivalent to M2); M17 is_a: end of subroutine.",
+      "id": "SINUMERIK-802D-MILL-20",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-0CP10-6BA0",
+        "page": 207
+      },
+      "why": "A main program ends with M2 or M30 and a subroutine with M17. Only a warning: a subroutine may end with RET, which this check does not read."
+    }
+  ],
+  "title": "Siemens SINUMERIK 802D sl (milling, generated from ncfacts)"
+}

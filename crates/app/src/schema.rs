@@ -9,12 +9,10 @@
 
 use flecs_ecs::prelude::*;
 
-use crate::cl::Toolpath as ClPath;
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
 use crate::operation::types::{AfterOperation, AreaControls, CoolantMode, GenStamp, GeoSel, OpParams, SrcRef};
 use crate::stock::StockShape;
 use crate::tools::Tool;
-use crate::verify::Warning;
 
 /// Human-unique name of a persistent entity. The project serializer and
 /// name-based command lookup both key on this.
@@ -202,7 +200,7 @@ pub struct SourceFaces {
 
 /// The B-rep face table of a STEP model (#6594): valid at (`rev`, `len`) as `SourceFaces` is, saved under the optional project key `brep_faces`; read and written only through `brep_faces::{of, set}`.
 #[derive(Component, Debug, Clone)]
-pub struct BrepFaces { pub rev: u64, pub len: usize, pub table: std::sync::Arc<crate::geometry::brep_faces::BrepFaces> }
+pub struct BrepFaces { pub rev: u64, pub len: usize, pub table: std::sync::Arc<crate::geometry::brep_faces::BrepFaces>, /* read from a STEP file in this session, with its digest (S3a) */ pub read: Option<u64> }
 
 /// The setup's raw material, stored as parameters (`stock` module). Only
 /// `SetStock` writes it, and it always sits on the entity named `STOCK_NAME`,
@@ -230,6 +228,12 @@ pub struct StockSourceOnly {
     /// this incoming stock separately. Opening a project clears it.
     pub incoming_stock_print: Option<GeomPrint>,
 }
+
+/// Tag on a setup's stock entity created by cloning a datum (`CreateSetup`)
+/// before any explicit `SetStock` on that setup (#7741). An un-edited clone
+/// is not treated as an explicitly declared stock under `StockSource::FromPrevious`.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct CopiedStock;
 
 /// #2015: the workpiece material a setup's stock states. Rides the stock
 /// entity; absent (every older file) states none, and the document's
@@ -321,8 +325,11 @@ pub struct ToolPickerRevisions {
     pub(crate) machines: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
+/// The cached first-traverse warnings of one revision, keyed by the
+/// operation, its path signature and the digest of the mounted post script
+/// (#8490).
 pub(crate) type FirstTraverseSlots =
-    std::sync::Mutex<(u64, std::collections::HashMap<(u64, u64), std::sync::Arc<Vec<crate::verify::Warning>>>)>;
+    std::sync::Mutex<(u64, std::collections::HashMap<(u64, u64, Option<[u8; 32]>), std::sync::Arc<Vec<crate::verify::Warning>>>)>;
 
 /// Revision-keyed cache of live first-traverse clearance warnings (#5886),
 /// shared across UI frames so unchanged frames do not clone meshes.
@@ -628,8 +635,8 @@ pub struct FixtureDef {
     /// A built-in accessory's parameters (#789: parallels, blocks, a
     /// strap clamp, a soft jaw); `None` - not one.
     pub accessory: Option<crate::accessory::Accessory>,
-    /// Editable 2D profile when built from DXF/profile or derived (#744).
-    pub profile: Option<crate::fixture_profile::FixtureProfile>,
+    /// #744: the editable 2D profile. #8305: the user's word that the part hangs in the jaws.
+    pub profile: Option<crate::fixture_profile::FixtureProfile>, pub hangs: Option<crate::seat_check::Hang>,
 }
 
 /// The document's active setup, stored as a flecs singleton like `Units`:
@@ -683,17 +690,17 @@ pub struct Operation {
 /// while the live inputs still have its stamp (see `operation::failure`).
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct GenFailure {
-    /// The stamp of the inputs that the failed run read. Inputs that
-    /// cannot be stamped (the stock or the source is gone) get no record.
+    /// The stamp of the inputs that the failed run read; inputs that cannot be stamped get no record.
     pub stamp: GenStamp,
     /// The refusal, in the generator's words.
     pub message: String,
     /// The spot that the refusal names, world coordinates, if any.
     pub at: Option<[f64; 3]>,
-    /// The program ahead was not ready (previous-operations rest mode):
-    /// the record then applies only while that stays true, so a repair of
-    /// the operation ahead ends it, also when it gives the same path.
+    /// The program ahead was not ready (previous-operations rest mode): the record applies
+    /// only while that stays true, so a repair of the operation ahead ends it.
     pub ahead: bool,
+    /// The row label of the page field that the refusal names, if any (#6442); shared, so a clone does not allocate.
+    pub field: Option<std::sync::Arc<str>>,
 }
 
 /// User-facing operation label, explicit position within its setup, and
@@ -704,6 +711,10 @@ pub struct OperationMeta {
     pub label: Option<String>,
     pub order: Option<u32>,
     pub needs_review: Vec<String>,
+    /// True only for the leading operation created by
+    /// `SetSetupProbeWorkOffset` (#6645), so user-created `Probe` ops
+    /// are never claimed, blocked, or deleted by the setup toggle.
+    pub setup_work_offset_probe: bool,
 }
 
 /// A standalone Pause or Home entry in the operation list (#155): an
@@ -742,10 +753,9 @@ pub enum PatternKind {
     Grid { dir1: [f64; 3], count1: u32, spacing1: f64, dir2: [f64; 3], count2: u32, spacing2: f64 },
 }
 
-/// A pattern folder in the operation list (#3012): member operations of
-/// one setup, posted again at each enabled copy, all in the setup's WCS.
-/// Like a `ProgramEntry` it is not an `Operation` and takes its row by
-/// `OperationMeta::order`; its members stand directly after it.
+/// A pattern folder (#3012): member operations of one setup, posted again at each enabled copy,
+/// all in the setup's WCS. Like a `ProgramEntry` it is not an `Operation` and takes its row
+/// by `OperationMeta::order`; its members stand directly after it.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct PatternDef {
     /// The setup it stands in, the `Operation::setup` law.
@@ -758,6 +768,7 @@ pub struct PatternDef {
     pub members: Vec<String>,
     /// 1-based copy numbers left out of the program.
     pub disabled_instances: Vec<u32>,
+    pub turn: Option<crate::pattern_folder::PatternTurn>, // #8412: the part turned under the directions
 }
 
 /// Persistent organisation for ordinary part models. The entity's [`Name`]
@@ -787,39 +798,9 @@ pub struct GeometryDef {
     pub items: Vec<GeoSel>,
 }
 
-/// The cached result of generating an operation: the path plus the
-/// warnings `verify` attached to it. Deleting the operation entity frees
-/// both through the Rust-owned drop hooks (AGENTS.md resource invariant).
-/// `sig` is the path's [`crate::path_sig::of`], computed once in
-/// [`Toolpath::new`], the only way to build one (the field is private),
-/// so the program-ahead digest reads it per frame without a clone
-/// (#109 review B1). The cache is written whole, never edited in place.
-#[derive(Component, Debug, Clone, PartialEq)]
-pub struct Toolpath {
-    pub path: ClPath,
-    pub warnings: Vec<Warning>,
-    sig: u64,
-}
-
-impl Toolpath {
-    #[must_use]
-    pub fn new(path: ClPath, warnings: Vec<Warning>) -> Self {
-        let sig = crate::path_sig::of(&path.moves);
-        Self { path, warnings, sig }
-    }
-
-    /// The stored signature of `path` (see the type's doc).
-    #[must_use]
-    pub fn path_sig(&self) -> u64 {
-        self.sig
-    }
-}
-
-impl Default for Toolpath {
-    fn default() -> Self {
-        Self::new(ClPath::default(), Vec::new())
-    }
-}
+#[path = "schema_toolpath.rs"]
+mod toolpath;
+pub use toolpath::Toolpath;
 
 /// The document's display unit, stored as a flecs singleton (M1.1): on
 /// the world, not on any entity - so it can never leak into a browser
@@ -1040,24 +1021,6 @@ impl BetweenSetups {
     }
 }
 
-/// The end-units choice of [`PostOptions`] (#596). LinuxCNC's M2 / M30
-/// reset list (linuxcnc.org/docs, M-codes, "M2, M30 Program End") names
-/// offsets, plane, distance and feed modes, overrides, comp, spindle,
-/// motion mode and coolant - never G20 / G21 - so a program posted in mm
-/// for a control the operator runs in inches leaves it in mm. A post
-/// that knows the option (Tormach PathPilot) writes the target's unit
-/// word before its program end when it differs from the program's unit.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum EndUnits {
-    /// The program's own unit stays modal (every older document).
-    #[default]
-    Leave,
-    /// End in inches: a mm program writes G20 before M30.
-    Inch,
-    /// End in millimetres: an inch program writes G21 before M30.
-    Millimeters,
-}
-
 /// The document's program identity (#258), a flecs singleton beside
 /// `PostOptions`: the program number a numbering dialect writes as its
 /// O-word and the program comment (a header comment; the program's
@@ -1079,7 +1042,7 @@ pub struct DocumentWorkOffset(pub Option<usize>);
 
 #[path = "schema_post_enums.rs"]
 mod post_enums;
-pub use post_enums::ThreadingOutput;
+pub use post_enums::{EndUnits, ThreadingOutput};
 
 /// Which theme the user wears (M6.1 C). Since #877 a user preference,
 /// not a document setting: `app::prefs` keeps it per user, no project
@@ -1166,6 +1129,7 @@ pub fn register_schema(world: &World) {
     world.component::<SourceFaces>();
     world.component::<BrepFaces>();
     world.component::<StockDef>();
+    world.component::<CopiedStock>();
     world.component::<StockSourceOnly>();
     world.component::<StockMaterial>();
     world.component::<GeomPrintMemo>();

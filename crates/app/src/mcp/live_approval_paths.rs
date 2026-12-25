@@ -29,6 +29,7 @@ const SIZE_ONLY: [&str; 1] = ["source"];
 pub(super) struct Shown {
     pub lines: Vec<String>,
     pub destination: Option<String>,
+    pub resolved: Vec<PathBuf>,
 }
 
 /// `raw` as the operating system opens it from a process whose working
@@ -49,6 +50,9 @@ pub(super) fn resolve(raw: &str, base: Option<&Path>) -> Result<PathBuf, String>
     };
     if let Ok(real) = std::fs::canonicalize(&joined) {
         return Ok(real);
+    }
+    if std::fs::symlink_metadata(&joined).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!("the path {raw} is a dangling symbolic link."));
     }
     let real_parent = joined.parent().and_then(|p| std::fs::canonicalize(p).ok());
     if let (Some(dir), Some(name)) = (real_parent, joined.file_name()) {
@@ -81,6 +85,7 @@ pub(super) fn describe(tool: &str, args: &Value, base: Option<&Path>) -> Result<
     let map = args.as_object().unwrap_or(&empty);
     let mut lines = vec![format!("Operation: {tool}")];
     let mut destination = None;
+    let mut resolved_paths = Vec::new();
     for (key, label) in PATH_KEYS {
         let Some(raw) = map.get(key).and_then(Value::as_str) else { continue };
         let resolved = if tool == "save_post_script" && key == "file" {
@@ -100,13 +105,20 @@ pub(super) fn describe(tool: &str, args: &Value, base: Option<&Path>) -> Result<
         if tool == "post" && key == "output" {
             lines.push(post_pattern(raw, &resolved));
         }
+        resolved_paths.push(resolved);
         destination.get_or_insert(shown);
     }
     if let Some(builtin) = map.get("builtin").and_then(Value::as_str) {
         lines.push(format!("Built-in machine: {builtin}"));
     }
     lines.push(format!("Arguments: {}", leftover(map)));
-    Ok(Shown { lines, destination })
+    Ok(Shown { lines, destination, resolved: resolved_paths })
+}
+
+/// Resolve the path arguments of `tool` against `base` using the exact
+/// rules [`describe`] showed to the operator (#8343).
+pub(super) fn resolved_targets(tool: &str, args: &Value, base: Option<&Path>) -> Result<Vec<PathBuf>, String> {
+    describe(tool, args, base).map(|s| s.resolved)
 }
 
 /// The files a post can write besides `output`: one per operation or one

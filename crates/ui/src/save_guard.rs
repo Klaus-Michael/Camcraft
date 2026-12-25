@@ -3,7 +3,7 @@
 //! changed after the window opened or saved it (a second window, a
 //! `git pull`, a colleague on a shared folder, a sync client). Nothing is
 //! written before the answer: Save As, Cancel or Overwrite. The stamp test
-//! is the app layer's (`project::DiskStamp`); this module holds the stamp,
+//! is the app layer's (`project::save_document`, #6881); this module holds the stamp,
 //! the held save and the answer. Ephemeral UI state - never on the history.
 //!
 //! Provenance: our own design, after the usual desktop-editor question for
@@ -49,26 +49,22 @@ pub(crate) fn file_name(path: &Path) -> String {
 }
 
 impl State {
-    /// `true`: save the document to `path` now. `false`: `path` is the file
-    /// that the window opened or last saved, and the file on disk changed
-    /// after that; the save is held for the prompt and nothing is written.
-    pub(crate) fn may_save_over(&mut self, path: &Path) -> bool {
-        let confirmed = self.save_guard.confirmed.take();
-        let changed = self
-            .save_guard
-            .stamp
-            .as_ref()
-            .is_some_and(|s| s.changed(path));
-        if !changed || confirmed.as_deref() == Some(path) {
-            return true;
-        }
+    /// Whether the user chose Overwrite for this save of `path`: the
+    /// answer counts once, for that file only.
+    pub(crate) fn overwrite_confirmed(&mut self, path: &Path) -> bool {
+        self.save_guard.confirmed.take().as_deref() == Some(path)
+    }
+
+    /// The app's save refused `path`: it is the file that the window opened
+    /// or last saved, and the file on disk changed after that. The save is
+    /// held for the prompt; nothing was written.
+    pub(crate) fn hold_changed_save(&mut self, path: PathBuf) {
         self.fail(
             "Save",
             "save refused",
-            format!("{}: the file on disk changed after this window opened or saved it - nothing was written", file_name(path)),
+            format!("{}: the file on disk changed after this window opened or saved it - nothing was written", file_name(&path)),
         );
-        self.save_guard.held = Some(path.to_path_buf());
-        false
+        self.save_guard.held = Some(path);
     }
 
     /// Resolve the prompt. Each answer goes through the command queue, so

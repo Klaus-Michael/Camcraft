@@ -53,8 +53,8 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOC: Counting = Counting;
 
-/// How many allocations `f` makes on this thread.
-fn allocs(f: impl FnOnce()) -> u64 {
+/// How many allocations `f` makes on this thread (also the #6442 pins).
+pub(crate) fn allocs(f: impl FnOnce()) -> u64 {
     ALLOCS.with(|n| n.set(0));
     COUNTING.with(|c| c.set(true));
     f();

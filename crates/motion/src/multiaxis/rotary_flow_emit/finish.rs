@@ -12,6 +12,12 @@ use crate::machining2d::GenError;
 use super::Emitter;
 
 impl Emitter<'_> {
+    /// The moves written so far (#7574: the ladder's trace reads which
+    /// moves a pass wrote).
+    pub(in crate::multiaxis) fn count(&self) -> usize {
+        self.builder.as_ref().map_or(0, |b| b.moves_len())
+    }
+
     /// The finished program; `notes` ride the path to the status
     /// line, the kernel's own statements of what it did.
     pub(in crate::multiaxis) fn finish(mut self, notes: Vec<String>) -> Result<Toolpath, GenError> {

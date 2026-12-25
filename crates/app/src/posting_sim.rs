@@ -72,9 +72,17 @@ pub struct SimClause {
 /// carry engine (#1168) ride the visible, non-blocking line.
 #[must_use]
 pub fn sim_clause(world: &World) -> SimClause {
-    let mut clause = judge_clause(world);
+    sim_clause_named(world).0
+}
+
+/// [`sim_clause`] with the ops its gouge problem names (#4812): the op
+/// keys whose moves reach the worst cell, in program order. Empty when
+/// the problem names no op (no gouge, a frame the naming cannot read, or
+/// another naming line spoke first).
+fn sim_clause_named(world: &World) -> (SimClause, Vec<String>) {
+    let (mut clause, ops) = judge_clause(world);
     // #1168: a verdict the field engine judged says so, never silently.
-    // #874: and a verdict read on stock turned side-on.
+    // #874, #5435: and a verdict read on stock turned onto a new tool axis.
     let notes = [crate::stock_source::void_note(world), crate::stock_sim::carry_engine_note(), crate::stock_sim::carry::side_on_note(world)];
     for note in notes.into_iter().flatten() {
         clause.not_judged = Some(match clause.not_judged.take() {
@@ -82,17 +90,32 @@ pub fn sim_clause(world: &World) -> SimClause {
             None => format!("note: {note}"),
         });
     }
-    clause
+    (clause, ops)
 }
 
-fn judge_clause(world: &World) -> SimClause {
+/// The gate's use of [`sim_clause_named`]: pushes the clause's problem onto
+/// `problems` and gives the clause (its problem moved out) with the op keys
+/// that problem names, paired with its index in `problems` (#4812).
+pub(crate) fn push_sim_clause(world: &World, problems: &mut Vec<String>) -> (SimClause, Vec<(usize, Vec<String>)>) {
+    let (mut clause, ops) = sim_clause_named(world);
+    let mut named = Vec::new();
+    if let Some(problem) = clause.problem.take() {
+        if !ops.is_empty() {
+            named.push((problems.len(), ops));
+        }
+        problems.push(problem);
+    }
+    (clause, named)
+}
+
+fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
     // #1094: a stock source marked raw stock only, with no other model,
     // leaves nothing judged as the part - refused by name, never passed.
     if let Some(why) = crate::stock_source::nothing_judged(world) {
-        return SimClause { problem: Some(why), ..SimClause::default() };
+        return (SimClause { problem: Some(why), ..SimClause::default() }, Vec::new());
     }
     match crate::stock_sim::simulate_for_post(world) {
-        Ok((dev, inherited, gouge)) if dev.gouge_cells > 0 => {
+        Ok((dev, inherited, gouge, unrefined)) if dev.gouge_cells > 0 => {
             let reach = gouge.reach;
             let u = crate::units::of(world);
             // #7192: the worst is how far a column reaches INTO the part
@@ -126,16 +149,19 @@ fn judge_clause(world: &World) -> SimClause {
             // #6545: and the ops whose moves reach the worst cell, so the
             // refusal never leaves the user hunting for the cause.
             let other = kept_moved(world).or_else(|| stock_edge_named(world));
+            // #4812: the single-frame op list rides beside the text, for the MCP finding.
+            let mut ops = Vec::new();
             let (names, operation) = if let Some(cell) = gouge.cell {
                 let (names, operation) = named::carried_gouge_ops(world, &cell);
                 (Some(names), operation)
             } else if other.is_none() {
-                (named::gouge_ops(world, worst_at), None)
+                ops = named::gouge_ops(world, worst_at).unwrap_or_default();
+                (named::listed(&ops), None)
             } else {
                 (None, None)
             };
             let detail: String = [other, names].into_iter().flatten().map(|why| format!(" - {why}")).collect();
-            SimClause {
+            let clause = SimClause {
                 problem: Some(format!(
                     "gouge: program cuts below the model in {} cell(s), worst {} {} into the part{at}{column}{}{detail}",
                     dev.gouge_cells,
@@ -143,39 +169,69 @@ fn judge_clause(world: &World) -> SimClause {
                     u.suffix(),
                     crate::stock_source::gouge_hint(world, worst_at).unwrap_or_default() // #1094
                 )),
-                not_judged: inherited,
+                // #2846: a wall refinement that could not run is said
+                // beside the gouge, which blocks on its own.
+                not_judged: joined(inherited, unrefined.map(|r| format!("note: {}", unrefined_line(&r)))),
                 operation,
-            }
+            };
+            (clause, ops)
+        }
+        // #2846: a clean column verdict whose wall refinement was refused
+        // (past its budget) did not judge a cut narrower than one cell: the
+        // not-judged law below, by name - it blocks where no generator
+        // verdict covers an op, as when the sim cannot run at all.
+        Ok((_, inherited, _, Some(refusal))) => {
+            let line = unrefined_line(&refusal);
+            (SimClause { problem: not_judged_problem(world, &line), not_judged: joined(inherited, Some(line)), operation: None }, Vec::new())
         }
         // #2308: a cut too shallow for the sim's lattice (a part added
         // after generation under a stock-source chamfer, by 0.05 mm) reads
         // clean, so the kept parts are judged again live here too - once
         // every op is covered, as in the not-judged arm.
-        Ok((_, inherited, _)) => SimClause {
-            problem: if uncovered(world).is_none() { kept_moved(world) } else { None },
-            not_judged: inherited,
-            operation: None,
-        },
+        Ok((_, inherited, _, None)) => (
+            SimClause { problem: if uncovered(world).is_none() { kept_moved(world) } else { None }, not_judged: inherited, operation: None },
+            Vec::new(),
+        ),
+        // #7054: a stopped walk judged nothing. It blocks: read as a
+        // program that the sim cannot model, it would post with a note.
+        Err(_) if camcraft_post::watch::stopped() => {
+            (SimClause { problem: Some(camcraft_post::watch::STOPPED.to_owned()), ..SimClause::default() }, Vec::new())
+        }
         Err(reason) => {
             let line = format!("{NOT_JUDGED}: {reason}");
-            let problem = uncovered(world)
-                .map(|why| format!("{line} - and {why}, so nothing judged it; refusing"))
-                // Probes or torches only, across setups: no generator
-                // verdict judges the stock under it, so nothing did.
-                .or_else(|| {
-                    crate::stock_sim::carry::cuts_nothing_across_setups(world).then(|| {
-                        format!("{line} - and the operation checks do not verify the stock under probes or torches across this setup change; refusing")
-                    })
-                })
-                // #1628: the parts beside an op's source, judged again live.
-                .or_else(|| kept_moved(world).map(|why| format!("{line} - and {why}")));
-            SimClause {
-                problem,
-                not_judged: Some(line),
-                operation: None,
-            }
+            (SimClause { problem: not_judged_problem(world, &line), not_judged: Some(line), operation: None }, Vec::new())
         }
     }
+}
+
+/// The not-judged line of a wall refinement that could not run (#2846).
+fn unrefined_line(refusal: &str) -> String {
+    format!("{NOT_JUDGED} below one stock-sim cell: {refusal}")
+}
+
+/// Two visible lines as one, in order.
+fn joined(a: Option<String>, b: Option<String>) -> Option<String> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(format!("{a}; {b}")),
+        (a, b) => a.or(b),
+    }
+}
+
+/// When a not-judged `line` blocks the post: an op no generator verdict
+/// covers, a program that cuts nothing across setups, or a kept part
+/// moved since generation - two missing verdicts never add up to a pass.
+fn not_judged_problem(world: &World, line: &str) -> Option<String> {
+    uncovered(world)
+        .map(|why| format!("{line} - and {why}, so nothing judged it; refusing"))
+        // Probes or torches only, across setups: no generator
+        // verdict judges the stock under it, so nothing did.
+        .or_else(|| {
+            cuts_nothing_across_setups(world).then(|| {
+                format!("{line} - and the operation checks do not verify the stock under probes or torches across this setup change; refusing")
+            })
+        })
+        // #1628: the parts beside an op's source, judged again live.
+        .or_else(|| kept_moved(world).map(|why| format!("{line} - and {why}")))
 }
 
 /// The first op the generator-time verify does NOT cover, or `None`
@@ -239,4 +295,23 @@ fn stock_edge_named(world: &World) -> Option<String> {
         let op = model::operation_of(world, e)?;
         Some(operation::kept_rejudge::stock_edge_problem(world, name, &op, &tp.path).unwrap_or_else(|| format!("{name}: {w}")))
     })
+}
+
+/// A program that cuts nothing (probes or torches only, no wire job) and runs
+/// in more than one setup. The walk is the only judge of the stock under
+/// such a program - its ops' generator verdicts judge their paths, not the
+/// stock - so when the walk cannot cross those setups, the post refuses
+/// instead of going ahead on a not-judged line.
+#[must_use]
+fn cuts_nothing_across_setups(world: &flecs_ecs::prelude::World) -> bool {
+    if !crate::stock_sim::plan_program(world).is_ok_and(|planned| planned.is_empty()) {
+        return false;
+    }
+    let Ok(ops) = crate::posting::program_ops(world) else { return false };
+    if ops.iter().any(|(_, e)| crate::model::operation_of(world, e).is_some_and(|op| crate::stock_sim::wire::skips(&op))) {
+        return false;
+    }
+    let setups: std::collections::BTreeSet<_> =
+        ops.iter().map(|(_, e)| crate::program_entry::effective_setup(world, e)).collect();
+    setups.len() > 1
 }

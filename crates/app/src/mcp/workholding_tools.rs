@@ -27,9 +27,9 @@ fn set_workholding_max_rpm(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
         Some(other) => return Err(format!("\"max_rpm\" must be a number or null, got {other}")),
     };
     let name = setup_or_active(env, a)?.ok_or("no setup is declared - add_setup first (the limit belongs to a setup)")?;
-    let cmd = SetSetupWorkholdingRpm::new(&env.world, &name, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let now = crate::setup_workholding::of(&env.world, Some(&name));
+    let cmd = SetSetupWorkholdingRpm::new(env.session.world(), &name, next).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let now = crate::setup_workholding::of(env.session.world(), Some(&name));
     Ok(json!({ "setup": name, "max_rpm": now.map(fnum) }))
 }
 

@@ -7,12 +7,15 @@
 //! Provenance: our own fixtures; the depth-of-cut ladder is general
 //! machining knowledge.
 //!
+//! #6549: a finishing Face reads the stock a roughing Face left.
+//!
 //! Gate map (#2004): covers app::operation (generate, trochoid_op, face),
 //! motion::machining2d (slots::trace, trochoid_slot, levels, face, circular).
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geo2d::Point2;
+use camcraft_app::geometry::Point3;
 use camcraft_app::machining2d::TrochoidReturn;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -116,6 +119,157 @@ fn a_staged_face_under_stock_over_top_z_keeps_the_level_at_top_z() {
         picks: Default::default(),
     });
     assert_eq!(levels(&t), vec![18.0, 15.0, 12.0], "the first bite is 2 mm, not 5 mm");
+}
+
+/// #6549 review: a finishing Face after a roughing Face stages from the
+/// stock the rough left (#5641), not from the raw stock top. The rough
+/// faces Z 20 down to 16.5; the finish takes Top Z 16.5 to Cut Z 16 by
+/// 0.25 mm. Read from the raw stock top (Z 20) the finish refused: stock
+/// over its Top Z by more than its first stepdown.
+#[test]
+fn a_finish_face_after_a_rough_face_stages_from_the_stock_the_rough_left() {
+    let face = |top: Option<f64>, cut: f64, step: f64| OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        blend_turns: false, blend_radius: None,
+        tilt: None,
+        stepover: 4.0,
+        clearance_z: Height::fixed(30.0),
+        cut_z: Height::fixed(cut),
+        top_z: top.map(Height::fixed),
+        stepdown: Some(step),
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        picks: Default::default(),
+    };
+    let world = new_world();
+    let mut h = History::default();
+    // A part under the stock: the program ahead is read over a model source.
+    let part = camcraft_app::geometry::cube(Point3::new(-40.0, -30.0, 0.0), Point3::new(40.0, 30.0, 12.0));
+    h.execute(&world, ImportModel::from_mesh("part", part));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    let src = || SrcRef::Entity("part".into());
+    h.execute(&world, CreateOperation::new(&world, "Rough", TOOL, src(), face(None, 16.5, 1.0)).expect("rough"));
+    h.execute(&world, CreateOperation::new(&world, "Finish", TOOL, src(), face(Some(16.5), 16.0, 0.25)).expect("finish"));
+    h.execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
+    h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate finish"));
+    let e = model::find_by_name(&world, "Finish").expect("op");
+    let t = model::toolpath_of(&world, &e).expect("the finish generates after the rough").path;
+    let mut zs: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).collect();
+    zs.sort_by(|a, b| b.total_cmp(a));
+    zs.dedup();
+    assert!(zs.first().is_some_and(|&z| z <= 16.5 + 1e-9), "no level over the finish Top Z: {zs:?}");
+    assert_eq!(zs.last(), Some(&16.0), "{zs:?}");
+    assert!(zs.windows(2).all(|w| w[0] - w[1] <= 0.25 + 1e-9), "each bite is at most 0.25 mm: {zs:?}");
+}
+
+/// #7213: the program of the report. The stock top is 1.397 mm over the
+/// model top. The rough Face leaves `floor_stock` 0.127, and the finish
+/// Face has its Top Z on that rough floor. Gives the Z of each level that
+/// the finish cuts, over the model top, highest first.
+fn finish_levels_on_the_rough_floor(diameter: f64) -> Vec<f64> {
+    const MODEL_TOP: f64 = 25.4 - 1.397;
+    let face = |top: f64, floor_stock: f64, step: f64| OpParams::Face {
+        floor_stock,
+        holes: Default::default(),
+        blend_turns: false, blend_radius: None,
+        tilt: None,
+        stepover: diameter * 0.7,
+        clearance_z: Height::fixed(35.0),
+        cut_z: Height::fixed(MODEL_TOP),
+        top_z: Some(Height::fixed(top)),
+        stepdown: Some(step),
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        picks: Default::default(),
+    };
+    let world = new_world();
+    let mut h = History::default();
+    let part = camcraft_app::geometry::cube(Point3::new(-50.8, -31.75, 0.0), Point3::new(50.8, 31.75, MODEL_TOP));
+    h.execute(&world, ImportModel::from_mesh("part", part));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 101.6, dy: 63.5, dz: 25.4 }, Location::default()).expect("stock"));
+    let mill = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
+    h.execute(&world, AddTool::new(&world, "Mill", camcraft_app::tools::Tool { diameter, ..mill }).expect("tool"));
+    let src = || SrcRef::Entity("part".into());
+    h.execute(&world, CreateOperation::new(&world, "Rough", "Mill", src(), face(25.4, 0.127, 1.3)).expect("rough"));
+    h.execute(&world, CreateOperation::new(&world, "Finish", "Mill", src(), face(MODEL_TOP + 0.127, 0.0, 0.2)).expect("finish"));
+    h.execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
+    h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate finish"));
+    let e = model::find_by_name(&world, "Finish").expect("op");
+    let t = model::toolpath_of(&world, &e).expect("the finish generates after the rough").path;
+    let mut zs: Vec<f64> = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z - MODEL_TOP).collect();
+    zs.sort_by(|a, b| b.total_cmp(a));
+    zs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    zs
+}
+
+#[test]
+fn a_finish_face_with_top_z_on_the_rough_floor_cuts_one_level() {
+    // One row (a 76.2 mm facer) and many rows (a 10 mm mill).
+    for diameter in [76.2, 10.0] {
+        let zs = finish_levels_on_the_rough_floor(diameter);
+        assert_eq!(zs.len(), 1, "D{diameter}: no lap at Top Z, the rough already cut there: {zs:?}");
+        assert!(zs[0].abs() < 1e-6, "D{diameter}: the one lap is at Cut Z: {zs:?}");
+    }
+}
+
+/// #6549 pre-review: a rough Face over an 80 x 80 part on 120 x 100 stock
+/// leaves a rim of stock at Z 24 beyond X +-50. A finish Face of an inner
+/// patch, cut with `tool`, stages by 0.25 mm. Gives the Z of its levels,
+/// highest first.
+fn finish_after_rim(center_cutting: bool) -> Vec<f64> {
+    let face = |cut: f64, step: f64| OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        blend_turns: false, blend_radius: None,
+        tilt: None,
+        stepover: 4.0,
+        clearance_z: Height::fixed(30.0),
+        cut_z: Height::fixed(cut),
+        top_z: None,
+        stepdown: Some(step),
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        picks: Default::default(),
+    };
+    let world = new_world();
+    let mut h = History::default();
+    let cube = |a: f64| camcraft_app::geometry::cube(Point3::new(-a, -a, 0.0), Point3::new(a, a, 12.0));
+    h.execute(&world, ImportModel::from_mesh("part", cube(40.0)));
+    h.execute(&world, ImportModel::from_mesh("patch", cube(10.0)));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 120.0, dy: 100.0, dz: 24.0 }, Location::default()).expect("stock"));
+    let mill = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
+    h.execute(&world, AddTool::new(&world, "RoughMill", mill.clone()).expect("rough tool"));
+    h.execute(&world, AddTool::new(&world, "FinishMill", camcraft_app::tools::Tool { center_cutting, ..mill }).expect("finish tool"));
+    h.execute(&world, CreateOperation::new(&world, "Rough", "RoughMill", SrcRef::Entity("part".into()), face(20.5, 1.0)).expect("rough"));
+    h.execute(&world, CreateOperation::new(&world, "Finish", "FinishMill", SrcRef::Entity("patch".into()), face(20.0, 0.25)).expect("finish"));
+    h.execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
+    h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate finish"));
+    let e = model::find_by_name(&world, "Finish").expect("op");
+    let t = model::toolpath_of(&world, &e).expect("the finish generates").path;
+    let mut zs: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).collect();
+    zs.sort_by(|a, b| b.total_cmp(a));
+    zs.dedup();
+    zs
+}
+
+#[test]
+fn a_finish_face_whose_run_on_crosses_a_rim_stages_from_the_rim() {
+    // The run-on to air crosses the rim at Z 24: the first level bites one stepdown under it.
+    let zs = finish_after_rim(false);
+    assert!(zs.first().is_some_and(|&z| z >= 24.0 - 0.25 - 1e-9), "{zs:?}");
+    assert!(zs.windows(2).all(|w| w[0] - w[1] <= 0.25 + 1e-9), "each bite is at most 0.25 mm: {zs:?}");
+}
+
+#[test]
+fn a_centre_cutting_finish_face_inside_the_rim_stages_from_the_rough() {
+    // No run-on: the path stays over the roughed patch and stages from Z 20.5.
+    assert_eq!(finish_after_rim(true), vec![20.25, 20.0]);
 }
 
 /// #2004 review: the vault rim ring reads the stock top. On the box

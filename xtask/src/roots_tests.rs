@@ -143,6 +143,9 @@ fn a_rooted_file_runs_as_its_module_and_nothing_else() {
     let run = |s: &str| rewrite(&root, &words(s)).map(|a| a.join(" "));
     assert_eq!(run("test -p camcraft-app --test a -- --ignored").unwrap(), "test -p camcraft-app --test r -- --ignored f0_a::");
     assert_eq!(run("test -p camcraft-app --test a").unwrap(), "test -p camcraft-app --test r -- f0_a::");
+    // A quick submodule step passes `<module>::` with no `--exact`. The root keeps that path inside the file.
+    assert_eq!(run("test -p camcraft-app --test a -- sub::mod::").unwrap(), "test -p camcraft-app --test r -- f0_a::sub::mod::");
+    assert_eq!(run("test -p camcraft-app --test a -- f0_a::sub::mod::").unwrap(), "test -p camcraft-app --test r -- f0_a::sub::mod::");
     let exact = run("test -p camcraft-app --test b -- --exact x m::y --skip z").unwrap();
     assert_eq!(exact, "test -p camcraft-app --test r -- --exact f0_b::x f0_b::m::y --skip f0_b::z");
     assert_eq!(run(&exact.replace("--test r", "--test b")).unwrap(), exact, "a name is taken in one time");
@@ -165,4 +168,25 @@ fn a_new_member_of_a_root_selects_that_file_and_another_edit_selects_the_crate()
     assert_eq!(member_change(&after, &before), Some(vec!["b".to_string()]));
     assert_eq!(member_change(&before, &format!("#![cfg(any())]\n{after}")), None, "a line that is no member");
     assert_eq!(member_change(&before, &format!("{after}#[path = \"../d.rs\"]\nmod other;\n")), None, "a wrong module name");
+}
+
+/// `gate test --binary <root>` selects a test of a file that the root holds. The root is not in
+/// `scan::binaries`: a plan still names each file by its stem.
+#[test]
+fn a_named_root_binary_selects_its_test() {
+    let root = std::env::temp_dir().join(format!("xtask_root_select_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("crates/app/tests/roots")).expect("dirs");
+    std::fs::write(root.join("crates/app/tests/roots/r.rs"), format!("#[path = \"../held.rs\"]\nmod {PREFIX}held;\n")).expect("root");
+    std::fs::write(root.join("crates/app/tests/held.rs"), "#[test]\nfn pin_case() {}\n").expect("held");
+    let want = "app r | test -j 6 -p camcraft-app --test r -- --test-threads=6 --exact f0_held::pin_case";
+    let line = |s: &crate::plan::Step| format!("{} | {}", s.name, s.args.join(" "));
+    for (name, exact) in [("pin_case", false), ("f0_held", false), ("f0_held::pin_case", true)] {
+        let f = crate::single::Filter { name, krate: Some("camcraft-app"), binary: Some("r"), exact };
+        let got: Vec<String> = crate::single::plan(&root, &f).expect("plan").steps.iter().map(&line).collect();
+        assert_eq!(got, [want], "{name}");
+    }
+    let miss = crate::single::Filter { name: "absent", krate: Some("camcraft-app"), binary: Some("r"), exact: false };
+    assert!(crate::single::plan(&root, &miss).unwrap_err().contains("no #[test] fn matches"));
+    let _ = std::fs::remove_dir_all(&root);
 }

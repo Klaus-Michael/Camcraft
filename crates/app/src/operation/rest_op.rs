@@ -48,6 +48,11 @@ pub const REST_ADAPTIVE_ARC_TURNS: &str = "arc turns at corners are not availabl
 /// and does not cut inside-corner reliefs.
 pub const REST_ADAPTIVE_CORNER_RELIEF: &str = "corner relief is not available with rest machining on a 2D Adaptive - turn off one of the two";
 
+/// Rest machining beside "Do not touch" items (#3702): the rest planner
+/// takes no keep-out, so the combination is refused by name at
+/// generation, before it plans.
+pub const REST_ADAPTIVE_DO_NOT_TOUCH: &str = "\"Do not touch\" items are not available with rest machining on a 2D Adaptive: the rest planner takes no keep-out - turn off one of the two";
+
 /// The tilt refusal of previous-operations rest mode, in the words of
 /// the kind of `p`.
 pub(super) fn tilted_refusal(p: &OpParams) -> &'static str {
@@ -149,19 +154,34 @@ fn adaptive_rest_refusal(p: &OpParams) -> Option<String> {
     let OpParams::Adaptive2D { rest: Some(r), method, blend_turns, corner_relief, .. } = p else {
         return None;
     };
-    if r.source != RestSource::PreviousOperations {
+    adaptive_rest_refusal_fields(r, *method, *blend_turns, !corner_relief.is_off(), p.tilt().is_some())
+}
+
+/// The same reading of that law from the values a page holds (#2884):
+/// the 2D Adaptive page draws its rest group from the destructured draft
+/// fields and shows the refusal before Apply. The generator path reads
+/// the law over the full params through [`adaptive_rest_refusal`]; one
+/// reading serves both.
+pub fn adaptive_rest_refusal_fields(
+    rest: &RestParams,
+    method: AdaptiveMethod,
+    blend_turns: bool,
+    corner_relief_on: bool,
+    tilted: bool,
+) -> Option<String> {
+    if rest.source != RestSource::PreviousOperations {
         return Some(REST_ADAPTIVE_ENTERED.to_string());
     }
-    if let Err(e) = r.validate_alone() {
+    if let Err(e) = rest.validate_alone() {
         return Some(said(e));
     }
-    let why = if *method == AdaptiveMethod::Trochoidal {
+    let why = if method == AdaptiveMethod::Trochoidal {
         REST_ADAPTIVE_TROCHOIDAL
-    } else if *blend_turns {
+    } else if blend_turns {
         REST_ADAPTIVE_ARC_TURNS
-    } else if !corner_relief.is_off() {
+    } else if corner_relief_on {
         REST_ADAPTIVE_CORNER_RELIEF
-    } else if p.tilt().is_some() {
+    } else if tilted {
         REST_ADAPTIVE_TILTED
     } else {
         return None;

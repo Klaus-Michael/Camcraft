@@ -1,0 +1,3 @@
+kinds = ["Face", "2D Pocket", "2D Contour", "Drill", "2D Chamfer"]
+machine = "Tormach 770MX"
+expect = "post"

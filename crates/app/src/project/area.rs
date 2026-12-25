@@ -39,6 +39,7 @@ impl CornerDto {
 pub enum BoundaryModeDto {
     Include,
     Exclude,
+    Limit,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -195,6 +196,7 @@ impl AreaDto {
                     mode: match b.mode {
                         BoundaryMode::Include => BoundaryModeDto::Include,
                         BoundaryMode::Exclude => BoundaryModeDto::Exclude,
+                        BoundaryMode::Limit => BoundaryModeDto::Limit,
                     },
                     shape: match &b.shape {
                         BoundaryShape::Picks(p) => BoundaryShapeDto::Picks { items: sel_dto(p) },
@@ -241,6 +243,7 @@ impl AreaDto {
                     mode: match b.mode {
                         BoundaryModeDto::Include => BoundaryMode::Include,
                         BoundaryModeDto::Exclude => BoundaryMode::Exclude,
+                        BoundaryModeDto::Limit => BoundaryMode::Limit,
                     },
                     shape: match &b.shape {
                         BoundaryShapeDto::Picks { items } => BoundaryShape::Picks(sel_of(items)),

@@ -1,6 +1,6 @@
 //! #902 in the shell: the document's unit is the program's unit, and
 //! the Post page says so - a "Program units" row whose Inches click is
-//! the same undoable `SetUnits` the Stock page queues.
+//! the one undoable `SetUnits` (#7696: the Stock page has no unit row).
 //! Provenance: our own tests over our own shell; no vendor material.
 
 use super::*;

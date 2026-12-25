@@ -87,6 +87,7 @@ fn contour_params(fs: FeedStart) -> ContourParams {
         links: links(fs),
         picks: PathPicks::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

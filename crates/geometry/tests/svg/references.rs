@@ -6,7 +6,7 @@
 //! Provenance: our own tests; the cases are from the W3C XML 1.0 Recommendation (2.3 names,
 //! 4.1 references) and the review of PR #3061.
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::svg;
 use std::time::{Duration, Instant};
 

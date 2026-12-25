@@ -90,7 +90,7 @@ fn params(cycle: CycleChoice, dwell: f64) -> OpParams {
             stepped: false,
         }],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -102,9 +102,11 @@ fn fine(dx: f64, dy: f64) -> CycleChoice {
 fn world_with(tool: Tool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = StockShape::Cylinder { diameter: 60.0, height: 10.0 };
-    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
     h.execute(&world, ImportModel::from_mesh("puck", puck()));
+    // #7547: the stock is the puck itself, so its bore is the hole ahead
+    // of the bar. A bar into a solid stock is refused by name.
+    let stock = StockShape::FromModel { source: "puck".into() };
+    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add bar"));
     (world, h)
 }
@@ -308,15 +310,37 @@ fn a_fine_bore_on_a_machine_that_cannot_stop_oriented_is_refused_by_name() {
 
 #[test]
 fn a_post_that_does_not_declare_fine_boring_refuses_it_and_writes_nothing() {
-    for post in ["Fanuc", "LinuxCNC"] {
+    // #2886: Fanuc declares the cycle, but writes G76 only on a machine
+    // that states its oriented stop and shift direction; the VF-2 file
+    // states neither.
+    for (post, said) in [
+        ("Fanuc", "the machine file does not state spindle.orientation: true"),
+        ("LinuxCNC", "fine boring is not supported by this post"),
+    ] {
         let (posted, _, written) = job(|t| t.to_owned(), post, &post.to_lowercase());
         let err = match posted {
             Ok(p) => panic!("{post} must refuse a fine bore:\n{}", p.program),
             Err(e) => e,
         };
-        assert!(err.contains("fine boring is not supported by this post"), "{post}: {err}");
+        assert!(err.contains(said), "{post}: {err}");
         assert!(!written, "{post}: a refused post writes nothing");
     }
+}
+
+#[test]
+fn fanuc_reads_the_mounted_machines_shift_direction_and_refuses_a_slanted_shift() {
+    // #2886: the mounted file's spindle.fine_bore_shift reaches the Fanuc
+    // post through the app's machine mirror; this operation's (0.3, -0.4)
+    // shift is not along it, so the post refuses and writes nothing.
+    let key = r#""spindle": {"#;
+    let (posted, _, written) = job(
+        |t| t.replace(key, &format!(r#"{key} "orientation": true, "fine_bore_shift": "+X","#)),
+        "Fanuc",
+        "fanuc-x",
+    );
+    let err = posted.err().unwrap_or_default();
+    assert!(err.contains("but this control shifts G76 along +X (spindle.fine_bore_shift)"), "{err}");
+    assert!(!written, "a refused post writes nothing");
 }
 
 fn mcp_call(server: &mut Server, id: i64, name: &str, args: Value) -> (bool, Value) {

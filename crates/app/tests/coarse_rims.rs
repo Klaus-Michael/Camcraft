@@ -78,7 +78,7 @@ fn drill(x: f64, radius: f64, bottom: f64) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole(x, radius)],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -120,6 +120,7 @@ fn thread(radius: f64) -> OpParams {
         hand: camcraft_app::cl::ThreadHand::Right,
         external: false,
         passes: camcraft_app::machining2d::ThreadPasses::default(),
+        insert: None,
         picks: Default::default(),
     }
 }

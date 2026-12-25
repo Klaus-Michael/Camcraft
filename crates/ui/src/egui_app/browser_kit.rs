@@ -105,7 +105,6 @@ fn leaf_key(leaf: &Leaf, label: &str) -> String {
         Leaf::Model(name) => format!("model:{name}"),
         Leaf::ModelGroup(key) => format!("group:{key}"),
         Leaf::Sketch(_, name) => format!("profile:{name}"),
-        Leaf::Tool(name) => format!("tool:{name}"),
         Leaf::Op(name) => format!("op:{name}"),
         Leaf::Entry(name) => format!("entry:{name}"),
     }
@@ -134,11 +133,11 @@ pub(crate) fn node_id(key: &str) -> NodeId {
     h.finish()
 }
 
-/// What a tools row holds (owner, 7 Dec): the project's tool library and a
-/// setup's view of it read alike without it.
+/// What a tools row holds (owner, 7 Dec): a setup's view of the document's
+/// tool library. #7697: the project's own tools row left the Browser; the
+/// tool library window lists them all.
 pub(crate) fn what_it_holds(leaf: &Leaf) -> Option<&'static str> {
     match leaf {
-        Leaf::Parent(super::browser_tree::BrowserSection::Tools) => Some("Every tool in this project"),
         Leaf::Page(_, crate::state::SetupPage::Tools) => Some("The tools that this setup's operations use, with their tool numbers"),
         _ => None,
     }
@@ -148,7 +147,7 @@ pub(crate) fn what_it_holds(leaf: &Leaf) -> Option<&'static str> {
 fn has_menu(leaf: &Leaf) -> bool {
     matches!(
         leaf,
-        Leaf::Op(_) | Leaf::Entry(_) | Leaf::SetupOps(_) | Leaf::Model(_) | Leaf::ModelGroup(_) | Leaf::Tool(_) | Leaf::Page(_, crate::state::SetupPage::Fixtures)
+        Leaf::Op(_) | Leaf::Entry(_) | Leaf::SetupOps(_) | Leaf::Model(_) | Leaf::ModelGroup(_) | Leaf::Page(_, crate::state::SetupPage::Fixtures)
     )
 }
 
@@ -161,6 +160,14 @@ pub(crate) fn word_on_row(state: Option<&super::tree_state::RowState>) -> &'stat
         Some(st) if st.tone != Tone::Refused => st.word,
         _ => "",
     }
+}
+
+/// The word drawn at a row's end: the words of a generation in work, else
+/// the state word, else the row's mark (#8179: "V2" stands only where a
+/// refused row has no word, never over "stale" or "blocked").
+pub(crate) fn count_on_row(row: &Row) -> &str {
+    let word = word_on_row(row.state.as_ref());
+    row.live.as_deref().or(row.mark.filter(|_| word.is_empty())).unwrap_or(word)
 }
 
 /// A row's tooltip. A row with a state keeps its name and its word on the
@@ -257,7 +264,7 @@ pub(crate) fn show_with_menus(
                 radio_hint: "Make this the active setup",
                 status: state.and_then(|s| status_of(s.tone)),
                 secondary: if state.is_some() { "" } else { &row.suffix },
-                count: row.live.as_deref().unwrap_or_else(|| word_on_row(state)),
+                count: count_on_row(row),
                 actions: acts,
                 ..Default::default()
             };

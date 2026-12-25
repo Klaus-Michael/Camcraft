@@ -132,6 +132,25 @@ fn off_keeps_the_path_and_the_stamp_whatever_feed_is_saved() {
     assert_ne!(auto, stamp(&world, &op), "a stated feed moves the stamp");
 }
 
+/// #5623: the holder tilt takes the finished path, the pass included. Where
+/// the holder is clear it changes no move, and each setting has its stamp.
+#[test]
+fn a_holder_tilt_keeps_the_pass_and_each_has_its_own_stamp() {
+    let (world, mut h) = document();
+    let mut op = operation_with(&world, &mut h, params(FinishPattern::Parallel, false, None));
+    let mut read = |on: bool, tilt: Option<f64>| {
+        op.params = params(FinishPattern::Parallel, on, on.then_some(PASS_FEED));
+        if let OpParams::Finish3D { holder_tilt, .. } = &mut op.params { *holder_tilt = tilt }
+        (stamp(&world, &op), operation::generate(&world, &op, "Finish").unwrap().0)
+    };
+    let all = [read(false, None), read(false, Some(30.0)), read(true, None), read(true, Some(30.0))];
+    for (i, a) in all.iter().enumerate() {
+        assert!(all[i + 1..].iter().all(|b| a.0 != b.0), "setting {i} shares its stamp");
+    }
+    assert!(all[3].1.moves.iter().any(|m| cuts_at(m, PASS_FEED)), "the pass is cut at its own feed");
+    assert_eq!(all[2].1.moves, all[3].1.moves, "a clear holder changes no move");
+}
+
 #[test]
 fn on_cuts_the_frame_first_at_its_feed_then_the_lines_without_a_retract() {
     let (world, mut h) = document();

@@ -192,3 +192,18 @@ fn output_schemas_describe_the_real_answers() {
     check("undo", &c.ok("undo", json!({})));
     check("redo", &c.ok("redo", json!({})));
 }
+
+#[test]
+fn live_document_tools_are_listed_with_schemas_and_refuse_headless_calls() {
+    let mut c = Client::new();
+    let rows = c.request("tools/list", json!({}))["result"]["tools"].clone();
+    let rows = rows.as_array().expect("tool rows");
+    for name in ["list_documents", "activate_document", "close_document"] {
+        let row = rows.iter().find(|row| row["name"] == json!(name)).expect("document tool");
+        assert_eq!(row["outputSchema"]["type"], json!("object"));
+        assert!(row["description"].as_str().expect("description").contains("live"));
+        let args = if name == "list_documents" { json!({}) } else { json!({ "id": 1 }) };
+        assert!(c.refused(name, args).contains("live CamCraft window"));
+    }
+    assert_eq!(rows.iter().filter(|row| row["name"] == json!("list_documents")).count(), 1);
+}

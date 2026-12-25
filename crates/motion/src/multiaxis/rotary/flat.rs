@@ -87,7 +87,7 @@ pub(super) fn plan(
         }
     }
     let mut laid = Toolpath::new(moves);
-    laid.notes = base.notes;
+    base.copy_notes_to(&mut laid);
     let restore = |path: &Toolpath| {
         let mut out = Toolpath::new(
             path.moves
@@ -95,7 +95,7 @@ pub(super) fn plan(
                 .map(|m| Move::new(m.kind, unlay(m.from), unlay(m.to), m.feed))
                 .collect(),
         );
-        out.notes = path.notes.clone();
+        path.copy_notes_to(&mut out);
         out
     };
     rotary_links::radial_relink(

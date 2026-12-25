@@ -72,6 +72,12 @@ declaredOptions = {
     ],
     default: "unstated",
   },
+  // #8272 (BLOCKER 1): the kept results live in variables the user names.
+  // The fixed #500 base of the first version wrote over the probe
+  // calibration variables of the usual Renishaw package with no ask and
+  // no warning (#500-#503 hold the stylus ball radius and the X, Y
+  // offsets, Renishaw data sheet 7849 and TE415).
+  probeKeepVars: { type: "string", title: "Kept result variables", group: "Probing", description: "The first variable and the count of the kept measure-only results, as 'first,count' (for example '600,20'): each result holds its measured trip and its deviation in one pair, and the summary names the pairs. Empty: the program keeps no result values and the summary names no variable", default: "" },
 };
 millSpindleReverse = true; // reads PARAM MillSpindle (#988, #1411): M4 for a left-hand-cut mill; the engine refuses a reverse mill spindle for a post without it
 
@@ -313,6 +319,12 @@ function writeHeaderExtras() {
       note("T" + ni(pt.number) + (desc.length ? " - " + desc.join(" ") : ""));
     }
   }
+  // #8272 (BLOCKER 1): the kept range is the user's own choice
+  // (probeKeepVars) and is named here in the header. The parse refuses
+  // a malformed or unsafe range at the first lines of the program,
+  // before any cut runs (validate early, Prime Directive).
+  var kr = probeKeepRange();
+  if (kr) note("KEPT PROBE RESULTS IN #" + kr.base + "-#" + (kr.base + 2 * kr.count - 1));
 }
 function retractHome(xyToo) {
   if (optStr("safeRetract", "G28") === "G53") {
@@ -1259,6 +1271,7 @@ function onProbeResult() {
   var org = [orgX, orgY, orgZ];
   var axes = p.Axes || [];
   var dev = 190;  // #190.. hold each axis's deviation, found - expected
+  var setOffset = has(p.SetWorkOffset) && p.SetWorkOffset >= 0;  // #7135: a measure-only result is kept
   var labels = probeLabels(axes.length, "a probe result");
   if (!labels) return;  // no deviation, check or work offset is written
   for (var i = 0; i < axes.length; i++) {
@@ -1272,9 +1285,23 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=" + mean + op + fn(Math.abs(ex))]);
+    if (!setOffset) probeKeep(a.Axis, mean, dev + i, ex, p.Tolerance);  // #7135
     alarmUnless("ABS[#" + (dev + i) + "]LE" + fu(p.Tolerance), ALARM_TOLERANCE, "PROBE " + a.Axis + " OUT OF TOLERANCE", labels[i]);
   }
-  if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next #19n after the deviations: the trip span (High - Low) minus the
+  // nominal span, in the program's unit. Kept only: no tolerance test, no
+  // offset write, and no report (this post's messages stop: #3000, M00).
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = axisIx(z.Axis);
+    sizeVar.push("#" + (dev + axes.length + s));
+    block([sizeVar[s] + "=" + minusU("[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]", z.Span)]);
+  }
+  if (setOffset) {
     var act = 5221 + 20 * (wcsIndex - 1);
     var words = ["G10", "L2", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
@@ -1282,10 +1309,92 @@ function onProbeResult() {
       words.push(axes[j].Axis + "[#" + (act + aj) + "+#" + (dev + j) + "]");
     }
     block(words);
+  } else if (sizes.length > 0) {
+    block(["(CHECK PROBE RESULT #" + dev + ".. DIA ERROR " + sizeVar.join(" ") + ")"]);
+    block(["M00"]);
   } else {
     block(["(CHECK PROBE RESULT #" + dev + "..)"]);
     block(["M00"]);
   }
+}
+
+// ------------------------------------------------------ probe summary
+// #7135: the #7108 summary of a measure-only program, ported to this
+// family. This control has no non-stopping display channel (this post's
+// messages stop: #3000, M00), so the summary is program text: comment
+// lines before the end word, in the #7108 line format. A comment shows
+// its text as written - the control substitutes no #n value into one -
+// so MEAS and DEV name the variables that hold the values, and the
+// operator reads them on the macro variable screen.
+// #8272 (BLOCKER 2): the post writes no PASS word. The program text
+// cannot see the measured values, and after a restart the operator can
+// reset an alarm and start at the next operation: the program then
+// reaches the end word with kept values this run did not write. The
+// line states the nominal and the limit; the operator compares them
+// with the kept value. The summary says when a kept value can be old.
+// #8272 (BLOCKER 1): the kept range is the user's own choice. The
+// fixed #500 base of the first version wrote over the probe
+// calibration variables of the usual Renishaw package (#500-#503 hold
+// the stylus ball radius and the X, Y offsets, Renishaw data sheet
+// 7849 and TE415) with no ask and no warning. probeKeepVars
+// ("first,count") names the range; empty (the default) keeps no
+// values and the summary names no variable. The header names the
+// range, and a range that does not fit is refused by name.
+var probeResults = [];     // the kept measure-only results, in order
+var probeDropped = 0;      // results past the kept count
+var probeKeepRangeCache;   // undefined: not parsed yet; null: the option is empty; else {base, count}
+// Parses the probeKeepVars option once. Refuses by name a range this
+// post must not keep results in: not two whole numbers, a count below
+// 1, a base below #200 (#100-#199 hold the trips and the deviations of
+// the probe code), or a range past #999.
+function probeKeepRange() {
+  if (probeKeepRangeCache !== undefined) return probeKeepRangeCache;
+  var s = optStr("probeKeepVars", "").trim();
+  if (s === "") { probeKeepRangeCache = null; return null; }
+  var parts = s.split(",");
+  var base = parts.length === 2 ? Number(parts[0]) : NaN;
+  var count = parts.length === 2 ? Number(parts[1]) : NaN;
+  if (parts.length !== 2 || !isFinite(base) || base !== Math.floor(base) || !isFinite(count) || count !== Math.floor(count)) {
+    throw new Error("probe: probeKeepVars '" + s + "' is not 'first,count' - two whole numbers, for example '600,20'");
+  }
+  if (count < 1) throw new Error("probe: probeKeepVars '" + s + "' asks for " + count + " kept results - the count is 1 or more");
+  if (base < 200) throw new Error("probe: probeKeepVars '" + s + "' would keep results from #" + base + " - #100-#199 hold the trips and the deviations of the probe code; the kept range starts at #200 or above");
+  if (base + 2 * count - 1 > 999) throw new Error("probe: probeKeepVars '" + s + "' would keep results past #999");
+  probeKeepRangeCache = { base: base, count: count };
+  return probeKeepRangeCache;
+}
+// Keeps one measure-only result. With a kept range it holds its
+// measured trip (the mean of its touches, section WCS, program unit)
+// and its deviation (#devVar) in the next pair; a result past the
+// count is dropped, and the summary says how many. With an empty
+// option the program writes no value and the summary names no
+// variable. The operation name goes through clean() first, so no name
+// can end the summary comment early and post stray G-code (#8272).
+function probeKeep(axis, mean, devVar, nominal, tol) {
+  var kr = probeKeepRange();
+  if (kr && probeResults.length >= kr.count) { probeDropped += 1; return; }
+  var m = kr ? kr.base + 2 * probeResults.length : -1;
+  if (kr) {
+    block(["#" + m + "=" + mean]);
+    block(["#" + (m + 1) + "=#" + devVar]);
+  }
+  probeResults.push({ op: clean(coolantOp).replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
+}
+// Writes the summary before the end word, when the program kept any
+// result: the #7108 lines with the limit in place of a verdict, then
+// the kept-count statement, then the statement that this family writes
+// no results to a file (no documented external-output word form, #7135).
+function probeSummary() {
+  if (probeResults.length === 0) return;
+  var kr = probeKeepRange();
+  note("SUMMARY OF " + probeResults.length + " PROBE RESULT" + (probeResults.length === 1 ? "" : "S") + " - " + (inch ? "IN" : "MM"));
+  for (var r = 0; r < probeResults.length; r++) {
+    var k = probeResults[r];
+    note("R" + (r + 1) + " " + k.op + " " + k.axis + " NOM " + k.nom + (kr ? " MEAS #" + k.m + " DEV #" + (k.m + 1) : "") + " LIMIT " + k.tol);
+  }
+  if (kr && probeDropped > 0) note("SUMMARY HOLDS " + kr.count + " RESULTS - " + probeDropped + " WERE NOT KEPT");
+  if (kr) note("A KEPT VALUE CAN BE OLD AFTER A RESTART");
+  note("RESULTS ARE NOT WRITTEN TO A FILE ON THIS CONTROL");
 }
 
 // ------------------------------------------------------------ footer
@@ -1306,6 +1415,7 @@ function onClose() {
   }
   var u = endUnitsWord();
   if (u) block([u]);
+  probeSummary();  // #7135: the kept measure-only results, before the end word
   block(["M30"]);
   writeln("%");
 }

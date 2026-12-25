@@ -124,7 +124,7 @@ pub(super) fn band_select(
         )));
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     // #3490: the WHOLE selected ladder, not one station's overlap, must
     // stand in the band by the real radius. This is the generator's door
     // for a station that spans wider than the band or a misread tip.
@@ -262,7 +262,7 @@ pub(super) fn band_trim(
     if whole {
         radial_guard::guard_band(base, band, rho, kind)?;
         let mut path = Toolpath::new(ms.clone());
-        path.notes = base.notes.clone();
+        base.copy_notes_to(&mut path);
         return Ok(path);
     }
     let mut out: Vec<Move> = Vec::with_capacity(ms.len());
@@ -309,7 +309,7 @@ pub(super) fn band_trim(
         )));
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     // #3490: every kept tip of the trimmed ladder must stand in the
     // band by its real radius, whether the trim cut it or a span slipped
     // through. The refusal names the move and the offending radius.

@@ -8,7 +8,7 @@
 
 use camcraft_pathkernel::entry::{EntryKind, Proof};
 use camcraft_pathkernel::plan::{Plan, Step};
-use camcraft_pathkernel::{Point2, Region};
+use camcraft_pathkernel::{PlanePoint, Point2, Region};
 
 use super::kit::{dist, poly};
 
@@ -121,7 +121,8 @@ pub struct EntryRead {
     pub fill: f64,
     pub into_material: bool,
     pub kind: EntryKind,
-    /// The largest distance of a descent point from the end of the descent.
+    /// How far the descent moves in the plane round this point
+    /// ([`descent_travel`]): 0 at the foot of a vertical move.
     pub travel: f64,
 }
 
@@ -160,6 +161,31 @@ pub fn samples(line: &[Point2], step: f64) -> Vec<(Point2, Point2)> {
     out
 }
 
+/// A move of the descent shorter than this in the plane is vertical.
+const VERTICAL: f64 = 1e-6;
+
+/// The plane travel of each descent point (#4558): a point that the
+/// descent reaches by a vertical move (a plunge) travels 0; each other
+/// point travels the plane length of its run of moves between two vertical
+/// moves. Before, each point had the travel of the whole descent, so a
+/// descent that moved in the air and then plunged read as a ramp.
+pub fn descent_travel(d: &[PlanePoint]) -> Vec<f64> {
+    let len = |w: &[PlanePoint]| dist(w[0].at(), w[1].at());
+    let vertical = |w: &[PlanePoint]| len(w) <= VERTICAL && (w[0].depth() - w[1].depth()).abs() > VERTICAL;
+    let mut out = vec![0.0; d.len()];
+    let mut start = 0;
+    for end in 1..=d.len() {
+        if end < d.len() && !vertical(&d[end - 1..=end]) {
+            continue;
+        }
+        let run = d[start..end].windows(2).map(len).fold(0.0, |a, b| a + b);
+        // The first point of a later run is the foot of its vertical move.
+        out[start..end].iter_mut().skip(usize::from(start > 0)).for_each(|t| *t = run);
+        start = end;
+    }
+    out
+}
+
 /// Walks `plan` on a fresh grid of `stock` for a tool of radius `r`. An
 /// entry is read before its descent clears the disc; a cut point is read
 /// before the tool clears its disc there. `None` for an empty stock.
@@ -170,9 +196,14 @@ pub fn walk(plan: &Plan, stock: &Region, r: f64) -> Option<Walk> {
         match s {
             Step::Entry(e) => {
                 let into_material = matches!(e.proof(), Proof::IntoMaterial { .. });
-                let end = e.descent().last().map(|p| p.at());
-                let travel = end.map_or(0.0, |q| e.descent().iter().map(|p| dist(p.at(), q)).fold(0.0, f64::max));
-                for p in e.descent() {
+                // #7853: the move from the last approach point into the
+                // first descent point is read too, so a plunge there gives
+                // that point no travel. The approach point's own value is
+                // dropped.
+                let path: Vec<PlanePoint> = e.approach().last().into_iter().chain(e.descent()).copied().collect();
+                let travel = descent_travel(&path);
+                let travel = travel.get(usize::from(!e.approach().is_empty())..).unwrap_or_default();
+                for (p, &travel) in e.descent().iter().zip(travel) {
                     let read = EntryRead { index: ne, at: p.at(), fill: g.fill(p.at(), r), into_material, kind: e.kind(), travel };
                     w.entries.push(read);
                 }

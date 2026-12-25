@@ -24,13 +24,17 @@ use camcraft_post::geometry::Point3;
 use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::{Path, PathBuf};
 
-/// Every shipped lathe post, with the shipped machine file it posts on.
-const LATHE_POSTS: [(&str, &str); 4] = [
+/// Every shipped lathe post that posts an axial ream, with the shipped machine file it posts on.
+const LATHE_POSTS: [(&str, &str); 5] = [
     ("centroid-lathe", "lathe.mch"),
     ("fanuc-lathe", "lathe.mch"),
     ("haas-lathe", "lathe.mch"),
+    ("sinumerik-lathe", "lathe.mch"),
     ("tormach-lathe", "tormach-15l-slant-pro.mch"),
 ];
+
+/// Shipped lathe posts that refuse axial ream cycles by name (e.g. G85 out of first scope).
+const REFUSED_LATHE_POSTS: [(&str, &str); 1] = [("doosan-puma-lathe", "lathe.mch")];
 
 /// Every canned hole-cycle word a control could read a ream as.
 const CANNED_WORDS: [&str; 9] = ["G73", "G81", "G82", "G83", "G84", "G85", "G86", "G87", "G89"];
@@ -70,7 +74,7 @@ fn program(x: f64, dwell: f64) -> Toolpath {
         entry_z: 0.0,
         peck: 0.0,
         dwell,
-        first_move: fm,
+        first_move: fm, deep: None,
     });
     b.push(MoveKind::Rapid, Point3::new(x, 0.0, HOP), None);
     b.finish()
@@ -97,8 +101,14 @@ fn stream_of(x: f64, dwell: f64) -> String {
 
 fn run(stem: &str, mch: &str, stream: &str) -> Result<engine::PostOutput, String> {
     let cps = read(&format!("assets/posts/{stem}.cps"));
-    let mch: serde_json::Value =
-        serde_json::from_str(&read(&format!("assets/machines/{mch}"))).unwrap_or_else(|e| panic!("{mch}: {e}"));
+    let raw = read(&format!("assets/machines/{mch}"));
+    if stem == "sinumerik-lathe" {
+        let parsed = camcraft_post::machine::parse_mch(&raw).unwrap_or_else(|e| panic!("{mch}: {e}"));
+        let mirrored = camcraft_post::post::machine::mirror(&parsed);
+        let opts = serde_json::json!({ "toolChangeMode": "direct", "toolChangeFixedPoint": "fp1" });
+        return engine::run_with(&cps, &mirrored, stream, &opts).map_err(|e| e.to_string());
+    }
+    let mch: serde_json::Value = serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{mch}: {e}"));
     engine::run(&cps, &mch, stream).map_err(|e| e.to_string())
 }
 
@@ -144,8 +154,38 @@ fn every_lathe_post_is_covered() {
         .filter(|s| s.contains("lathe"))
         .collect();
     shipped.sort();
-    let covered: Vec<&str> = LATHE_POSTS.iter().map(|(s, _)| *s).collect();
+    let mut covered: Vec<&str> = LATHE_POSTS
+        .iter()
+        .chain(REFUSED_LATHE_POSTS.iter())
+        .map(|(s, _)| *s)
+        .collect();
+    covered.sort();
     assert_eq!(shipped, covered, "a lathe post without a ream pin");
+}
+
+#[test]
+fn doosan_puma_lathe_refuses_ream_by_name() {
+    let cps = read("assets/posts/doosan-puma-lathe.cps");
+    let mch: serde_json::Value =
+        serde_json::from_str(&read("assets/machines/lathe.mch")).expect("lathe.mch");
+    let opts = serde_json::json!({
+        "gcodeSystem": "A",
+        "machineUnits": "mm",
+        "dpiMode": "0",
+        "leastInputIncrement": "0.001mm",
+        "tWordDigits": "4",
+        "spindlePWord": "none",
+        "extendedOffsets": "0",
+        "rigidTapOption": "disabled",
+        "g76Format": "two-block"
+    });
+    let out = engine::run_with(&cps, &mch, &stream_of(0.0, 0.0), &opts).expect("post runs");
+    assert!(
+        out.warnings.iter().any(|w| w.contains("REAM") && w.contains("G85")),
+        "expected named refusal for REAM/G85: {:?}",
+        out.warnings
+    );
+    assert_eq!(canned(&out.program), [] as [&str; 0], "{}", out.program);
 }
 
 #[test]
@@ -214,6 +254,21 @@ fn a_ream_with_a_dwell_keeps_its_cycle_on_both_posts() {
     let i = lines.iter().position(|l| has_word(l, "Z-12")).unwrap_or_else(|| panic!("no bottom:\n{}", out.program));
     assert_eq!(lines[i + 1], "G4 P0.5", "the dwell sits at the floor, before the feed out:\n{}", out.program);
     assert!(has_word(lines[i + 2], "G1") && has_word(lines[i + 2], "Z2"), "then the feed out:\n{}", out.program);
+
+    let out = run("sinumerik-lathe", "lathe.mch", &s).unwrap_or_else(|e| panic!("sinumerik-lathe: {e}"));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert!(out.program.contains("CYCLE85(") && out.program.contains(",0.5,"), "{}", out.program);
+}
+
+#[test]
+fn sinumerik_lathe_posts_cycle85_in_g17_then_restores_g18() {
+    let prog = post("sinumerik-lathe", "lathe.mch");
+    assert_eq!(canned(&prog), [] as [&str; 0], "Sinumerik uses CYCLE85, not G85:\n{prog}");
+    assert!(prog.contains("CYCLE85(10.000,2.000,0.000,-12.000,,0,0.375,0.375)"), "{prog}");
+    let g17 = prog.find("G17").expect("G17 before CYCLE85");
+    let cyc = prog.find("CYCLE85(").expect("CYCLE85");
+    let g18_after = prog[cyc..].find("G18").expect("G18 after CYCLE85");
+    assert!(g17 < cyc && g18_after > 0, "{prog}");
 }
 
 #[test]

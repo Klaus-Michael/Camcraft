@@ -1,6 +1,6 @@
 //! Native inspection contour and bundle tests using original synthetic arcs.
 //! Gate map (M4.4): covers post::agie_setup::inspection, post::agie_setup::publish.
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::geo2d::Point2;
 use camcraft_post::agie_setup::{InspectionProfile, InspectionSegment};
 use std::f64::consts::PI;

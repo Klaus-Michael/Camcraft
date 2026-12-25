@@ -181,6 +181,14 @@ pub fn check_coupling_fit(parent: &ToolComponent, port: &str, child: &ToolCompon
     let Some(mcs) = child.mcs() else {
         return no(FitProperty::Kind, "a component with a machine side".into(), kind_name(child).into());
     };
+    // A solid's connection can differ slightly from its physical shank.
+    // Neither diameter may be outside the jaws' continuous range.
+    if let ConnectionCode::DrillChuck { .. } = csw
+        && let ComponentKind::CuttingItem(CuttingItem::Solid { tool, .. }) = child.kind()
+        && !csw.takes(&ConnectionCode::Cylindrical { d: tool.shank_d })
+    {
+        return no(FitProperty::Coupling, csw.to_string(), format!("shank Ø{}", tool.shank_d));
+    }
     let band = builtin_er_band(parent);
     if csw.takes(mcs) || band.is_some_and(|b| band_clamps(b, mcs)) {
         Ok(())

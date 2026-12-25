@@ -50,6 +50,15 @@ unstated capability into existence.
   lathe view shows the turning plane from there), `"-Y"` (the front) for
   each other kind. Any other word REFUSES the file by name. Display
   only: no check and no post reads it.
+- `general.pallet_changer` (#5556, optional boolean): true when the machine
+  has a two-pallet shuttle. Absent is false. A top-level `pallet_changer`,
+  or a value that is not true or false, refuses the file by name. The
+  mirror writes the same key, and the script reads `machine.palletChanger`.
+  The LinuxCNC post (it declares `palletChange`) writes M60 only after a
+  retract, and only for a change between the two named pallets. A third
+  name, or a program that names a pallet on only some sections, is refused
+  by name in the post. A script that does not declare `palletChange` gets
+  a named engine warning for a stated `PARAM Pallet`.
 - `wire_edm` / `sinker_edm` (#530, part of #290) are DECLARED only: no
   axis inventory infers an EDM. A wire machine needs X and Y (U and V,
   the upper guide, add taper); a sinker needs Z. Neither has a spindle
@@ -262,11 +271,22 @@ unstated capability into existence.
     and `controller.rtcp` (#1970); an empty field removes the key. `ac-trunnion-mach4.mch` is the
     shipped XYZAC example for the Mach4 post: every number in it is invented and its description
     starts EXAMPLE, so the user replaces them with measured values. Invalid vectors, types, or rotary
-    keys on linear parts refuse by name.
+    keys on linear parts refuse by name. A B about Y that rides on a table A about X, with no
+    `travel` and an explicit `rollover: false`, is an endless multi-turn axis (#7522): the shared
+    tilt-chain solver gives it the stream's B plus the whole turns nearest to the held B, so a cut
+    across B 180 does not turn back; `horizontal-ab-5axis-g550style.mch` states it.
   - `type: "head"` parts carry the spindle and station, first match
     wins: `spindle { min_speed, max_speed }` rpm, `power` kW (stated,
     not judged — the sheet renders it, no model consumes it),
-    `body_diameter`/`body_length` for the envelope checks,
+    `body_diameter`/`body_length` for the envelope checks (a cylinder
+    from the holder top, which is the gauge line), `body_nose_only`
+    (#7251: `true` | `false`, anything else refuses the file by name;
+    `true` says the stated body is the spindle nose only and a wider
+    head above it is not stated - the nose is judged, and each op
+    beside workholding gets the "spindle head above the nose not
+    checked" line; the PCNC 770 and PCNC 1100 files state it),
+    `body_source` (free text the reader never reads: the public
+    documents the body was taken from),
     `rigid_tapping` (#786: `true` | `false`, anything else refuses the
     file by name; absent is "not limited" - a stated `false` makes the
     program gate refuse every tap cycle by name, whatever the post; the
@@ -339,6 +359,23 @@ unstated capability into existence.
     states `Through-tool: M88` / `Mist: M7`, so the Doosan post itself
     refuses every code the manual gives another function to, by name,
     and posts no word.
+  - `default_coolant` (#3124, optional), on the tool station beside
+    `coolants` (or at `tooling.default_coolant` beside a root list): the
+    coolant a NEW operation starts on - `Off`, `Flood`, `Mist`, `Air` or
+    `Through-tool`, read with the spelling law above. Unstated or null,
+    a new op starts on Flood where the list can post one, else on the
+    first coded entry's mode (`CoolantMode::machine_default`). A word
+    that names no mode, a value that is not a string, or a mode the
+    coded list cannot post refuses the file by name; `Off` always reads,
+    and `Flood` reads on an empty list (no list: the posts refuse no
+    flood ask there).
+    The Grbl, grblHAL, TinyG and Sienci AltMill files state `Off`: the
+    controller has the M8 and M7 pins, but most of these routers have no
+    flood coolant. An operation keeps the coolant it stores, and a
+    project keeps its own copy of the machine: a document saved before
+    the key existed starts new ops on Flood until the machine is loaded
+    again. A stored machine (project, `edit_machine`) is judged by the
+    same rule (`Machine::default_coolant_refusal`).
 - `kinematics.default.urdf` (#3638, optional object): the URDF machine
   model of the file, and the URDF joint that each axis letter drives.
   A file that states no `urdf` reads as before. `parse_mch_tree` reads
@@ -414,6 +451,19 @@ unstated capability into existence.
   as the tool change of Carbide Motion and `M0` as program pause and
   end. A one-tool program without a stop posts as before. Any other
   value is refused by name. The three Shapeoko 5 Pro files state it.
+- `controller.sinumerik_language` (#7076, optional string) states the
+  NC language mode for `sinumerik.cps` as `siemens` or `iso_dialect_m`.
+  Unstated keeps `iso_dialect_m` (ISO G73, G80-G89, #4313). With
+  `siemens` (or post option `language: "siemens"`), `sinumerik.cps`
+  writes native SINUMERIK hole cycles (`CYCLE81`-`CYCLE85`), writes
+  no ISO `G73`/`G80`-`G89` words, and refuses unsupported cycle forms
+  by name. Any other value is refused by name.
+- `controller.sinumerik_cycle832` (#7076, optional boolean) enables or
+  disables `CYCLE832` high-speed smoothing in `sinumerik.cps`. When
+  `false` (or in `siemens` mode when `controller.identity` states an
+  840D powerline `nc_software` below 6.5 and `sinumerik_cycle832` is
+  unstated), `sinumerik.cps` suppresses `CYCLE832` and notes
+  `SMOOTHING NOT WRITTEN` once when smoothing is requested.
 - `tooling.tool_change` (#3181, optional string) is `manual`,
   `manual-retract-top`, or `changer`. The middle value requires the
   physical upper change position before manual tool release. A post

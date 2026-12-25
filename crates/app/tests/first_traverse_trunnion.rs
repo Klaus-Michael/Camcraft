@@ -167,7 +167,7 @@ fn law_lines(world: &World) -> Vec<String> {
     let e = model::find_by_name(world, "Face1").expect("op");
     let op = model::operation_of(world, &e).expect("operation");
     let cache = model::toolpath_of(world, &e).expect("cached path");
-    camcraft_app::operation::first_traverse_post_warnings(world, "Face1", &op, &cache.path, &cache.warnings, None)
+    camcraft_app::operation::first_traverse_post_warnings(world, "Face1", &op, &cache.path, &cache.warnings, None).into_iter().map(|w| w.text).collect()
 }
 
 #[test]

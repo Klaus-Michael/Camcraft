@@ -12,7 +12,9 @@
 //! libraries can differ in the last bit, so a stored outline is checked against its recipe with
 //! [`SketchRecipe::matches_outline`], within [`OUTLINE_MATCH_MM`] and [`OUTLINE_MATCH_RAD`].
 
-use crate::dxf::{ImportSummary, LayeredPrimitive, Primitive, Unit, Units};
+use crate::drawing::{
+    Entity2D as Primitive, ImportSummary, LayeredEntity as LayeredPrimitive, Unit, Units,
+};
 use crate::geo2d::Point2;
 use crate::sketch_data::{SketchData, SketchError, SourceUnits};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};

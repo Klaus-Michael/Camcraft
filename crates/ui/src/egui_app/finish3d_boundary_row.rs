@@ -25,6 +25,7 @@ pub(crate) const BOUNDARY_PASS_PARALLEL_ONLY: &str =
 pub(super) fn feeds_tab(
     ui: &mut Ui,
     u: Unit,
+    kind: OpType,
     pattern: FinishPattern,
     (feed, plunge_feed, climb): (&mut f64, &mut f64, &mut bool),
     boundary_pass: &mut bool,
@@ -33,13 +34,14 @@ pub(super) fn feeds_tab(
     prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
     prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
     check_row(ui, "Climb milling", climb);
-    rows(ui, u, pattern, boundary_pass, boundary_feed, *feed);
+    rows(ui, u, kind, pattern, boundary_pass, boundary_feed, *feed);
 }
 
 /// The boundary pass rows for one 3D Finish draft.
 fn rows(
     ui: &mut Ui,
     u: Unit,
+    kind: OpType,
     pattern: FinishPattern,
     boundary_pass: &mut bool,
     boundary_feed: &mut Option<f64>,
@@ -53,6 +55,8 @@ fn rows(
     if pattern != FinishPattern::Parallel {
         consequence(ui, BOUNDARY_PASS_PARALLEL_ONLY);
     }
-    auto_opt(ui, "Boundary feed", "Auto", boundary_feed, "the operation's feed", feed, |ui, f| num_feed(ui, u, f));
+    // #6888: the seed is the operation's own feed, from the one app law.
+    let seed = auto_seed(kind, AutoField::BoundaryFeed, SeedInputs::new().feed(feed));
+    auto_opt(ui, "Boundary feed", "Auto", boundary_feed, "the operation's feed", seed, |ui, f| num_feed(ui, u, f));
     hint(ui, "the feed of the boundary pass's cutting moves. Auto: the operation's feed");
 }

@@ -17,7 +17,14 @@ fn output_names(live: &World, request: fn(&Path) -> PostRequest) -> [String; 2] 
     files.into_iter().map(|file| file.name).collect::<Vec<_>>().try_into().expect("two outputs")
 }
 
-fn refuse_shared(request: fn(&Path) -> PostRequest, late: bool) {
+#[derive(Clone, Copy)]
+enum LinkMode {
+    SymlinkBefore,
+    HardLinkBefore,
+    HardLinkAfter,
+}
+
+fn refuse_shared(request: fn(&Path) -> PostRequest, mode: LinkMode) {
     let live = two_mounts();
     let [first_name, second_name] = output_names(&live, request);
     let out = tempfile::tempdir().expect("output folder");
@@ -25,11 +32,13 @@ fn refuse_shared(request: fn(&Path) -> PostRequest, late: bool) {
     fs::write(&spare, "OTHER OLD PROGRAM").expect("spare program");
     let (first, second) = (out.path().join(&first_name), out.path().join(&second_name));
     fs::write(&first, "OLD PROGRAM").expect("previous program");
-    if !late {
-        symlink(&first, &second).expect("symbolic link before checking");
+    match mode {
+        LinkMode::SymlinkBefore => symlink(&first, &second).expect("symbolic link before checking"),
+        LinkMode::HardLinkBefore => fs::hard_link(&first, &second).expect("hard link before checking"),
+        LinkMode::HardLinkAfter => {}
     }
     let post = passed(&live, &request(out.path()));
-    if late {
+    if matches!(mode, LinkMode::HardLinkAfter) {
         // A hard link keeps the selected path spelling. The writer must
         // compare the file identities that exist at publication.
         fs::hard_link(&first, &second).expect("hard link after checking");
@@ -45,28 +54,41 @@ fn refuse_shared(request: fn(&Path) -> PostRequest, late: bool) {
         assert_eq!(fs::read_to_string(path).expect("previous program"), "OLD PROGRAM");
     }
     assert_eq!(fs::read_to_string(spare).expect("spare program"), "OTHER OLD PROGRAM");
-    assert_eq!(fs::symlink_metadata(&second).expect("second name").is_symlink(), !late);
+    assert_eq!(
+        fs::symlink_metadata(&second).expect("second name").is_symlink(),
+        matches!(mode, LinkMode::SymlinkBefore),
+    );
     assert_eq!(names(out.path()), expected, "no temp files remain");
 }
 
 #[test]
 fn a_post_job_refuses_shared_mount_outputs_linked_before_check() {
-    refuse_shared(program, false);
+    refuse_shared(program, LinkMode::SymlinkBefore);
+}
+
+#[test]
+fn a_post_job_refuses_hard_linked_mount_outputs_before_check() {
+    refuse_shared(program, LinkMode::HardLinkBefore);
 }
 
 #[test]
 fn a_post_job_refuses_shared_mount_outputs_linked_after_check() {
-    refuse_shared(program, true);
+    refuse_shared(program, LinkMode::HardLinkAfter);
 }
 
 #[test]
 fn a_post_job_refuses_shared_per_op_outputs_linked_before_check() {
-    refuse_shared(each_op, false);
+    refuse_shared(each_op, LinkMode::SymlinkBefore);
+}
+
+#[test]
+fn a_post_job_refuses_hard_linked_per_op_outputs_before_check() {
+    refuse_shared(each_op, LinkMode::HardLinkBefore);
 }
 
 #[test]
 fn a_post_job_refuses_shared_per_op_outputs_linked_after_check() {
-    refuse_shared(each_op, true);
+    refuse_shared(each_op, LinkMode::HardLinkAfter);
 }
 
 #[test]

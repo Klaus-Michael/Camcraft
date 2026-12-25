@@ -1,6 +1,7 @@
 //! Integration tests for 2D Contour "Do not touch" protection (#3344).
 //! Provenance: independent `camcraft-motion` tests checking `camcraft-sim::verify::avoid`.
 
+use camcraft_motion::cl::MoveKind;
 use camcraft_motion::path_picks::{PathPick, PathPicks};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -79,6 +80,7 @@ fn base_contour(side: Side, entry: Entry3D, lead: Lead, links: Links) -> Contour
         links,
         picks: PathPicks::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -239,4 +241,97 @@ fn contour_avoid_refuses_unavoidable_control_and_blocked_pick_by_name() {
     p_pick.picks.start = vec![PathPick::xy(Point2::new(23.0, 0.0))];
     let pick_err = contour_avoid(&reg, &p_pick, &side_block).expect_err("blocked start_point must refuse");
     assert!(format!("{pick_err:?}").contains("side lug"), "{pick_err:?}");
+}
+
+/// Ends of descending rapids. A lift to retract is not one of these.
+fn descending_rapid_zs(path: &camcraft_motion::cl::Toolpath) -> Vec<f64> {
+    path.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-6)
+        .map(|m| m.to.z)
+        .collect()
+}
+
+/// #4131: the pin geometry of the clipped wall dive. The outside start is
+/// the middle of the long south edge. The block covers that wall and the
+/// lead beyond it, so the lead is refused and the dive parks on the wall.
+/// The stock cap is the parameter, not this block's top: stock top 6 and
+/// plunge height 2, so a capped down-rapid stops at 6 + 2 = 8 (under the hop).
+const CAP_STOP: f64 = 8.0;
+
+fn south_block() -> AvoidSpec {
+    AvoidSpec {
+        items: vec![AvoidItem {
+            label: "south block".into(),
+            tris: box_facets([-8.0, -32.0, -10.0], [8.0, -16.0, 4.0]),
+            edges: vec![],
+        }],
+        cutter: stepped_cutter(),
+        clearance: 1.0,
+    }
+}
+
+fn south_block_clipped(entry: Entry3D, rapid_at_stock_cap: bool) -> camcraft_motion::cl::Toolpath {
+    let reg = rect(-30.0, -20.0, 30.0, 20.0);
+    let spec = south_block();
+    let mut p = base_contour(Side::Outside, entry, Lead::Linear { length: 4.0 }, Links::PLANAR);
+    p.links.approach.stock_top = Some(6.0);
+    p.links.approach.plunge_height = 2.0;
+    p.links.approach.rapid_at_stock_cap = rapid_at_stock_cap;
+    contour_avoid(&reg, &p, &spec).expect("clipped contour")
+}
+
+/// #4131: `stock_top` is set for every job (#2004). The clipped rapid stops
+/// there only when the frame is tilted. An upright clipped piece keeps the
+/// moves of the uncapped entry: same stock top, cap flag left off.
+#[test]
+fn upright_clipped_contour_keeps_its_moves_when_stock_sits_above_the_entry() {
+    let upright = south_block_clipped(Entry3D::Plunge, false);
+    let tilted = south_block_clipped(Entry3D::Plunge, true);
+
+    let upright_zs = descending_rapid_zs(&upright);
+    let tilted_zs = descending_rapid_zs(&tilted);
+    assert_ne!(
+        upright.moves, tilted.moves,
+        "the tilted cap must move the clipped entry; upright zs {upright_zs:?} tilted zs {tilted_zs:?}"
+    );
+    assert!(
+        !upright_zs.iter().any(|z| (*z - CAP_STOP).abs() < 1e-6),
+        "an upright clipped piece keeps the scalar stop, not {CAP_STOP}; zs {upright_zs:?}"
+    );
+    assert!(
+        tilted_zs.iter().any(|z| (*z - CAP_STOP).abs() < 1e-6),
+        "a tilted clipped piece stops a down-rapid at {CAP_STOP}; zs {tilted_zs:?}"
+    );
+}
+
+/// The first move that descends at feed (a plunge or a ramp leg).
+fn first_fed_descent(path: &camcraft_motion::cl::Toolpath) -> Option<&camcraft_motion::cl::Move> {
+    path.moves.iter().find(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-6)
+}
+
+/// A ramp leg: it descends and moves in XY. A bare plunge does not.
+fn ramps_in(path: &camcraft_motion::cl::Toolpath) -> bool {
+    first_fed_descent(path)
+        .is_some_and(|m| m.kind != MoveKind::Plunge && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6)
+}
+
+/// #4131: the capped first engagement keeps the asked entry. The ramp that
+/// the uncapped wall dive cuts still ramps under the cap: it starts over the
+/// cap, after no down-rapid below it, and is never a bare plunge with no note.
+#[test]
+fn tilted_clipped_contour_keeps_the_asked_ramp_under_the_stock_cap() {
+    let upright = south_block_clipped(Entry3D::Ramp, false);
+    let tilted = south_block_clipped(Entry3D::Ramp, true);
+    let head = |path: &camcraft_motion::cl::Toolpath| path.moves.iter().take(6).map(|m| (m.kind, m.to)).collect::<Vec<_>>();
+    assert!(ramps_in(&upright), "the uncapped wall dive ramps in; first moves {:?}", head(&upright));
+    assert!(
+        ramps_in(&tilted),
+        "the capped wall dive must keep the asked ramp; first moves {:?}; notes {:?}",
+        head(&tilted),
+        tilted.notes
+    );
+    let start = first_fed_descent(&tilted).map_or(f64::NAN, |m| m.from.z);
+    assert!(start >= CAP_STOP - 1e-6, "the capped ramp starts over the cap ({CAP_STOP}), not at {start}; first moves {:?}", head(&tilted));
+    assert_clean(&tilted, &south_block(), "capped clipped ramp");
 }

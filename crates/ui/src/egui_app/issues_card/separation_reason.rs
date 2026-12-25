@@ -78,11 +78,10 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
 
 /// The Post pane's name row: the post's label, and the state word beside it while the chosen post
 /// would refuse the job for its separation. The reason is the Issues row, not this pane.
-pub(crate) fn post_row(ui: &mut egui::Ui, state: &State) {
-    ui.label(camcraft_app::posting::post_label(&state.world));
+pub(crate) fn post_row(ui: &mut egui::Ui, state: &State, words: &str) {
+    solidcraft_ui_kit::value_row(ui, "Post", words);
     if gap(state).is_some() {
-        let warn = crate::egui_app::colorvision::text_inks(ui, &state.session_prefs).warn;
-        ui.label(egui::RichText::new(NEEDS_SEPARATION).color(warn));
+        solidcraft_ui_kit::status_line(ui, NEEDS_SEPARATION, solidcraft_ui_kit::StatusTone::Warning);
     }
 }
 

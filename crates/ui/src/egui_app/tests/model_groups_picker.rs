@@ -2,10 +2,11 @@
 //!
 //! Provenance: CamCraft's own UI tests over the app's group commands.
 
+use camcraft_app::testkit;
 use camcraft_app::commands::{
     CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers,
 };
-use camcraft_app::{model, model_group};
+use camcraft_app::model_group;
 use crate::state::{CommandKind, ModelGroupAction, ModelGroupPicker, State};
 
 use super::super::shell::Tab;
@@ -16,7 +17,7 @@ use super::*;
 mod keys;
 
 fn part(state: &mut State, name: &str) {
-    let _ = model::spawn(&state.world, name);
+    let _ = testkit::model(&state.world, name);
 }
 
 fn group(state: &mut State, label: &str, members: &[&str]) -> String {

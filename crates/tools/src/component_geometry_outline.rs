@@ -67,6 +67,7 @@ pub fn clamped_d(kind: &ComponentKind) -> Option<f64> {
         return None;
     };
     match csw {
+        ConnectionCode::DrillChuck { max_shank, .. } => Some(*max_shank),
         ConnectionCode::Er { size } => {
             let name = format!("ER{size}");
             ER_SIZES.iter().find(|e| e.name == name).map(|e| e.max_bore)

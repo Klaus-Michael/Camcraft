@@ -54,6 +54,7 @@ fn cycle_at(start_z: f64, end_z: f64, infeed_angle: f64) -> ThreadCycle {
         last: 0,
         hand: ThreadHand::Right,
         start_in_air: false,
+        taper: 0.0,
     }
 }
 
@@ -98,6 +99,7 @@ fn eval(
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     };
     let mut prior = PriorCell::new(None);

@@ -32,6 +32,7 @@ fn flattened(key: &str) -> Option<Flattened> {
                 ("pitch", "number"),
                 ("external", "boolean"),
                 ("break_through", "number"),
+                ("insert", "object"),
                 ("picks", "object"),
             ],
         )),

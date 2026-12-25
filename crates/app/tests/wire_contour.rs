@@ -102,7 +102,7 @@ fn wire_op(side: WireSide, start: Option<[f64; 2]>) -> WireContourOp {
                 .map(|[x, y]| camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(x, y)))
                 .into_iter()
                 .collect(),
-            exit: Vec::new(),
+            exit: Vec::new(), tabs: Vec::new(),
         },
         tabs: None,
         capture: false,

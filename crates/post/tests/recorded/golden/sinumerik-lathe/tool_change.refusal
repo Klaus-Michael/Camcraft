@@ -1,0 +1,5 @@
+; sinumerik-lathe.cps refused tool_change: 4 warning(s), the program is never released
+warning: tool change mode (T direct or M6) is not stated by the machine file or post options
+warning: operation Face: coolant request (flood) refused - machine file does not state coolant M codes
+warning: operation Thread: coolant request (flood) refused - machine file does not state coolant M codes
+warning: threading requires a spindle encoder stated by the machine file

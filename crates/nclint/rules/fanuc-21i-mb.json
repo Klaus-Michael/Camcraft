@@ -1,0 +1,318 @@
+{
+  "control": "fanuc-21i-mb",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-21i-mb p.136): M00 conflicts_with: other M codes in same block; M01 conflicts_with: other M codes in same block; M02 conflicts_with: other M codes in same block; M30 conflicts_with: other M codes in same block; M98 conflicts_with: other M codes in same block; M99 conflicts_with: other M codes in same block; M198 conflicts_with: other M codes in same block.",
+      "groups": [
+        [
+          "M00",
+          "M01",
+          "M02",
+          "M30",
+          "M98",
+          "M99",
+          "M198"
+        ],
+        [
+          "M00",
+          "M03"
+        ],
+        [
+          "M00",
+          "M04"
+        ],
+        [
+          "M00",
+          "M05"
+        ],
+        [
+          "M00",
+          "M06"
+        ],
+        [
+          "M00",
+          "M08"
+        ],
+        [
+          "M00",
+          "M09"
+        ],
+        [
+          "M01",
+          "M03"
+        ],
+        [
+          "M01",
+          "M04"
+        ],
+        [
+          "M01",
+          "M05"
+        ],
+        [
+          "M01",
+          "M06"
+        ],
+        [
+          "M01",
+          "M08"
+        ],
+        [
+          "M01",
+          "M09"
+        ],
+        [
+          "M02",
+          "M03"
+        ],
+        [
+          "M02",
+          "M04"
+        ],
+        [
+          "M02",
+          "M05"
+        ],
+        [
+          "M02",
+          "M06"
+        ],
+        [
+          "M02",
+          "M08"
+        ],
+        [
+          "M02",
+          "M09"
+        ],
+        [
+          "M30",
+          "M03"
+        ],
+        [
+          "M30",
+          "M04"
+        ],
+        [
+          "M30",
+          "M05"
+        ],
+        [
+          "M30",
+          "M06"
+        ],
+        [
+          "M30",
+          "M08"
+        ],
+        [
+          "M30",
+          "M09"
+        ],
+        [
+          "M98",
+          "M03"
+        ],
+        [
+          "M98",
+          "M04"
+        ],
+        [
+          "M98",
+          "M05"
+        ],
+        [
+          "M98",
+          "M06"
+        ],
+        [
+          "M98",
+          "M08"
+        ],
+        [
+          "M98",
+          "M09"
+        ],
+        [
+          "M99",
+          "M03"
+        ],
+        [
+          "M99",
+          "M04"
+        ],
+        [
+          "M99",
+          "M05"
+        ],
+        [
+          "M99",
+          "M06"
+        ],
+        [
+          "M99",
+          "M08"
+        ],
+        [
+          "M99",
+          "M09"
+        ],
+        [
+          "M198",
+          "M03"
+        ],
+        [
+          "M198",
+          "M04"
+        ],
+        [
+          "M198",
+          "M05"
+        ],
+        [
+          "M198",
+          "M06"
+        ],
+        [
+          "M198",
+          "M08"
+        ],
+        [
+          "M198",
+          "M09"
+        ]
+      ],
+      "id": "FANUC-21I-MB-01",
+      "kind": "same_group",
+      "source": {
+        "doc": "GFZ-63614EN/01",
+        "page": 136
+      },
+      "why": "M00, M01, M02, M30, M98, M99 and M198 must be the only M code of their block; put the other M code in the block before."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-21i-mb p.135): M code note: usually one per block; up to three for some machine tools.",
+      "id": "FANUC-21I-MB-02",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 3,
+      "source": {
+        "doc": "GFZ-63614EN/01",
+        "page": 135
+      },
+      "why": "A block holds one M code, or up to three when the machine builder allows it; never more."
+    },
+    {
+      "codes": [
+        "G45",
+        "G46",
+        "G47",
+        "G48"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-21i-mb p.221): G45 conflicts_with: G41 or G42 mode; G46 conflicts_with: G41 or G42 mode; G47 conflicts_with: G41 or G42 mode; G48 conflicts_with: G41 or G42 mode.",
+      "id": "FANUC-21I-MB-03",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "GFZ-63614EN/01",
+        "page": 221
+      },
+      "state": "cutter_comp",
+      "why": "The tool offset codes G45 to G48 must not be used while cutter compensation G41/G42 is on; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-21i-mb p.225): G41 note: start-up requires G00 or G01; G42 note: start-up requires G00 or G01; G41 conflicts_with: circular command in offset mode; G42 conflicts_with: circular command in offset mode.",
+      "id": "FANUC-21I-MB-04",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "GFZ-63614EN/01",
+        "page": 225
+      },
+      "state": "arc_motion",
+      "why": "Cutter compensation must start in a straight move (G00 or G01): starting it in an arc is an alarm, and giving G41 or G42 again in an arc makes a wrong arc."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-21i-mb p.226): G02 conflicts_with: offset cancel block; G03 conflicts_with: offset cancel block.",
+      "groups": [
+        [
+          "G40",
+          "G02"
+        ],
+        [
+          "G40",
+          "G03"
+        ]
+      ],
+      "id": "FANUC-21I-MB-05",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63614EN/01",
+        "page": 226
+      },
+      "why": "The block that cancels cutter compensation must not be an arc; the control raises an alarm. Cancel with G40 on a G00 or G01 move."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-21i-mb p.198): G73 conflicts_with: group 01 G codes.",
+      "groups": [
+        [
+          "G73",
+          "G00"
+        ],
+        [
+          "G73",
+          "G01"
+        ],
+        [
+          "G73",
+          "G02"
+        ],
+        [
+          "G73",
+          "G03"
+        ]
+      ],
+      "id": "FANUC-21I-MB-06",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63614EN/01",
+        "page": 198
+      },
+      "why": "A G00, G01, G02 or G03 in the block of the peck cycle G73 cancels the cycle, so the hole is not drilled."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-21i-mb p.146): program number limit: 1 to 9999.",
+      "id": "FANUC-21I-MB-07",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "GFZ-63614EN/01",
+        "page": 146
+      },
+      "why": "A program number O is a whole number from 1 to 9999.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-21i-mb p.144): sequence number limit: 1 to 99999.",
+      "id": "FANUC-21I-MB-08",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 1,
+      "source": {
+        "doc": "GFZ-63614EN/01",
+        "page": 144
+      },
+      "why": "A sequence number N is a whole number from 1 to 99999; N0 is not allowed.",
+      "word": "N"
+    }
+  ],
+  "title": "GE Fanuc Series 21i/210i-MB (machining centre) (generated from ncfacts)"
+}

@@ -1,9 +1,9 @@
 //! The application bar (#5232, revD slice 6): SolidCraft's kit bar
 //! (`solidcraft_ui_kit::app_bar`) with the CamCraft mark and name and the
 //! File menu at the left; right of it, drawn by the app, the other menus,
-//! a divider, the quick actions Save, Undo and Redo, Home and one document
-//! tab; at the right the Donate link, Feedback, Help and Settings, in the
-//! order of the revD mockup (Help, then Settings, at the edge).
+//! a divider, the quick actions Save, Undo and Redo, and the document tabs;
+//! at the right the Donate link, Feedback, Help and Settings. On Windows the
+//! same 34-point bar owns the native-style caption buttons.
 //!
 //! The bar only draws and reports clicks. The File and Help menus are the
 //! kit's menu popup (#5959). Each click goes to the path that
@@ -18,6 +18,7 @@
 use egui::{Color32, Id, Pos2, Rect, Ui, Vec2, pos2};
 use solidcraft_ui_kit::app_bar::{self, AppBar, BarAction, BarButton, Handles, Pill, Report};
 use solidcraft_ui_kit::app_bar_items::{Layout, Placement, Zone};
+use camcraft_ui_kit::window_chrome::TitleBar;
 
 use crate::egui_app::icons::IconSet;
 use crate::egui_app::theme::{self, Tokens};
@@ -25,6 +26,7 @@ use crate::egui_app::{browser_open, donate, home, settings_drop};
 use crate::state::State;
 
 use super::app_bar_row::start_row;
+use super::app_bar_controls;
 use solidcraft_ui_kit::{Menu as KitMenu, MenuAnchor};
 
 use super::menu_bar::{MENU_GAP, MENU_PAD};
@@ -59,8 +61,8 @@ fn kit_layout() -> Layout {
     let at = |id: &str, zone, shown| Placement { id: id.to_owned(), zone, shown };
     Layout {
         items: vec![
+            at("home", Zone::Start, true),
             at("file", Zone::Start, true),
-            at("home", Zone::Start, false),
             at("donate", Zone::End, true),
             at("report", Zone::End, true),
             at("help", Zone::End, true),
@@ -118,6 +120,15 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
     let skin = theme::app_bar(pal);
     ui.painter().rect_filled(rect, 0.0, skin.fill);
+    let title_bar = TitleBar {
+        traffic_lights: false,
+        caption_buttons: state.custom_titlebar,
+        hide_caption_buttons: false,
+    };
+    let title_bar = title_bar.layout(rect);
+    if let Some(drag) = title_bar.drag {
+        camcraft_ui_kit::window_chrome::drag_area(ui, drag);
+    }
     let logo = logo_texture(ui.ctx());
     let accent = pal.accent;
     let mark = move |p: &egui::Painter, at: Pos2| paint_mark(p, at, logo.as_ref(), accent);
@@ -149,7 +160,7 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         version: None,
         handles: HANDLES,
     };
-    let out = app_bar::show(ui, &data, rect, rect);
+    let out = app_bar::show(ui, &data, title_bar.content, title_bar.content);
     name_kit_widgets(ui);
     // The app's part of the start zone runs from the kit's File button to
     // the first item right of it (the Donate pill included).
@@ -162,12 +173,13 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     let right = right - pal.item_spacing_x;
     let from = out.tabs_start + (MENU_GAP - FILE_TAIL - MENU_PAD).max(0.0);
     if right > from {
-        start_row(ui, state, pal, icons, rect, from, right);
+        start_row(ui, state, pal, icons, title_bar.content, from, right);
     }
     let mut toggle_file = false;
     let mut help_at = None;
     for action in out.actions {
         match action {
+            BarAction::Home => home::open(state),
             BarAction::File { .. } => toggle_file = true,
             BarAction::Button { id } if id == "settings" => settings_drop::toggle(state),
             BarAction::Help { x } => help_at = Some(x),
@@ -179,6 +191,11 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     }
     file_menu(ui, state, out.file, toggle_file);
     help_menu(ui, state, rect, help_at);
+    if let Some(captions) = title_bar.captions
+        && let Some(action) = app_bar_controls::caption_buttons(ui, captions, pal)
+    {
+        app_bar_controls::run_action(state, ui.ctx(), action);
+    }
 }
 
 /// The kit names its File button "File" and gives its gear no name; the
@@ -217,7 +234,7 @@ fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
 /// (#5959): the same rows, and the same `run_direct` path, as the other
 /// menus. A press on the button toggles it.
 fn file_menu(ui: &Ui, state: &mut State, anchor: Rect, toggle: bool) {
-    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
+    let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
     bar_menu(ui, state, file_popup_id(ui), anchor, toggle, |rows, state| menu_items(rows, state, Menu::File, machine));
 }
 

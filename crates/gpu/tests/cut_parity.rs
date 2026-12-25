@@ -14,93 +14,16 @@ use std::time::Instant;
 
 use camcraft_gpu::{
     cut_cpu, cut_or_cpu, cut_or_cpu_on, gpu_required, shared_device, spot_check, spot_probes, CutError, CutGrid,
-    CutInput, CutItem, CutKernel, CutPath, CUT_WAIT, KIND_BALL, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_SHANKED,
+    CutInput, CutItem, CutKernel, CutPath, CUT_UP, CUT_WAIT, KIND_BALL, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT,
+    KIND_LATHE, KIND_SHANKED,
     KIND_TAPER,
 };
 
-const BALL: &str = include_str!("fixtures/cut_twin_ball_2627.txt");
-const FLAT: &str = include_str!("fixtures/cut_twin_flat_2627.txt");
-const BALL_ARC: &str = include_str!("fixtures/cut_twin_ball_arc_2628.txt");
-const FLAT_ARC: &str = include_str!("fixtures/cut_twin_flat_arc_2628.txt");
-// #2628: the other tools of the twin
-const TAPER: &str = include_str!("fixtures/cut_twin_taper_2628.txt");
-const DRILL: &str = include_str!("fixtures/cut_twin_drill_2628.txt");
-const BULL: &str = include_str!("fixtures/cut_twin_bull_2628.txt");
-const SHANKED: &str = include_str!("fixtures/cut_twin_shanked_2628.txt");
-
-/// Every fixture, with whether its chords stand for arcs (#2628).
-const FIXTURES: [(&str, &str, bool); 8] = [
-    (BALL, "ball", false),
-    (FLAT, "flat", false),
-    (BALL_ARC, "ball arc", true),
-    (FLAT_ARC, "flat arc", true),
-    (TAPER, "taper", false),
-    (DRILL, "drill", false),
-    (BULL, "bull", false),
-    (SHANKED, "shanked", false),
-];
-
-struct Fixture {
-    input: CutInput,
-    /// FNV-1a 64 of the sim twin's layer bits.
-    twin: u64,
-    reference: Vec<f32>,
-}
-
-fn fnv(layer: &[f32]) -> u64 {
-    layer.iter().flat_map(|v| v.to_bits().to_le_bytes()).fold(0xcbf2_9ce4_8422_2325u64, |acc, b| {
-        (acc ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    })
-}
-
-fn hex(t: &str) -> f32 {
-    f32::from_bits(u32::from_str_radix(t, 16).unwrap_or_else(|_| panic!("bad hex {t}")))
-}
-
-fn int<T: std::str::FromStr>(t: &str) -> T {
-    t.parse().unwrap_or_else(|_| panic!("bad number {t}"))
-}
-
-fn fixture(text: &str) -> Fixture {
-    let mut grid = None;
-    let mut items = Vec::new();
-    let mut tex = Vec::new();
-    let mut twin = None;
-    let mut slot = 0;
-    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let t: Vec<&str> = line.split_whitespace().collect();
-        match t[0] {
-            "grid" => grid = Some(CutGrid { dims: [int(t[1]), int(t[2]), int(t[3])], cell: hex(t[4]), cap: hex(t[5]) }),
-            "item" => items.push(CutItem {
-                a: [hex(t[1]), hex(t[2]), hex(t[3])],
-                b: [hex(t[4]), hex(t[5]), hex(t[6])],
-                r: hex(t[7]),
-                flank: hex(t[8]),
-                margin: hex(t[9]),
-                kind: int(t[10]),
-                base: [int(t[11]), int(t[12]), int(t[13])],
-                lo: [int(t[14]), int(t[15]), int(t[16])],
-                hi: [int(t[17]), int(t[18]), int(t[19])],
-                cot: hex(t[20]),
-                corner: hex(t[21]),
-                shank: hex(t[22]),
-            }),
-            "twin" => twin = Some(u64::from_str_radix(t[1], 16).unwrap_or_else(|_| panic!("bad hash {line}"))),
-            "t" => {
-                slot += int::<usize>(t[1]);
-                tex.push((slot, hex(t[2])));
-            }
-            _ => panic!("unknown fixture line: {line}"),
-        }
-    }
-    let grid = grid.expect("the fixture has a grid line");
-    let n = grid.texels().expect("the fixture grid is good");
-    let mut reference = vec![-4.0 * grid.cap; n];
-    for (s, w) in tex {
-        reference[s] = w;
-    }
-    Fixture { input: CutInput { grid, items }, twin: twin.expect("the fixture has a twin line"), reference }
-}
+#[path = "cut_parity/fixtures.rs"]
+mod fixtures;
+use fixtures::{fixture, fnv, Fixture, BALL, FIXTURES, FLAT};
+#[path = "cut_parity/turning_refusals.rs"]
+mod turning_refusals;
 
 /// The one-sided law of `stock_cut_twin::parity`, the same tolerance:
 /// never more removal than the f64 cut, never more than `tol` less.
@@ -187,6 +110,9 @@ fn an_edge_only_chord_is_checked_at_its_deepest_cell() {
             cot: 0.0,
             corner: 0.0,
             shank: 0.0,
+            axis: CUT_UP,
+            hull: [[0.0; 2]; 10],
+            hull_n: 0,
             base: [8, 8, 8],
             lo: [0, 0, 0],
             hi: [7, 7, 7],
@@ -225,6 +151,9 @@ fn a_wrong_texel_at_a_fixed_lattice_place_fails_the_spot_check() {
             cot: 0.0,
             corner: 0.0,
             shank: 0.0,
+            axis: CUT_UP,
+            hull: [[0.0; 2]; 10],
+            hull_n: 0,
             base: [2, 2, 2],
             lo: [0, 0, 0],
             hi: [1, 1, 1],
@@ -280,6 +209,10 @@ fn bad_input_refuses_by_name() {
     refuse(&|i| i.items[0].cot = -0.1, "not tool sizes");
     refuse(&|i| i.items[0].corner = f32::NAN, "not tool sizes");
     refuse(&|i| i.items[0].shank = -1.0, "not tool sizes");
+    // #2628 S4: the tool axis must be a finite unit direction
+    refuse(&|i| i.items[0].axis = [0.0, 0.0, 0.0], "not a unit direction");
+    refuse(&|i| i.items[0].axis = [f32::NAN, 0.0, 1.0], "not a unit direction");
+    refuse(&|i| i.items[0].axis = [0.0, 0.0, 2.0], "not a unit direction");
     refuse(&|i| i.items[0].kind = 99, "not a tool the kernel cuts");
     refuse(&|i| i.items[0].margin = -1.0, "margin");
     refuse(&|i| (i.items[0].lo[1], i.items[0].hi[1]) = (5, 4), "not inside one brick");
@@ -289,6 +222,42 @@ fn bad_input_refuses_by_name() {
     refuse(&|i| i.grid.dims = [0, 4, 4], "texel budget");
     refuse(&|i| i.grid.dims = [4096, 4096, 4096], "texel budget");
     refuse(&|i| i.grid.cap = f32::INFINITY, "positive finite");
+    // #2628: the dovetail's top is read with its corner arc. A rounded
+    // head (r 5, slope 1, corner 2, flank 6) is legal although its sharp
+    // cone would close at r - flank * cot = -1; the same head made sharp
+    // is refused, as is one whose rounded top closes too (flank 7.9).
+    let dove = |i: &mut CutInput, corner: f32, flank: f32| {
+        let it = &mut i.items[0];
+        (it.kind, it.r, it.cot, it.corner, it.flank) = (KIND_DOVE, 5.0, 1.0, corner, flank);
+    };
+    let mut rounded = f.input.clone();
+    dove(&mut rounded, 2.0, 6.0);
+    assert!(cut_cpu(&rounded).is_ok(), "a rounded dovetail whose top stays open is cut");
+    refuse(&|i| dove(i, 0.0, 6.0), "not a head that narrows to a top");
+    refuse(&|i| dove(i, 2.0, 7.9), "not a head that narrows to a top");
+    // a corner arc that reaches past the flank (r 6, slope 2, corner 2,
+    // flank 3: the arc tops out near 3.79), as `tool_kind` refuses
+    refuse(
+        &|i| {
+            dove(i, 2.0, 3.0);
+            (i.items[0].r, i.items[0].cot) = (6.0, 2.0);
+        },
+        "not a head that narrows to a top",
+    );
+    // a turning item: 1 to 10 finite hull vertices; it alone may have r 0
+    // (a sharp blade), which every other kind refuses (r 0 above)
+    let lathe = |i: &mut CutInput, n: u32| {
+        let it = &mut i.items[0];
+        (it.kind, it.r, it.hull_n) = (KIND_LATHE, 0.0, n);
+        it.hull[..4].copy_from_slice(&[[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]);
+    };
+    let mut turning = f.input.clone();
+    lathe(&mut turning, 4);
+    assert!(cut_cpu(&turning).is_ok(), "a sharp turning item with a 4-point hull is cut");
+    let hull = "not 1 to 10 finite points";
+    refuse(&|i| lathe(i, 0), hull);
+    refuse(&|i| lathe(i, 11), hull);
+    refuse(&|i| { lathe(i, 4); i.items[0].hull[2][1] = f32::NAN; }, hull);
 }
 
 /// A larger batch for the timing: eight ramps of `ball` or flat tools
@@ -333,6 +302,9 @@ fn synthetic(ball: bool) -> CutInput {
                         cot: 0.0,
                         corner: 0.0,
                         shank: 0.0,
+                        axis: CUT_UP,
+                        hull: [[0.0; 2]; 10],
+                        hull_n: 0,
                         base: bk.map(|v| (v * 8) as i32),
                         lo: std::array::from_fn(|i| local(i, c[i].0)),
                         hi: std::array::from_fn(|i| local(i, c[i].1)),

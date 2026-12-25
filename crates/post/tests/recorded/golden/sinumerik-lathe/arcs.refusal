@@ -1,0 +1,6 @@
+; sinumerik-lathe.cps refused arcs: 5 warning(s), the program is never released
+warning: tool change mode (T direct or M6) is not stated by the machine file or post options
+warning: operation Arcs: coolant request (flood) refused - machine file does not state coolant M codes
+warning: arc in G17 (XY) plane is not supported on a turning control
+warning: arc in G19 or helical move off the turning meridian is not supported
+warning: rapid off the spindle axis meridian (both X and Y move) - milling work, not turning

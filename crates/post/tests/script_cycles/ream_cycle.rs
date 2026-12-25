@@ -66,7 +66,7 @@ fn program() -> Toolpath {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 0.0,
-            first_move: fm,
+            first_move: fm, deep: None,
         });
         b.push(MoveKind::Rapid, Point3::new(x, y, HOP), None);
     }

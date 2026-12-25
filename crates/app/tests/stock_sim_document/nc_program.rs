@@ -30,6 +30,10 @@ use camcraft_sim::fixture::FixtureBox;
 #[path = "nc_safety.rs"]
 mod safety;
 
+// #7967: a straight plunge that the tool cannot make.
+#[path = "nc_plunge.rs"]
+mod plunge;
+
 #[path = "nc_g10_frame.rs"]
 mod g10_frame;
 

@@ -43,6 +43,8 @@ pub(crate) struct ReadoutCache {
     deepest: Vec<Option<f64>>,
     /// The static part of the line and the inputs it was built from.
     tail: Option<(Tail, String)>,
+    /// #7968: the tool of each operation, keyed on the same script.
+    pub(crate) tools: crate::egui_app::playback_card::tools::ToolsCache,
     /// How many times the depths and the tail were built (counter tests).
     #[cfg(test)]
     pub(crate) built: (usize, usize),

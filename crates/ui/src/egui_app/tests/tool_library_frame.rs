@@ -164,8 +164,9 @@ fn a_dirty_draft_disables_duplicate_until_apply() {
     assert_eq!(button(&h, frame::DUPLICATE), Some(true), "after Apply Duplicate is enabled");
 }
 
-/// Cancel drops the unapplied draft and goes back to the list: no command
-/// lands and the tool keeps its numbers. Apply stays one undo step.
+/// Cancel drops the unapplied draft (#8275: after its named Discard) and
+/// goes back to the list: no command lands and the tool keeps its numbers.
+/// Apply stays one undo step.
 #[test]
 fn cancel_drops_the_draft_and_apply_stays_one_undo_step() {
     let mut h = shell_harness();
@@ -177,6 +178,8 @@ fn cancel_drops_the_draft_and_apply_stays_one_undo_step() {
     draft(&mut h).diameter = before.diameter + 0.5;
     h.run_steps(2);
     click_window_button(&mut h, frame::CANCEL);
+    h.get_by_label(&format!("Discard {name}")).click();
+    h.run_steps(3);
     assert_eq!(h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()), None, "Cancel goes back to the list");
     assert_eq!(h.state().state.history.done_len(), done, "Cancel queues no command");
     assert!((tool(&h, &name).diameter - before.diameter).abs() < 1e-12, "the tool keeps its diameter");

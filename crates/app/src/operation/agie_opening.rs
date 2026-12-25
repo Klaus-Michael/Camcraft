@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::sketch_chains::{ChainClearance, ChainError};
 use camcraft_post::agie_setup::InspectionSegment;
 

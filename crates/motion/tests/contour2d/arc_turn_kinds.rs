@@ -43,6 +43,7 @@ fn fp(stepover: f64, blend: bool, radius: Option<f64>) -> FaceParams {
     FaceParams {
         holes: Default::default(),
         tool_diameter: 2.0 * FACE_R,
+        edge_over: [0.0; 2],
         stepover,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -125,18 +126,21 @@ fn a_face_turn_never_exceeds_the_radius_when_the_straight_step_is_short() {
 }
 
 #[test]
-fn a_face_radius_rounds_rows_spaced_wider_than_the_tool() {
-    // 12 mm rows under a 10 mm tool: the semicircle would reach 6 mm
-    // past the overrun and is refused; a 3 mm corner arc reaches 3 mm.
-    let region = rect(0.0, 0.0, 60.0, 58.0);
-    let none = face(&region, &fp(12.0, true, None)).unwrap();
-    assert!(none.moves.iter().all(|m| m.arc.is_none()));
-    assert!(none.notes.iter().any(|n| n.contains("wider than the tool diameter")), "{:?}", none.notes);
-    let t = face(&region, &fp(12.0, true, Some(3.0))).unwrap();
+fn a_face_radius_rounds_rows_as_wide_as_the_tool_and_no_wider() {
+    // 10 mm rows under a 10 mm tool, the widest a Face takes (#8127): a
+    // 3 mm corner arc turns each row end.
+    let region = rect(0.0, 0.0, 60.0, 50.0);
+    let none = face(&region, &fp(10.0, false, None)).unwrap();
+    let t = face(&region, &fp(10.0, true, Some(3.0))).unwrap();
     let radii = added_tangent_radii(&t, &none, "wide face");
     assert_eq!(radii.len(), 8, "{radii:?}");
     assert!(radii.iter().all(|r| (*r - 3.0).abs() < 1e-6), "{radii:?}");
     assert!(!t.notes.iter().any(|n| n.contains("kept sharp")), "{:?}", t.notes);
+    // 12 mm rows leave a rib between them: refused with and without a radius.
+    for radius in [None, Some(3.0)] {
+        let why = face(&region, &fp(12.0, true, radius)).expect_err("ribs").to_string();
+        assert!(why.contains("stepover 12.000 mm") && why.contains("at most 10.000 mm"), "{why}");
+    }
 }
 
 #[test]
@@ -182,6 +186,7 @@ fn cp(side: Side, blend: bool, radius: Option<f64>) -> ContourParams {
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

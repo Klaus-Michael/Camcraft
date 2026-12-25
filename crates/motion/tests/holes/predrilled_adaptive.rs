@@ -2,9 +2,9 @@
 //! caller has proved open to the last level - one straight plunge at the
 //! hole centre on every level, no helix, the cut grown from the hole. A
 //! hole that does not reach the last level, stands outside the
-//! cutter-centre area, or meets a tool that is not centre-cutting or a
-//! forced pass start leaves the plan and its asked entry as they were,
-//! said by name, and is never plunged.
+//! cutter-centre area, or meets a forced pass start leaves the plan and
+//! its asked entry as they were, said by name, and is never plunged. A
+//! tool that is not centre-cutting is seated the same way.
 //!
 //! Gate map (#1449): covers camcraft_motion::machining2d
 //! (adaptive_predrilled, pocket, pocket_hsm, predrilled).
@@ -138,12 +138,15 @@ fn a_hole_outside_the_cutter_area_is_never_plunged() {
 }
 
 #[test]
-fn a_tool_that_is_not_centre_cutting_keeps_the_asked_plan() {
-    let p = pp(true, false);
-    let t = run(&p, &[PreHole { at: HOLE, floor: -9.0 }]);
-    assert!(plunges_at(&t, HOLE).is_empty(), "{:?}", t.notes);
-    assert!(noted(&t, "not centre-cutting"), "{:?}", t.notes);
-    assert_eq!(t.moves, run(&p, &[]).moves);
+fn a_tool_that_is_not_centre_cutting_is_seated_on_the_hole_too() {
+    // #1449: the proof opens the tool's whole disc to the hole's floor, so
+    // the plunge down it cuts nothing, centre or rim.
+    let t = run(&pp(true, false), &[PreHole { at: HOLE, floor: -8.5 }]);
+    assert_eq!(plunges_at(&t, HOLE), vec![-4.0, -8.0], "one plunge per level down the hole: {:?}", t.notes);
+    assert_eq!(plunges(&t), 2, "no plunge anywhere else: {:?}", t.notes);
+    assert_eq!(helix_moves(&t), 0, "{:?}", t.notes);
+    assert!(!noted(&t, "not centre-cutting"), "{:?}", t.notes);
+    assert!(!noted(&t, "pre-drilled entry not used"), "{:?}", t.notes);
 }
 
 #[test]

@@ -1,0 +1,86 @@
+{
+  "control": "kse-pca",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 1, 4, 09, 10, 15) must not share a block (verified ncfacts claims, kse-pca p.15).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G33",
+          "G331",
+          "G332"
+        ],
+        [
+          "G16",
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G254",
+          "G255",
+          "G256",
+          "G257",
+          "G454",
+          "G455",
+          "G456",
+          "G457"
+        ],
+        [
+          "G58",
+          "G59",
+          "G354",
+          "G355",
+          "G356",
+          "G357"
+        ],
+        [
+          "G90",
+          "G91"
+        ]
+      ],
+      "id": "KSE-PCA-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "KSE-ISO6983REFMANKSECNC",
+        "page": 15
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G90 and G91). No claim in the data says how the control reacts, so the block may not run in the mode you meant."
+    },
+    {
+      "any_of": [
+        "X",
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (kse-pca p.21): G04 requires_word: X or F.",
+      "id": "KSE-PCA-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows how long to dwell, so no fix can be suggested safely; add the X or F word.",
+      "source": {
+        "doc": "KSE-ISO6983REFMANKSECNC",
+        "page": 21
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "The dwell G04 needs X or F to give the dwell time. Without either the control has no time to wait."
+    }
+  ],
+  "title": "KSE PCA control, ISO 6983 programs (generated from ncfacts)"
+}

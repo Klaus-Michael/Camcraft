@@ -8,7 +8,7 @@
 //! "Sequential minimax search for a maximum", Proc. AMS 4, 1953). Our own
 //! design notes; nothing from vendor binaries.
 
-use super::cut::{CutItem, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_TAPER};
+use super::cut::{CutItem, CUT_HULL_MAX, CUT_UP, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT, KIND_TAPER};
 
 /// Golden-section iterations (the twin's and the f64 law's count).
 const GS_ITERS: u32 = 32;
@@ -26,6 +26,9 @@ pub(crate) fn ball_dist(it: &CutItem, q: [f32; 3]) -> f32 {
 }
 
 pub(crate) fn shanked_dist(it: &CutItem, q: [f32; 3]) -> f32 {
+    if it.axis != CUT_UP {
+        return para_dist(it.a, sub(it.b, it.a), scale3(it.axis, it.shank), q) - it.r;
+    }
     let e1 = sub(it.b, it.a);
     let e2 = [0.0, 0.0, it.shank];
     let w = sub(q, it.a);
@@ -57,6 +60,8 @@ pub(crate) fn swept_dist(it: &CutItem, q: [f32; 3]) -> f32 {
         return at(0.0, it.flank);
     }
     match it.kind {
+        // the level-move and plunge shortcuts read Z as the tool axis
+        _ if it.axis != CUT_UP => {}
         KIND_FLAT => {
             if d[2] == 0.0 {
                 let dd = d[0] * d[0] + d[1] * d[1];
@@ -106,12 +111,21 @@ pub(crate) fn swept_dist(it: &CutItem, q: [f32; 3]) -> f32 {
 }
 
 fn pose(it: &CutItem, t: [f32; 3], q: [f32; 3], h: f32) -> f32 {
-    let (x, y, zl) = (q[0] - t[0], q[1] - t[1], q[2] - t[2]);
-    let rho = (x * x + y * y).sqrt();
+    let (rho, zl) = if it.axis == CUT_UP {
+        let (x, y, zl) = (q[0] - t[0], q[1] - t[1], q[2] - t[2]);
+        ((x * x + y * y).sqrt(), zl)
+    } else {
+        // #2628 S4: the profile about the item's axis (the twin's law)
+        let v = sub(q, t);
+        let zl = dot(v, it.axis);
+        let p = sub(v, scale3(it.axis, zl));
+        (dot(p, p).sqrt(), zl)
+    };
     match it.kind {
         KIND_TAPER => taper_dist(rho, zl, it.r, it.cot),
         KIND_DRILL => drill_dist(rho, zl, it.r, it.cot, h),
         KIND_BULL => bull_dist(rho, zl, it.r, it.corner, h),
+        KIND_DOVE => dove_dist(rho, zl, it.r, it.cot, it.corner, h),
         _ => flat_pose(rho, zl, it.r, h),
     }
 }
@@ -171,6 +185,49 @@ fn bull_dist(rho: f32, zl: f32, r: f32, c: f32, h: f32) -> f32 {
     -top.min(flank).min(floor).min(curve)
 }
 
+/// The dovetail head (`field_dove::dove_dist` in f32; the twin's, branch
+/// for branch).
+fn dove_dist(rho: f32, zl: f32, r: f32, cot: f32, c: f32, flank: f32) -> f32 {
+    if c <= 0.0 {
+        let top = r - flank * cot;
+        let side = (rho - r + zl * cot) / hyp(1.0, cot);
+        if zl >= 0.0 && zl <= flank && side <= 0.0 {
+            return side.max(-zl).max(zl - flank);
+        }
+        return seg2(rho, zl, 0.0, 0.0, r, 0.0)
+            .min(seg2(rho, zl, r, 0.0, top, flank))
+            .min(seg2(rho, zl, 0.0, flank, top, flank));
+    }
+    let h = hyp(1.0, cot);
+    let (sin_t, cos_t) = (cot / h, 1.0 / h);
+    let k = r - c;
+    let arc_end = c * (1.0 + sin_t);
+    let s_tan = arc_end.min(flank);
+    let (r_tan, top, nx, ny) = if flank <= arc_end {
+        let r_end = k + (c * c - (s_tan - c) * (s_tan - c)).max(0.0).sqrt();
+        (r_end, r_end, (r_end - k) / c, (s_tan - c) / c)
+    } else {
+        (k + c * cos_t, k + c * (h + cot) - flank * cot, cos_t, sin_t)
+    };
+    let inside = zl >= 0.0
+        && zl <= flank
+        && if zl <= s_tan { rho <= k || hyp(rho - k, zl - c) <= c } else { rho - k - c * (h + cot) + zl * cot <= 0.0 };
+    let d_bottom = if k > 0.0 { seg2(rho, zl, 0.0, 0.0, k, 0.0) } else { hyp(rho, zl) };
+    let (vx, vy) = (rho - k, zl - c);
+    let d_arc = if vx >= 0.0 && vx * ny - vy * nx >= 0.0 {
+        (hyp(vx, vy) - c).abs()
+    } else {
+        hyp(vx, zl).min(hyp(rho - r_tan, zl - s_tan))
+    };
+    let d_flank = if flank > s_tan { seg2(rho, zl, r_tan, s_tan, top, flank) } else { f32::INFINITY };
+    let d = d_bottom.min(d_arc).min(d_flank).min(seg2(rho, zl, 0.0, flank, top, flank));
+    if inside {
+        -d
+    } else {
+        d
+    }
+}
+
 fn seg2(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
     let (dx, dy) = (bx - ax, by - ay);
     let dd = dx * dx + dy * dy;
@@ -192,4 +249,75 @@ fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 
 fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// Distance from `q` to the parallelogram `o + s e1 + t e2` (the twin's
+/// `para_dist`).
+fn para_dist(o: [f32; 3], e1: [f32; 3], e2: [f32; 3], q: [f32; 3]) -> f32 {
+    let n = cross(e1, e2);
+    let nn = dot(n, n);
+    let w = sub(q, o);
+    if nn > 1e-12 * (dot(e1, e1) * dot(e2, e2)) && nn > 0.0 {
+        let s = dot(cross(w, e2), n) / nn;
+        let t = dot(cross(e1, w), n) / nn;
+        if (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t) {
+            return dot(w, n).abs() / nn.sqrt();
+        }
+    }
+    let seg = |a: [f32; 3], d: [f32; 3]| {
+        let dd = dot(d, d);
+        let v = sub(q, a);
+        let t = if dd > 0.0 { (dot(v, d) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let r = [v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]];
+        dot(r, r).sqrt()
+    };
+    let (o1, o2) = (add(o, e1), add(o, e2));
+    seg(o, e1).min(seg(o, e2)).min(seg(o1, e2)).min(seg(o2, e1))
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn scale3(a: [f32; 3], k: f32) -> [f32; 3] {
+    [a[0] * k, a[1] * k, a[2] * k]
+}
+
+/// A turning item (#2628, the twin's `lathe_dist`): the query's meridian
+/// about the spindle, the swept hull at both signs of its radius, less
+/// the footprint's dilation.
+pub(crate) fn lathe_dist(it: &CutItem, q: [f32; 3]) -> f32 {
+    let w = sub(q, it.a);
+    let u = it.axis;
+    let s = w[0] * u[0] + w[1] * u[1] + w[2] * u[2];
+    let p = [w[0] - s * u[0], w[1] - s * u[1], w[2] - s * u[2]];
+    let rho = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+    let n = (it.hull_n as usize).min(CUT_HULL_MAX);
+    let h = &it.hull[..n];
+    sd_convex(h, rho, s).min(sd_convex(h, -rho, s)) - it.r
+}
+
+/// `field_blade::sd_convex` in f32 (the twin's).
+fn sd_convex(h: &[[f32; 2]], x: f32, y: f32) -> f32 {
+    let n = h.len();
+    if n == 0 {
+        return f32::INFINITY;
+    }
+    if n == 1 {
+        return hyp(x - h[0][0], y - h[0][1]);
+    }
+    let mut d = f32::INFINITY;
+    let mut inside = n >= 3;
+    for i in 0..n {
+        let (a, b) = (h[i], h[(i + 1) % n]);
+        d = d.min(seg2(x, y, a[0], a[1], b[0], b[1]));
+        if (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0.0 {
+            inside = false;
+        }
+    }
+    if inside {
+        -d
+    } else {
+        d
+    }
 }

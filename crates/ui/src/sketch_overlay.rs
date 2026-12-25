@@ -15,7 +15,7 @@
 use std::f64::consts::TAU;
 use std::sync::{Arc, Mutex, Weak};
 
-use camcraft_app::dxf::Primitive;
+use camcraft_app::drawing::Entity2D as Primitive;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, transform_point};
 use camcraft_app::schema::Location;

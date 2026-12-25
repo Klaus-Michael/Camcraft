@@ -74,7 +74,7 @@ fn the_light_palette_is_the_hand_tuned_set() {
     // decision note).
     let p = &Semantic::OFF_LIGHT_GROUND;
     assert_eq!(p.feed, [0.08, 0.36, 0.12]);
-    assert_eq!(p.rapid, [0.01, 0.31, 0.90]);
+    assert_eq!(p.rapid, [0.05, 0.05, 0.12]);
     assert_eq!(p.plunge, [0.90, 0.13, 0.13]);
     assert_eq!(p.bound_include, [0.10, 0.80, 1.00]);
     assert_eq!(p.bound_exclude, [1.00, 0.20, 0.70]);
@@ -175,7 +175,7 @@ fn the_dark_ground_keeps_the_house_inks() {
     assert_eq!(overlay_ink(Overlay::Cut, false), [0.90, 0.35, 0.30]);
     assert_eq!(overlay_ink(Overlay::Pick, false), [0.72, 0.44, 0.86]);
     assert_eq!(overlay_ink(Overlay::Hover, false), [1.0, 0.85, 0.40]);
-    assert_eq!(wire_ink(false), [0.62, 0.66, 0.72]);
+    assert_eq!(wire_ink(false), [0.72, 0.76, 0.82]);
     assert_eq!(palette_for(ColorVision::Off, false), &Semantic::OFF);
 }
 
@@ -189,12 +189,12 @@ fn each_line_colour_const_keeps_its_value_after_the_table_move() {
         ("CLEARANCE_RGB", i::CLEARANCE_RGB, [0.55, 0.60, 0.68]),
         ("RETRACT_RGB", i::RETRACT_RGB, [0.40, 0.70, 0.95]),
         ("OFF.feed", Semantic::OFF.feed, [0.20, 0.85, 0.35]),
-        ("OFF.rapid", Semantic::OFF.rapid, [0.30, 0.50, 0.95]),
+        ("OFF.rapid", Semantic::OFF.rapid, [0.95, 0.95, 0.95]),
         ("OFF.plunge", Semantic::OFF.plunge, [0.92, 0.30, 0.25]),
         ("SKETCH_RGB", crate::sketch_overlay::SKETCH_RGB, [0.35, 0.85, 0.95]),
         ("OPEN_END_RGB", crate::sketch_overlay::OPEN_END_RGB, [0.95, 0.25, 0.80]),
         ("ENVELOPE_RGB", crate::work_envelope::ENVELOPE_RGB, [0.35, 0.55, 0.70]),
-        ("wire_ink(dark)", wire_ink(false), [0.62, 0.66, 0.72]),
+        ("wire_ink(dark)", wire_ink(false), [0.72, 0.76, 0.82]),
         ("wire_ink(light)", wire_ink(true), [0.20, 0.23, 0.28]),
         ("RowHover(dark)", overlay_ink(Overlay::RowHover, false), [1.00, 0.25, 0.75]),
         ("RowHover(light)", overlay_ink(Overlay::RowHover, true), [0.85, 0.00, 0.50]),
@@ -233,6 +233,7 @@ fn the_light_colour_vision_sets_pass_the_cvd_gate_and_clear_3_to_1() {
             ("feed", p.feed),
             ("rapid", p.rapid),
             ("plunge", p.plunge),
+            ("arrow", p.arrow),
             ("bound include", p.bound_include),
             ("bound exclude", p.bound_exclude),
             ("bound open", p.bound_open),

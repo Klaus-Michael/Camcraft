@@ -1,0 +1,198 @@
+{
+  "control": "romi-fanuc-0itd-lathe",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (romi-fanuc-0itd-lathe p.43): G74 conflicts_with: X and U addresses.",
+      "first": [
+        "X"
+      ],
+      "id": "ROMI-FANUC-0ITD-LATHE-01",
+      "kind": "words_together",
+      "no_safe_suggestion": "Only the programmer knows whether the absolute X or the incremental U was meant, so no fix can be suggested safely.",
+      "second": [
+        "U"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI-T51169B",
+        "page": 43
+      },
+      "triggers": [
+        "G74"
+      ],
+      "why": "X and U must not be in one G74 block: X is the absolute diameter and U the incremental distance of the same axis. Only a warning: the claim names no control reaction."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (romi-fanuc-0itd-lathe p.33): G70 takes_word: P.",
+      "id": "ROMI-FANUC-0ITD-LATHE-02",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the block number where the profile starts, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI-T51169B",
+        "page": 33
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "The finishing cycle G70 needs the block number of the start of the profile in a P word. Only a warning: the claim is a takes_word claim whose note says the word is required."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (romi-fanuc-0itd-lathe p.33): G70 takes_word: Q.",
+      "id": "ROMI-FANUC-0ITD-LATHE-03",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the block number where the profile ends, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI-T51169B",
+        "page": 33
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "The finishing cycle G70 needs the block number of the end of the profile in a Q word. Only a warning: the claim is a takes_word claim whose note says the word is required."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (romi-fanuc-0itd-lathe p.31): G78 takes_word: F; G84 takes_word: F; G84 takes_word: F; G85 takes_word: F.",
+      "id": "ROMI-FANUC-0ITD-LATHE-04",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the pitch or the feed, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI-T51169B",
+        "page": 31
+      },
+      "triggers": [
+        "G78",
+        "G84",
+        "G85"
+      ],
+      "why": "The threading cycle G78 and the tapping cycle G84 need the thread pitch in an F word, and the reaming cycle G85 its feed. Only a warning: the claims are takes_word claims whose notes say the word is required."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (romi-fanuc-0itd-lathe p.31): G78 takes_word: Z; G84 takes_word: Z; G84 takes_word: Z; G85 takes_word: Z.",
+      "id": "ROMI-FANUC-0ITD-LATHE-05",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the end position, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI-T51169B",
+        "page": 31
+      },
+      "triggers": [
+        "G78",
+        "G84",
+        "G85"
+      ],
+      "why": "The threading cycle G78, the tapping cycle G84 and the reaming cycle G85 need the end position in a Z word. Only a warning: the claims are takes_word claims whose notes say the word is required."
+    },
+    {
+      "codes": [
+        "G78"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (romi-fanuc-0itd-lathe p.32): G78 note: requires G97 for constant RPM during threading.",
+      "id": "ROMI-FANUC-0ITD-LATHE-06",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI-T51169B",
+        "page": 32
+      },
+      "state": "constant_surface_speed",
+      "suggest": [
+        {
+          "fix": "Program G97 with the spindle speed (S) in a block before G78.",
+          "trade_off": "The spindle runs at the fixed speed S through the thread; give the speed that suits the thread diameter."
+        }
+      ],
+      "why": "The threading cycle G78 needs a fixed spindle speed: G97 must be active, not the constant surface speed G96. Change to G97 first. Only a warning: the claim names no control reaction."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (romi-fanuc-0itd-lathe p.19): G00 cancels: G01, G02, G03; G01 cancels: G00, G02, G03; G02 cancels: G00; G03 cancels: G01; G41 cancels: G40; G42 cancels: G40; G20 modal: yes; G21 modal: yes; G90 cancels: G91; G91 cancels: G90; G94 cancels: G95; G95 cancels: G94; G96 cancels: G97; G97 cancels: G96.",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G96",
+          "G97"
+        ]
+      ],
+      "id": "ROMI-FANUC-0ITD-LATHE-07",
+      "kind": "same_group",
+      "no_safe_suggestion": "Only the programmer knows which of the two modes was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI-T51169B",
+        "page": 19
+      },
+      "why": "Each code of these pairs and sets cancels the others: two of them in one block contradict each other, and only one can act. Only a warning: no claim says that the control raises an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (romi-fanuc-0itd-lathe p.15): N limit: up to 4 digits.",
+      "id": "ROMI-FANUC-0ITD-LATHE-08",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which block number was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI-T51169B",
+        "page": 15
+      },
+      "why": "The block number N has up to four digits: 0 through 9999. Only a warning: the claim names no control reaction.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (romi-fanuc-0itd-lathe p.16): O limit: 0000 to 9999; O takes_word: program number (up to 4 digits).",
+      "id": "ROMI-FANUC-0ITD-LATHE-09",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which program number was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI-T51169B",
+        "page": 16
+      },
+      "why": "The program number O has up to four digits: 0000 through 9999 (8000 to 9999 are protected programs). Only a warning: the claim names no control reaction.",
+      "word": "O"
+    }
+  ],
+  "title": "ROMI G / GL / GLM, FANUC 0i-TD (lathe, generated from ncfacts)"
+}

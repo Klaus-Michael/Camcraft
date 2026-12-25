@@ -9,6 +9,14 @@
 //! path. Without a pair - a hole off every thread's axis, a hole no thread
 //! op names, a tilted op - the drill keeps its full verdict too. The
 //! thread's tolerance class is not recorded, so the 6H band is used.
+//!
+//! A Thread operation that declares a wire thread insert (STI,
+//! `operation::ThreadInsert`) is cut round a model hole drawn at the
+//! INSERT's nominal diameter, not at the thread's minor. Its tap drill may
+//! then cut anywhere from that drawn wall up to the same top (D1 + TD1 of
+//! the STI thread): the band's floor is the drawn wall, and the drill is
+//! judged at its diameter less `D1 + TD1 - nominal`, so a drill at the
+//! band's top just meets the drawn wall and one past it still gouges.
 
 use flecs_ecs::prelude::World;
 
@@ -27,12 +35,14 @@ use crate::tools::{Tool, ToolKind};
 pub const PAIR_AXIS_TOL: f64 = 0.01;
 
 /// One internal thread an operation cuts: its axis, nominal (major)
-/// diameter and pitch.
+/// diameter and pitch - and, for a declared wire thread insert, the
+/// insert's nominal diameter the model draws the hole at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Thread {
     xy: Point2,
     major: f64,
     pitch: f64,
+    insert: Option<f64>,
 }
 
 impl Thread {
@@ -40,6 +50,29 @@ impl Thread {
     fn minor(self) -> f64 {
         self.major - 2.0 * crate::machining2d::THREAD_DEPTH_PER_PITCH * self.pitch
     }
+
+    /// The diameter the model draws the hole's wall at: the insert's
+    /// nominal for a declared insert, else D1.
+    fn wall(self) -> f64 {
+        self.insert.unwrap_or_else(|| self.minor())
+    }
+}
+
+/// The band a drill of diameter `d` meets on `t`: `Ok(allowance)` when
+/// it lies from the drawn wall ([`Thread::wall`]) up to D1 + TD1 (6H) -
+/// the diameter allowance it is judged less, so the band's top just meets
+/// the drawn wall - `Err(Some(top))` when it is larger than the band,
+/// `Err(None)` when ISO 965-1 has no TD1 for the pitch, and `Ok(None)`
+/// for a drill under the wall (no grant needed, none given).
+fn band(t: Thread, d: f64) -> Result<Option<f64>, Option<f64>> {
+    if d < t.wall() - 1e-9 || !d.is_finite() {
+        return Ok(None);
+    }
+    let td1 = td1_6h(t.pitch).filter(|v| v.is_finite()).ok_or(None)?;
+    let top = t.minor() + td1;
+    // TD1 itself without an insert, so no paired drill's stamp moves.
+    let allow = t.insert.map_or(td1, |n| top - n);
+    if d <= top + 1e-9 { Ok(Some(allow)) } else { Err(Some(top)) }
 }
 
 /// What the threads on a Drill op's axes make of it.
@@ -57,7 +90,7 @@ pub enum TapPair {
 /// Whether `params` with `tool` taps (a Tap-kind tool in a tapping cycle).
 fn taps(tool: &Tool, params: &OpParams) -> bool {
     tool.kind == ToolKind::Tap
-        && matches!(params, OpParams::Drill { cross, cycle: CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Auto, .. } if cross.is_empty())
+        && matches!(params, OpParams::Drill { cross, cycle: CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap | CycleChoice::Auto, .. } if cross.is_empty())
 }
 
 /// The internal threads `params` with `tool` cuts. Empty for anything
@@ -70,13 +103,20 @@ fn threads_of(tool: &Tool, params: &OpParams) -> Vec<Thread> {
     }
     match params {
         OpParams::Drill { holes, .. } if taps(tool, params) => {
-            holes.iter().map(|h| Thread { xy: h.xy, major: tool.diameter, pitch: tool.pitch }).collect()
+            holes.iter().map(|h| Thread { xy: h.xy, major: tool.diameter, pitch: tool.pitch, insert: None }).collect()
         }
-        OpParams::Thread { holes, pitch, external: false, .. } if form::is_thread_mill(tool.kind) => match form::resolve_pitch(tool, *pitch) {
-            Ok(p) => holes
-                .iter()
-                .map(|h| Thread { xy: h.xy, major: 2.0 * (h.radius + crate::machining2d::THREAD_DEPTH_PER_PITCH * p), pitch: p })
-                .collect(),
+        OpParams::Thread { holes, pitch, external: false, insert, .. } if form::is_thread_mill(tool.kind) => match form::resolve_pitch(tool, *pitch) {
+            // A declared insert the door refuses (`ThreadInsert::refusal`)
+            // widens nothing: the thread pairs as if none were declared.
+            Ok(p) => {
+                let insert = insert
+                    .filter(|i| i.refusal(p, tool.thread_form, false, holes).is_none())
+                    .map(|i| i.nominal_diameter);
+                holes
+                    .iter()
+                    .map(|h| Thread { xy: h.xy, major: 2.0 * (h.radius + crate::machining2d::THREAD_DEPTH_PER_PITCH * p), pitch: p, insert })
+                    .collect()
+            }
             Err(_) => Vec::new(),
         },
         _ => Vec::new(),
@@ -122,26 +162,24 @@ pub fn pair_of(world: &World, op_name: &str, tool_name: &str, params: &OpParams,
             continue;
         }
         for t in on_axis {
-            // Under the thread's minor diameter the drill needs no grant
-            // and gets none: its full verdict stands (a drill of another
-            // size on the axis, or a pilot).
-            if d < t.minor() - 1e-9 || !d.is_finite() {
-                allow = None;
-                continue;
-            }
-            let td1 = td1_6h(t.pitch).filter(|v| v.is_finite());
-            let top = td1.map(|v| t.minor() + v);
-            match (td1, top) {
-                (Some(v), Some(top)) if d <= top + 1e-9 => allow = allow.map(|a| a.min(v)),
-                _ => {
-                    let nominal = (t.major * 100.0).round() / 100.0;
-                    let band = top.map_or_else(|| "none in ISO 965-1 for this pitch".to_owned(), |top| format!("Ø{:.3} to Ø{top:.3}", t.minor()));
+            // Under the drawn wall (the thread's minor diameter, or a
+            // declared insert's nominal) the drill needs no grant and
+            // gets none: its full verdict stands (a drill of another size
+            // on the axis, or a pilot).
+            match band(*t, d) {
+                Ok(None) => allow = None,
+                Ok(Some(v)) => allow = allow.map(|a| a.min(v)),
+                Err(top) => {
+                    let name = match t.insert {
+                        Some(n) => format!("the STI hole of a {} x {} insert", (n * 100.0).round() / 100.0, t.pitch),
+                        None => format!("M{} x {}", (t.major * 100.0).round() / 100.0, t.pitch),
+                    };
+                    let band = top.map_or_else(|| "none in ISO 965-1 for this pitch".to_owned(), |top| format!("Ø{:.3} to Ø{top:.3}", t.wall()));
                     return Some(TapPair::Over(format!(
-                        "the {d:.3} mm drill at ({:.3}, {:.3}) is larger than the tap drill band of M{nominal} x {} \
+                        "the {d:.3} mm drill at ({:.3}, {:.3}) is larger than the tap drill band of {name} \
                          ({band}, ISO 965-1 6H): it leaves too little thread, and is judged at its full diameter",
                         h.xy.x + 0.0,
                         h.xy.y + 0.0,
-                        t.pitch
                     )));
                 }
             }
@@ -199,4 +237,32 @@ pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name:
 #[must_use]
 pub(super) fn on_path<'a>(pair: Option<&TapPair>, path: &'a crate::cl::Toolpath) -> Option<(f64, &'a crate::cl::Toolpath)> {
     allowance(pair).map(|a| (a, path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A synthetic M3 x 0.5 STI thread: declared minor r 1.5648.
+    fn sti(insert: Option<f64>) -> Thread {
+        Thread { xy: Point2::new(0.0, 0.0), major: 2.0 * (1.5648 + crate::machining2d::THREAD_DEPTH_PER_PITCH * 0.5), pitch: 0.5, insert }
+    }
+
+    #[test]
+    fn a_tap_drill_for_an_insert_is_judged_from_the_drawn_wall() {
+        // Without the insert: the 6H TD1 (0.14 at 0.5 pitch), so a Ø3.15
+        // drill is judged at Ø3.01 - still past a Ø3.0 drawn wall.
+        let plain = band(sti(None), 3.15).expect("in the band").expect("granted");
+        assert!((plain - 0.14).abs() < 1e-12, "{plain}");
+        // With it: judged at Ø3.15 less (D1 + TD1 - 3.0), inside the wall.
+        let ins = band(sti(Some(3.0)), 3.15).expect("in the band").expect("granted");
+        let top = 2.0 * 1.5648 + 0.14;
+        assert!((ins - (top - 3.0)).abs() < 1e-9 && 3.15 - ins < 3.0, "{ins}");
+        // A drill under the drawn wall gets nothing; one past the top none.
+        assert_eq!(band(sti(Some(3.0)), 2.9), Ok(None));
+        assert!(band(sti(Some(3.0)), top + 0.01).is_err());
+        // Between the nominal and D1 is the insert's band, not the plain one's.
+        assert_eq!(band(sti(None), 3.05), Ok(None));
+        assert!(matches!(band(sti(Some(3.0)), 3.05), Ok(Some(_))));
+    }
 }

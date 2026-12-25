@@ -28,6 +28,7 @@ pub(super) fn threading() -> OpParams {
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     }
 }

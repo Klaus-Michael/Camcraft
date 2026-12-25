@@ -72,8 +72,17 @@ pub fn feature_names_of(world: &World, entity: &Entity) -> Option<Arc<FeatureNam
 /// Lookup one item's friendly name (without `" of '<entity>'"`) if resolved.
 #[must_use]
 pub fn feature_name(world: &World, entity: &str, sel: &FeatureSel) -> Option<String> {
+    feature_name_on(world, &model::find_by_name(world, entity)?, sel)
+}
+
+/// [`feature_name`] for a walk that already holds the entity (#7693): a
+/// name lookup is a walk of every named entity, so a pass over a whole
+/// pick list resolves each body once and reads the label from it, never
+/// once per pick.
+#[must_use]
+pub fn feature_name_on(world: &World, entity: &Entity, sel: &FeatureSel) -> Option<String> {
     if let FeatureSel::SketchLayer(layer) = sel {
-        return crate::sketch::find(world, entity).and_then(|(_, s)| {
+        return crate::sketch::sketch_of(world, entity).and_then(|s| {
             s.data.layers().iter().any(|l| l == layer).then(|| {
                 let n = s.data.chains().by_layer(layer).len();
                 format!("Layer '{layer}' ({n} chain{})", if n == 1 { "" } else { "s" })
@@ -81,7 +90,7 @@ pub fn feature_name(world: &World, entity: &str, sel: &FeatureSel) -> Option<Str
         });
     }
     if let FeatureSel::SketchChain(id) = sel {
-        return crate::sketch::find(world, entity).and_then(|(_, s)| {
+        return crate::sketch::sketch_of(world, entity).and_then(|s| {
             let chains = s.data.chains();
             let c = chains.find(*id)?;
             let idx = chains.index_of(*id).unwrap_or(1);
@@ -89,8 +98,7 @@ pub fn feature_name(world: &World, entity: &str, sel: &FeatureSel) -> Option<Str
             Some(format!("{kind} {idx} ({})", c.layer()))
         });
     }
-    let e = model::find_by_name(world, entity)?;
-    let table = feature_names_of(world, &e)?;
+    let table = feature_names_of(world, entity)?;
     let kind = sel.name_kind()?;
     table.get(kind, sel.id()).map(str::to_owned)
 }
@@ -99,14 +107,28 @@ pub fn feature_name(world: &World, entity: &str, sel: &FeatureSel) -> Option<Str
 /// (`"Face"`, `"Curved face"`, `"Edge"`, `"Vertex"`, `"Sketch chain"`, `"Layer '...'""`) when stale or missing.
 #[must_use]
 pub fn feature_name_or_kind(world: &World, entity: &str, sel: &FeatureSel) -> String {
-    feature_name(world, entity, sel).unwrap_or_else(|| match sel {
+    match model::find_by_name(world, entity) {
+        Some(e) => feature_name_or_kind_on(world, &e, sel),
+        None => kind_fallback(sel),
+    }
+}
+
+/// [`feature_name_or_kind`] for a caller that holds the entity (#7693).
+#[must_use]
+pub fn feature_name_or_kind_on(world: &World, entity: &Entity, sel: &FeatureSel) -> String {
+    feature_name_on(world, entity, sel).unwrap_or_else(|| kind_fallback(sel))
+}
+
+/// The plain kind noun a stale or missing feature falls back to.
+fn kind_fallback(sel: &FeatureSel) -> String {
+    match sel {
         FeatureSel::SketchChain(_) => "Sketch chain".to_owned(),
         FeatureSel::SketchLayer(layer) => format!("Layer '{layer}'"),
         _ => sel
             .name_kind()
             .map_or("Feature", FeatureNames::fallback)
             .to_owned(),
-    })
+    }
 }
 
 /// Format using an already-fetched entity table (used when iterating many features
@@ -135,6 +157,19 @@ pub fn label_in_table(table: Option<&FeatureNames>, entity: &str, sel: &FeatureS
 #[must_use]
 pub fn geo_label(world: &World, g: &GeoSel) -> String {
     let base = feature_name_or_kind(world, &g.entity, &g.feature);
+    if g.entity.is_empty() {
+        base
+    } else {
+        format!("{base} of '{}'", g.entity)
+    }
+}
+
+/// [`geo_label`] for a walk that already resolved the entity (#7693): the
+/// label costs no name lookup, so a pass over a whole pick list pays one
+/// per body instead of one per pick.
+#[must_use]
+pub fn geo_label_on(world: &World, entity: &Entity, g: &GeoSel) -> String {
+    let base = feature_name_or_kind_on(world, entity, &g.feature);
     if g.entity.is_empty() {
         base
     } else {

@@ -197,6 +197,21 @@ impl Raster {
         (self.nx, self.ny)
     }
 
+    /// Grid origin `(x0, y0)` (mm).
+    pub(super) fn origin(&self) -> (f64, f64) {
+        (self.x0, self.y0)
+    }
+
+    /// Current standing material bitmap (`nx * ny`).
+    pub(super) fn cells(&self) -> &[bool] {
+        &self.cells
+    }
+
+    /// Protected wall bitmap (`nx * ny`).
+    pub(super) fn wall_mask(&self) -> &[bool] {
+        &self.wall
+    }
+
     /// Is cell `i` stock or wall?
     pub(super) fn blocked(&self, i: usize) -> bool {
         self.cells.get(i).copied().unwrap_or(true) || self.wall.get(i).copied().unwrap_or(true)

@@ -1,0 +1,281 @@
+{
+  "control": "mitsubishi-m700v-mc",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19) must not share a block (verified ncfacts claims, mitsubishi-m700v-mc p.39).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G02.1",
+          "G02.3",
+          "G02.4",
+          "G03",
+          "G03.1",
+          "G03.3",
+          "G06.2",
+          "G33"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G22",
+          "G23"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G41.2",
+          "G42",
+          "G42.2"
+        ],
+        [
+          "G43",
+          "G43.1",
+          "G43.4",
+          "G43.5",
+          "G44",
+          "G49"
+        ],
+        [
+          "G70",
+          "G71",
+          "G72",
+          "G73",
+          "G74",
+          "G75",
+          "G76",
+          "G77",
+          "G78",
+          "G79",
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G61.1",
+          "G61.2",
+          "G62",
+          "G63",
+          "G64"
+        ],
+        [
+          "G66",
+          "G66.1",
+          "G67"
+        ],
+        [
+          "G40.1",
+          "G41.1",
+          "G42.1"
+        ],
+        [
+          "G68",
+          "G68.2",
+          "G68.3",
+          "G69"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G15",
+          "G16"
+        ],
+        [
+          "G50.1",
+          "G51.1"
+        ]
+      ],
+      "id": "MITSUBISHI-M700V-MC-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Mitsubishi-IB-1500926",
+        "page": 39
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91, or G43 and G49). No claim in the data says how the control reacts, so the block may not run in the mode you meant."
+    },
+    {
+      "codes": [
+        "G07.1",
+        "G12.1",
+        "G13.1",
+        "G120.1",
+        "G121",
+        "G54.4",
+        "G61.1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m700v-mc p.92): G07.1 same_block: independent block; G12.1 same_block: must be in independent block; G13.1 same_block: must be in independent block; G120.1 same_block: must be in an independent block; G121 same_block: must be in an independent block; G54.4 same_block: must be commanded independently; G61.1 same_block: must be commanded in an independent block.",
+      "id": "MITSUBISHI-M700V-MC-02",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Mitsubishi-IB-1500926",
+        "page": 92
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own before or after it.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Cylindrical interpolation (G07.1), polar coordinate interpolation (G12.1, G13.1), the parameter switch codes G120.1 and G121, workpiece installation error compensation (G54.4) and geometry compensation (G61.1) are commanded in a block of their own. With another G code in the block the control gives a program error."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G120.1 needs the word P (verified ncfacts claim, mitsubishi-m700v-mc p.704).",
+      "id": "MITSUBISHI-M700V-MC-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which parameter set is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Mitsubishi-IB-1500926",
+        "page": 704
+      },
+      "triggers": [
+        "G120.1"
+      ],
+      "why": "The P word of G120.1 selects the parameter set (0 for the reference parameters, 1 to 3 for a usage group). The claim says P cannot be left out: without it the control gives a program error."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m700v-mc p.30): O limit: up to 8 digits.",
+      "id": "MITSUBISHI-M700V-MC-04",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Mitsubishi-IB-1500926",
+        "page": 30
+      },
+      "suggest": [
+        {
+          "fix": "Give the program a number of at most eight digits.",
+          "trade_off": "Calls of this program (M98 P) must use the new number."
+        }
+      ],
+      "why": "Program numbers on this control are whole numbers of at most eight digits. A longer or broken number may not be read as you meant.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m700v-mc p.31): N limit: up to 6 digits.",
+      "id": "MITSUBISHI-M700V-MC-05",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Mitsubishi-IB-1500926",
+        "page": 31
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks with whole numbers of at most six digits, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers of at most six digits. A longer or broken number may not be read as you meant.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m700v-mc p.199): M limit: 8-digit number 0 to 99999999.",
+      "id": "MITSUBISHI-M700V-MC-06",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Mitsubishi-IB-1500926",
+        "page": 199
+      },
+      "suggest": [
+        {
+          "fix": "Write the M code as a whole number without a decimal point (M08).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "An M code is a whole number of at most eight digits. M3.5 is not the code you may have meant.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mitsubishi-m700v-mc p.222): H limit: one per block; last valid if multiple.",
+      "id": "MITSUBISHI-M700V-MC-07",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "H",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "Mitsubishi-IB-1500926",
+        "page": 222
+      },
+      "suggest": [
+        {
+          "fix": "Keep one H word in the block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "Only one tool length compensation number applies in a block. With two H words the control uses the last one, which may not be the offset you meant."
+    }
+  ],
+  "title": "Mitsubishi M700V/M70V machining center control (generated from ncfacts)"
+}

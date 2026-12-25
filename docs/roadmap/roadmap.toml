@@ -1,6 +1,6 @@
 [roadmap]
 version = 1
-updated = "2026-12-07"
+updated = "2026-12-22"
 rule = "Core issues of an area are the issues listed in its milestones (not parked, not in close) that carry label P1, P2, P3 or P4 when the board runs; if an area has fewer than 10 such issues, every issue listed in its milestones is a core issue. An issue counts as done when it is closed on GitHub (completed or not planned). Area percent = done core issues / all core issues x 100, rounded down. An area is 80% functional when (1) area percent >= its target_percent, (2) no open issue with label P1 is listed in its milestones, and (3) a person has checked its exit_criteria and at most two of them fail; the check is recorded, one line per criterion with pass or fail, in the roadmap PR that moves the area to status later and the next area by order to status active. The board computes (1) and (2); (3) is the only manual step. A new core issue filed into an active area lowers the percent; that is intended."
 open_areas = 1
 
@@ -12,7 +12,7 @@ order = 1
 status = "active"
 target_percent = 80
 labels = ["area:2d", "pathkernel.v2"]
-summary = "Correct, gouge-free toolpaths for the everyday 2D/2.5D jobs (Pocket, Contour, Face, Drill, Slot, Chamfer, Bore, Thread) and the path kernel foundation that every later area waits on: land the in-review kernel and entry fixes, close the open 2D safety defects, unblock the refusals users hit, then move the 2D operations onto the kernel."
+summary = "Correct, gouge-free toolpaths for the everyday 2D/2.5D jobs (Pocket, Contour, Face, Drill, Slot, Chamfer, Bore, Thread) on one path kernel (Pathplanner V2, #4023). Order since 2026-12-22: land the fixes in review, then the V2 steps 1 to 10 (land the V2 work in review, wire V2 through the application, give 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset each feature of today, then the other phase-1 kinds, then each other family), then the open 2D safety defects and refusals of the old planners. Each open P1 and P2 is still picked first. A V2 path stays behind DEBUGGING V2 PATHS (off by default) and is not posted until the maintainer switches its kind. Since the maintainer's decision of 2026-12-22 (record on #4023), the V2 work of all families is in this area, in dependency order: step 1 in review; step 2 application wiring; step 3 the four kinds of #4895; step 4 the other 2D phase-1 kinds; step 5 3D Pocket; step 6 Drill, Probe, Center Punch and the sheet profiles; step 7 turning; step 8 3D Finish and Deburr; step 9 wire and sinker EDM; step 10 multi-axis and rotary."
 why_here = "A machinist buys a CAM program for 2D pockets, contours and holes first; a gouge or wrong plunge here hurts the most users.\nThe path kernel (4023, 4878-4881) blocks the 3D, lathe, multi-axis and sheet waves, so it must land before any of those areas."
 exit_criteria = [
   "A 2D pocket with two islands and a helix entry generates, simulates with zero gouge findings and posts for Haas, Fanuc and LinuxCNC without a manual edit.",
@@ -31,28 +31,88 @@ goal = "Merge the fixes that already wait on side branches, safety first; their 
 issues = [4555, 4615, 4636, 4556, 4557, 4629, 4648, 4652, 4800, 4619, 4679, 4745, 4852, 5003, 5608, 5611, 5612, 5641, 5671, 5781, 5826, 4879, 4714, 4715, 5603, 1449, 3325, 3868, 3933, 4308, 4444, 4718, 4878, 3753, 4634, 4801, 4819, 4881, 5035]
 
 [[area.milestone]]
+id = "pathkernel-2d-v2-s01"
+name = "Path kernel V2, step 1: land the V2 work that is in review"
+goal = "Merge the open V2 pull requests in the order of their stacks, each with its counted review: the guides and recipes of #4895 step c and the finish step (#7689, #7701, #7709, #7718); the kernel stage fixes; 2D Contour outside and conventional (#8051, #8176); then 2D Pocket (#7797) and 2D Adaptive (#7894) on V2 with their first feature slices (#7952, #7957). #5332 is closed without a merge; what is missing comes in small PRs."
+issues = [4895, 7613, 7378, 7646, 7656, 7753, 7783, 7941, 7990, 7944, 7775, 7786, 7798, 7796, 7793]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s02"
+name = "Path kernel V2, step 2: V2 wired through the application"
+goal = "A V2 path is handled correctly in each layer, for each kind that V2 plans now or later: one parity table for the features of each kind (#8186), the experimental mark in the status line and the operation list (#8179), no path of the other planner shown as current (#8181), planner choice and planner report on MCP, CLI and script (#8180), one file set for each operation (#4880), and the post-merge gate inside its time limit with the kernel tests (#4883, #4743). The post hold on app, script, CLI and MCP is on main already; #8193 adds one test for each route. #8193, #8194 and #8195 come from the comparison of side/path-kernel with main (#5332 does not merge)."
+issues = [8186, 8179, 8193, 8181, 8180, 8194, 8195, 4880, 7710, 4883, 4743, 7382]
+
+[[area.milestone]]
+id = "pathkernel-2d-m4"
+name = "Path kernel V2, step 3: 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset with each feature of today"
+goal = "Each feature that the old planner of these four kinds has works on V2 or is refused by name with an issue: first 2D Contour (#7778, #7780, #7782, #8182 to #8185, #7928, #7537), then 2D Pocket (#7790 to #7792, #7794, #7795, #7945, #7494, #7438), then 2D Adaptive (#7799 to #7802; the old-planner defects #7374 to #7376 close as fixed by the core, #7377 stays P1), then 2D Offset (#4884). The two-planner comparison test reads each feature. The three controls of #4895 pass as law tests. Then the maintainer has the readings to decide the switch of each kind."
+issues = [4023, 4886, 7778, 7780, 7782, 8182, 8183, 8184, 8185, 7928, 7537, 7790, 7791, 7792, 7794, 7795, 7945, 7494, 7438, 7799, 7800, 7801, 7802, 7377, 7374, 7375, 7376, 4884, 3750, 3752, 3754, 3756, 4574, 4610, 5356, 4558, 4241, 4260, 4236, 4760, 8539, 8568, 8324]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s04"
+name = "Path kernel V2, step 4: the other 2D phase-1 kinds"
+goal = "One kind at a time, in this order: Face, Circular, Bore, Thread, Trace, Engrave, 2D Chamfer, V-Carve, Slot, Trochoidal slot, Slot Undercut. Each kind: record the baseline (on main for each kind), add the recipe behind DEBUGGING V2 PATHS, add the kind to the two-planner comparison test, file one issue for each refused feature group. 3D Pocket (#4887) is step 5."
+issues = [4885, 4888, 4889, 4890, 4891, 4892, 4893, 4894, 4896, 4897, 4898]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s05"
+name = "Path kernel V2, step 5: 3D Pocket"
+goal = "3D Pocket planned on the kernel behind DEBUGGING V2 PATHS, with the reach judge of the old side, each feature of today or a refusal by name, and the two-planner comparison test."
+issues = [4887]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s06a"
+name = "Path kernel V2, step 6a: Drill, Probe and Center Punch"
+goal = "Point sites, cycle steps and cycle linking in the kernel, then axial Drill, Probe and Center Punch behind the planner choice. The baseline and the safety matrix (#4946) come first."
+issues = [4946, 4947, 4948, 4949, 4950, 8187]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s06b"
+name = "Path kernel V2, step 6b: sheet profiles (plasma, waterjet, laser)"
+goal = "First the baseline and the safety matrix (#4907), then the kerf, containment, process-off travel and pierce stages (#4908 to #4911), then Plasma, Waterjet and Laser Profile behind the planner choice. #4914 (Laser Profile) waits for #4081 (the Laser Profile operation), which is in sheet-edm-m3."
+issues = [4907, 4908, 4909, 4910, 4911, 4912, 4913, 4914]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s07"
+name = "Path kernel V2, step 7: turning"
+goal = "First the lathe Z-X plan and the list of the 12 turning kinds on the switch (#4934), then the nose offset (#4938), then one kind at a time, in the order of the blocked-by links: Profile Finish, Profile Rough, Facing, Groove, Chamfer, Taper and Multi-Pass, Parting, Boring, Threading, Form, the start and exit picks, and the live-tooling cross Drill."
+issues = [4934, 4938, 4936, 4935, 4937, 4939, 4940, 4941, 4942, 4944, 4945, 4943, 4951]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s08"
+name = "Path kernel V2, step 8: 3D Finish and Deburr"
+goal = "First the baseline and the safety matrix (#4953), then the ball contact (#4954), then each guide stage with its recipes: Waterline, Parallel and its family, Pencil and Corner, Flow, Geodesic, then Deburr."
+issues = [4953, 4954, 4955, 4956, 4957, 4958, 4959, 4960, 4961, 4962, 4963, 4964, 4965, 4966, 4968, 4969, 4970, 4971, 4972]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s09"
+name = "Path kernel V2, step 9: wire and sinker EDM"
+goal = "First the checked motion contracts for EDM and multi-axis (#4915), then vertical and tapered Wire Contour, Sinker Burn and Sinker Side Burn, off by default."
+issues = [4915, 4916, 4917, 4918, 4919]
+
+[[area.milestone]]
+id = "pathkernel-2d-v2-s10"
+name = "Path kernel V2, step 10: multi-axis and rotary"
+goal = "First the oriented links and tool sweeps (#4920), then 5-axis Contour, Parallel and Flow, Multi-Axis Contour, Swarf and Advanced Swarf, the rotary kinds with Rotary Guided (#8188), Multi-Axis Rough and Multi-Axis Deburr, off by default."
+issues = [4920, 4921, 4922, 4923, 4924, 4925, 4926, 4927, 4928, 4929, 4930, 4931, 4932, 8188]
+
+[[area.milestone]]
 id = "pathkernel-2d-m2"
 name = "2D safety defects"
 goal = "No open 2D defect can post a gouge, a plunge into solid or a wrong depth."
-issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272, 4300, 3292, 1929, 2269, 6233, 6234, 6382, 6780, 6853]
+issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272, 4300, 3292, 1929, 2269, 6233, 6234, 6382, 6780, 6853, 7840, 8540, 8330, 8367, 8399, 8412, 8444, 8469, 8471, 8472, 8495, 8529, 8537, 8596]
 
 [[area.milestone]]
 id = "pathkernel-2d-m3"
 name = "2D jobs a user cannot finish"
 goal = "Legal 2D jobs that are refused today generate and post."
-issues = [5811, 4324, 2734, 5621, 2108, 3702, 2884, 2912, 987, 6869]
-
-[[area.milestone]]
-id = "pathkernel-2d-m4"
-name = "2D operations on the path kernel"
-goal = "First #5332 (side branch sync to main), then the K0 revision 3 design PR (boundary field, distance field, hairpin turns), then #4895 milestone a (helix, flat circle, morphing spiral, finish: controls 1 and 2), milestone b (edge-walking fronts, #7378: control 3) and milestone c (offset rings and zigzag rows), each in its own PR; then each 2D operation planned on the kernel behind the setting. The old-planner defects #7374 to #7376 close as fixed by the core; #7377 stays P1; #7382 is the v1/v2 planner switch."
-issues = [5332, 4895, 7378, 7382, 7377, 7374, 7375, 7376, 4023, 4880, 4743, 4883, 4574, 4610, 5356, 4558, 4241, 4260, 4236, 4760, 3750, 3752, 3754, 3756, 4884, 4885, 4886, 4888, 4889, 4890, 4891, 4892, 4893, 4894, 4896, 4897, 4898, 4946, 4947, 4948, 4949, 4950]
+issues = [5811, 4324, 2734, 5621, 2108, 3702, 2884, 2912, 987, 6869, 8553, 8556, 8524]
 
 [[area.milestone]]
 id = "pathkernel-2d-m5"
 name = "2D quality and owed polish"
 goal = "Wrong-direction and wasteful paths fixed, owed review notes and tests closed."
-issues = [3237, 5605, 897, 5776, 5606, 2672, 2674, 3397, 4131, 5568, 3366, 2562, 3821, 3697, 2759, 1010, 1570, 1523, 2645, 3282, 4669, 2635, 2930, 4668, 2768, 4667, 2539, 2673, 4659, 2658, 2494, 1448, 3327, 3934, 2753, 3570, 3581, 3594, 3527, 3705, 3696, 3685, 3734, 3867, 4309, 4311, 3238, 1132, 2325, 3482, 2832, 4476, 4990, 5319, 5370, 5371, 3042, 3433, 3555, 4676, 2771, 5857, 5872, 6386]
+issues = [3237, 5605, 897, 5776, 5606, 2672, 2674, 3397, 4131, 5568, 3366, 2562, 3821, 3697, 2759, 1010, 1570, 1523, 2645, 3282, 4669, 2635, 2930, 4668, 2768, 4667, 2539, 2673, 4659, 2658, 2494, 1448, 3327, 3934, 2753, 3570, 3581, 3594, 3527, 3705, 3696, 3685, 3734, 3867, 4309, 4311, 3238, 1132, 2325, 3482, 2832, 4476, 4990, 5319, 5370, 5371, 3042, 3433, 3555, 4676, 2771, 5857, 5872, 6386, 7853, 7860, 7863, 7882, 8542, 8572, 8582, 8449, 8600]
 
 [[area.parked]]
 issues = [5, 47, 220, 1587, 2849, 3932, 3373, 3375, 3198, 4284]
@@ -90,25 +150,25 @@ exit_criteria = [
 id = "post-core-m1"
 name = "In review: post guards and Haas fixes"
 goal = "Merge the post and machine-limit fixes that wait on side branches."
-issues = [5767, 5774, 5800, 5614, 5762, 1979, 5172, 5595, 5841]
+issues = [5767, 5774, 5800, 5614, 5762, 1979, 5172, 5595, 5841, 7820]
 
 [[area.milestone]]
 id = "post-core-m2"
 name = "Post safety and read-back"
 goal = "Posted programs are checked against the toolpath and no shipped post writes an unsafe word."
-issues = [5594, 5763, 5764, 5765, 5761, 5749, 5817, 4372, 3364, 3321, 4225, 4095, 4344, 4531, 4661, 4350, 4663, 5674, 3491, 3463, 4675, 3063, 2603, 3095, 3498, 5852]
+issues = [5594, 5763, 5764, 5765, 5761, 5749, 5817, 4372, 3364, 3321, 4225, 4095, 4344, 4531, 4661, 4350, 4663, 5674, 3491, 3463, 4675, 3063, 2603, 3095, 3498, 5852, 7821, 8549, 8430, 8528, 8605, 8606, 8612, 8617]
 
 [[area.milestone]]
 id = "post-core-m3"
 name = "Legal jobs the common posts refuse"
 goal = "Ordinary words and cycles that the shipped posts refuse today are written."
-issues = [4291, 976, 2886, 4345, 4519, 5315, 5320, 5855]
+issues = [4291, 976, 2886, 4345, 4519, 5315, 5320, 5855, 8548, 8535]
 
 [[area.milestone]]
 id = "post-core-m4"
 name = "Post quality and cleanup"
 goal = "Clean, stable output and the internal post cleanups."
-issues = [3124, 3454, 5790, 2520, 5367, 3565, 3530, 4313, 2725, 3291, 1978, 5801, 5215, 924, 2322, 2949, 4130, 5884, 6385]
+issues = [3124, 3454, 5790, 2520, 5367, 3565, 3530, 4313, 2725, 3291, 1978, 5801, 5215, 924, 2322, 2949, 4130, 5884, 6385, 7850, 7851, 7855, 7856, 8443, 8616]
 
 [[area.parked]]
 issues = [2070, 2071, 2072, 2073, 3372]
@@ -155,19 +215,19 @@ issues = [5448, 5698, 5447, 4698, 2902, 5455, 5747, 5769, 5616, 5741, 4327, 5623
 id = "sim-verify-m2"
 name = "Missed collisions and gouges"
 goal = "Every open case where verify says ok on unsafe motion is closed."
-issues = [5770, 5773, 5775, 5449, 4855, 2153, 2846, 1565, 4124, 895, 3607, 3529, 5854, 5873]
+issues = [5770, 5773, 5775, 5449, 4855, 2153, 2846, 1565, 4124, 895, 3607, 3529, 5854, 5873, 8576, 8580, 8329, 8347, 8378, 8387, 8395, 8503, 8507, 8510, 8587, 8629, 8844]
 
 [[area.milestone]]
 id = "sim-verify-m3"
 name = "False refusals"
 goal = "Safe programs that verify refuses today pass."
-issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919, 4465, 5878]
+issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919, 4465, 5878, 8579, 8418, 8432, 8536]
 
 [[area.milestone]]
 id = "sim-verify-m4"
 name = "Clearer verdicts and speed"
 goal = "Messages name the operation and cause; playback and slicing stop stalling."
-issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716]
+issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716, 7858, 7861, 8551, 8543, 8558, 8559, 8570, 8581, 8511, 8615, 8618]
 
 [[area.milestone]]
 id = "sim-verify-m5"
@@ -176,7 +236,7 @@ goal = "Read external G-code, check it against the toolpath and play it on the m
 issues = [2219, 2222, 2223, 2225, 2221, 2591, 4126, 2587, 2588, 2589, 2220]
 
 [[area.parked]]
-issues = [26, 586, 589, 637, 928, 896, 2622, 2630, 2631, 3534, 3370, 3371, 4125, 4127, 4128, 2227, 2228, 3013, 3014, 3017]
+issues = [26, 586, 589, 637, 928, 896, 2622, 2630, 2631, 3534, 3370, 3371, 4125, 4127, 4128, 2227, 2228, 3013, 3014, 3017, 8500]
 reason = "later"
 
 [[area.parked]]
@@ -211,34 +271,34 @@ exit_criteria = [
 id = "workflow-ui-m1"
 name = "In review: workspace and guide pieces"
 goal = "Merge the revD pieces, measure tool, i18n parts and guide pages that wait on side branches."
-issues = [5176, 5502, 5504, 5506, 5545, 5547, 5706, 5707, 5553, 4255, 4256, 1511]
+issues = [5176, 5502, 5504, 5506, 5545, 5547, 5706, 5707, 5553, 4255, 4256, 1511, 7822]
 
 [[area.milestone]]
 id = "workflow-ui-m2"
 name = "Dead ends and unsafe UI"
 goal = "No UI path loses the post, the file or the command a user needs."
-issues = [5489, 2909, 2903, 5493, 3252, 3659, 5792, 4200, 1437, 4274, 5787, 5866, 6077, 5886, 6366, 6629, 6520, 6877, 6878, 6880, 6881, 6882, 6884, 6885, 6887, 6888, 6889, 6890, 6891, 6892, 6893, 6894, 6896, 6897, 6875, 7002]
+issues = [5489, 2909, 2903, 5493, 3252, 3659, 5792, 4200, 1437, 4274, 5787, 5866, 6077, 5886, 6366, 6629, 6520, 6877, 6878, 6880, 6881, 6882, 6884, 6885, 6887, 6888, 6889, 6890, 6891, 6892, 6893, 6894, 6896, 6897, 6875, 7002, 7859, 7862, 7864, 8552, 8573, 8574, 8578, 8396, 8438, 8488, 8522, 8608, 8630]
 
 [[area.milestone]]
 id = "workflow-ui-m3"
 name = "Model import"
 goal = "STEP, DXF, SVG and native CAD files come in with clear refusals and one unit rule."
-issues = [1875, 1876, 4831, 1592, 2733, 2721, 2722, 2723, 5144, 5145, 5146, 5147, 5148, 5149, 5143, 5856, 5863, 6374]
+issues = [1875, 1876, 4831, 1592, 2733, 2721, 2722, 2723, 5144, 5145, 5146, 5147, 5148, 5149, 5143, 5856, 5863, 6374, 8362, 8410]
 
 [[area.milestone]]
 id = "workflow-ui-m4"
 name = "revD workspace and theme"
 goal = "The redesigned workspace and theme tokens replace the old layout."
-issues = [4245, 655, 1122, 3393, 5501, 5507, 2514, 5508, 5525, 4577, 1677, 4209, 4485, 2039, 2067, 4479, 5574, 4566, 3025, 2500, 2501, 2507, 1998, 1323, 5548, 5860, 5861, 5862, 5867, 5933, 5889, 6387, 6365, 6367, 6369, 6370, 6371, 6372]
+issues = [4245, 655, 1122, 3393, 5501, 5507, 2514, 5508, 5525, 4577, 1677, 4209, 4485, 2039, 2067, 4479, 5574, 4566, 3025, 2500, 2501, 2507, 1998, 1323, 5548, 5860, 5861, 5862, 5867, 5933, 5889, 6387, 6365, 6367, 6369, 6370, 6371, 6372, 7814, 7815, 7817, 7841]
 
 [[area.milestone]]
 id = "workflow-ui-m5"
 name = "User guide current"
 goal = "The guide describes what ships and names no closed issue as open."
-issues = [5656, 4861, 5667, 3076, 6368]
+issues = [5656, 4861, 5667, 3076, 6368, 8620]
 
 [[area.parked]]
-issues = [93, 661, 853, 4257, 1119, 1956, 1957, 2428, 3016, 4215, 4508, 4637, 4638, 4639, 4640, 4641, 4642, 5292, 4285, 5919, 5911]
+issues = [93, 661, 853, 4257, 1119, 1956, 1957, 2428, 3016, 4215, 4508, 4637, 4638, 4639, 4640, 4641, 4642, 5292, 4285, 5919, 5911, 7883, 8577, 8321]
 reason = "later"
 
 [[area.parked]]
@@ -257,8 +317,8 @@ order = 5
 status = "later"
 target_percent = 80
 labels = ["area:3d"]
-summary = "3D Pocket (rings and Adaptive) and 3D Finish (waterline, parallel, scallop and the other kinds) rough and finish mould and part surfaces without plunges, silent fallbacks or unreported rest stock, then move onto the path kernel."
-why_here = "3D work is the first breadth step a mill shop needs after 2D, and it depends on the kernel, posts and verify being right.\nIts kernel wave (4887, 4953-4972) waits on the area 1 foundation."
+summary = "3D Pocket (rings and Adaptive) and 3D Finish (waterline, parallel, scallop and the other kinds) rough and finish mould and part surfaces without plunges, silent fallbacks or unreported rest stock. The path kernel work of this family is in area pathkernel-2d since 2026-12-22."
+why_here = "3D work is the first breadth step a mill shop needs after 2D, and it depends on the kernel, posts and verify being right."
 exit_criteria = [
   "A mould core roughs with 3D Pocket Adaptive in under 2 minutes and reports any fallback to rings.",
   "No 3D Pocket pass-end lift or first pass runs through stock, and verify catches it if it does.",
@@ -278,25 +338,19 @@ issues = [5624, 5618, 1531, 3035, 5625, 5628, 3380, 5440, 5696, 5795, 5587]
 id = "3d-milling-m2"
 name = "3D safety defects"
 goal = "No 3D pass plunges, lifts or reaches through stock or a vise."
-issues = [5680, 5681, 2472, 4967, 5771, 1850]
+issues = [5680, 5681, 2472, 4967, 5771, 1850, 8416, 8610, 8611]
 
 [[area.milestone]]
 id = "3d-milling-m3"
 name = "3D jobs a user cannot finish"
 goal = "Valid 3D finish and pocket jobs that are refused today generate."
-issues = [5617, 5678, 5442, 1950, 3902, 1892]
+issues = [5617, 5678, 5442, 1950, 3902, 1892, 8575, 8584, 8355, 8417]
 
 [[area.milestone]]
 id = "3d-milling-m4"
 name = "3D quality"
 goal = "Fewer extra levels and laps, logged fallbacks, faster finishing."
-issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875, 5907]
-
-[[area.milestone]]
-id = "3d-milling-m5"
-name = "3D on the path kernel"
-goal = "3D Pocket and each 3D Finish kind planned on the kernel behind the setting."
-issues = [4887, 4953, 4954, 4955, 4956, 4957, 4958, 4959, 4960, 4961, 4962, 4963, 4964, 4965, 4966, 4968, 4969, 4970, 4971, 4972]
+issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875, 5907, 7854, 8563, 8564, 8565, 8583, 8407, 8445]
 
 [[area.parked]]
 issues = [27, 939, 2922, 1893, 3374]
@@ -310,7 +364,7 @@ order = 6
 status = "later"
 target_percent = 80
 labels = ["area:turning"]
-summary = "Lathe jobs (face, turn, groove, bore, thread, part-off) post verified code for Tormach, LinuxCNC and Fanuc lathes; part-in-spindle and sub-spindle setups can be programmed without hand edits; turning moves onto the kernel."
+summary = "Lathe jobs (face, turn, groove, bore, thread, part-off) post verified code for Tormach, LinuxCNC and Fanuc lathes; part-in-spindle and sub-spindle setups can be programmed without hand edits. The path kernel work of this family is in area pathkernel-2d since 2026-12-22."
 why_here = "Turning is the second machine family most shops own; it needs its own posts and tool models but reuses the core.\nIts unverified G76 and collet checks are safety items, so it comes before the advanced areas."
 exit_criteria = [
   "A face, turn, drill and thread part on a Tormach 8L posts code that runs on PathPilot without a manual edit.",
@@ -325,13 +379,13 @@ exit_criteria = [
 id = "turning-m1"
 name = "Turning safety"
 goal = "Lathe threading and part-in-spindle collisions are verified."
-issues = [1842, 3408, 3409]
+issues = [1842, 3408, 3409, 8351]
 
 [[area.milestone]]
 id = "turning-m2"
 name = "Lathe jobs a user cannot post"
 goal = "Lathe posts and setups that users need exist and accept ordinary words."
-issues = [4599, 3643, 612, 3481, 4229, 5555, 3410, 4487, 5566, 3407, 33]
+issues = [4599, 3643, 612, 3481, 4229, 5555, 3410, 4487, 5566, 3407, 33, 8441]
 
 [[area.milestone]]
 id = "turning-m3"
@@ -339,15 +393,13 @@ name = "Lathe tools and quality"
 goal = "Insert shapes, thread data and lathe examples."
 issues = [4351, 892, 893, 5564, 5565, 1039, 1468, 3201, 5828, 2470, 2226, 3434, 1906, 6383]
 
-[[area.milestone]]
-id = "turning-m4"
-name = "Turning on the path kernel"
-goal = "Each turning kind planned on the kernel behind the setting."
-issues = [4934, 4935, 4936, 4937, 4938, 4939, 4940, 4941, 4942, 4943, 4944, 4945, 4951]
-
 [[area.parked]]
 issues = [3200, 4740]
 reason = "later"
+
+[[area.parked]]
+issues = [8365]
+reason = "needs-research"
 
 # ---------------------------------------------------------------- 7
 [[area]]
@@ -358,7 +410,7 @@ status = "later"
 target_percent = 80
 labels = ["area:2d"]
 summary = "Plasma, laser and waterjet profiles, nesting of many parts on a sheet, and wire and sinker EDM posts that accept the ordinary words of their controls."
-why_here = "Profile cutting and EDM serve a separate set of shops; the mill core must be right first.\nIts kernel sheet recipes (4907-4914) wait on the area 1 foundation."
+why_here = "Profile cutting and EDM serve a separate set of shops; the mill core must be right first.\nIts kernel sheet recipes (4907-4914) are in area pathkernel-2d since 2026-12-22."
 exit_criteria = [
   "A DXF plate with holes cuts on plasma, laser and waterjet with pierce data for each process.",
   "Rapids never cross freed parts on a nested sheet.",
@@ -394,9 +446,9 @@ issues = [4578, 2160, 2163, 2161, 2166, 2398, 4579, 4725, 4987]
 
 [[area.milestone]]
 id = "sheet-edm-m5"
-name = "Sheet quality and kernel recipes"
-goal = "Lead rules, job reports, wire healing and the sheet recipes on the kernel."
-issues = [4590, 1884, 3047, 4589, 4595, 5052, 5053, 5054, 5107, 5318, 5060, 5102, 1905, 2873, 2695, 2696, 2692, 3842, 2703, 3179, 3183, 3218, 3613, 3983, 2871, 4907, 4908, 4909, 4910, 4911, 4912, 4913, 4914, 5858, 6384]
+name = "Sheet quality"
+goal = "Lead rules, job reports and wire healing. The sheet recipes on the path kernel (#4907 to #4914) are in area pathkernel-2d since 2026-12-22."
+issues = [4590, 1884, 3047, 4589, 4595, 5052, 5053, 5054, 5107, 5318, 5060, 5102, 1905, 2873, 2695, 2696, 2692, 3842, 2703, 3179, 3183, 3218, 3613, 3983, 2871, 5858, 6384, 7811]
 
 [[area.parked]]
 issues = [2164, 2399, 2402, 2404, 2405, 2406, 2408, 2409, 2613, 2614, 2615, 2616, 2617, 4580, 4592, 4593, 4594, 5101, 5103, 2702, 3941]
@@ -410,7 +462,7 @@ order = 8
 status = "later"
 target_percent = 80
 labels = ["area:multiaxis"]
-summary = "3+2 indexing, 4th-axis rotary strategies, 5-axis contour and swarf, and multi-axis deburr generate, verify and post on the common trunnion and rotary machines, then move onto the kernel."
+summary = "3+2 indexing, 4th-axis rotary strategies, 5-axis contour and swarf, and multi-axis deburr generate, verify and post on the common trunnion and rotary machines. The path kernel work of this family is in area pathkernel-2d since 2026-12-22."
 why_here = "Multi-axis is the advanced tier: fewer buyers, the hardest checks, and it leans on every earlier area.\nIts open safety items (kinematics mismatch, deburr that cuts 28 percent and says ok) are taken at once through the P1 exception."
 exit_criteria = [
   "A 3+2 job on a Haas TR trunnion and on a non-RTCP AC trunnion posts and verifies.",
@@ -431,25 +483,19 @@ issues = [5643, 5584, 1973, 5330, 5313]
 id = "multiaxis-m2"
 name = "Multi-axis safety"
 goal = "Kinematics, travel and read-back checks hold for rotary and 5-axis output."
-issues = [1969, 5636, 5013, 4604, 4665, 904, 1986, 4653]
+issues = [1969, 5636, 5013, 4604, 4665, 904, 1986, 4653, 7372]
 
 [[area.milestone]]
 id = "multiaxis-m3"
 name = "Multi-axis jobs a user cannot finish"
 goal = "Deburr, rotary and 3+2 jobs that are refused today generate and post."
-issues = [5602, 1984, 5777, 5312, 5823, 5810, 5635, 5638, 3568, 2851, 2852, 5794, 5793, 5797, 3330, 1052, 2772, 3649, 5325, 4597, 3591, 2224, 5435, 5436, 5437, 6076, 7522]
+issues = [5602, 1984, 5777, 5312, 5823, 5810, 5635, 5638, 3568, 2851, 2852, 5794, 5793, 5797, 3330, 1052, 2772, 3649, 5325, 4597, 3591, 2224, 5435, 5436, 5437, 6076, 7522, 7839, 8554]
 
 [[area.milestone]]
 id = "multiaxis-m4"
 name = "Multi-axis quality"
 goal = "Fewer air cuts, clearer notes, pinned tests."
-issues = [5009, 3658, 763, 5216, 5585, 5465, 5666, 2495, 3067, 3123, 3580, 3794, 4618]
-
-[[area.milestone]]
-id = "multiaxis-m5"
-name = "Multi-axis and EDM on the path kernel"
-goal = "EDM, 5-axis, swarf, rotary and deburr migrated to the kernel, off by default."
-issues = [4915, 4916, 4917, 4918, 4919, 4920, 4921, 4922, 4923, 4924, 4925, 4926, 4927, 4928, 4929, 4930, 4931, 4932]
+issues = [5009, 3658, 763, 5216, 5585, 5465, 5666, 2495, 3067, 3123, 3580, 3794, 4618, 6919, 7852, 7857]
 
 [[area.parked]]
 issues = [821, 1955, 1974, 2592, 2628, 2824, 2826, 3015, 3376, 5116, 5314, 5557]
@@ -533,7 +579,7 @@ issues = [5409, 5772]
 id = "mcp-agents-m2"
 name = "MCP parity with shipped commands"
 goal = "Agents can do what the UI does."
-issues = [1877, 1887, 3484, 3817, 5234, 5802, 5224, 5302, 3164, 6876, 6879, 6883, 6898]
+issues = [1877, 1887, 3484, 3817, 5234, 5802, 5224, 5302, 3164, 6876, 6879, 6883, 6898, 7842, 8609]
 
 [[area.milestone]]
 id = "mcp-agents-m3"
@@ -545,7 +591,7 @@ issues = [3850, 3199]
 id = "mcp-agents-m4"
 name = "External MCP client and AI chat"
 goal = "External tool servers with enforced trust, and a useful in-app assistant."
-issues = [3812, 5179, 3816, 3813, 3783, 3789, 3784, 3785, 3803]
+issues = [3812, 5179, 3816, 3813, 3783, 3789, 3784, 3785, 3803, 8343]
 
 [[area.parked]]
 issues = [2165]
@@ -587,22 +633,22 @@ issues = [5153, 5344, 5346, 5720, 5648, 5279, 5368, 5420, 5480, 5844]
 id = "release-process-m2"
 name = "Red gates and broken releases"
 goal = "Release files and gates are green and honest."
-issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084]
+issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084, 7765, 7749, 7812, 7813, 7823, 7824, 7825, 7866, 8546, 8555, 8427, 8595]
 
 [[area.milestone]]
 id = "release-process-m3"
 name = "Build and test speed"
 goal = "Shorter quick, batch and release gates."
-issues = [2908, 3557, 3320, 3427, 3429, 5263, 3430, 3432, 3493, 900, 3191, 3190, 925, 929, 5868]
+issues = [2908, 3557, 3320, 3427, 3429, 5263, 3430, 3432, 3493, 900, 3191, 3190, 925, 929, 5868, 7764]
 
 [[area.milestone]]
 id = "release-process-m4"
 name = "Cut and process rules"
 goal = "Cuts reuse gate results; the review and merge rules match the skills."
-issues = [5345, 5347, 5133, 3835, 3836, 3764, 3400, 5249, 5207, 5416, 5280, 5282, 5276, 5277, 5278, 1414, 3461, 4678, 5303, 5630, 5740, 5744, 5780, 3436, 3437, 4660, 5835, 5839, 5851, 6886, 6895, 7348, 6638]
+issues = [5345, 5347, 5133, 3835, 3836, 3764, 3400, 5249, 5207, 5416, 5280, 5282, 5276, 5277, 5278, 1414, 3461, 4678, 5303, 5630, 5740, 5744, 5780, 3436, 3437, 4660, 5835, 5839, 5851, 6886, 6895, 7348, 6638, 8594, 8619]
 
 [[area.parked]]
-issues = [72, 2582, 2590, 2605, 3049, 3415, 3416, 3417, 3418, 3419, 3420, 4304, 4305, 4306, 4307, 5433]
+issues = [72, 2582, 2590, 2605, 3049, 3415, 3416, 3417, 3418, 3419, 3420, 4304, 4305, 4306, 4307, 5433, 8326]
 reason = "later"
 
 [[area.parked]]

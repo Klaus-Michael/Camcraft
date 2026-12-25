@@ -5,7 +5,7 @@
 //! Gate map: covers ui::egui_app::issues_card (rows, edit_words, cache).
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
-use camcraft_app::commands::ImportModel;
+use camcraft_app::commands::{DeleteEntity, ImportModel};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType};
 use camcraft_app::stock::StockShape;
@@ -17,7 +17,7 @@ use crate::state::State;
 
 const FACE: &str = "Face1";
 const TOOL: &str = "EM-0400-2FL";
-const DEPTH: f64 = 9.0;
+const DEPTH: f64 = 8.0; // #7910: the part top, 1 mm under the stock top: the Face cuts
 
 fn top_of(st: &State, body: &str) -> GeoSel {
     let ent = model::find_by_name(&st.world, body).expect("body");
@@ -51,6 +51,16 @@ fn current_face() -> H {
     h
 }
 
+/// #5860: the GUI delete refuses a body that an operation uses. A missing
+/// body is still a state that the card must word, so the test runs the
+/// command itself, without the check.
+fn drop_body(h: &mut H, body: &str) {
+    let st = &mut h.state_mut().state;
+    st.history.execute(&st.world, DeleteEntity::new(&st.world, body).expect("delete the body"));
+    st.doc_version += 1;
+    h.run_steps(3);
+}
+
 fn stale_row(h: &H) -> rows::IssueRow {
     rows_of(h).into_iter().find(|r| r.level == Level::Stale).expect("a stale row")
 }
@@ -73,7 +83,7 @@ fn a_re_pick_reads_regenerate_and_names_the_kept_depth() {
     let row = stale_row(&h);
     assert_eq!(row.fix, Fix::Regenerate(FACE.into()), "{row:?}");
     assert!(row.cause.contains("Generate it again"), "{}", row.cause);
-    assert!(row.cause.contains("Typed heights stay as set: Z 30 mm, Z 9 mm"), "{}", row.cause);
+    assert!(row.cause.contains("Typed heights stay as set: Z 30 mm, Z 8 mm"), "{}", row.cause);
     assert!(!row.cause.contains("Choose it again"), "{}", row.cause);
 }
 
@@ -103,8 +113,7 @@ fn a_stock_edit_and_a_tool_change_each_read_regenerate() {
 #[test]
 fn a_deleted_pick_reads_unresolved_and_its_fix_opens_the_operation() {
     let mut h = current_face();
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("a".into()));
-    h.run_steps(3);
+    drop_body(&mut h, "a");
     let row = stale_row(&h);
     assert_eq!(row.fix, Fix::Reselect(FACE.into()), "{row:?}");
     assert_eq!(row.fix.label(), "Choose geometry");
@@ -135,8 +144,7 @@ fn the_words_are_built_once_for_each_change() {
         let _ = rows_of(&h);
     }
     assert_eq!(builds(&h), b0, "a still frame builds nothing");
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("b".into()));
-    h.run_steps(3);
+    drop_body(&mut h, "b");
     let _ = rows_of(&h);
     assert!(builds(&h) > b0, "an edit builds the words again");
 }

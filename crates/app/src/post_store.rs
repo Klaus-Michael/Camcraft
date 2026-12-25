@@ -16,7 +16,10 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::machine::store::{write_atomic, write_atomic_new};
-use crate::post::{dialect, engine, js::Script, options};
+use crate::post::{dialect, engine, js::{limits::LISTING_STEPS, Script}, options};
+use camcraft_post::data_scan::FolderScan;
+use camcraft_post::post_library::{PostEntry, PostSource};
+use camcraft_post::session_files;
 
 /// The override: an absolute folder of user `.cps` files.
 pub const ENV_VAR: &str = "CAMCRAFT_POSTS";
@@ -50,25 +53,41 @@ const KINDS: [crate::machine::Kind; 8] = {
     [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm]
 };
 
-/// What a script's manifest declares: description, program units,
-/// file extension and the declared options. A script that does not
-/// load gives `problem` and nothing else, never a guess.
-pub fn manifest(cps: &str) -> Value {
-    let read = || -> Result<Value, String> {
-        let mut s = Script::load(cps).map_err(|e| e.to_string())?;
-        let mut text = |k: &str| s.string_global(k).map_err(|e| e.to_string());
+/// One script's manifest. `steps` gets the VM steps that its load used.
+fn manifest_with(cps: &str, steps: &mut u64, include_serves: bool) -> Value {
+    let mut read = || -> Result<Value, String> {
+        let mut s = Script::load_metered(cps, steps).map_err(|e| e.shown())?;
+        let mut text = |k: &str| s.string_global(k).map_err(|e| e.shown());
         let description = text("description")?;
         let program_units = text("programUnits")?;
-        let extension = engine::extension_of(cps).map_err(|e| e.to_string())?;
-        let opts = options::declared_options(cps).map_err(|e| e.to_string())?;
-        Ok(json!({
+        let extension = engine::extension_from(&mut s).map_err(|e| e.shown())?;
+        let opts = options::declared_options_from(&mut s).map_err(|e| e.shown())?;
+        let mut row = json!({
             "description": description,
             "program_units": program_units,
             "extension": extension,
             "options": opts,
-        }))
+        });
+        if include_serves {
+            let serves = match dialect::declared_serves_from(&mut s) {
+                Ok(Some(k)) => json!(k.iter().map(|k| k.word()).collect::<Vec<_>>()),
+                Ok(None) => Value::Null,
+                Err(why) => json!({ "problem": why.shown() }),
+            };
+            if let Some(o) = row.as_object_mut() {
+                o.insert("serves".into(), serves);
+            }
+        }
+        Ok(row)
     };
     read().unwrap_or_else(|why| json!({ "problem": why }))
+}
+
+/// What a script's manifest declares: description, program units,
+/// file extension and the declared options. A script that does not
+/// load gives `problem` and nothing else, never a guess.
+pub fn manifest(cps: &str) -> Value {
+    manifest_with(cps, &mut 0, false)
 }
 
 /// One shipped post: its registry name, what it declares, and the
@@ -86,31 +105,66 @@ pub fn builtin_row(name: &str) -> Value {
     row
 }
 
+/// What one listing has read (#8341). A script that is slow or not valid
+/// changes only its own row. At a total limit each later script keeps its
+/// row, which says that the script was not read.
+#[derive(Default)]
+struct Listing {
+    files: usize,
+    bytes: u64,
+    steps: u64,
+}
+
+impl Listing {
+    /// Why the listing reads no more, or `None` while it can.
+    fn full(&self) -> Option<String> {
+        let limit = if self.files >= crate::data_dir::MAX_SCAN_FILES {
+            format!("{} files", crate::data_dir::MAX_SCAN_FILES)
+        } else if self.bytes >= crate::data_dir::MAX_SCAN_BYTES {
+            format!("{} bytes", crate::data_dir::MAX_SCAN_BYTES)
+        } else if self.steps >= LISTING_STEPS {
+            format!("{LISTING_STEPS} script steps")
+        } else {
+            return None;
+        };
+        Some(format!("not read: the listing stopped at its limit of {limit}. The script itself was not judged; select it by its path to read it"))
+    }
+
+    fn manifest(&mut self, cps: &str) -> Value {
+        self.files = self.files.saturating_add(1);
+        self.bytes = self.bytes.saturating_add(cps.len() as u64);
+        manifest_with(cps, &mut self.steps, true)
+    }
+
+    fn row(&mut self, path: &Path) -> Value {
+        let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut row = match self.full() {
+            Some(why) => json!({ "problem": format!("{file}: {why}") }),
+            None => match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_BYTES) {
+                Ok(cps) => self.manifest(&cps),
+                Err(e) => json!({ "problem": format!("{file}: {e}") }),
+            },
+        };
+        if let Some(o) = row.as_object_mut() {
+            o.insert("file".into(), json!(file));
+            o.insert("path".into(), json!(path.display().to_string()));
+        }
+        row
+    }
+}
+
 /// One user script: its file, its path (what `select_post` takes), what
 /// it declares, and the kinds its manifest states (`null` = none stated:
 /// posting then judges it by its dialect).
 pub fn user_row(path: &Path) -> Value {
-    let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut row = match std::fs::read_to_string(path) {
-        Ok(cps) => {
-            let mut m = manifest(&cps);
-            let serves = match dialect::declared_serves(&cps) {
-                Ok(Some(k)) => json!(k.iter().map(|k| k.word()).collect::<Vec<_>>()),
-                Ok(None) => Value::Null,
-                Err(why) => json!({ "problem": why.to_string() }),
-            };
-            if let Some(o) = m.as_object_mut() {
-                o.insert("serves".into(), serves);
-            }
-            m
-        }
-        Err(e) => json!({ "problem": format!("{file}: {e}") }),
-    };
-    if let Some(o) = row.as_object_mut() {
-        o.insert("file".into(), json!(file));
-        o.insert("path".into(), json!(path.display().to_string()));
-    }
-    row
+    Listing::default().row(path)
+}
+
+/// [`user_row`] for each file of a folder, within the total limits of one listing.
+#[must_use]
+pub fn user_rows(paths: &[PathBuf]) -> Vec<Value> {
+    let mut listing = Listing::default();
+    paths.iter().map(|p| listing.row(p)).collect()
 }
 
 /// The `.cps` files of `dir`, by file name. A folder that does not
@@ -166,7 +220,8 @@ pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
 /// path and whether a file was replaced.
 pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(PathBuf, bool), String> {
     let path = file_in(dir, file)?;
-    engine::run(source, &Value::Null, "").map_err(|e| format!("post script does not run, not saved: {e}"))?;
+    crate::data_dir::check_written_size(&path, source.len(), crate::data_dir::MAX_BYTES).map_err(|e| e.to_string())?;
+    engine::run(source, &Value::Null, "").map_err(|e| format!("post script does not run, not saved: {}", e.shown()))?;
     if overwrite {
         let existed = path.exists();
         write_atomic(&path, source).map_err(|e| e.to_string())?;
@@ -179,6 +234,48 @@ pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(Pa
         _ => format!("{}: {e}", path.display()),
     })?;
     Ok((path, false))
+}
+
+// #6571: the post library's list, built from the same rows as `list_posts`.
+thread_local! {
+    /// How many times this thread read the library (the frame-cost tests read it).
+    static READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread built the list: each build reads every script.
+#[must_use]
+pub fn library_reads() -> u64 {
+    READS.with(std::cell::Cell::get)
+}
+
+/// The library for `scan` (the post folder as last read) and the posts of
+/// this session: the shipped posts in table order, then the folder's other
+/// files, then the session's.
+#[must_use]
+pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
+    READS.with(|r| r.set(r.get().saturating_add(1)));
+    let mut out: Vec<PostEntry> = crate::posting::BUILTINS
+        .iter()
+        .filter(|(n, _)| scan.present.contains(n))
+        .map(|(n, _)| PostEntry::from_row(&builtin_row(n), (*n).to_owned(), (*n).to_owned(), PostSource::Builtin))
+        .collect();
+    let mut listing = Listing::default();
+    for (label, path) in &scan.extra {
+        let id = path.display().to_string();
+        out.push(PostEntry::from_row(&listing.row(path), id, label.clone(), PostSource::File(path.clone())));
+    }
+    for name in session_files::post_names() {
+        // A session post that a folder file of that name already stands for is one entry.
+        if out.iter().any(|e| matches!(&e.source, PostSource::File(p) if p.as_path() == std::path::Path::new(&name))) {
+            continue;
+        }
+        let row = session_files::post_text(&name).map_or_else(
+            || serde_json::json!({ "problem": format!("{name}: this session no longer holds the script") }),
+            |cps| manifest_with(&cps, &mut 0, true),
+        );
+        out.push(PostEntry::from_row(&row, name.clone(), format!("{name} (this session)"), PostSource::Session));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -256,6 +353,21 @@ mod tests {
                 file_in(d, name).is_ok(),
                 "{name:?} is an ordinary lookalike"
             );
+        }
+    }
+
+    #[test]
+    fn the_shipped_posts_are_entries_that_state_what_the_tool_states() {
+        use crate::machine::Kind;
+        let scan = crate::posting::post_scan();
+        let list = library(&scan);
+        let shipped: Vec<_> = list.iter().filter(|e| e.source == PostSource::Builtin).collect();
+        assert!(!shipped.is_empty() && shipped.len() == scan.present.len());
+        for e in shipped {
+            let row = builtin_row(&e.id);
+            assert_eq!(e.problem.is_some(), row.get("problem").is_some(), "{}", e.name);
+            assert_eq!(e.serves.as_ref().map(Vec::len), row["serves"].as_array().map(Vec::len), "{}", e.name);
+            assert_eq!(e.serves_kind(Kind::Mill, crate::posting::post_serves), Some(crate::posting::post_serves(&e.id, Kind::Mill)));
         }
     }
 }

@@ -143,13 +143,14 @@ fn details_tab_shows_the_catalog_facts() {
     t.catalog.vendor = Some("Acme".into());
     t.catalog.part_number = Some("P-77".into());
     t.catalog.coating = Some("TiAlN".into());
+    t.catalog.max_ramp_deg = Some(6.5);
     h.state_mut().state.pending.push_back(crate::state::CommandKind::ChangeTool { name: name.clone(), tool: t });
     h.run_steps(2);
     open_in_window(&mut h, &name);
     assert!(library_window(&h).query_all_by_label("Diameter").next().is_some(), "the editor opens on the Tool tab");
     click_window_button(&mut h, "Details");
     let win = library_window(&h);
-    for label in ["Material group", "Part number", "Vendor", "Coating", "Notes"] {
+    for label in ["Material group", "Part number", "Vendor", "Coating", "Max ramp angle (deg)", "Notes"] {
         assert!(win.query_all_by_label(label).next().is_some(), "the Details tab has the row {label:?}");
     }
     // #4336: the helix angle and the tool number stand on the Tool tab.
@@ -157,7 +158,7 @@ fn details_tab_shows_the_catalog_facts() {
         assert!(win.query_all_by_label(label).next().is_none(), "the Details tab has no row {label:?}");
     }
     let values: Vec<String> = win.query_all_by_role(Role::TextInput).filter_map(|n| n.value()).collect();
-    for fact in ["Acme", "P-77", "TiAlN"] {
+    for fact in ["Acme", "P-77", "TiAlN", "6.5"] {
         assert!(values.iter().any(|v| v == fact), "the Details tab shows {fact:?}: {values:?}");
     }
     assert!(win.query_all_by_label("Diameter").next().is_none(), "the geometry stays on the Tool tab");

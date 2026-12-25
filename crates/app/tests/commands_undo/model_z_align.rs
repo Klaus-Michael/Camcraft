@@ -181,7 +181,7 @@ fn contour() -> OpParams {
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
-        picks: PathPicks { start: Vec::new(), exit: Vec::new() },
+        picks: PathPicks { start: Vec::new(), exit: Vec::new(), tabs: Vec::new() },
     }
 }
 

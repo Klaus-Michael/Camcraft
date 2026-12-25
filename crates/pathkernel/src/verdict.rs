@@ -17,6 +17,35 @@ pub enum Stage {
     Link,
     Entry,
     Exit,
+    /// The boundary field (stage 1a, #4895 step a3).
+    Boundary,
+    /// The distance field (stage 1b, #4895 step b1).
+    Distance,
+    /// The hairpin turn (stage 3h, #4895 step b3).
+    Hairpin,
+    /// The finish (stage 7, #4895 step a6).
+    Finish,
+    /// The fit (stage 8, #4895 step a7).
+    Fit,
+}
+
+impl Stage {
+    /// Every stage of the kernel, in pipeline flow order.
+    pub const ALL: &'static [Self] = &[
+        Self::Recipe,
+        Self::Region,
+        Self::Boundary,
+        Self::Distance,
+        Self::Guide,
+        Self::Order,
+        Self::Load,
+        Self::Hairpin,
+        Self::Link,
+        Self::Entry,
+        Self::Exit,
+        Self::Finish,
+        Self::Fit,
+    ];
 }
 
 /// Refusal reason: a fallback, a note, a lift or a record with no reason text.

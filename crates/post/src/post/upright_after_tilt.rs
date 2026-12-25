@@ -16,13 +16,19 @@
 use super::cnc::Record;
 use super::js::{is_true, Script};
 use super::PostError;
+use serde_json::Value;
 
 /// An angle at or under this, in degrees, is zero.
 const TOL_DEG: f64 = 1e-6;
 
-/// Whether the script declares `uprightReturn = true`.
-fn declared(s: &mut Script) -> Result<bool, PostError> {
-    Ok(is_true(&s.eval_src("typeof uprightReturn !== 'undefined' && uprightReturn === true")?))
+/// Whether the script declares `uprightReturn = true` for this machine. A
+/// script that writes a rotary on one machine model only names that model in
+/// `uprightReturnModel` (#8076): on any other machine nothing is declared.
+fn declared(s: &mut Script, mch: &Value) -> Result<bool, PostError> {
+    let model = super::machine::flatten(mch)["model"].clone();
+    Ok(is_true(&s.eval_src(&format!(
+        "typeof uprightReturn !== 'undefined' && uprightReturn === true && (typeof uprightReturnModel === 'undefined' || uprightReturnModel === {model})"
+    ))?))
 }
 
 /// The refusal text for the first section that opens with no stated
@@ -31,8 +37,8 @@ fn declared(s: &mut Script) -> Result<bool, PostError> {
 ///
 /// # Errors
 /// A script that cannot evaluate its manifest is a clean refusal.
-pub(super) fn refusal(s: &mut Script, records: &[Record]) -> Result<Option<String>, PostError> {
-    if declared(s)? {
+pub(super) fn refusal(s: &mut Script, mch: &Value, records: &[Record]) -> Result<Option<String>, PostError> {
+    if declared(s, mch)? {
         return Ok(None);
     }
     Ok(first_unstated_return(records))

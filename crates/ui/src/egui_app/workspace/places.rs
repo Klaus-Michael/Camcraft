@@ -11,6 +11,7 @@ use solidcraft_panel_layout::{
     Destination, InstanceId, Layout, Mutation, SectionId, SectionLocation, Section, Size, Zone,
 };
 
+use super::below_view;
 use super::engine::{self, Engine, BROWSER_WIDTH, ISSUES_HEIGHT, PROPERTIES_WIDTH};
 use crate::egui_app::shell::Tab;
 use crate::state::Panel;
@@ -29,8 +30,8 @@ pub(super) fn tab_of_panel(p: Panel) -> Tab {
     match p {
         Panel::Browser => Tab::Browser,
         Panel::Properties => Tab::Properties,
-        Panel::Machines => Tab::Machines,
         Panel::AiChat => Tab::AiChat,
+        Panel::OperationGraph => Tab::OperationGraph,
     }
 }
 
@@ -102,18 +103,22 @@ pub(super) fn column_width(layout: &Layout, s: &Section) -> Option<f32> {
     layout.column(column).ok().map(|c| c.width)
 }
 
-/// Bring a closed panel back. #287: Machines, AI Chat and Debug info open
+/// Bring a closed panel back. #287: AI Chat and Debug info open
 /// as a tab beside Properties when that is open (same side, same width);
 /// otherwise a panel comes back where it was closed, or at its default
-/// side the first time.
+/// side the first time. #7534: the Operation graph opens below the 3D view,
+/// wide and low, and never as a column that narrows the view.
 fn reopen(engine: &mut Engine, tab: &Tab) -> Result<(), String> {
     let layout = engine.layout();
     if is_open(layout, tab) {
         return Ok(());
     }
+    if matches!(tab, Tab::OperationGraph) {
+        return below_view::open(engine, tab).map(|_| ());
+    }
     let kind = engine::kind_of(tab).ok_or_else(|| format!("{} is not a panel", tab.title()))?;
     let instance = id(tab)?;
-    let beside = matches!(tab, Tab::Machines | Tab::AiChat | Tab::DebugInfo)
+    let beside = matches!(tab, Tab::AiChat | Tab::DebugInfo)
         .then(|| section_of(layout, &Tab::Properties))
         .flatten()
         .map(|s| Destination::JoinTab { section: s.id.clone(), index: s.tabs.len() });

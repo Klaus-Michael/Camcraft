@@ -4,6 +4,8 @@
 //! The numbers come from `crate::frame_cache::drill_tip_cache` (the generator's own depth
 //! rule, cached on the draft's inputs). Provenance: our own UI over the
 //! motion kernel's drill depth rule; no vendor material.
+//! #7909: the Z values are in the frame of the height rows
+//! (`heights_row::program_z`), so the tip is the Z the post writes.
 
 use super::super::fields::{State, Ui, Unit, button, field, hint, list_row};
 use crate::frame_cache::drill_tip_cache::{TipInput, TipLines};
@@ -37,7 +39,9 @@ pub(in crate::egui_app) fn cached(
         break_through: *break_through,
         from: *break_through_from,
     };
-    state.frame_cache.drill_tip.read(&input, u)
+    let world = &state.world;
+    let to_program = |z: f64| super::super::heights_row::program_z(world, op_ctx, z);
+    state.frame_cache.drill_tip.read(&input, u, &to_program)
 }
 
 /// The Holes field head: the count of listed holes, with Detect holes beside
@@ -62,5 +66,14 @@ pub(super) fn rows(ui: &mut Ui, lines: Option<&TipLines>) {
     let Some(l) = lines else { return };
     list_row(ui, l.tip.as_str());
     hint(ui, &l.detail);
-    hint(ui, "the deepest hole the program cuts; the tip Z is the Z the posted drill cycle reaches");
+    if l.claim {
+        hint(ui, "the deepest hole the program cuts; the tip Z is the Z the posted drill cycle reaches");
+    } else {
+        // #7909: world Z, said as the height rows say it.
+        hint(ui, &format!("the deepest hole the program cuts; {}", super::super::heights_row::NO_CLAIM));
+    }
 }
+
+#[cfg(test)]
+#[path = "tip_frame_tests.rs"]
+mod tip_frame_tests;

@@ -88,6 +88,29 @@ pub fn arc_lead(
     arc_lead_swept(e, dir, z_top, z_cut, nominal_r, 0.0, tol, clears)
 }
 
+fn validate_arc_inputs(
+    e: Point2,
+    dir: Point2,
+    z_top: f64,
+    z_cut: f64,
+    max_sweep: f64,
+    tol: f64,
+) -> Result<(f64, Point2, f64), &'static str> {
+    let h = z_top - z_cut;
+    let cap = if max_sweep.is_finite() && max_sweep > 0.0 { max_sweep.min(std::f64::consts::FRAC_PI_2) } else { 0.0 };
+    if !(h.is_finite() && h > 0.0) || !e.x.is_finite() || !e.y.is_finite() {
+        return Err("the arc has no drop to make");
+    }
+    let len = dir.x.hypot(dir.y);
+    if !(len.is_finite() && len > 0.0) {
+        return Err("the first cut has no direction to be tangent to");
+    }
+    if !(tol.is_finite() && tol > 0.0) {
+        return Err("the arc's chord tolerance is not a length");
+    }
+    Ok((h, Point2::new(dir.x / len, dir.y / len), cap))
+}
+
 /// [`arc_lead`] with the sweep capped at `max_sweep` radians (M11.3 B;
 /// `0` no cap - exactly [`arc_lead`]). A capped arc covers only
 /// `R (1 - cos sweep)` of the drop and starts that high over the cut;
@@ -105,19 +128,7 @@ pub fn arc_lead_swept(
     tol: f64,
     clears: impl Fn(Point2, Point2) -> bool,
 ) -> Result<ArcLead, &'static str> {
-    let h = z_top - z_cut;
-    let cap = if max_sweep.is_finite() && max_sweep > 0.0 { max_sweep.min(std::f64::consts::FRAC_PI_2) } else { 0.0 };
-    if !(h.is_finite() && h > 0.0) || !e.x.is_finite() || !e.y.is_finite() {
-        return Err("the arc has no drop to make");
-    }
-    let len = dir.x.hypot(dir.y);
-    if !(len.is_finite() && len > 0.0) {
-        return Err("the first cut has no direction to be tangent to");
-    }
-    if !(tol.is_finite() && tol > 0.0) {
-        return Err("the arc's chord tolerance is not a length");
-    }
-    let u = Point2::new(dir.x / len, dir.y / len);
+    let (h, u, cap) = validate_arc_inputs(e, dir, z_top, z_cut, max_sweep, tol)?;
     let mut r = if nominal_r.is_finite() { nominal_r.max(h) } else { h };
     // Under a sweep cap the radius is the user's own, floored only at the
     // smaller of it and the drop.
@@ -150,6 +161,35 @@ pub fn arc_lead_swept(
         return Err(TOO_SHORT);
     }
     Err("the arc's lead room is blocked")
+}
+
+/// Build one arc lead along the exact normalized direction of `dir` at
+/// `radius` (without axis re-snapping or radius halving), verifying
+/// `clears(start, e)`. Used for pre-stepping an already-proved arc lane.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn arc_lead_at_radius(
+    e: Point2,
+    dir: Point2,
+    z_top: f64,
+    z_cut: f64,
+    radius: f64,
+    max_sweep: f64,
+    tol: f64,
+    clears: impl Fn(Point2, Point2) -> bool,
+) -> Result<ArcLead, &'static str> {
+    let (h, u, cap) = validate_arc_inputs(e, dir, z_top, z_cut, max_sweep, tol)?;
+    let r = if cap > 0.0 && radius.is_finite() && radius > 0.0 {
+        radius
+    } else if radius.is_finite() {
+        radius.max(h)
+    } else {
+        h
+    };
+    match lead_at(e, u, h, z_cut, r, tol, cap, z_top) {
+        Ok(lead) if clears(lead.start, e) => Ok(lead),
+        Ok(_) => Err("the arc's lead room is blocked"),
+        Err(why) => Err(why),
+    }
 }
 
 const TOO_SHORT: &str = "the arc's lead is shorter than the lattice";

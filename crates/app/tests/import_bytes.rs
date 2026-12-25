@@ -23,14 +23,14 @@ fn picked_bytes_import_like_the_same_file_from_disk() {
     for file in ["cube.stl", "box.obj", "box.step"] {
         let from_disk = ImportModel::new(&testdata(file)).expect("disk import");
         let picked = ImportModel::from_bytes(file, &read(file), None).expect("bytes import");
-        assert_eq!(picked.name, from_disk.name, "{file}: named by its stem");
-        assert_eq!(picked.mesh, from_disk.mesh, "{file}: the same mesh");
-        assert_eq!(picked.coarse_mm, from_disk.coarse_mm, "{file}: the same fidelity");
-        assert_eq!(picked.facet_budget, None);
+        assert_eq!(picked.name(), from_disk.name(), "{file}: named by its stem");
+        assert_eq!(picked.mesh(), from_disk.mesh(), "{file}: the same mesh");
+        assert_eq!(picked.coarse_mm(), from_disk.coarse_mm(), "{file}: the same fidelity");
+        assert_eq!(picked.facet_budget(), None);
     }
     let cube = ImportModel::from_bytes("cube.stl", &read("cube.stl"), None).expect("cube");
-    assert_eq!(cube.name, "cube");
-    assert_eq!(cube.mesh.len(), 12);
+    assert_eq!(cube.name(), "cube");
+    assert_eq!(cube.mesh().len(), 12);
 }
 
 #[test]

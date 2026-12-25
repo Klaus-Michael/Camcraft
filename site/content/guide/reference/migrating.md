@@ -62,7 +62,8 @@ too. It looks like this:
 ```
 
 - `format` must be exactly as shown. `version` is 1 for this simple form;
-  CamCraft reads versions 1 to 9. `units` is optional, and
+  CamCraft reads versions 1 to 11 (a tool with a stated `max_chip_load`
+  makes the file version 11). `units` is optional, and
   if present must be `"mm"`: every length in the file is in millimetres,
   whatever units the app displays. Convert inch tool sheets before writing
   the file.

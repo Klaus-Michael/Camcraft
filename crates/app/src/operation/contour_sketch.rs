@@ -234,6 +234,7 @@ pub(super) fn generate_plan(
 ) -> Result<(Region, Toolpath, Option<f64>, bool), GenError> {
     let control_comp = cp.links.approach.compensation.in_control();
     validate_plan(&plan, control_comp, comp_name)?;
+    machining2d::tab_positions_not_here(cp, "on a DXF sketch source")?; // #7882: slice 2
     if !cp.picks.start.is_empty() && plan.items.iter().any(|item| !item.closed) && plan.items.len() != 1 {
         return Err(GenError::Invalid(
             "start point: a picked start on an open sketch chain requires exactly one sketch chain; \

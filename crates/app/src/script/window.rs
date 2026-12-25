@@ -52,14 +52,21 @@ pub(crate) fn verb(env: &mut Env, verb: &Verb, args: Vec<Value>) -> Result<Value
     let calls = translate(verb.name, &args)?;
     let mut answers = Vec::with_capacity(calls.len());
     for (tool, tool_args) in calls {
-        answers.push(remote(session, &tool, &tool_args)?);
+        match remote(session, &tool, &tool_args) {
+            Ok(answer) => answers.push(answer),
+            Err((why, findings)) => {
+                env.refused = findings;
+                return Err(why);
+            }
+        }
     }
     Ok(join(verb.name, answers))
 }
 
-/// One tool call on the window: its answer, or its refusal text.
-fn remote(session: &mut Session, tool: &str, args: &Value) -> Result<Value, String> {
-    let result = session.call(tool, args).map_err(|e| e.to_string())?;
+/// One tool call on the window: its answer, or its refusal text and the
+/// findings that came with it (#5859).
+fn remote(session: &mut Session, tool: &str, args: &Value) -> Result<Value, (String, Vec<Value>)> {
+    let result = session.call(tool, args).map_err(|e| (e.to_string(), Vec::new()))?;
     let text = result["content"]
         .as_array()
         .into_iter()
@@ -68,7 +75,8 @@ fn remote(session: &mut Session, tool: &str, args: &Value) -> Result<Value, Stri
         .collect::<Vec<_>>()
         .join("\n");
     if result["isError"] == Value::Bool(true) {
-        return Err(text);
+        let findings = result["structuredContent"]["findings"].as_array().cloned().unwrap_or_default();
+        return Err((text, findings));
     }
     Ok(result.get("structuredContent").cloned().unwrap_or(Value::String(text)))
 }

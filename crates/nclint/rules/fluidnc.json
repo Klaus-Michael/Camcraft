@@ -1,0 +1,112 @@
+{
+  "control": "fluidnc",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 1, 2, 3, 6, 12) must not share a block (verified ncfacts claims, fluidnc p.11).",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G38.2"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ]
+      ],
+      "id": "FLUIDNC-01",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "FluidNC-Wiki-Supported-Gcodes",
+        "page": 11
+      },
+      "suggest": [
+        {
+          "fix": "Keep the one code of the group that the line needs, or give each code its own line.",
+          "trade_off": "One more line when both modes are wanted one after the other."
+        }
+      ],
+      "why": "Two G codes of one modal group (motion, plane, distance mode, units or work coordinate system) on one line: the FluidNC page allows several commands on a line only when no two share a modal group."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fluidnc p.11): modal group note: no two codes from same group on one line; M0 in_modal_group: 4; M2 in_modal_group: 4; M30 in_modal_group: 4; M3 in_modal_group: 7; M4 in_modal_group: 7; M5 in_modal_group: 7; M7 in_modal_group: 8; M8 in_modal_group: 8; M9 in_modal_group: 8.",
+      "groups": [
+        [
+          "M0",
+          "M2",
+          "M30"
+        ],
+        [
+          "M3",
+          "M4",
+          "M5"
+        ],
+        [
+          "M7",
+          "M9"
+        ],
+        [
+          "M8",
+          "M9"
+        ]
+      ],
+      "id": "FLUIDNC-02",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "FluidNC-Wiki-Supported-Gcodes",
+        "page": 11
+      },
+      "suggest": [
+        {
+          "fix": "Keep the one M code of the group that the line needs, or give each its own line.",
+          "trade_off": "One more line."
+        }
+      ],
+      "why": "Two M codes of one modal group on one line (stop and end, spindle, or coolant on and off): the FluidNC page allows several commands on a line only when no two share a modal group. M7 and M8 together are allowed."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fluidnc p.8): G93 alarm_if: missing feed rate on G1/G2/G3; G93 is_a: inverse time feed rate mode; G1 is_a: linear motion at feed rate; G2 is_a: clockwise arc at feed rate; G3 is_a: counter-clockwise arc at feed rate.",
+      "id": "FLUIDNC-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows how long each move should take, so no F value can be suggested safely; add the F word.",
+      "source": {
+        "doc": "FluidNC-Wiki-Supported-Gcodes",
+        "page": 8
+      },
+      "state": "inverse_time",
+      "triggers": [
+        "G1",
+        "G2",
+        "G3"
+      ],
+      "when": "motion",
+      "why": "In inverse time mode (G93) every G1, G2 or G3 line needs its own F word; without it FluidNC stops with error 22."
+    }
+  ],
+  "title": "FluidNC (generated from ncfacts)"
+}

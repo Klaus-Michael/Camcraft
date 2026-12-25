@@ -14,6 +14,7 @@
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod laid_window;
+mod level_entry;
 
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};
@@ -438,31 +439,26 @@ fn a_ramp_entry_runs_the_ladder_too() {
     // The ramp's law on the revolved solid, post-M8.1: every level
     // crossing either descends diagonally - a Feed whose radius
     // changes, the slope mapped back into the world - or substitutes
-    // the axial dive and SAYS so. On a bar the band of open floor
-    // narrows spiral-ward with depth, so the destination's chord
-    // almost never clears and the honest verdict is the substitution;
-    // what must never happen is silence. (M8.1 gap this test pins:
-    // wrap_exit rebuilt the path and dropped the notes channel, so
-    // the verdict the plan spoke vanished across the map.)
+    // the axial dive and SAYS so; what must never happen is silence.
+    // (M8.1 gap this test pins: wrap_exit rebuilt the path and dropped
+    // the notes channel, so the verdict the plan spoke vanished across
+    // the map - `level_entry`'s Arc case pins a stand-in read across it.)
+    // #7479: on the wrap a Ramp with no stated angle zig-zags along the
+    // first cut at the level link's angle, read at the level's radius,
+    // where it used to be one chord from the last level's end - a chord
+    // this narrowing bar almost never cleared.
     let rad = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
     let descends = got
         .moves
         .iter()
         .any(|m| m.kind == MoveKind::Feed && (rad(m.to) - rad(m.from)).abs() > 1e-6);
-    let declared = got
-        .notes
-        .iter()
-        .any(|n| n.contains("ramp's chord is blocked"));
-    assert!(
-        descends || declared,
-        "no ramp descent and no substitution verdict: the entry law went silent on the wrap"
-    );
-    assert!(declared, "on this narrowing bar the substitution must be readable");
+    assert!(descends, "the ramp descends diagonally on the wrap");
     let axial_dive = got
         .moves
         .iter()
         .any(|m| m.kind == MoveKind::Plunge && (rad(m.to) - rad(m.from)).abs() > 1e-6);
-    assert!(axial_dive, "the substituted dive stands on the floor's own room, radially");
+    let declared = got.notes.iter().any(|n| n.starts_with("level R ") && n.contains(": entry: "));
+    assert!(!axial_dive || declared, "a dive stood in for the ramp and no level says so: {:?}", got.notes);
 }
 
 #[test]

@@ -71,8 +71,18 @@ fn a_refused_live_save_tells_the_caller_that_approval_is_pending_in_the_window()
     let mut rig = Rig::new();
     let text = rig.call("save_project", &json!({ "path": path }));
     assert!(text.contains("approval pending"), "the caller learns what is open: {text}");
+    assert!(text.contains("in the CamCraft window"), "{text}");
+    assert!(text.contains("\"Approve save_project?\""), "{text}");
     assert!(text.contains(&shown(&path)), "the answer names the exact path: {text}");
     assert!(text.contains("Nothing was written"), "{text}");
+    assert!(text.contains("Approve it there, then send the same call again with the same arguments"), "{text}");
+    assert!(
+        text.contains(&format!(
+            "covers that one call and expires after {} s",
+            camcraft_app::mcp::APPROVAL_LIFETIME.as_secs()
+        )),
+        "{text}"
+    );
     assert!(!path.exists(), "nothing is written before the operator answers");
 }
 
@@ -211,6 +221,15 @@ fn with_the_unsaved_prompt_open_the_caller_learns_that_no_request_is_pending() {
     rig.harness.run();
     let text = rig.call("save_project", &json!({ "path": path }));
     assert!(text.contains("approval unavailable") && text.contains("File > Save As"), "{text}");
+    assert!(text.contains("Close the open CamCraft dialog first, then retry"), "{text}");
+    assert!(!text.contains("waiting for approval in the CamCraft window"), "{text}");
+    assert!(!text.contains("\"Approve save_project?\""), "{text}");
+    assert!(rig.harness.state().state.live_approval.pending().is_none());
+
+    let import_text = rig.call("import_model", &json!({ "path": target("model").with_extension("step") }));
+    assert!(import_text.contains("approval unavailable"), "{import_text}");
+    assert!(import_text.contains("Close the open CamCraft dialog first, then retry"), "{import_text}");
+    assert!(!import_text.contains("waiting for approval in the CamCraft window"), "{import_text}");
     assert!(rig.harness.state().state.live_approval.pending().is_none());
 }
 
@@ -283,4 +302,40 @@ fn a_post_asks_in_the_window_too() {
     rig.harness.get_by_label("Operation: post");
     rig.harness.get_by_label(&format!("Path: {}", shown(&out)));
     assert!(!out.exists());
+}
+
+#[test]
+fn live_mcp_post_does_not_publish_while_a_window_post_checks() {
+    let dir = std::env::temp_dir().join(format!("camcraft-post-mcp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let output = dir.join("part.nc");
+    let mut rig = Rig::new();
+    rig.harness = super::super::shell_harness();
+    super::super::post_refusal::make_the_seed_postable(&mut rig.harness);
+    let (tx, inbox) = Inbox::channel();
+    rig.tx = tx;
+    let st = &mut rig.harness.state_mut().state;
+    st.ui_link = Some(inbox);
+    let (release, hold) = std::sync::mpsc::channel::<()>();
+    st.post_jobs.background = true;
+    st.post_jobs.before = Some(Box::new(move || { let _ = hold.recv(); }));
+    st.pending.push_back(CommandKind::PostProgramFile(output.clone()));
+    st.drain_actions();
+    assert!(st.post_jobs.busy());
+    let request = dir.join("mcp.nc");
+    let args = json!({ "output": request });
+    for stopping in [false, true] {
+        if stopping {
+            rig.harness.state_mut().state.cancel_post();
+        }
+        let text = rig.call("post", &args);
+        assert!(text.contains("refused") && text.contains("still running or stopping"), "{text}");
+        assert!(text.contains("part.nc") && text.contains("mcp.nc"), "{text}");
+        assert!(!output.exists() && !request.exists());
+    }
+    drop(release);
+    rig.harness.state_mut().state.post_jobs.join_stopped();
+    let text = rig.call("post", &args);
+    assert!(text.contains("approval pending"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

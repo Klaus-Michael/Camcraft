@@ -100,6 +100,7 @@ fn bar() -> Vec<Triangle> {
 
 fn contour_params() -> OpParams {
     OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.05,
         chord_tolerance: None,
         clearance_z: Height::fixed(25.0),

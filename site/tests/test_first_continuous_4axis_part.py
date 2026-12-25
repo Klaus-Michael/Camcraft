@@ -44,10 +44,10 @@ UI_STRINGS = {
     "Deviate": UI + "panes/table.rs",
     "Machine": UI + "browser_tree.rs",
     "Library": UI + "machine_page.rs",
-    "Units": UI + "stock_page.rs",
+    "Program units": UI + "post_options.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
     "Box": UI + "stock_page.rs",
-    "Apply": UI + "stock_page.rs",
+    "Apply": UI + "stock_page/footer.rs",
     "Length (X)": UI + "stock_page.rs",
     "Width (Y)": UI + "stock_page.rs",
     "Height (Z)": UI + "stock_page.rs",
@@ -81,9 +81,9 @@ UI_STRINGS = {
     "Bottom Z": UI + "kind_editors.rs",
     "Stepover": UI + "kind_editors.rs",
     "Auto": UI + "kind_editors.rs",
-    "Tool lead angle": UI + "kind_editors.rs",
-    "Tool lag angle": UI + "kind_editors.rs",
-    "Max tilt": UI + "kind_editors.rs",
+    "Tool lead angle": UI + "pose_rows.rs",
+    "Side tilt angle": UI + "pose_rows.rs",
+    "Max tilt": UI + "pose_rows.rs",
     "Cusp height": UI + "kind_editors.rs",
     "Feed": UI + "kind_editors.rs",
     "Plunge feed": UI + "kind_editors.rs",
@@ -264,7 +264,7 @@ class FirstContinuousFourAxisProgram(unittest.TestCase):
                 self.assertAlmostEqual(float(found.group(1)), params[key]["offset"] / IN, places=6)
         for label, key, scale, tab in (("Stepover", "stepover", IN, "Passes"),
                                        ("Tool lead angle", "lead_deg", 1.0, "Passes"),
-                                       ("Tool lag angle", "lag_deg", 1.0, "Passes"),
+                                       ("Side tilt angle", "lag_deg", 1.0, "Passes"),
                                        ("Max tilt", "max_tilt_deg", 1.0, "Passes"),
                                        ("Cusp height", "tolerance", IN, "Passes"),
                                        ("Feed", "feed", IN, "Feeds"),
@@ -372,7 +372,9 @@ class FirstContinuousFourAxisProgram(unittest.TestCase):
         self.assertNotIn("air cut only", text)
         self.assertIn("CamCraft knows only the stock that you set.", text)
         self.assertNotRegex(text, r"(?:issues/|#)[0-9]+")
-        self.assertIn("Rotary Parallel requires a ball-nose tool", text)
+        self.assertIn("Rotary Parallel also plans with a flat end mill or", text)
+        self.assertIn("For a part that you want to cut", text)
+        self.assertRegex(text, r"(?s)a bull-nose tool, but such a program cannot post yet.*use the ball-nose tool\.")
         self.assertIn("stock was not judged. It is not a pass.", text)
         self.assertIn("stop: do not put a bar in the chuck for this program.", text)
         self.assertIn("They are not a recommendation for your machine, tool or material.", text)

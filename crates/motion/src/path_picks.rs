@@ -60,16 +60,25 @@ pub const PICK_COORD_MAX: f64 = 1.0e6;
 /// this number in its own slice.
 pub const PICKS_PER_ROLE: usize = 1;
 
+/// The most manual tab positions one 2D Contour takes (#7882).
+pub const TAB_PICKS_MAX: usize = 64;
+
 /// The start and exit picks of one operation. Empty lists are the
-/// automatic choice of every earlier file.
+/// automatic choice of every earlier file. `tabs` (#7882) are the manual
+/// tab positions of a 2D Contour: each a model-XY point the contour snaps
+/// to its nearest closed ring and centres one tab on (`machining2d::
+/// contour_tab_at`); empty is the tab count's even spacing. Every other
+/// kind refuses a tab position by name at its door.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PathPicks {
     pub start: Vec<PathPick>,
     pub exit: Vec<PathPick>,
+    pub tabs: Vec<PathPick>,
 }
 
 impl PathPicks {
-    /// No pick of either role.
+    /// No pick of either role (start or exit; the tab positions are
+    /// not a role: the `tabs` list holds them).
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.start.is_empty() && self.exit.is_empty()
@@ -107,6 +116,18 @@ impl PathPicks {
             if picks.iter().any(|p| !(coord(p.xy.x) && coord(p.xy.y) && p.z.is_none_or(coord))) {
                 return Some(format!("the {what} point must be finite coordinates within 1 km of the origin"));
             }
+        }
+        if self.tabs.len() > TAB_PICKS_MAX {
+            return Some(format!(
+                "{} tab positions are stated - a contour takes at most {TAB_PICKS_MAX}",
+                self.tabs.len()
+            ));
+        }
+        if self.tabs.iter().any(|p| !(coord(p.xy.x) && coord(p.xy.y))) {
+            return Some("a tab position must be finite coordinates within 1 km of the origin".into());
+        }
+        if self.tabs.iter().any(|p| p.z.is_some()) {
+            return Some("a tab position is a model X/Y point - state it as [x, y], without a Z".into());
         }
         None
     }

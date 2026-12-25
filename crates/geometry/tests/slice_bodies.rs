@@ -12,6 +12,9 @@ use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::geometry::slice::{self, SliceError};
 use camcraft_geometry::geometry::{cube, Point3, Triangle};
 
+#[path = "slice_bodies/near_contact.rs"]
+mod near_contact; // #8062
+
 fn boxed(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64) -> Vec<Triangle> {
     cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets.to_vec()
 }

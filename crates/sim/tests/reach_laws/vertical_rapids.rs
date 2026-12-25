@@ -60,7 +60,7 @@ fn judge(moves: Vec<Move>) -> Vec<Warning> {
 /// `moves` on a tool of radius `r` whose tip has corner radius
 /// `corner` (`Some(r)` a ball, between a bull, `None` no stated tip).
 fn judge_tip(moves: Vec<Move>, r: f64, corner: Option<f64>) -> Vec<Warning> {
-    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
+    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
     let region = rect();
     let tool = ToolGeom {
         radius: r,
@@ -269,4 +269,31 @@ fn a_bull_dive_deeper_than_its_corner_lift_is_a_rapid_in_stock() {
     // The same bull to Z 23.5: its rim stands at Z 24.36, in the stock.
     let w = judge_tip(dive_at(41.6, 23.5), 3.0, Some(1.0));
     assert!(convicted(&w), "{w:?}");
+}
+
+/// #4095: the deep-hole pecking chain of a small drill - the rapid back into the
+/// hole stops the advance stop (1 mm) above the depth already cut - is clean for
+/// drills of dia. 1, 2 and 4; the same re-entry that ends 0.5 mm below the cut
+/// face is a rapid in stock (the face is uncut stock).
+#[test]
+fn the_deep_peck_chain_re_enters_above_its_cut_and_is_clean_on_small_drills() {
+    let chain = |stop: f64| {
+        vec![
+            mv(MoveKind::Rapid, 35.0, 26.0),
+            mv(MoveKind::Plunge, 26.0, 20.0),
+            mv(MoveKind::Rapid, 20.0, 26.0),
+            mv(MoveKind::Rapid, 26.0, 20.0 + stop),
+            mv(MoveKind::Plunge, 20.0 + stop, 14.0),
+            mv(MoveKind::Rapid, 14.0, 26.0),
+            mv(MoveKind::Rapid, 26.0, 14.0 + stop),
+            mv(MoveKind::Plunge, 14.0 + stop, 12.0),
+            mv(MoveKind::Rapid, 12.0, 35.0),
+        ]
+    };
+    for r in [0.5, 1.0, 2.0] {
+        let w = judge_tip(chain(1.0), r, None);
+        assert!(w.is_empty(), "radius {r}: {w:?}");
+        let w = judge_tip(chain(-0.5), r, None);
+        assert_eq!(w.first(), Some(&Warning::RapidInStock { at: 3 }), "radius {r}: {w:?}");
+    }
 }

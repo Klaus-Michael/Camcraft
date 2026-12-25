@@ -39,8 +39,12 @@ fn assert_freed(st: &State, weak: &Weak<[Triangle]>) {
 #[test]
 fn closing_a_document_frees_both_kept_meshes() {
     let (mut st, weak) = kept_document("closed6629");
-    st.discard_confirmed = true;
+    let id = st.document_id();
     st.run(CommandKind::NewDocument);
+    assert!(weak.strong_count() > 0, "New parks the old document");
+    st.run(CommandKind::ActivateDocument(id));
+    st.discard_confirmed = true;
+    st.run(CommandKind::CloseDocument(id));
     assert_freed(&st, &weak);
 }
 
@@ -68,9 +72,13 @@ fn replacing_a_document_frees_both_kept_meshes() {
     assert!(empty.status.starts_with("saved"), "{}", empty.status);
     drop(empty);
     let (mut st, weak) = kept_document("replaced6629");
-    st.discard_confirmed = true;
+    let id = st.document_id();
     st.run(CommandKind::OpenProjectFile(path.clone()));
     let _ = std::fs::remove_file(&path);
     assert!(st.status.starts_with("opened"), "{}", st.status);
+    assert!(weak.strong_count() > 0, "Open parks the old document");
+    st.run(CommandKind::ActivateDocument(id));
+    st.discard_confirmed = true;
+    st.run(CommandKind::CloseDocument(id));
     assert_freed(&st, &weak);
 }

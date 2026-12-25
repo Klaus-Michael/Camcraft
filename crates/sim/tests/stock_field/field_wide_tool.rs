@@ -135,7 +135,7 @@ fn a_127_mm_tools_6_mm_plunge_cuts_on_both_engines() {
 fn an_undercut_discs_6_mm_plunge_cuts_through_simulate_undercut() {
     let mut s = Stock::block(Backend::Field { band: FIELD_BAND }, 0.0, 0.0, 200.0, 200.0, 30.0, CELL)
         .unwrap_or_else(|e| panic!("block: {e}"));
-    let disc = Undercut { r: 63.5, height: 3.0, neck_r: 6.35, head: Head::Disc };
+    let disc = Undercut { r: 63.5, height: 3.0, neck_r: 6.35, head: Head::Disc { corner_r: 0.0 } };
     let moves = [Move::new(MoveKind::Feed, Point3::new(100.0, 100.0, 30.0), Point3::new(100.0, 100.0, 24.0), Some(500.0))];
     s.simulate_undercut(&moves, &disc, 30.0).unwrap_or_else(|e| panic!("the disc's plunge refused: {e}"));
     let f = s.field().expect("a field");

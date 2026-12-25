@@ -28,7 +28,9 @@ fn reference(state: &State) -> Option<HolderRef> {
 fn properties() -> H {
     let mut h = Harness::builder().with_size(egui::vec2(1280.0, 1400.0)).build_ui_state(super::frame, ShellUi::seeded());
     h.run();
-    crate::egui_app::browser_pane::click(&mut h.state_mut().state, panes::Leaf::Tool(TOOL.into()));
+    // #7697: the Properties page follows the tool by name (the Browser has
+    // no tool row any more).
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(TOOL.into()));
     h.run_steps(3);
     h
 }

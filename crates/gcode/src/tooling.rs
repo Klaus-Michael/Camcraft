@@ -32,6 +32,9 @@ impl<'a> Interpreter<'a> {
                 self.modal.motion = MotionMode::None;
             }
             self.modal.active_tool = Some(new_tool);
+            // RS-274/NGC §3.7.3: the spindle is stopped after a tool change. An `M3` or
+            // `M4` of the same block runs after the change (§3.8) and is applied below.
+            self.modal.spindle_dir = crate::SpindleDir::Off;
         }
         if let Some(lo) = b.length_op {
             match lo {

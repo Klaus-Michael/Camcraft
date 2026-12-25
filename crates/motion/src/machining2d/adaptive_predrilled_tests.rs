@@ -95,9 +95,12 @@ fn a_deep_hole_is_taken_over_a_roomier_shallow_one() {
 }
 
 #[test]
-fn a_forced_start_and_a_tool_that_cannot_plunge_are_named() {
+fn a_forced_start_is_named_and_a_tool_that_is_not_centre_cutting_is_seated() {
     let holes = [PreHole { at: Point2::new(12.0, 11.0), floor: -9.0 }];
     assert!(why(&pp(true), &holes, PassStart::Outside).contains("Pass starts at Outside keeps its own start"));
     assert!(why(&pp(true), &holes, PassStart::Inside).contains("Pass starts at Inside keeps its own start"));
-    assert!(why(&pp(false), &holes, PassStart::Auto).contains("not centre-cutting"));
+    // #1449: the proved hole opens the whole disc - the tool's centre
+    // cuts nothing on the way down.
+    let room = seated(&pp(false), &holes, PassStart::Auto).unwrap_or_else(|why| panic!("not seated: {why}"));
+    assert_eq!(room.seed, holes[0].at);
 }

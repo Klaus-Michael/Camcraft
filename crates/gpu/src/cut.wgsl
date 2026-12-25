@@ -40,6 +40,15 @@ struct Item {
     corner: f32,
     shank: f32,
     pad2: u32,
+    // #2628 S4: the unit tool axis, exactly +Z upright
+    axis: vec3<f32>,
+    // #2628: a turning item's hull count and its vertices, two a row
+    hull_n: u32,
+    hull: array<vec4<f32>, 5>,
+}
+
+fn upright(it: Item) -> bool {
+    return all(it.axis == vec3<f32>(0.0, 0.0, 1.0));
 }
 
 // The tool codes of `Item.kind` (the twin's KIND_*).
@@ -49,6 +58,9 @@ const KIND_TAPER: u32 = 2u;
 const KIND_DRILL: u32 = 3u;
 const KIND_BULL: u32 = 4u;
 const KIND_SHANKED: u32 = 5u;
+const KIND_DOVE: u32 = 6u;
+const KIND_LATHE: u32 = 7u;
+const HULL_MAX: u32 = 10u;
 
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read> items: array<Item>;
@@ -124,93 +136,25 @@ fn ball_dist(it: Item, q: vec3<f32>) -> f32 {
     return sqrt(dot(w, w)) - it.r;
 }
 
-fn hyp(a: f32, b: f32) -> f32 {
-    return sqrt(a * a + b * b);
-}
-
-fn flat_pose(rho: f32, zl: f32, r: f32, flank: f32) -> f32 {
-    let e = vec3<f32>(rho - r, -zl, zl - flank);
-    let m = max(max(e.x, e.y), e.z);
-    if (m > 0.0) {
-        let p = max(e, vec3<f32>(0.0));
-        return sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
-    }
-    return m;
-}
-
-fn seg2(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
-    let dx = bx - ax;
-    let dy = by - ay;
-    let dd = dx * dx + dy * dy;
-    var t = 0.0;
-    if (dd > 0.0) {
-        t = clamp(((px - ax) * dx + (py - ay) * dy) / dd, 0.0, 1.0);
-    }
-    return hyp(px - (ax + dx * t), py - (ay + dy * t));
-}
-
-fn taper_dist(rho: f32, zl: f32, r: f32, cot: f32) -> f32 {
-    let h = r * cot;
-    let g1 = (rho * cot - zl) / sqrt(cot * cot + 1.0);
-    if (g1 <= 0.0 && zl <= h) {
-        return -min(abs(g1), h - zl);
-    }
-    return min(min(seg2(rho, zl, 0.0, 0.0, r, h), seg2(rho, zl, 0.0, h, r, h)), hyp(rho, zl - clamp(zl, 0.0, h)));
-}
-
-fn drill_dist(rho: f32, zl: f32, r: f32, cot: f32, flank: f32) -> f32 {
-    let h = r * cot;
-    let f = max(flank, h);
-    let len = hyp(r, h);
-    let d_cone = (rho * h - zl * r) / len;
-    if (rho <= r && zl <= f && d_cone <= 0.0) {
-        return max(max(d_cone, rho - r), zl - f);
-    }
-    let l2 = r * r + h * h;
-    var tc = 0.0;
-    if (l2 > 0.0) {
-        tc = clamp((rho * r + zl * h) / l2, 0.0, 1.0);
-    }
-    let dist_cone = hyp(rho - tc * r, zl - tc * h);
-    let dist_cyl = hyp(max(rho - r, 0.0), zl - clamp(zl, h, f));
-    return min(dist_cone, dist_cyl);
-}
-
-fn bull_dist(rho: f32, zl: f32, r: f32, c: f32, h: f32) -> f32 {
-    let k = r - c;
-    let in_corner = rho > k && zl < c;
-    let arc = hyp(rho - k, zl - c);
-    let inside = zl >= 0.0 && zl <= h && rho <= r && !(in_corner && arc > c);
-    if (!inside) {
-        if (in_corner) {
-            return arc - c;
-        }
-        let p = vec3<f32>(max(rho - r, 0.0), max(-zl, 0.0), max(zl - h, 0.0));
-        return sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
-    }
-    let top = h - zl;
-    var flank = r - rho;
-    if (zl < c) {
-        flank = hyp(r - rho, c - zl);
-    }
-    var floor = zl;
-    if (rho > k) {
-        floor = hyp(rho - k, zl);
-    }
-    var curve = 3.4028235e38; // f32::MAX stands for the CPU's infinity: a min never takes it
-    if (rho >= k && zl <= c) {
-        curve = c - arc;
-    }
-    return -min(min(min(top, flank), floor), curve);
-}
-
-// One upright pose with its tip at fraction t of the chord, flank h.
+// One pose with its tip at fraction t of the chord, flank h; a tilted
+// pose (#2628 S4) reads the same profile about the item's axis, its
+// radial part formed as a vector (the twin's law).
+// The profile distances are in cut_profile.wgsl.
 fn pose(it: Item, t: f32, q: vec3<f32>, h: f32) -> f32 {
     let tip = it.a + t * (it.b - it.a);
-    let x = q.x - tip.x;
-    let y = q.y - tip.y;
-    let zl = q.z - tip.z;
-    let rho = sqrt(x * x + y * y);
+    var rho: f32;
+    var zl: f32;
+    if (upright(it)) {
+        let x = q.x - tip.x;
+        let y = q.y - tip.y;
+        zl = q.z - tip.z;
+        rho = sqrt(x * x + y * y);
+    } else {
+        let v = q - tip;
+        zl = dot(v, it.axis);
+        let p = v - it.axis * zl;
+        rho = sqrt(dot(p, p));
+    }
     if (it.kind == KIND_TAPER) {
         return taper_dist(rho, zl, it.r, it.cot);
     }
@@ -220,6 +164,9 @@ fn pose(it: Item, t: f32, q: vec3<f32>, h: f32) -> f32 {
     if (it.kind == KIND_BULL) {
         return bull_dist(rho, zl, it.r, it.corner, h);
     }
+    if (it.kind == KIND_DOVE) {
+        return dove_dist(rho, zl, it.r, it.cot, it.corner, h);
+    }
     return flat_pose(rho, zl, it.r, h);
 }
 
@@ -228,7 +175,8 @@ fn swept_dist(it: Item, q: vec3<f32>) -> f32 {
     if (all(d == vec3<f32>(0.0))) {
         return pose(it, 0.0, q, it.flank);
     }
-    if (it.kind == KIND_FLAT) {
+    // the level-move and plunge shortcuts read Z as the tool axis
+    if (upright(it) && it.kind == KIND_FLAT) {
         if (d.z == 0.0) {
             let dd = d.x * d.x + d.y * d.y;
             var t = 0.0;
@@ -245,7 +193,7 @@ fn swept_dist(it: Item, q: vec3<f32>) -> f32 {
             return pose(it, t, q, it.flank);
         }
     }
-    if (it.kind == KIND_BULL) {
+    if (upright(it) && it.kind == KIND_BULL) {
         if (d.z == 0.0) {
             let dd = d.x * d.x + d.y * d.y;
             if (dd > TINY) {
@@ -300,6 +248,9 @@ fn seg3(q: vec3<f32>, a: vec3<f32>, d: vec3<f32>) -> f32 {
 // is +Z only, projecting onto the XY chord direction avoids small-XY
 // cancellation on near-vertical plunges.
 fn shanked_dist(it: Item, q: vec3<f32>) -> f32 {
+    if (!upright(it)) {
+        return para_dist(it.a, it.b - it.a, it.axis * it.shank, q) - it.r;
+    }
     let e1 = it.b - it.a;
     let e2 = vec3<f32>(0.0, 0.0, it.shank);
     let w = q - it.a;
@@ -316,6 +267,22 @@ fn shanked_dist(it: Item, q: vec3<f32>) -> f32 {
     }
     let m = min(min(seg3(q, it.a, e1), seg3(q, it.a, e2)), min(seg3(q, it.a + e1, e2), seg3(q, it.a + e2, e1)));
     return m - it.r;
+}
+
+// Distance from q to the parallelogram o + s e1 + t e2, s, t in [0, 1]
+// (#2628 S4, a shank along a tilted axis; the twin's para_dist).
+fn para_dist(o: vec3<f32>, e1: vec3<f32>, e2: vec3<f32>, q: vec3<f32>) -> f32 {
+    let n = cross(e1, e2);
+    let nn = dot(n, n);
+    let w = q - o;
+    if (nn > 1e-12 * (dot(e1, e1) * dot(e2, e2)) && nn > 0.0) {
+        let s = dot(cross(w, e2), n) / nn;
+        let t = dot(cross(e1, w), n) / nn;
+        if (s >= 0.0 && s <= 1.0 && t >= 0.0 && t <= 1.0) {
+            return abs(dot(w, n)) / sqrt(nn);
+        }
+    }
+    return min(min(seg3(q, o, e1), seg3(q, o, e2)), min(seg3(q, o + e1, e2), seg3(q, o + e2, e1)));
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -335,6 +302,8 @@ fn cs_cut(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) li
             dist = ball_dist(it, q);
         } else if (it.kind == KIND_SHANKED) {
             dist = shanked_dist(it, q);
+        } else if (it.kind == KIND_LATHE) {
+            dist = lathe_dist(it, q);
         } else {
             dist = swept_dist(it, q);
         }

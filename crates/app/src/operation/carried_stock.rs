@@ -110,7 +110,10 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
     let Some((origin, block)) = crate::rest::carried_stock_block(world, op_name, setup).map_err(named)? else {
         return Ok(Judged::default());
     };
-    let declared = model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max));
+    let declared = crate::setup_stock::has_declared_stock(world, setup)
+        .then(|| model::stock_world_aabb_for(world, setup))
+        .flatten()
+        .map(|b| (b.min, b.max));
     let distrust_prior = declared.is_some_and(|(d0, d1)| {
         d0.x < block.0.x - TOL || d0.y < block.0.y - TOL || d1.x > block.1.x + TOL || d1.y > block.1.y + TOL
     });
@@ -120,22 +123,26 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
         .and_then(|e| model::stock_def_of(world, &e))
         .is_some_and(|s| matches!(s, StockShape::Box { .. }));
     let covers = |b: (Point3, Point3)| boxed && declared.is_some_and(|d| holds(d, b));
+    let cover_judged = |incoming| {
+        let stock = declared.filter(|_| boxed).map(|d| (cube(d.0, d.1).facets.to_vec(), d));
+        Judged { stock, ..unchanged(incoming) }
+    };
     if covers(block) {
-        return Ok(unchanged(incoming));
+        return Ok(cover_judged(incoming));
     }
     // The real body, when the grid can cut it; the uncut block otherwise
     // (a superset either way - an unreadable body is never read as air).
     let (body, grid) = match crate::rest::carried_stock_body(world, op_name, setup, tool_r, block) {
         Ok(Some((b, g))) => (b, Some(g)),
         // No material carried at all: any declared stock covers it.
-        Ok(None) => return Ok(unchanged(incoming)),
+        Ok(None) => return Ok(cover_judged(incoming)),
         Err(e) => {
             tracing::warn!(op = %op_name, "the carried body is unreadable, its uncut block is judged: {e}");
             (block, None)
         }
     };
     if covers(body) {
-        return Ok(unchanged(incoming));
+        return Ok(cover_judged(incoming));
     }
     let (lo, hi) = match declared {
         Some((d0, d1)) => (
@@ -243,6 +250,37 @@ impl Overhang {
             None => format!("{CARRIED_OUTSIDE_NOTED} ({overhang}) - rapids, entries and links were judged against both"),
         }
     }
+}
+
+pub(super) struct StockContext {
+    pub(super) stock_facets: Option<Vec<Triangle>>,
+    pub(super) stock_aabb: Option<(Point3, Point3)>,
+    pub(super) stock_cover_allowance: Option<f64>,
+    pub(super) analytic_stock: bool,
+}
+
+/// Resolve the stock geometry, bounding box, mesh cover allowance, and
+/// analytic flag for `setup`, reading the carried origin stock whenever
+/// `setup` uses `StockSource::FromPrevious` (failing closed on refusal).
+pub(super) fn resolve_stock_context(
+    world: &World,
+    setup: Option<&str>,
+    src: &crate::operation::types::SrcRef,
+) -> StockContext {
+    let stock_facets = (!matches!(src, crate::operation::types::SrcRef::Stock))
+        .then(|| crate::setup_stock::effective_stock_facets(world, setup))
+        .flatten();
+    let stock_aabb = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max));
+    let effective_setup = if crate::setup_stock::has_declared_stock(world, setup) {
+        setup.map(str::to_owned)
+    } else {
+        crate::setup_stock::effective_stock_setup(world, setup)
+    };
+    let stock_cover_allowance = super::contour_stock::allowance(world, effective_setup.as_deref());
+    let analytic_stock = crate::setup_stock::effective_stock_entity(world, setup)
+        .and_then(|e| model::stock_def_of(world, &e))
+        .is_some_and(|s| matches!(s, StockShape::Box { .. } | StockShape::Cylinder { .. }));
+    StockContext { stock_facets, stock_aabb, stock_cover_allowance, analytic_stock }
 }
 
 /// The post gate's carried-stock clause (#319): every operation in the

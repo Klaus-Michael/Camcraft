@@ -118,3 +118,68 @@ the S/U values of the digest, because S/U is not on GitHub.
 8. **896** (form, dovetail, lollipop tools; U): parked `later`; the work is research-sized.
 9. **5557** (horizontal machine with B table; U): parked `later`, not in multiaxis m3.
 10. **5263** (rotary stock sim 200 s): moved to release m3 for its dependency on 3429.
+
+## 2026-12-22: the path kernel V2 work of all families comes first in area 1
+
+The maintainer ordered on 2026-12-22: "updating roadmap and making sure we get V2 work
+prioritized and wired up fully to all existing operations through the application". He
+answered the question of the move between areas on the same day: "Yes, all V2 first
+(Recommended)". The record is a `Maintainer:` line on #4023 and on PR #8189.
+
+**Chosen.**
+
+- Area 1 keeps milestone 1 (in review) first. The V2 milestones follow it, before the
+  2D safety, user-blocking and polish milestones. Each open P1 and P2 is still picked
+  first (**Pick**, order 1).
+- The V2 milestones are in dependency order, one for each step: `v2-s01` (the V2 work in
+  review), `v2-s02` (wiring through the application), `m4` (step 3: the four kinds of
+  #4895 with each feature of today), `v2-s04` (the other 2D phase-1 kinds), `v2-s05`
+  (3D Pocket), `v2-s06a` (Drill, Probe, Center Punch), `v2-s06b` (sheet profiles),
+  `v2-s07` (turning), `v2-s08` (3D Finish and Deburr), `v2-s09` (wire and sinker EDM),
+  `v2-s10` (multi-axis and rotary).
+- 60 issues moved into area 1 on the maintainer's decision: the 20 of `3d-milling-m5`,
+  the 13 of `turning-m4`, the 19 of `multiaxis-m5` (with #8188) and the 8 sheet recipe
+  issues #4907 to #4914 of `sheet-edm-m5`. The first three milestones are removed
+  (a milestone has no empty list). `sheet-edm-m5` is now "Sheet quality".
+- This replaces one line of the notes of 2026-12-06: "Each operation wave is the last
+  milestone of the area of its operation". Each wave is now a milestone of area 1.
+- 43 open `pathkernel.v2` issues that had no place, new and old, are placed (13 of them
+  filed on 2026-12-22: #8179 to #8188, #8193, #8194, #8195).
+- #5332 (the merge of `side/path-kernel`) is closed without a merge (maintainer,
+  2026-12-22) and is removed from the list of step 1. The parts of the side branch that
+  `main` needs come in small pull requests (#8193, #8194, #8195 and the reopened fix
+  issues).
+- In `v2-s07` (turning) the list follows the blocked-by links at GitHub: #4936 before
+  #4935, and #4944 and #4945 before #4943.
+- #4914 (Laser Profile, `v2-s06b`) waits for #4081 (the Laser Profile operation), which
+  stays in `sheet-edm-m3`. #4081 is not a V2 issue, so its move is the maintainer's
+  decision. The goal of `v2-s06b` names the wait.
+- The order of the steps 5 to 10 follows `docs/design/path-kernel-k0-rev3.md`
+  (decision 19) and `RECOMMENDED.md` `## #4882` D8.
+- `ROADMAP.md` is derived again from the TOML for each milestone list and for the table.
+  The parked lists of `ROADMAP.md` were not derived again.
+
+**Dropped.**
+
+- A new top-level table in the TOML for a V2 track. The board and the ticket feed read
+  the file, and a new table could break them.
+- A change of the area order, of the exit criteria, of `open_areas` or of the 80 percent
+  rule. The exit criteria of area 1 name only the 2D kinds. If the maintainer wants the
+  later families in them, that is one more change.
+
+**Effect.** Area 1 has 283 issues in milestones (182 on `main` before this change).
+The percent of area 1, by the rule of the TOML and with the labels and states of
+2026-12-22 (after the close of #3750, #3752, #4634, #4800 and #4881):
+
+| | Issues in milestones | Core (`P1` to `P4`) | Done core | Percent |
+|---|---|---|---|---|
+| `main` before this change | 182 | 77 | 36 | 46 |
+| After this change | 283 | 139 | 35 | 25 |
+
+The new core issues are: 28 of the 60 moved issues (`P4`), and 35 of the 43 issues that
+get a place (`P2` to `P4`; 9 of them are of the 13 new issues). #5332 (`P4`) leaves the
+list. All new core issues are open. Area 2 opens at 80 percent, thus each later area
+opens later. The areas 5 to 8 have fewer issues and can reach their 80 percent sooner
+after they open.
+
+**Cost to change later.** Low. The file is data.

@@ -12,6 +12,18 @@ use camcraft_gcode::Dialect;
 use super::{assert_clean, fanuc_pocket, has, in_time, mutate, status, Case};
 
 #[test]
+fn plan_matcher_does_not_infer_execution_order_from_a_subprograms_source_lines() {
+    let nc = "G21 G91\nM98 P1 L2\nM30\nO1\nG0 X1\nM99";
+    let case = fanuc_pocket().with_text(nc.into());
+    assert!(camcraft_gcode::parse_with(nc, &case.options).is_ok());
+    assert!(matches!(status(&case.run(), RuleId::Readable), Status::NotChecked(why) if why.contains("M98")));
+    let nc = "G21\n#1=0\nWHILE[#1 LT 2]DO1\n#1=#1+1\nG0 X#1\nEND1\nM30";
+    let case = fanuc_pocket().with_text(nc.into());
+    assert!(camcraft_gcode::parse_with(nc, &case.options).is_ok());
+    assert!(matches!(status(&case.run(), RuleId::Readable), Status::NotChecked(_)));
+}
+
+#[test]
 fn a_program_over_the_line_cap_is_not_checked_before_the_parse() {
     let case = fanuc_pocket();
     let n = case.text.lines().count();

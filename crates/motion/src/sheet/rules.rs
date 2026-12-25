@@ -21,14 +21,35 @@ use super::Voice;
 
 /// Slow down and lock the THC around each corner of the part contour
 /// whose included angle is under `angle` degrees: from `before` mm ahead
-/// of the corner to `after` mm past it, at `feed` x the cut feed.
-#[derive(Clone, Debug, PartialEq)]
+/// of the corner to `after` mm past it, at `feed` x the cut feed. With
+/// `dwell` (#5053), the torch also stands still at the corner for that
+/// many seconds (`None` = no dwell, the default).
+#[derive(Clone, PartialEq)]
 pub struct CornerRule {
     pub angle: f64,
     pub feed: f64,
     pub before: f64,
     pub after: f64,
     pub thc_lock: bool,
+    pub dwell: Option<f64>,
+}
+
+/// The derived form, with `dwell` only when set: the op stamp hashes
+/// this text, so a rule with no dwell keeps the stamp it had before
+/// #5053 and its cached cut stays current.
+impl std::fmt::Debug for CornerRule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut d = f.debug_struct("CornerRule");
+        d.field("angle", &self.angle)
+            .field("feed", &self.feed)
+            .field("before", &self.before)
+            .field("after", &self.after)
+            .field("thc_lock", &self.thc_lock);
+        if let Some(w) = &self.dwell {
+            d.field("dwell", w);
+        }
+        d.finish()
+    }
 }
 
 /// The last `distance` mm of a contour's cut, and its lead-out.
@@ -111,6 +132,12 @@ impl PathRules {
                 return bad(format!(
                     "the corner rule needs a distance before or after the corner, each zero or more (they are {} and {})",
                     c.before, c.after
+                ));
+            }
+            if let Some(w) = c.dwell.filter(|w| !crate::cl::mark_dwell_ok(*w)) {
+                return bad(format!(
+                    "the corner dwell must lie from 0.001 to {} s (it is {w}) - clear it for no dwell",
+                    crate::cl::MAX_MARK_DWELL
                 ));
             }
         }

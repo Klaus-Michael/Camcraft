@@ -23,17 +23,17 @@ fn the_grblhal_machine_selects_its_own_post_and_the_mount_rides_undo() {
         &mut harness.state_mut().state,
         UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Post),
     );
-    harness.run();
+    harness.run_steps(10);
     assert!(harness.query_by_label_contains(LINE).is_none(), "no machine named yet - no offer");
     pending(&mut harness, CommandKind::LoadBuiltinMachine("grblHAL 3-axis".to_owned()));
-    harness.run();
-    harness.run();
+    harness.run_steps(10);
+    harness.run_steps(10);
     // #6542: the mount selects the machine's post as one step: no offer is left.
     assert_eq!(post(&harness), PostRef::Named("grblHAL".to_owned()), "the machine's post is selected");
     assert!(harness.query_by_label_contains(LINE).is_none(), "the machine's post is the setup's: no offer");
     pending(&mut harness, CommandKind::Undo);
-    harness.run();
-    harness.run();
+    harness.run_steps(10);
+    harness.run_steps(10);
     assert_eq!(post(&harness), PostRef::Builtin, "one undo puts the machine and Fanuc back");
     assert!(harness.query_by_label_contains(LINE).is_none(), "no machine is mounted: no offer");
 }
@@ -55,7 +55,7 @@ fn a_users_own_machine_picks_its_post_from_the_editors_dropdown() {
     }"#;
     std::fs::write(&path, text).expect("write");
     let mut h = harness_with_user_dir(Some(dir.clone()));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     select_row(&mut h, "SHOP GRBL");
     act(&mut h, "Edit machine");

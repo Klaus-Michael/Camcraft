@@ -362,3 +362,32 @@ fn an_off_axis_body_and_degenerate_geometry_are_refused_by_name() {
     let entry = find("BT30 ER20").unwrap_or_else(|e| panic!("{e}"));
     assert!(matches!(ComponentGeometry::holder(&entry, "CSW", 1.0), Err(GeometryError::Holder(_))));
 }
+
+#[test]
+fn drill_chuck_accepts_round_shanks_without_moving_the_closed_jaw_outline() {
+    let entry = find("BT30 Keyless drill chuck 1-13 mm").expect("drill chuck");
+    let csw = ConnectionCode::DrillChuck { min_shank: 1.0, max_shank: 13.0 };
+    let chuck = adaptive("Shop 4", "BT30", &csw.to_string());
+    let holder = ComponentGeometry::holder(&entry, "CSW", entry.gauge_len).expect("geometry");
+    let tool = end_mill(6.0);
+    let p = tool.flute_len + 0.5 * tool.shank_len;
+    let spun = SpunProfile::new(entry.points(p, entry.gauge_len).expect("points")).expect("profile");
+    let nodes = |t: &Tool, mcs: &str| [
+        node(chuck.clone(), holder.clone(), None),
+        node(solid(t, mcs), ComponentGeometry::default(), stickout(0, p)),
+    ];
+    for t in [
+        Tool { kind: ToolKind::Drill, shank_d: 6.35, tip_angle: 118.0, ..tool.clone() },
+        Tool { kind: ToolKind::Reamer, shank_d: 10.1, tip_angle: 90.0, tip_diameter: 5.5, ..tool.clone() },
+        Tool { kind: ToolKind::Tap, shank_d: 6.0, pitch: 1.0, ..tool.clone() },
+        Tool { shank_d: 13.0, ..tool.clone() },
+    ] {
+        let r = ok(&nodes(&t, &format!("CYL {}", t.shank_d)));
+        assert!((r.gauge_len - p - entry.gauge_len).abs() < 1e-9);
+        near_bands(r.body.expect("body").profile.bands(), spun.holder_profile().bands());
+    }
+    assert!(matches!(refused(&nodes(&tool, "WELDON 6")), AssemblyError::Fit(_)));
+    // A solid component may differ from its nominal connection by 0.02 mm.
+    let outside = Tool { shank_d: 13.01, ..tool };
+    assert!(matches!(refused(&nodes(&outside, "CYL 13")), AssemblyError::Fit(_)));
+}

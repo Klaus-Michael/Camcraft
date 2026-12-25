@@ -109,3 +109,6 @@ fn enter_commits_the_value_and_moves_to_the_next_field_of_its_group() {
 
 // #6443: the command search's field rows.
 mod op_field_search;
+
+// #7557: the selection inks stay apart from the other overlay inks.
+mod selection_ink_tests;

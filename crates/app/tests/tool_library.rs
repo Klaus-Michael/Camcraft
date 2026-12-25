@@ -30,10 +30,14 @@ mod converted_3662;
 mod flat_bottom_drill_3902;
 #[path = "tool_library/form_mill_3369.rs"]
 mod form_mill_3369;
+#[path = "tool_library/max_chip_load_6137.rs"]
+mod max_chip_load_6137;
 #[path = "tool_library/reamer_counterbore_3573.rs"]
 mod reamer_counterbore_3573;
 #[path = "tool_library/spot_kinds_897.rs"]
 mod spot_kinds_897;
+#[path = "tool_library/units_8342.rs"]
+mod units_8342;
 
 fn cat(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")
@@ -325,7 +329,7 @@ fn a_tip_form_round_trips_and_steps_the_version() {
     // The step is no number an older reader knows: past holder refs and
     // past the drawn cutter (version 5, PR #3906).
     const { assert!(TIP_FORM_VERSION > HOLDER_REF_VERSION && TIP_FORM_VERSION > CUTTER_VERSION) };
-    let newer = text.replacen(&format!("\"version\": {TIP_FORM_VERSION}"), &format!("\"version\": {}", camcraft_app::tool_library::SPOT_KINDS_VERSION + 1), 1);
+    let newer = text.replacen(&format!("\"version\": {TIP_FORM_VERSION}"), &format!("\"version\": {}", camcraft_app::tool_library::MAX_CHIP_LOAD_VERSION + 1), 1);
     assert!(parse_tool_library(&newer).is_err_and(|e| e.contains("not supported")), "a newer number is refused");
 }
 
@@ -427,7 +431,8 @@ fn a_library_without_a_cutter_keeps_version_4_or_lower() {
     // A file newer than this build refuses by version; nothing is dropped.
     // (#4031 took version 7 for a stated left-hand cutter and #3645 took 8
     // for tool assemblies, #3573 took 9 for the reamer and the counterbore
-    // and #897 took 10 for the spot and center drills, so 11 is the newer one.)
-    let err = parse_tool_library(r#"{"format":"camcraft-tools","version":11,"tools":[]}"#).expect_err("version 11");
-    assert!(err.contains("version 11") && err.contains("1 to 10"), "{err}");
+    // and #897 took 10 for the spot and center drills, #6137 took 11 for a
+    // stated maximum chip load, so 12 is the newer one.)
+    let err = parse_tool_library(r#"{"format":"camcraft-tools","version":12,"tools":[]}"#).expect_err("version 12");
+    assert!(err.contains("version 12") && err.contains("1 to 11"), "{err}");
 }

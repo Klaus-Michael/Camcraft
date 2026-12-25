@@ -1,7 +1,8 @@
 //! Provenance: malformed hand-built ASCII DXF records and deterministic byte mutations.
 //! Gate map (M4.4): covers camcraft_geometry::dxf, camcraft_geometry::sketch_data.
 
-use camcraft_geometry::dxf::{Limits, parse, parse_with_limits};
+use camcraft_geometry::dxf::{parse, parse_with_limits};
+use camcraft_geometry::drawing::ImportLimits as Limits;
 
 #[path = "dxf/block_refusals.rs"]
 mod block_refusals;

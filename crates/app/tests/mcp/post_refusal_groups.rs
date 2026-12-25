@@ -8,6 +8,10 @@
 //! Gate map: covers app::post_refusal_groups (warning_list), app::posting
 //! (the single-file refusal), app::mcp::post_tools (post).
 
+// #5859 I4: the findings of a refused post, and of a written one, as data.
+#[path = "post_findings.rs"]
+mod findings;
+
 use crate::Client;
 use camcraft_app::post_refusal_groups::{warning_list, LIST_MAX};
 use serde_json::{json, Value};

@@ -89,13 +89,10 @@ fn bench_machine() -> Machine {
     }
 }
 
-fn box_stock(dx: f64, dy: f64, dz: f64, z: f64) -> (StockShape, Location) {
-    (StockShape::Box { dx, dy, dz }, Location { pos: Point3::new(0.0, 0.0, z), rot: IDENTITY_Q })
-}
-
-fn cyl_stock(diameter: f64, height: f64, pos: Point3, rot: [f64; 4]) -> (StockShape, Location) {
-    (StockShape::Cylinder { diameter, height }, Location { pos, rot })
-}
+// The box and bar stock fixtures lives in its own file (the 400-line law).
+#[path = "setup_align_multiaxis/stocks.rs"]
+mod stocks;
+use stocks::{box_stock, cyl_stock};
 
 fn document(raw: Vec<Triangle>, deg: [f64; 3], case: Case, stock: &(StockShape, Location), mount: bool) -> (World, History) {
     let world = new_world();
@@ -131,7 +128,7 @@ fn generate_and_post(world: &World, h: &mut History, case: Case, tool: &str, src
     let e = model::find_by_name(world, "OP").expect("op");
     let op = e.entity_view(world).try_get::<&Operation>(Clone::clone).expect("Operation");
     let cached = model::toolpath_of(world, &e).ok_or_else(|| format!("no path: {:?}", operation::status_of(world, &e)))?;
-    assert!(!cached.path.moves.is_empty(), "{case:?}: empty toolpath");
+    assert!(!cached.path.moves.is_empty() && camcraft_app::chip_pair::feeds::unlisted(&op.params, &cached.path).is_empty(), "{case:?}: empty toolpath, or a feed that the chip check does not read (#8143)");
     if case == Case::Modelled {
         return Ok((cached.path, String::new(), op));
     }
@@ -382,20 +379,20 @@ fn prove_rotary(kind: &str, raw: Vec<Triangle>, stock: &(StockShape, Location), 
 
 #[test]
 fn turned_rotary_contour_cuts_posts_and_fits_axis_like_the_baked_part() {
-    let rc = OpParams::RotaryContour { tolerance: 0.1, chord_tolerance: None, clearance_z: Height::fixed(25.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(-6.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default() };
+    let rc = OpParams::RotaryContour { pass_lead: Default::default(), tolerance: 0.1, chord_tolerance: None, clearance_z: Height::fixed(25.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(-6.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default() };
     prove_rotary("RotaryContour", unturn_xz(bar_facets()), &cyl_stock(12.4, 32.0, Point3::new(0.0, 0.0, -16.0), IDENTITY_Q), rc, [0.0, 0.0, 1.0], (false, true, OnModelled::CutsAbout([0.0, 1.0, 0.0])));
 }
 
 #[test]
 fn turned_rotary_parallel_cuts_posts_and_fits_axis_like_the_baked_part() {
-    let rp = OpParams::RotaryParallel { tolerance: 0.1, chord_tolerance: None, stepover: Some(4.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(1.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0 };
+    let rp = OpParams::RotaryParallel { pass_lead: Default::default(), tolerance: 0.1, chord_tolerance: None, stepover: Some(4.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(1.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0, stepdown: None, max_passes: None };
     prove_rotary("RotaryParallel", bar_facets(), &cyl_stock(12.4, 32.0, Point3::new(-16.0, 0.0, 0.0), quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2)), rp, [1.0, 0.0, 0.0], (true, false, OnModelled::Refuses));
 }
 
 #[test]
 fn turned_rotary_offset_cuts_posts_and_fits_axis_like_the_baked_part() {
     let ro = OpParams::RotaryOffset {
-        links: Links::ROUGH3D, tolerance: 0.1, stepover: 4.0, stock_to_leave: 0.5,
+        links: Links::ROUGH3D, tolerance: 0.1, stepover: 3.5, stock_to_leave: 0.5,
         clearance_z: Height::fixed(20.0), top_z: Height::fixed(14.0), bottom_z: Height::fixed(4.0),
         clearance_r: None,
         top_r: None,
@@ -524,6 +521,7 @@ fn turned_rotary_flow_routes_its_band_chains_through_setup_frame() {
             lead_deg: 0.0,
             lag_deg: 0.0,
             max_tilt_deg: 60.0,
+            pass_lead: camcraft_app::multiaxis::RotaryLead::None,
             stated_axis: None,
             stock_to_leave: 0.0,
             stepdown: None,

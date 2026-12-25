@@ -5,6 +5,8 @@
 //! routing itself is unchanged. Provenance: our own selection law; no
 //! vendor material consulted.
 
+use flecs_ecs::prelude::Entity;
+
 use super::*;
 
 /// What the routing reads: the kind's flags and what the walk computed
@@ -18,6 +20,8 @@ pub(super) struct Route<'a> {
     pub(super) envelope: Option<&'a Region>,
     pub(super) material_sil: Option<&'a Region>,
     pub(super) opframe: &'a OpFrame,
+    /// #6594 S3a: the exact points of the picked chains, if any.
+    pub(super) exact: &'a super::exact_loop::ExactChains,
     pub(super) frame: Option<&'a crate::cl::TiltedFrame>,
 }
 
@@ -38,8 +42,15 @@ pub(super) fn route_picks(
     route: &Route,
     sink: &mut Sink,
 ) -> Result<(), GenError> {
+    // One name lookup per body, not per pick (#7693): every pick of one
+    // body names that same body, and a name lookup walks every named
+    // entity. The label comes from the entity this loop resolved.
+    let mut resolved: HashMap<&str, Option<Entity>> = HashMap::new();
     for (gi, g) in items.iter().enumerate() {
-        let Some(entity) = model::find_by_name(world, &g.entity) else {
+        let entity = *resolved
+            .entry(g.entity.as_str())
+            .or_insert_with(|| model::find_by_name(world, &g.entity));
+        let Some(entity) = entity else {
             return Err(GenError::Invalid(format!(
                 "the selection names '{}', which is gone",
                 g.entity
@@ -52,7 +63,7 @@ pub(super) fn route_picks(
             )));
         };
         let loc = route.opframe.pose_in_setup(world, &entity).unwrap_or_default();
-        let label = crate::pick::geo_label(world, g);
+        let label = crate::pick::geo_label_on(world, &entity, g);
         match g.feature {
             FeatureSel::Vertex(_) => {
                 // A point bounds no region: refuse by name, never drop it.
@@ -71,12 +82,7 @@ pub(super) fn route_picks(
                         "{label} is no longer in the model: re-pick it"
                     )));
                 };
-                let n = transform_point(
-                    Point3::new(f.normal[0], f.normal[1], f.normal[2]),
-                    Point3::ZERO,
-                    loc.rot,
-                );
-                if route.facing && n.z.abs() < FACE_TILT_MAX_DEG.to_radians().cos() {
+                if route.facing && pick_door::too_steep(f, &loc) {
                     // #1510: a face level only in a tilted WCS says why.
                     if let Some(why) = crate::setup_wcs_tilt::setup_problem(world, setup) {
                         return Err(GenError::Invalid(format!("{label} is not horizontal - a facing pass needs a floor on the machine, and {why}")));
@@ -94,27 +100,21 @@ pub(super) fn route_picks(
                     if matches!(l.kind, LoopKind::Open) {
                         continue;
                     }
-                    let pts: Vec<Point2> = l
-                        .verts
-                        .iter()
-                        .filter_map(|&vi| features.verts.get(vi as usize))
-                        .map(|p| {
-                            plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), route.frame)
-                        })
-                        .collect();
+                    let pts = pick_door::ring_points(&features, &l.verts, &loc, route.frame);
                     push_loop(&label, pts, sink.loops, sink.rims)?;
                 }
             }
             FeatureSel::Chain(cid) => {
-                let Some(c) = crate::model::resolve_chain(&features, cid) else {
+                let Some(c) = crate::pick::resolve_chain_of(world, &entity, &features, cid) else {
                     return Err(GenError::Invalid(format!(
                         "{label} is no longer in the model: re-pick it"
                     )));
                 };
-                let xy: Vec<Point2> = feature::chain_points(&features, &c)
-                    .iter()
-                    .map(|p| plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), route.frame))
-                    .collect();
+                let xy = pick_door::chain_pts_xy(
+                    &route.exact.points(&g.entity, &features, &c),
+                    &loc,
+                    route.frame,
+                );
                 if !c.closed {
                     if route.stitched.contains_key(&gi) {
                         // The stitch pass closed this run's ends into a
@@ -165,7 +165,7 @@ pub(super) fn route_picks(
                 push_loop(&label, xy, sink.loops, sink.rims)?;
             }
             FeatureSel::Patch(pid) => {
-                let Some(rings) = feature::patch_rings(&features, pid) else {
+                let Some(rings) = model::patch_rings(&features, pid) else {
                     return Err(GenError::Invalid(format!(
                         "{label} is no longer in the model: re-pick it"
                     )));
@@ -181,14 +181,7 @@ pub(super) fn route_picks(
                 // the air it rings into the annulus the cut needs.
                 let mut drew = false;
                 for r in rings.iter().filter(|r| r.closed) {
-                    let pts: Vec<Point2> = r
-                        .verts
-                        .iter()
-                        .filter_map(|&vi| features.verts.get(vi as usize))
-                        .map(|p| {
-                            plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), route.frame)
-                        })
-                        .collect();
+                    let pts = pick_door::ring_points(&features, &r.verts, &loc, route.frame);
                     push_patch_ring(&label, (&features, pid), pts, sink.loops, sink.rims)?;
                     drew = true;
                 }

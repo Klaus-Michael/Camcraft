@@ -14,8 +14,7 @@
 use super::pick::{parse_feature_id, req_model};
 use super::setup_tools::{cmd_err, loc_view, obj, point};
 use super::tools::{Tool, opt_str, req_str};
-use crate::commands::SetWcsOrigin;
-use crate::geometry::quat_from_euler;
+use crate::commands::{SetWcsOrigin, from_euler_degrees};
 use crate::model;
 use crate::operation::GeoSel;
 use crate::pick::{Alignment, Role, align_roles, check_pickable};
@@ -65,31 +64,30 @@ fn role_pick(env: &Env, v: &Value) -> Result<(GeoSel, Role), String> {
     let feature = parse_feature_id(req_str(m, "id")?)?;
     let role = role_of(req_str(m, "role")?)?;
     let pick = GeoSel { entity: entity.to_owned(), feature };
-    check_pickable(&env.world, &pick)?;
+    check_pickable(env.session.world(), &pick)?;
     Ok((pick, role))
 }
 
 /// The WCS placement the GUI's `CommandKind::SetWcs` builds from an
-/// `Alignment`: its position, and its roll/pitch/yaw degrees turned into
-/// a quaternion by the same `quat_from_euler` call - so an agent's pick
-/// set lands on the frame a click on Apply would, to the last digit.
+/// `Alignment`: its position, and its roll/pitch/yaw degrees turned into a
+/// quaternion by the same `commands::from_euler_degrees` predicate the GUI
+/// asks - so an agent's pick set lands on the frame a click on Apply would,
+/// to the last digit, and a non-finite angle is the same named refusal
+/// (#6884).
 fn wcs_location(a: &Alignment) -> Result<Location, String> {
-    if ![a.roll_deg, a.pitch_deg, a.yaw_deg].iter().all(|v| v.is_finite()) {
-        return Err("WCS not set: rotation angles must be finite".into());
-    }
-    Ok(Location {
-        pos: point(a.pos),
-        rot: quat_from_euler(a.roll_deg.to_radians(), a.pitch_deg.to_radians(), a.yaw_deg.to_radians()),
-    })
+    // #6884: the finite-angle law is `commands::from_euler_degrees`, the one
+    // the GUI's WCS arms use - refused by that name, not a copy of it here.
+    let rot = from_euler_degrees([a.roll_deg, a.pitch_deg, a.yaw_deg]).map_err(|e| format!("WCS not set: {e}"))?;
+    Ok(Location { pos: point(a.pos), rot })
 }
 
 fn set_wcs_from_features(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let active = setup::active(&env.world);
+    let active = setup::active(env.session.world());
     // `SetWcsOrigin` places the ACTIVE setup's WCS; naming another setup
     // is refused, never a silent move of the wrong work zero (the GUI
     // greys Apply on an inactive setup's row the same way).
     if let Some(s) = opt_str(a, "setup")? {
-        if !setup::exists(&env.world, s) {
+        if !setup::exists(env.session.world(), s) {
             return Err(format!("no setup named '{s}'"));
         }
         if active.as_deref() != Some(s) {
@@ -103,11 +101,11 @@ fn set_wcs_from_features(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
         None | Some(Value::Null) => return Err("\"picks\" is required".into()),
         Some(other) => return Err(format!("\"picks\" must be an array of picks, got {other}")),
     };
-    let fit = align_roles(&env.world, &picks)?;
+    let fit = align_roles(env.session.world(), &picks)?;
     let loc = wcs_location(&fit)?;
-    let cmd = SetWcsOrigin::new(&env.world, loc).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let w = &env.world;
+    let cmd = SetWcsOrigin::new(env.session.world(), loc).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let w = env.session.world();
     let placed = setup::wcs_entity(w, active.as_deref()).and_then(|e| model::transform_of(w, &e)).unwrap_or_default();
     let dir = |v: [f64; 3]| json!([fnum(v[0]), fnum(v[1]), fnum(v[2])]);
     let mut out = loc_view(&placed);
@@ -154,3 +152,7 @@ fn s_set_wcs_from_features() -> Value {
         &["picks"],
     )
 }
+
+#[cfg(test)]
+#[path = "wcs_tools_tests.rs"]
+mod tests;

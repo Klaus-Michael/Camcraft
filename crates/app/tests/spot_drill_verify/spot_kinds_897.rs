@@ -36,7 +36,7 @@ fn spot_to_params(mouth: f64, top: f64, hole: Hole) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

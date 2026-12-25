@@ -182,3 +182,69 @@ fn a_pick_beyond_the_post_stays_visible_and_says_so() {
     assert_eq!(all.len(), 7, "1-6 of the post, then the held 9 alone: {all:?}");
     assert_eq!(all.last().map(String::as_str), Some("Work offset 9 - not on this post"), "{all:?}");
 }
+
+/// #6645: the "Probe work offset" checkbox queues `SetSetupProbeWorkOffset`,
+/// bumps `doc_version`, sets `status`, undoes/redoes on Ctrl+Z / Ctrl+Y,
+/// and surfaces command refusals without bumping `doc_version`.
+#[test]
+fn the_probe_work_offset_checkbox_bumps_doc_version_and_sets_status() {
+    use camcraft_app::commands::{AddTool, SetSetupProbeWorkOffset, SetStock};
+    use camcraft_app::schema::Location;
+    use camcraft_app::stock::StockShape;
+    use camcraft_app::tools::catalog;
+
+    let mut state = with_setup();
+    state.history.execute(
+        &state.world,
+        SetStock::new(&state.world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default())
+            .expect("stock"),
+    );
+    let probe = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "PRB-0400")
+        .map(|(_, t)| t)
+        .expect("PRB-0400");
+    state.history.execute(&state.world, AddTool::new(&state.world, "PRB-0400", probe).expect("probe tool"));
+
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(500.0, 400.0))
+        .build_ui_state(frame, state);
+    h.run();
+    assert!(!SetSetupProbeWorkOffset::is_enabled(&h.state().world, Some("Setup1")));
+    let v0 = h.state().doc_version;
+
+    h.get_by_label("Probe work offset").click();
+    h.run();
+    assert!(SetSetupProbeWorkOffset::is_enabled(&h.state().world, Some("Setup1")));
+    assert_eq!(h.state().doc_version, v0 + 1);
+    assert!(h.state().status.contains("Setup1 probe work offset enabled"), "{}", h.state().status);
+
+    key(&mut h, Key::Z);
+    assert!(!SetSetupProbeWorkOffset::is_enabled(&h.state().world, Some("Setup1")));
+    assert_eq!(h.state().doc_version, v0 + 2);
+    key(&mut h, Key::Y);
+    assert!(SetSetupProbeWorkOffset::is_enabled(&h.state().world, Some("Setup1")));
+    assert_eq!(h.state().doc_version, v0 + 3);
+
+    h.get_by_label("Probe work offset").click();
+    h.run();
+    assert!(!SetSetupProbeWorkOffset::is_enabled(&h.state().world, Some("Setup1")));
+    assert_eq!(h.state().doc_version, v0 + 4);
+    assert!(h.state().status.contains("Setup1 probe work offset disabled"), "{}", h.state().status);
+
+    // Without a probe tool, checking refuses and leaves doc_version unchanged.
+    let mut no_tool = Harness::builder()
+        .with_size(Vec2::new(500.0, 400.0))
+        .build_ui_state(frame, with_setup());
+    no_tool.run();
+    let v_refused = no_tool.state().doc_version;
+    no_tool.get_by_label("Probe work offset").click();
+    no_tool.run();
+    assert!(!SetSetupProbeWorkOffset::is_enabled(&no_tool.state().world, Some("Setup1")));
+    assert_eq!(no_tool.state().doc_version, v_refused);
+    assert!(
+        no_tool.state().status.contains("probe work offset not changed"),
+        "{}",
+        no_tool.state().status
+    );
+}

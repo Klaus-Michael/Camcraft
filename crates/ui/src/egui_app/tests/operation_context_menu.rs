@@ -330,10 +330,10 @@ fn saved_cut_recipe_save_dialog_is_a_kit_window_and_its_close_drops_the_draft() 
     assert_eq!(h.state().state.history.done_len(), history_before);
 }
 
-/// #5959: Operations > Apply Cut Recipe… in the kit menu opens the same
-/// kit window as the browser row, and its apply is one undoable command.
+/// #7030: The indexed Apply Cut Recipe command opens the same kit window as
+/// the browser row, and its apply is one undoable command.
 #[test]
-fn operations_menu_apply_cut_recipe_opens_the_kit_window() {
+fn apply_cut_recipe_command_opens_the_kit_window() {
     let (mut h, library) = recipe_harness("menu");
     let recipe = CutRecipe {
         name: "Menu contour".into(),
@@ -344,11 +344,12 @@ fn operations_menu_apply_cut_recipe_opens_the_kit_window() {
     };
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
     assert!(kit_window(&h, APPLY_TITLE).is_none(), "closed at the start");
-    h.get_by_role_and_label(Role::Button, "Operations menu").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Apply Cut Recipe…").click();
+    crate::egui_app::panes::run_cmd(
+        crate::egui_app::panes::Cmd::ApplyCutRecipe,
+        &mut h.state_mut().state,
+    );
     h.run_steps(3);
-    assert!(kit_window(&h, APPLY_TITLE).is_some(), "the menu row opens the kit window");
+    assert!(kit_window(&h, APPLY_TITLE).is_some(), "the command opens the kit window");
     h.get_by_label(&recipe.name).click();
     h.run();
     h.get_by_role_and_label(Role::Button, "Apply to Stock").click();

@@ -29,7 +29,7 @@ pub fn save_text(world: &World) -> Result<String, ProjectError> {
 /// replaces refused them.
 pub fn save(world: &World, path: &Path) -> Result<(), ProjectError> {
     let text = save_text(world)?;
-    if let Err(error) = write_project(path, &text) {
+    if let Err(error) = write_project(path, &text, crate::data_dir::MAX_PROJECT_BYTES) {
         tracing::warn!(file = %crate::logging::file_name(path), "project not saved: {error}");
         return Err(error.into());
     }
@@ -40,9 +40,11 @@ pub fn save(world: &World, path: &Path) -> Result<(), ProjectError> {
 /// The checks and the atomic write of [`save`]. The shared writer creates
 /// a missing folder and, on Linux and macOS, its rename replaces any file
 /// that the folder allows, a read-only one included: a project save does
-/// neither, so both are checked first.
-fn write_project(path: &Path, text: &str) -> std::io::Result<()> {
+/// neither, so both are checked first. A text over `max_bytes`, the limit
+/// of [`load_noted`], is refused before the old file is touched (#8341).
+fn write_project(path: &Path, text: &str, max_bytes: u64) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind};
+    crate::data_dir::check_written_size(path, text.len(), max_bytes)?;
     let folder = match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
@@ -80,4 +82,20 @@ fn write_project(path: &Path, text: &str) -> std::io::Result<()> {
         crate::machine::store::SaveError::Io(why) => Error::other(why),
         other => Error::other(other.to_string()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_project;
+
+    /// #8341: a project that would not open again never replaces the old one.
+    #[test]
+    fn a_project_over_the_read_limit_keeps_the_old_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("job.camproj");
+        write_project(&path, "12345678", 8).expect("a text at the limit is written");
+        let err = write_project(&path, "123456789", 8).expect_err("one byte over").to_string();
+        assert!(err.contains("job.camproj") && err.contains("8 byte limit"), "{err}");
+        assert_eq!(std::fs::read_to_string(&path).expect("old file"), "12345678");
+    }
 }

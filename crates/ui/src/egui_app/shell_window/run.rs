@@ -26,8 +26,11 @@ pub(crate) fn run_windowed(pick: gpu::GpuPick, want: Option<String>, mcp_port: O
     // #2462: a file named on the command line goes through the same
     // import / open command as the dialogs, on the first frame.
     crate::launch_file::queue(&mut shell.state, files, read_only);
-    // #2384: with no file named, the start page lists the recent projects.
-    super::super::home::at_start(&mut shell.state, files);
+    // #7552 / #2384: reopen the last open saved project when no file is
+    // named; otherwise show the start page.
+    if !crate::reopen::at_start_default(&mut shell.state, files) {
+        super::super::home::at_start(&mut shell.state, files);
+    }
     // #1946: wake the Wait event loop whenever the AI chat worker queues
     // an event or dispatches an in-process MCP request.
     let ai_proxy = event_loop.create_proxy();

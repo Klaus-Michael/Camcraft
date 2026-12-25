@@ -6,6 +6,8 @@
 //!
 //! Gate map (M4.4): covers cl::cl, app::commands, app::fixture, sim::fixture, geometry::geo2d, app::geometry, app::machine, post::machine, app::model, app::operation, app::posting, app::schema, app::setup, geometry::geometry::stock, tools::tools, sim::verify, app::world.
 
+#[path = "common/moved_fixture.rs"]
+mod moved_fixture;
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::commands::{
     AddTool, CommandError, CreateOperation, CreateSetup, DeleteEntity, DeleteFixture, GenerateOperation,
@@ -836,13 +838,11 @@ fn a_moved_vise_blocks_the_post_without_staling_anything() {
             "Vise1",
             // Far above the tallest band the tool stack can ever
             // sweep - no z overlap at any move, from any law point.
-            Location {
-                pos: p(0.0, 400.0, 200.0),
-                ..Location::default()
-            },
+            Location { pos: p(0.0, 400.0, 200.0), ..Location::default() },
         )
         .expect("moved clear"),
     );
+    moved_fixture::confirm(&world, &mut history, "Face1");
     assert_eq!(operation::status_of(&world, &op), OpStatus::Ok);
     assert!(
         posting::verification_gate(&world).is_empty(),

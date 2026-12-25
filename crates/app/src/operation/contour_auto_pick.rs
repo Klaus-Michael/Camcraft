@@ -23,7 +23,7 @@ fn pick_span(
         let Some(features) = model::features_of(world, &entity) else { continue };
         let loc = opframe.pose_in_setup(world, &entity).unwrap_or_default();
         let verts: Vec<[f64; 3]> = match &g.feature {
-            FeatureSel::Chain(cid) => match crate::model::resolve_chain(&features, *cid) {
+            FeatureSel::Chain(cid) => match crate::pick::resolve_chain_of(world, &entity, &features, *cid) {
                 Some(c) if c.closed || stitched.contains_key(&gi) => feature::chain_points(&features, &c),
                 _ => Vec::new(),
             },
@@ -153,6 +153,10 @@ fn pieces(rings: &Region) -> Result<Vec<Region>, GenError> {
     Ok(out)
 }
 
+/// The label of the Side row on the operation page: the field that an
+/// undecided reading asks the user to set (#6442).
+const SIDE_FIELD: &str = "Side";
+
 /// #6382: the side 2D Chamfer offsets its picked rings toward, from the
 /// authored Side and the walk's level reading - the same law the Contour
 /// takes. A bore's rings bound air (Inside), so a tip offset steps toward
@@ -161,7 +165,11 @@ fn pieces(rings: &Region) -> Result<Vec<Region>, GenError> {
 pub(super) fn chamfer_rings_inside(side: Side, auto: machining2d::AutoSide, has_rings: bool) -> Result<bool, GenError> {
     match (side, auto) {
         (Side::Auto, machining2d::AutoSide::Inside) => Ok(true),
-        (Side::Auto, machining2d::AutoSide::Undecided(why)) if has_rings => Err(GenError::Invalid(why)),
+        // #6442: a mixed pick is split into operations, not corrected at
+        // Side (one Side cannot serve both), so only a single-ring reading
+        // names the field.
+        (Side::Auto, machining2d::AutoSide::Undecided(why)) if has_rings && why == MIXED_SIDES => Err(GenError::Invalid(why)),
+        (Side::Auto, machining2d::AutoSide::Undecided(why)) if has_rings => Err(GenError::invalid_field(why, SIDE_FIELD)),
         (Side::Auto, _) => Ok(false),
         (s, _) => Ok(s == Side::Inside),
     }
@@ -224,5 +232,26 @@ mod stamp_tests {
     fn the_stamp_writes_the_chamfer_auto_salt() {
         let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
         assert!(src.contains("contour_auto_pick::chamfer_stamp_salt(src, params, &mut h)"), "stamp_full must call the scoped salt");
+    }
+}
+
+#[cfg(test)]
+mod field_tests {
+    use super::*;
+    use crate::machining2d::AutoSide;
+
+    /// #6442: the undecided reading of Auto on rings names the Side row;
+    /// each other arm of the law stays without a refusal.
+    #[test]
+    fn an_undecided_side_on_rings_names_the_side_field() {
+        let e = chamfer_rings_inside(Side::Auto, AutoSide::Undecided("levels disagree".into()), true).expect_err("refused");
+        assert_eq!(e.field(), Some("Side"));
+        assert_eq!(e.to_string(), "invalid machining parameters: levels disagree");
+        assert_eq!(chamfer_rings_inside(Side::Auto, AutoSide::Undecided("x".into()), false).ok(), Some(false), "no rings: no refusal");
+        assert_eq!(chamfer_rings_inside(Side::Auto, AutoSide::Inside, true).ok(), Some(true));
+        assert_eq!(chamfer_rings_inside(Side::Inside, AutoSide::Undecided("x".into()), true).ok(), Some(true), "a set side is never refused");
+        let mixed = chamfer_rings_inside(Side::Auto, AutoSide::Undecided(MIXED_SIDES.into()), true).expect_err("a mixed pick is refused");
+        assert_eq!(mixed.field(), None, "a mixed pick is split, not corrected at Side");
+        assert!(mixed.to_string().contains("pick them in separate operations"), "{mixed}");
     }
 }

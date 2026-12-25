@@ -29,7 +29,9 @@ use serde::{Deserialize, Serialize};
 use super::*;
 use crate::schema::Sketch;
 use crate::sketch_data::{SketchData, SourceUnits};
-use camcraft_geometry::dxf::{ImportSummary, LayeredPrimitive, Primitive, Units};
+use camcraft_geometry::drawing::{
+    Entity2D as Primitive, ImportSummary, LayeredEntity as LayeredPrimitive, Units,
+};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SketchDto {

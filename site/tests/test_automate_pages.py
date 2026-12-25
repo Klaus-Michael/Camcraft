@@ -20,6 +20,11 @@ class AutomatePages(unittest.TestCase):
     def test_cli_page_names_the_post_option_flag(self):
         self.assertIn("--post-option <key=value>", read("site/content/guide/automate/cli.md"))
 
+    def test_cli_page_states_hurco_export_gauge_length_refusal(self):
+        cli = read("site/content/guide/automate/cli.md")
+        self.assertNotIn("Its result has `warnings`", cli)
+        self.assertIn("refuses a tool whose holder states no gauge length", cli)
+
     def test_chat_panel_text_says_that_delete_tools_ask(self):
         self.assertIn("each `delete_` tool", read("site/content/guide/automate/mcp.md"))
 

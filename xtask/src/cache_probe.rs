@@ -205,6 +205,14 @@ pub struct CargoCall<'a> {
     pub limit: Duration,
 }
 
+/// The env of one cargo call of a step (#7825): the gate cache env first, then the step's own env
+/// last, so a step value such as `CAMCRAFT_REQUIRE_GPU=1` reaches the cargo process (#8014).
+pub fn step_cargo_env(gate: Vec<(&'static str, String)>, s: &crate::plan::Step) -> Vec<(&'static str, String)> {
+    let mut env = gate;
+    env.extend(s.env.iter().cloned());
+    env
+}
+
 /// Output of one gate `cargo` step (with any single sccache-failure retry already resolved).
 pub struct CargoOutcome {
     pub code: i32,
@@ -221,14 +229,29 @@ pub fn failed_log_path(log: &Path) -> PathBuf {
     PathBuf::from(os)
 }
 
+/// The env of the one retry after an sccache transport failure (#1690): the wrapper keys are
+/// dropped and [`off()`] comes last, while every other value of the call env stays, so the retry
+/// still sees the step env such as `CAMCRAFT_REQUIRE_GPU=1` (#8014).
+pub fn retry_env(env: &[(&'static str, String)]) -> Vec<(&'static str, String)> {
+    let mut retry_env: Vec<(&'static str, String)> = env
+        .iter()
+        .filter(|(k, _)| !matches!(*k, "RUSTC_WRAPPER" | "SCCACHE_CACHE_SIZE"))
+        .cloned()
+        .collect();
+    retry_env.extend(off());
+    retry_env
+}
+
 /// Runs `direct::cargo`, and if sccache was active and failed with a transport error (not stalled, not
 /// `expect_fail`), calls `on_retry(reason)`, preserves `log_path` at [`failed_log_path`], and retries
-/// the exact same command once with [`off()`] (`RUSTC_WRAPPER=""`).
+/// the exact same command once with [`retry_env`] (`RUSTC_WRAPPER=""` plus the call env without the
+/// wrapper keys).
 pub fn run_cargo_with_retry(
     call: CargoCall<'_>,
     on_retry: impl FnOnce(&str),
 ) -> Result<CargoOutcome, String> {
     let create = |p: &Path| File::create(p).map_err(|e| format!("create {}: {e}", p.display()));
+    let retry_env = retry_env(&call.env);
     let (code, json, stalled) = crate::direct::cargo(
         call.cargo_bin,
         call.env,
@@ -254,7 +277,7 @@ pub fn run_cargo_with_retry(
     );
     let (code, json, stalled) = crate::direct::cargo(
         call.cargo_bin,
-        off(),
+        retry_env,
         call.args,
         call.dir,
         retry_file,

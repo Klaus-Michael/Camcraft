@@ -30,9 +30,9 @@ pub(super) const TOOLS: &[Tool] = &[
 
 /// A folder by its key or its display name.
 pub(super) fn find_folder(env: &Env, name: &str) -> Result<String, String> {
-    folder_rows(&env.world)
+    folder_rows(env.session.world())
         .into_iter()
-        .find(|(k, e)| k == name || model::operation_label(&env.world, k, e) == name)
+        .find(|(k, e)| k == name || model::operation_label(env.session.world(), k, e) == name)
         .map(|(k, _)| k)
         .ok_or_else(|| format!("no pattern folder named '{name}'"))
 }
@@ -82,9 +82,9 @@ pub(super) fn folders_view(world: &World) -> Vec<Value> {
 }
 
 fn answer(env: &Env, key: &str) -> Result<Value, String> {
-    let e = model::find_by_name(&env.world, key).ok_or_else(|| format!("no pattern folder named '{key}'"))?;
-    let def = pattern_of(&env.world, &e).ok_or_else(|| format!("no pattern folder named '{key}'"))?;
-    Ok(folder_view(&env.world, key, &e, &def))
+    let e = model::find_by_name(env.session.world(), key).ok_or_else(|| format!("no pattern folder named '{key}'"))?;
+    let def = pattern_of(env.session.world(), &e).ok_or_else(|| format!("no pattern folder named '{key}'"))?;
+    Ok(folder_view(env.session.world(), key, &e, &def))
 }
 
 fn num(o: &Map<String, Value>, key: &str) -> Result<f64, String> {
@@ -153,9 +153,9 @@ fn members(env: &Env, a: &Map<String, Value>) -> Result<Vec<String>, String> {
 fn create_pattern_folder(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let kind = pattern(a)?.ok_or("\"pattern\" is required")?;
     let list = members(env, a)?;
-    let cmd = CreatePatternFolder::new(&env.world, &kind, order(a)?.unwrap_or_default(), &list).map_err(|e| e.to_string())?;
+    let cmd = CreatePatternFolder::new(env.session.world(), &kind, order(a)?.unwrap_or_default(), &list).map_err(|e| e.to_string())?;
     let key = cmd.name().to_owned();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     answer(env, &key)
 }
 
@@ -167,8 +167,8 @@ fn edit_pattern_folder(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         Some(other) => return Err(format!("\"suppressed\" must be true or false, got {other}")),
     };
     let edit = PatternEdit { kind: pattern(a)?, order_mode: order(a)?, suppressed };
-    let cmd = EditPatternFolder::new(&env.world, &key, &edit).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    let cmd = EditPatternFolder::new(env.session.world(), &key, &edit).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
     answer(env, &key)
 }
 
@@ -178,8 +178,8 @@ fn set_pattern_members(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         return Err("\"members\" is required: an array of operation names".into());
     }
     let list = members(env, a)?;
-    let cmd = SetPatternMembers::new(&env.world, &key, &list).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetPatternMembers::new(env.session.world(), &key, &list).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
     answer(env, &key)
 }
 
@@ -187,16 +187,16 @@ fn set_pattern_instance_enabled(env: &mut Env, a: &Map<String, Value>) -> Result
     let key = find_folder(env, req_str(a, "name")?)?;
     let instance = count(a, "instance")?;
     let enabled = a.get("enabled").and_then(Value::as_bool).ok_or("\"enabled\" must be true or false")?;
-    let cmd = SetPatternInstanceEnabled::new(&env.world, &key, instance, enabled).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetPatternInstanceEnabled::new(env.session.world(), &key, instance, enabled).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
     answer(env, &key)
 }
 
 fn delete_pattern_folder(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_folder(env, req_str(a, "name")?)?;
     let members = answer(env, &key)?["members"].clone();
-    let cmd = DeletePatternFolder::new(&env.world, &key).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    let cmd = DeletePatternFolder::new(env.session.world(), &key).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
     Ok(json!({ "deleted": key, "ungrouped": members }))
 }
 

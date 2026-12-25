@@ -11,23 +11,39 @@ use crate::cl::{CompSide, ContourRole};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
 use crate::path_picks::PickRole;
+use crate::sheet::corner::Detour;
 use crate::sheet::lead::{clear, lead, ride, LeadAsk, LeadStyle, Piece, LEAD_TRIES};
 use crate::sheet::lead_plan::ContourLeads;
 use crate::sheet::nest::Contour;
 use crate::sheet::open::offset;
-use crate::sheet::ring::{centroid, nearest, unit, walk_from};
+use crate::sheet::ring::{centroid, dist, nearest, unit, walk_from};
 use crate::sheet::start::{edge_lead, open_edge_door};
+use crate::sheet::tabs;
 use crate::sheet::Voice;
 
 use super::seat::{leads, leans, Seat};
 use super::{OpenSide, WaterjetParams};
 
 /// One pierce and what the jet rides from it: the lit pieces, and the
-/// programmed part contour under control compensation.
+/// programmed part contour under control compensation - and, for the
+/// path rules (#5052), how many lit pieces are the lead-in and the
+/// lead-out, the lap of the ring the cut rides, its corner loops, and
+/// the part contour under one stretch of a tabbed contour.
 pub(super) struct Plan {
     pub pierce: Point2,
     pub lit: Vec<Piece>,
     pub comp: Option<(CompSide, Vec<Piece>)>,
+    pub n_in: usize,
+    pub n_out: usize,
+    pub lap: f64,
+    pub detours: Vec<Detour>,
+    pub under: Option<Contour>,
+}
+
+/// The length of one lap of a closed ring.
+pub(super) fn lap(ring: &[Point2]) -> f64 {
+    let n = ring.len();
+    (0..n).map(|i| dist(ring[i], ring[(i + 1) % n])).sum()
 }
 
 fn invalid(v: Voice, why: String) -> GenError {
@@ -63,7 +79,9 @@ pub(super) fn tight_hole(ring: &[Point2], ccw: bool, lead_out: f64, p: &Waterjet
     lit.extend(ride(&walk));
     let mut quiet = Vec::new();
     let ask_out = LeadAsk { s, t: t_out, n: waste(t_out, true, ccw), len: lead_out, style: LeadStyle::Perpendicular, entry: false };
+    let mut n_out = 0;
     if let Some((_, out)) = lead(ask_out, forbidden, LEAD_TRIES, &mut quiet, (p.voice.short, label)) {
+        n_out = out.len();
         lit.extend(out);
     }
     notes.push(format!(
@@ -76,7 +94,7 @@ pub(super) fn tight_hole(ring: &[Point2], ccw: bool, lead_out: f64, p: &Waterjet
     if !p.finish.is_plain() {
         notes.push(format!("{}: {label} (tight hole) takes no corner loops and no overcut - its rule cuts the plain lap", p.voice.short));
     }
-    Ok(Plan { pierce: cpt, lit, comp: None })
+    Ok(Plan { pierce: cpt, lit, comp: None, n_in: 1, n_out, lap: lap(ring), detours: Vec::new(), under: None })
 }
 
 /// Plan the stretches of a tabbed contour, each led in and out.
@@ -132,10 +150,13 @@ pub(super) fn tabbed(seat: &Seat<'_>, stretches: &[Vec<Point2>], notes: &mut Vec
         };
         let (pierce, lead_in, lead_out) = leads((s, t_in), (e, t_out), (inner, ccw), &l, edge, p, forbidden, (notes, &here))
             .map_err(|end| invalid(p.voice, format!("{here}: the lead-{end} beside a tab finds no room - move the tab, or shorten the lead")))?;
+        let (n_in, n_out) = (lead_in.len(), lead_out.len());
         let mut lit = lead_in;
         lit.extend(ride(run));
         lit.extend(lead_out);
-        out.push(Plan { pierce, lit, comp: None });
+        // The rules read the corners of the part contour under the stretch.
+        let under = Contour::run(tabs::under(&c.pts, run, ccw));
+        out.push(Plan { pierce, lit, comp: None, n_in, n_out, lap: 0.0, detours: Vec::new(), under: Some(under) });
     }
     // Said, not dropped in silence (#5107): what the lead plan asked and
     // a tabbed contour does not take as asked.
@@ -183,5 +204,6 @@ pub(super) fn open(c: &Contour, p: &WaterjetParams, plate: Option<&Region>, note
         OpenSide::Right => "with the kerf right of its travel",
     };
     notes.push(format!("{}: {label} is an open run, cut {side} - pierced at its start, no leads, not judged by the kerf law", p.voice.short));
-    Ok(Plan { pierce, lit: rest.iter().copied().map(Piece::Line).collect(), comp: None })
+    let lit = rest.iter().copied().map(Piece::Line).collect();
+    Ok(Plan { pierce, lit, comp: None, n_in: 0, n_out: 0, lap: 0.0, detours: Vec::new(), under: None })
 }

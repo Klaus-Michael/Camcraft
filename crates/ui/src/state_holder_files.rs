@@ -1,5 +1,5 @@
 //! #4389: the Holders page's Import… and Export… buttons - a file
-//! dialog, then `commands::export_holders` to write the document's user
+//! dialog, then `export_files::export_holders_to` (#6896) to write the document's user
 //! holders, or `ImportHolders` (one undo step) to add the holders of a
 //! file. A refusal lands on the Tool pane by name, and the document does
 //! not change.
@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use camcraft_app::commands::{CommandError, ImportHolders, export_holders};
+use camcraft_app::commands::{CommandError, ImportHolders};
 
 use super::{ErrorScope, State};
 
@@ -45,9 +45,8 @@ impl State {
     }
 
     pub(crate) fn export_holders_to(&mut self, path: &Path) {
-        let written = export_holders(&self.world).and_then(|text| std::fs::write(path, text).map_err(|e| e.to_string()));
-        match written {
-            Ok(()) => *self.status = format!("holders written to {}", path.display()),
+        match camcraft_app::export_files::export_holders_to(&self.world, path) {
+            Ok(_) => *self.status = format!("holders written to {}", path.display()),
             Err(err) => self.refuse(ErrorScope::Tool, format!("holders not exported: {err}")),
         }
     }
@@ -56,7 +55,7 @@ impl State {
         // A new id keeps clear of the component library's ids, as
         // "Copy as user holder" does.
         let reserved: Vec<String> = self.component_library().all.iter().map(|c| c.component.id().to_owned()).collect();
-        let planned = std::fs::read_to_string(path)
+        let planned = camcraft_app::data_dir::read_bounded_text(path, camcraft_app::data_dir::MAX_LIBRARY_BYTES)
             .map_err(|e| e.to_string())
             .and_then(|text| {
                 ImportHolders::from_text(&self.world, &text, &reserved).map_err(|e| match e {

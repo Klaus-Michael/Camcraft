@@ -98,7 +98,7 @@ fn open_example_lists_only_direct_projects_in_name_order() {
 }
 
 #[test]
-fn open_example_selection_keeps_the_unsaved_project_guard() {
+fn open_example_selection_parks_the_unsaved_project_in_a_tab() {
     let package = Package::new();
     let project = package.project("guarded.camproj");
     let mut state = State::new();
@@ -110,11 +110,17 @@ fn open_example_selection_keeps_the_unsaved_project_guard() {
     harness.get_by_label("guarded.camproj").click();
     harness.run();
     harness.state_mut().drain_actions();
-    assert!(matches!(&harness.state().unsaved_prompt,
-        Some(CommandKind::OpenRecent(RecentKind::Project, path)) if path == &project),
-        "example selection must ask before replacing unsaved work");
-    assert!(harness.state().history.is_dirty());
-    assert!(harness.state().project_path.is_none());
+    assert!(harness.state().unsaved_prompt.is_none(), "Open keeps the old work");
+    assert_eq!(harness.state().project_path.as_ref(), Some(&project));
+    assert_eq!(harness.state().document_count(), 2);
+    assert!(
+        harness
+            .state()
+            .document_summaries()
+            .iter()
+            .any(|document| !document.active && document.dirty),
+        "the previous dirty project stays in a parked tab"
+    );
 }
 
 #[test]

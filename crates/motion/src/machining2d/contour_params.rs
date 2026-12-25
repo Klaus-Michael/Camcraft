@@ -24,6 +24,21 @@ pub fn stock_to_leave_refusal(stock_to_leave: f64) -> Option<String> {
     })
 }
 
+/// #7434: a negative stock to leave cuts the wall past the drawn chain (an
+/// undersize wall). The tool centre must still stand off the chain: minus
+/// the tool radius or less is refused by name. Provenance: published CAM
+/// practice (a negative wall allowance limited by the tool radius); no
+/// vendor text.
+#[must_use]
+pub fn wall_stock_refusal(stock_to_leave: f64, tool_radius: f64) -> Option<String> {
+    (stock_to_leave < 0.0 && tool_radius + stock_to_leave <= 0.0).then(|| {
+        format!(
+            "stock_to_leave {stock_to_leave} mm is as deep as the tool radius {tool_radius} mm or deeper - \
+             an undersize wall needs a value above -{tool_radius} mm"
+        )
+    })
+}
+
 /// Entry/exit motion appended to each contour subpath. Every lead that
 /// is not [`Lead::None`] keeps the tool from dwelling (and gouging) at a
 /// plunge point directly on the finished wall: it starts the cut already
@@ -178,6 +193,12 @@ pub struct ContourParams {
     /// through air even if the tool is not centre-cutting. When `None`
     /// or empty, every plunge treats the space as solid.
     pub stock_footprint: Option<crate::geo2d::Region>,
+    /// The setup's stock solid (#2658), read by the whole-model contour
+    /// only: the ring of a new outline starts at the first level where
+    /// stock stands in its reach. `None` - every file and caller before
+    /// #2658, an unproven mesh error, carried stock - takes the material
+    /// outside the part to stand up to Top Z (#2597).
+    pub stock_solid: Option<super::contour_stock_start::StockSolid>,
 }
 
 impl ContourParams {
@@ -207,8 +228,8 @@ impl ContourParams {
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
-        if self.stock_to_leave < 0.0 {
-            return Err(GenError::Invalid("stock to leave must not be negative".into()));
+        if let Some(why) = wall_stock_refusal(self.stock_to_leave, self.tool_diameter * 0.5) {
+            return Err(GenError::Invalid(why));
         }
         if let Some(why) = stock_to_leave_refusal(self.stock_to_leave) {
             return Err(GenError::Invalid(why));
@@ -241,6 +262,9 @@ impl ContourParams {
             return Err(GenError::Invalid("tabs need positive width".into()));
         }
         if let Some(why) = tab_depth_refusal(self.tab_count, self.tab_height, self.top_z, self.bottom_z) {
+            return Err(GenError::Invalid(why));
+        }
+        if let Some(why) = super::contour_tab_at::door(self.tab_count, &self.picks) {
             return Err(GenError::Invalid(why));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;

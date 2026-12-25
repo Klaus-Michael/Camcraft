@@ -11,6 +11,9 @@
 // #5859: the read-back findings of `post` and `get_readback`.
 #[path = "readback_findings.rs"]
 mod readback_findings;
+// #5859 I2: the gate problems of verify name their clause.
+#[path = "gate_problem_kinds.rs"]
+mod gate_problem_kinds;
 
 use super::Client;
 use camcraft_app::post::preview::SAMPLES;

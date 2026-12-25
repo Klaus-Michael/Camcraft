@@ -83,6 +83,7 @@ fn world() -> (World, History) {
     h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar())));
     h.execute(&world, LoadMachine::new(&world, "millturn.mch".into(), Some(mill_turn())).expect("machine"));
     let params = OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.05,
         chord_tolerance: None,
         clearance_z: Height::fixed(40.0),

@@ -181,6 +181,7 @@ fn builtin_holders() -> Vec<LibraryComponent> {
     for entry in holder_library::library() {
         let Some(taper) = entry.taper else { continue };
         let csw = match entry.clamp {
+            Clamp::DrillChuck { min_shank, max_shank, .. } => ConnectionCode::DrillChuck { min_shank, max_shank }.canonical(),
             Clamp::Er(er) => ConnectionCode::parse(er.name),
             Clamp::Weldon { bore, .. } => ConnectionCode::parse(&format!("WELDON {bore}")),
             Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => ConnectionCode::parse(&format!("CYL {bore}")),

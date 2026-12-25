@@ -22,7 +22,7 @@ use camcraft_kernel::solidcore_impl::SolidcoreKernel;
 use camcraft_kernel::solidcraft::{
     MAX_COORD_MM, MAX_NAME_BYTES, NAMES_FORMAT, SolidcraftImport, import_solidcraft,
 };
-use sc_util::Parts;
+use sc_util::{DamagedOutcome, Parts, assert_damaged_outcomes};
 use serde_json::json;
 use solidcore::kernel::{CancelToken, UpstreamFixes};
 use solidcore_record::brep::envelope;
@@ -144,14 +144,45 @@ fn next(s: &mut u64) -> u64 {
     s.wrapping_mul(0x2545_f491_4f6c_dd1d)
 }
 
+/// Expected outcome for every deterministic body mutation in
+/// `damaged_bodies_never_panic_or_hang`: 18 clean decoder refusals and 6
+/// accepted imports where damage lands in low-mantissa f64 bits within
+/// kernel tolerances.
+const BODY_OUTCOMES: [DamagedOutcome; 24] = [
+    DamagedOutcome::Refused("unknown binary tag"),
+    DamagedOutcome::Refused("collection budget"),
+    DamagedOutcome::Accepted("face 35 surface f64 LSBs"),
+    DamagedOutcome::Refused("truncated value"),
+    DamagedOutcome::Refused("collection budget"),
+    DamagedOutcome::Accepted("face 7 loop f64 LSB"),
+    DamagedOutcome::Refused("unknown binary tag"),
+    DamagedOutcome::Refused("truncated value"),
+    DamagedOutcome::Refused("unordered knots"),
+    DamagedOutcome::Refused("string budget"),
+    DamagedOutcome::Refused("unknown binary tag"),
+    DamagedOutcome::Refused("truncated value"),
+    DamagedOutcome::Refused("unknown binary tag"),
+    DamagedOutcome::Refused("unknown binary tag"),
+    DamagedOutcome::Accepted("face 35 surface f64 LSBs"),
+    DamagedOutcome::Refused("truncated value"),
+    DamagedOutcome::Refused("collection budget"),
+    DamagedOutcome::Refused("unordered knots"),
+    DamagedOutcome::Accepted("face 5 surface f64 LSBs"),
+    DamagedOutcome::Refused("truncated value"),
+    DamagedOutcome::Refused("invalid utf-8 sequence"),
+    DamagedOutcome::Accepted("edge 15 and face 7-8 f64 LSBs"),
+    DamagedOutcome::Accepted("face 10 nurbs f64 LSBs"),
+    DamagedOutcome::Refused("truncated value"),
+];
+
 #[test]
 fn damaged_bodies_never_panic_or_hang() {
     let p = Parts::sample();
     let (body, _) = sample_body(&p);
     let mut seed = 0x1467_bd1e_1467_bd1e_u64;
-    let mut cases: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut cases: Vec<(String, Vec<u8>, DamagedOutcome)> = Vec::with_capacity(24);
     let pick = |s: &mut u64, len: usize| 8 + (next(s) % (len as u64 - 8)) as usize;
-    for i in 0..24 {
+    for (i, &want) in BODY_OUTCOMES.iter().enumerate() {
         let mut b = body.clone();
         match i % 4 {
             // Random bytes past the magic.
@@ -169,36 +200,9 @@ fn damaged_bodies_never_panic_or_hang() {
             // Cut short.
             _ => b.truncate(pick(&mut seed, b.len())),
         }
-        cases.push((format!("body {i}"), with_body(&p, &b)));
+        cases.push((format!("body {i}"), with_body(&p, &b), want));
     }
-    let limit = Duration::from_secs(120);
-    let outcome = step_util::bounded_cancel("body mutations", limit, move |stop| {
-        let (mut ok, mut panics) = (0usize, 0usize);
-        for (case, bytes) in &cases {
-            let mut k = SolidcoreKernel::default();
-            match import_solidcraft(&mut k, bytes, stop) {
-                Ok(_) => ok += 1,
-                Err(e) => {
-                    let msg = e.to_string();
-                    if msg.contains("panicked") {
-                        panics += 1;
-                    } else if !msg.contains("final body") {
-                        return Err(format!("{case}: '{msg}' stopped before the body"));
-                    }
-                }
-            }
-            if stop.is_cancelled() {
-                return Err(format!("time bound reached at {case}"));
-            }
-        }
-        Ok((ok, panics))
-    });
-    match outcome {
-        Ok((ok, panics)) => println!(
-            "{ok} damaged bodies still imported; {panics} caught panics reported by name"
-        ),
-        Err(e) => panic!("{e}"),
-    }
+    assert_damaged_outcomes("body mutations", cases, Some("final body"), 6, 18);
 }
 
 /// The sample's final model body; its names record has the same index.

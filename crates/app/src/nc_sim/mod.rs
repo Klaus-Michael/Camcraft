@@ -13,8 +13,10 @@ mod checks;
 #[cfg(test)]
 mod checks_tests;
 mod comp;
+mod entry;
 mod frame;
 mod fidelity;
+mod spindle;
 mod toolless;
 mod tools;
 
@@ -30,7 +32,7 @@ use camcraft_sim::fixture::FixtureBox;
 use crate::cl::Move;
 use crate::geometry::Triangle;
 use crate::machine::Machine;
-use crate::stock_sim::{Deviation, Planned, SimOp};
+use crate::stock_sim::{Deviation, Planned};
 use crate::tool_library::LibraryTool;
 
 /// The caller's inputs. Optional document overrides read the active setup,
@@ -245,6 +247,7 @@ fn planned(sections: &[Section<'_>], setup: Option<&str>) -> Result<Vec<Planned>
                 drill,
                 undercut: None,
                 corner_reliefs: Vec::new(),
+                insert_bores: Vec::new(),
             })
         })
         .collect()
@@ -286,8 +289,8 @@ pub fn simulate_nc_text(world: &World, text: &str, parse: &ParseOptions, opts: &
 }
 
 /// Cut the program from the setup's stock, measure the deviation from the
-/// target model, and judge each rapid against the remaining stock plus the
-/// solid law, the fixture laws and the machine limits on every move.
+/// target model, judge each rapid and each straight plunge against the remaining
+/// stock, and judge every move by the solid law, the fixture laws and the machine.
 ///
 /// # Errors
 /// Refuses an unknown initial position, unsupported tools, missing stock,
@@ -304,19 +307,7 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
     let pilots = prep.sections.iter().filter_map(|s| camcraft_tools::hole_kinds::pilot(&s.tool.tool)).map(|(pr, _)| pr);
     let min_r = prep.planned.iter().map(|p| p.radius).chain(pilots).fold(f64::INFINITY, f64::min);
     let mut dex = crate::stock_sim::stock_grid(world, setup, min_r).map_err(refused)?;
-    let stock_sections: Vec<crate::verify::StockRapidSection<'_>> = prep
-        .planned
-        .iter()
-        .zip(&prep.sections)
-        .map(|(p, s)| crate::verify::StockRapidSection {
-            op: SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner },
-            cutter: checks::judged_cutter(s.tool),
-        })
-        .collect();
-    let stock_warns =
-        crate::verify::simulate_and_check_rapids(&mut dex, &stock_sections, tol, checks::Z_TOL).map_err(|e| refused(e.to_string()))?;
-
-    let mut notes = Vec::new();
+    let (stock_warns, spindle_findings, mut notes) = spindle::judge(&mut dex, &prep, tol).map_err(refused)?;
     let target = target_of(world, opts);
     let deviation = if target.is_empty() {
         notes.push("no target model - the deviation and the solid law are not judged".to_string());
@@ -326,12 +317,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
     };
     let fixtures = opts.fixtures.clone().unwrap_or_else(|| crate::fixture::boxes_for(world, setup));
     let spindle = crate::fixture_struck::housing_of(prep.machine.as_ref());
-    // #5775: steel to judge, but no housing to judge it with - said.
-    if spindle.is_none() && !fixtures.is_empty() && crate::fixture_struck::spindle_turns(prep.machine.as_ref()) {
-        let why = if prep.machine.is_some() { "the machine states no spindle body diameter and length" } else { "no machine is mounted" };
-        let head = crate::fixture_struck::HOUSING_NOT_JUDGED;
-        notes.push(format!("{head}: {why} - only the tool, shank and holder were checked"));
-    }
+    // #5775/#7251: steel to judge, but no housing (or no head above the
+    // stated nose) to judge it with - said.
+    notes.extend(crate::fixture_housing::sim_note(prep.machine.as_ref(), !fixtures.is_empty()));
 
     let resolved: Vec<checks::Resolved<'_>> = prep
         .sections
@@ -363,6 +351,7 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
         None => notes.push("no machine mounted - travel, feed and spindle limits are not judged".to_string()),
     }
     findings.extend(toolless::findings(program));
+    findings.extend(spindle_findings);
     findings.sort_by_key(|f| (f.line, f.section));
 
     let sections = prep

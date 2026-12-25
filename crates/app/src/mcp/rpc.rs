@@ -59,6 +59,22 @@ pub(super) fn tool_err(msg: &str) -> Value {
     json!({ "content": [{ "type": "text", "text": msg }], "isError": true })
 }
 
+/// #5859: the data of a refusal that has findings: the text of the refusal
+/// and its findings, in verify's shape. `None` when it has only its text.
+pub(crate) fn refusal_json(reason: &str, findings: &[Value]) -> Option<Value> {
+    (!findings.is_empty()).then(|| json!({ "reason": reason, "findings": findings }))
+}
+
+/// [`tool_err`], with the findings of a refused post as `structuredContent`
+/// next to the unchanged text (MCP allows both on an error result).
+pub(super) fn tool_refused(msg: &str, findings: &[Value]) -> Value {
+    let mut out = tool_err(msg);
+    if let Some(data) = refusal_json(msg, findings) {
+        out["structuredContent"] = data;
+    }
+    out
+}
+
 pub(super) fn rpc_error(id: Value, code: i64, msg: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } })
 }

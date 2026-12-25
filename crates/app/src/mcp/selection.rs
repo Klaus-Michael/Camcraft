@@ -52,7 +52,7 @@ pub struct SelectionContext {
 /// Read-only `get_selection` MCP handler. Without a window (headless MCP)
 /// nothing is selected. A name that the document no longer has is dropped.
 pub(super) fn get_selection(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    let w = &env.world;
+    let w = env.session.world();
     let selected_entities: Vec<String> = env.selection.as_ref().map_or_else(Vec::new, |ctx| {
         ctx.selected_entities.iter().filter(|n| model::find_by_name(w, n).is_some()).cloned().collect()
     });

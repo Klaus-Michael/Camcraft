@@ -132,6 +132,12 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
             s.push_str(&format!(" {SPINDLE_C_WORD}{}", (c * 1000.0).round() as i64));
         }
         s.push('\n');
+        // #5053: a dwell stands at the end of its lit move, inside the
+        // spans that close there.
+        for d in plasma.iter().flat_map(|p| p.dwells.iter()).filter(|d| d.at == i) {
+            s.push_str(&d.line());
+            s.push('\n');
+        }
         for sig in plasma.iter().flat_map(|p| p.signals.iter().rev()).filter(|sg| sg.last == i) {
             s.push_str(&sig.signal.end_line());
             s.push('\n');
@@ -149,7 +155,7 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
     for c in &t.cycles {
         let kind = CYCLE_KINDS.iter().find(|(_, k)| *k == c.kind).map_or("Drill", |(w, _)| *w);
         s.push_str(&format!(
-            "; CYCLE {kind} X{} Y{} RZ{} BZ{} ENTRY{} PECK{} DWELL{} AT{}\n",
+            "; CYCLE {kind} X{} Y{} RZ{} BZ{} ENTRY{} PECK{} DWELL{} AT{}{}\n",
             q(c.xy.x),
             q(c.xy.y),
             q(c.r_z),
@@ -158,6 +164,7 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
             q(c.peck),
             (c.dwell * 1000.0).round() as i64,
             c.first_move,
+            c.deep.as_ref().map_or_else(String::new, super::deep_peck::text_words),
         ));
     }
     Ok(s)
@@ -188,6 +195,7 @@ fn cycle(words: &str, moves: usize) -> Result<Cycle, String> {
         peck: 0.0,
         dwell: 0.0,
         first_move: 0,
+        deep: None,
     };
     for w in it {
         let split = w.find(|ch: char| ch == '-' || ch.is_ascii_digit()).unwrap_or(w.len());
@@ -208,6 +216,7 @@ fn cycle(words: &str, moves: usize) -> Result<Cycle, String> {
                 }
                 c.first_move = at;
             }
+            k if super::deep_peck::read_text_word(&mut c.deep, k, v) => {}
             k => return Err(format!("unknown cycle word {k:?}")),
         }
     }
@@ -244,6 +253,9 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
                     return Err(fail("TORCH ON before the PLASMA header or inside a lit span".into()));
                 }
                 lit = Some(super::torch::parse_on(w, moves.len()).map_err(fail)?);
+            } else if let Some(secs) = super::torch_dwell::parse(rest).map_err(fail)? {
+                let on = lit.as_ref().map(|span| span.on);
+                super::torch_dwell::take(secs, moves.len(), on, plasma.as_mut()).map_err(fail)?;
             } else if let Some((sig, start)) = Signal::parse(rest).map_err(fail)? {
                 signal_record(sig, start, moves.len(), lit.is_some(), &mut open, plasma.as_mut()).map_err(fail)?;
             } else if let Some(w) = rest.strip_prefix("TORCH OFF") {

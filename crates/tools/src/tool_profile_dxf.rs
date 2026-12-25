@@ -7,7 +7,8 @@
 use std::f64::consts::PI;
 
 use crate::spun::{MIN_SEGMENT, SpunPoint, SpunProfile};
-use camcraft_geometry::dxf::{self, Primitive, Unit, Units, parse};
+use camcraft_geometry::dxf::parse;
+use camcraft_geometry::drawing::{Drawing, Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;
 
 /// Layer containing the explicit tool axis in a DXF half-profile.
@@ -95,7 +96,7 @@ fn scale_pt(p: Point2, s: f64) -> Result<Point2, String> {
     Ok(Point2::new(x, y))
 }
 
-fn extract_segments(doc: &dxf::Document, scale: f64) -> Result<(Centreline, Vec<Seg>), String> {
+fn extract_segments(doc: &Drawing, scale: f64) -> Result<(Centreline, Vec<Seg>), String> {
     let mut centrelines = Vec::new();
     let mut segs = Vec::new();
     for item in &doc.primitives {

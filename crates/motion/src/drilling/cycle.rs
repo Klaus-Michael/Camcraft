@@ -10,11 +10,18 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::tools::ToolKind;
+use crate::units::Unit;
 /// Machine a hole list: a contiguous cut group per hole (positioning
 /// rapids sit between the groups) plus one [`Cycle`] record each. The
 /// chain is chained and finite by construction; nonsense in,
 /// `GenError` out.
 pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
+    drill_in(p, Unit::Millimeters)
+}
+
+/// [`drill`] whose deep-hole pecking refusals speak the document's `unit`
+/// (#740; stored values and the error location stay millimetres).
+pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
     let d = p.tool.diameter;
     if !(d.is_finite() && d > 0.0) || !p.r_z.is_finite() || !p.clearance_z.is_finite() {
         return Err(GenError::Invalid("drill tool or heights not usable".into()));
@@ -34,8 +41,20 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
     if p.holes.is_empty() {
         return Err(GenError::Empty("no holes to drill".into()));
     }
+    // #4095: the group is the Deep cycle's, and a chain of plain moves has no dwell word.
+    if let Some(dp) = &p.deep {
+        if p.cycle != CycleChoice::Deep {
+            return Err(GenError::Invalid("deep-hole pecking needs cycle Deep".into()));
+        }
+        if p.dwell > 0.0 {
+            return Err(GenError::Invalid("deep-hole pecking cannot dwell at the bottom yet: set the dwell to 0".into()));
+        }
+        if let Some(why) = dp.refusal_in(p.peck, unit) {
+            return Err(GenError::Invalid(why));
+        }
+    }
     let tap_feed = p.tool.rpm * p.tool.pitch;
-    let taps = matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap)
+    let taps = matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap)
         || (matches!(p.cycle, CycleChoice::Auto) && p.tool.kind == ToolKind::Tap);
     if taps && !(tap_feed.is_finite() && tap_feed > 0.0) {
         return Err(GenError::Invalid("a tap cycle needs a positive pitch x rpm feed".into()));
@@ -165,6 +184,13 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
                 b.push(MoveKind::Plunge, Point3::new(h.xy.x, h.xy.y, bottom), Some(p.plunge_feed));
                 b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, p.r_z), None);
             }
+            // #4095: the group's chain is its own law ([`super::deep_peck`]).
+            CycleKind::Deep if p.deep.is_some() => {
+                if let Some(dp) = &p.deep {
+                    let one = super::deep_peck::Hole1 { xy: h.xy, r_z: p.r_z, bottom, n: i + 1, mouth };
+                    peck = super::deep_peck::chain(&mut b, &one, p.peck, p.plunge_feed, dp, unit)?;
+                }
+            }
             CycleKind::Peck | CycleKind::Deep => {
                 let step = peck_step(p.peck, kind, d);
                 let travel = p.r_z - bottom;
@@ -196,6 +222,10 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
                 if kind == CycleKind::Peck {
                     b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, p.r_z), None);
                 }
+            }
+            // #3482: a chip-break tap is the user's word, never Auto's.
+            CycleKind::Tap if p.cycle == CycleChoice::ChipBreakTap => {
+                peck = super::tap_peck::chain(&mut b, h.xy, p.r_z, bottom, p.peck, tap_feed, mouth)?;
             }
             CycleKind::Tap | CycleKind::FloatingTap => {
                 b.push(MoveKind::Feed, Point3::new(h.xy.x, h.xy.y, bottom), Some(tap_feed));
@@ -256,6 +286,7 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
             peck,
             dwell,
             first_move: fm,
+            deep: if kind == CycleKind::Deep { p.deep } else { None },
         });
         // Lift to the hop plane for the traverse to the next hole.
         b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, hop), None);
@@ -337,6 +368,7 @@ pub(super) fn resolve_choice(p: &CycleParams) -> CycleKind {
         CycleChoice::Deep => CycleKind::Deep,
         CycleChoice::Tap => CycleKind::Tap,
         CycleChoice::FloatingTap => CycleKind::FloatingTap,
+        CycleChoice::ChipBreakTap => CycleKind::Tap,
         CycleChoice::Bore => CycleKind::Bore,
         CycleChoice::BackBore => CycleKind::BackBore,
         CycleChoice::Ream => CycleKind::Ream,

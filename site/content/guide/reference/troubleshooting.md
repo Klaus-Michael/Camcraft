@@ -305,6 +305,20 @@ It is a "not judged" line, not a pass.
 that states them, and verify again. Until then, check the clearance between
 the spindle housing and the workholding at the machine.
 
+### `spindle head above the nose not checked against the workholding: <machine '<model>'> states the spindle nose only (<operations>) - the tool, shank, holder and spindle nose were checked`
+
+**Means.** The setup has workholding, and the machine file states only the
+spindle nose (`body_nose_only: true`). The fixture check judged the tool,
+the shank, the holder and the nose, but not the wider spindle head above
+the nose. The Tormach PCNC 770 and PCNC 1100 files give this line: Tormach
+publishes their nose size, but not the full shape of the head. It is a
+"not judged" line, not a pass.
+
+**Fix.** Check the clearance between the spindle head and tall workholding
+at the machine. If you know the shape of your head, state a body that
+contains it in your own copy of the machine file and remove
+`body_nose_only`.
+
 ### `flat or bull-nose rest unmeasured from move <n>`
 
 **Means.** The Envelope verifier checked straight, upright flat end mill or

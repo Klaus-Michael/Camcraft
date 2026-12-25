@@ -50,11 +50,11 @@
 //! finite number, every conviction stands. A column no facet stands over
 //! holds no material: the solids bound everything the op can meet.
 
+use super::facet_grid::FacetGrid;
 use super::kerf_reach::{arc_heights, buried, kerf_bands, stands_down};
 use super::reach_points::{reach_points, reach_step};
 use super::rest::Rest;
 use super::stock_top_shell::closed_shell;
-use super::traverse_solids::top_under;
 use super::types::{VerifyContext, Warning};
 use super::upright::is_upright;
 
@@ -91,8 +91,11 @@ pub fn acquit_kerf_by_stock_top(
     let (chord_tol, grow) = (cx.gouge_tol, cx.band_growth().max(e));
     let (kerf_step, wide_step) = (reach_step(r, &kerf, chord_tol), reach_step(r, &wide, chord_tol));
     let rest = Rest::new(path, cx, chord_tol, bodies);
+    // #7492: the solids' facets near each column, built at the first ask.
+    let grid = std::cell::OnceCell::new();
+    let top_under = |q: Point2, r: f64| grid.get_or_init(|| FacetGrid::new(solids)).top_under(q, r);
     // The highest material the solids allow over q: no facet over it, none.
-    let solid_top = |q: Point2| top_under(solids, q, q, e + z_tol).map_or(f64::NEG_INFINITY, |t| t + e);
+    let solid_top = |q: Point2| top_under(q, e + z_tol).map_or(f64::NEG_INFINITY, |t| t + e);
     // #5695: where a stock word not law (c4)'s is law (c)'s own (module doc).
     let turning = super::sweep::turning_moves(path);
     let law_c = |at: usize, m: &crate::cl::Move| {
@@ -110,8 +113,10 @@ pub fn acquit_kerf_by_stock_top(
         }
         let own = |q: Point2| rest.surface_before(q, at);
         let in_stock = |q: Point2| rest.in_stock(q);
-        if !buried(m, cx, &kerf, (chord_tol, kerf_step), &own, &in_stock) && !law_c(at, m) {
-            return true; // neither law (c4)'s word nor law (c)'s
+        if (!buried(m, cx, &kerf, (chord_tol, kerf_step), &own, &in_stock) && !law_c(at, m))
+            || rest.failed_slice().is_some()
+        {
+            return true; // neither law (c4)'s word nor law (c)'s, or a slice failed
         }
         let capped = |q: Point2| own(q).min(solid_top(q));
         if buried(m, cx, &kerf, (chord_tol, kerf_step), &capped, &in_stock) {
@@ -121,7 +126,7 @@ pub fn acquit_kerf_by_stock_top(
         // (c) reads an arc at its end's Z; a helix is asked at its own heights as well.
         !reach_points(m, chord_tol, wide_step).into_iter().chain(arc_heights(m, chord_tol)).all(|(p, z)| {
             wide.iter().all(|&(above, band_r, _)| {
-                top_under(solids, p, p, band_r + grow).is_none_or(|top| z + above >= top + e - z_tol)
+                top_under(p, band_r + grow).is_none_or(|top| z + above >= top + e - z_tol)
             })
         })
     });

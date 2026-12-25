@@ -68,7 +68,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::crease::{add3, chain, cmp_pt, scale3, shrink, sub3, third, vkey, vkey_scale, Seg};
-use super::link::LinkLaw;
+use super::link::{self, LinkLaw};
 use super::params::{validate, Finish3DParams};
 use super::support::build_sups;
 
@@ -278,15 +278,11 @@ fn loci(
         )));
     }
     if refused > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "{what}: {refused} runs refused - no clear column to the clearance plane; what hides there stands as rest, reported not cut"
         ));
     }
-    if trimmed > 0 {
-        b.note(format!(
-            "{what}: {trimmed} run ends moved to the nearest clear column - the plunge and the lift keep clear of the overhang"
-        ));
-    }
+    link::note_trimmed_ends(&mut b, what, trimmed);
     law.lift(&mut b);
     let path = b.finish();
     if !path.all_finite() {

@@ -27,7 +27,7 @@ fn axial_params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice) -> Cy
         feed: 300.0,
         plunge_feed: 100.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 

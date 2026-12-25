@@ -87,7 +87,7 @@ fn a_failed_row_keeps_its_error_mark_and_action_when_selected() {
         kind: Kind::Op,
         icon: None,
         state: Some(super::tree_state::row_state(Word::Failed, "2D Contour")),
-        live: None,
+        live: None, mark: None,
         selected: true,
         hidden: false,
         depth: 1,

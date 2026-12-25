@@ -31,7 +31,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::march::{emit_runs, march_curve};
-use super::params::{Finish3DParams, chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
+use super::params::{Finish3DParams, march_chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
 use super::raster::rings_and_tail;
 use super::support::{build_sups, plunge_support};
 
@@ -117,7 +117,7 @@ pub fn flow(
             c
         };
         let delta0 = scallop_stepdown(r, p.tolerance).max(1e-6);
-        let eps_chord = chord_budget(p);
+        let eps_chord = march_chord_budget(p);
         // Traced territory, bucketed one cell per seed spacing: a
         // seed query inspects the 3x3 around itself and is spent
         // when any segment (or spent-seed point) lies within
@@ -206,7 +206,7 @@ pub fn flow(
             }
         }
         if trimmed.get() > 0 {
-            b.note(format!(
+            b.note_lost(format!(
                 "flow: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
                 trimmed.get()
             ));

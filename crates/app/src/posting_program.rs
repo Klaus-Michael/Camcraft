@@ -121,8 +121,14 @@ pub fn document_program_id_for_setups(
     index: usize,
     setups: &[String],
 ) -> Result<ProgramId, String> {
+    document_program_id_for_op(world, index, setups, None)
+}
+
+/// [`document_program_id_for_setups`] of a file that holds only `op`.
+pub fn document_program_id_for_op(world: &World, index: usize, setups: &[String], op: Option<&str>) -> Result<ProgramId, String> {
     let mut id = program_id(&program_info(world), index)?;
     id.notes = crate::fidelity_note::program_notes(world);
+    id.notes.extend(crate::operation::exact_ride::program_notes(world, setups, op));
     id.notes.extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, setups));
     Ok(id)
 }
@@ -144,6 +150,22 @@ pub fn klartext_program_name(id: &ProgramId) -> String {
         (false, n) if n > 1 => format!("{KLARTEXT_UNNUMBERED_NAME}{n}"),
         (false, _) => KLARTEXT_UNNUMBERED_NAME.to_owned(),
     }
+}
+
+/// The user comment as written by Klartext's cleanText, for the Post
+/// window's readout. The accepted program text is ASCII and at most 40
+/// characters, so the script's 48-character cap cannot truncate it.
+pub fn klartext_program_comment(info: &ProgramInfo) -> Result<Option<String>, String> {
+    let info = normalised(info.clone());
+    check(&info)?;
+    Ok(info.comment.map(|comment| {
+        comment
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || " _.-".contains(c) { c } else { ' ' })
+            .collect::<String>()
+            .trim()
+            .to_owned()
+    }))
 }
 
 /// #7049: the program index of file `k` (1-based) of a one-file-per-mount

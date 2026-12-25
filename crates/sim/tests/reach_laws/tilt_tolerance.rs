@@ -56,7 +56,7 @@ fn program(axis: Option<[f64; 3]>) -> Toolpath {
         mv(MoveKind::Plunge, Point3::new(0.0, 0.0, 5.0), Point3::new(0.0, 0.0, -25.0), axis),
         mv(MoveKind::Feed, Point3::new(0.0, 0.0, -25.0), Point3::new(2.0, 0.0, -25.0), axis),
     ];
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// Upright, the holder's bottom stands 5 mm above the stock top (Z 0):

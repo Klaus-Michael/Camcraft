@@ -217,6 +217,6 @@ fn a_rotary_turn_a_pose_change_or_a_cycles_first_move_keeps_law_cs_word() {
     // because law (c) had named it.
     assert_eq!(word_on_move_7(|p| p.moves[7].axis = Some([1e-10, 0.0, 1.0])), kept, "pose change");
     // A cycle's first move: the cycle depth law's word.
-    let hole = Cycle { kind: CycleKind::Drill, xy: Point2::new(79.0, 26.0), r_z: 25.0, bottom_z: 10.0, entry_z: 20.0, peck: 0.0, dwell: 0.0, first_move: 7 };
+    let hole = Cycle { kind: CycleKind::Drill, xy: Point2::new(79.0, 26.0), r_z: 25.0, bottom_z: 10.0, entry_z: 20.0, peck: 0.0, dwell: 0.0, first_move: 7, deep: None };
     assert_eq!(word_on_move_7(|p| p.cycles.push(hole)), kept, "cycle");
 }

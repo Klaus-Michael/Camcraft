@@ -83,7 +83,7 @@ fn length_at(path: &Toolpath, t: &TorchSpan, feed: f64) -> f64 {
 }
 
 fn corner_rule() -> CornerRule {
-    CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true }
+    CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true, dwell: None }
 }
 
 #[test]
@@ -209,4 +209,106 @@ fn signal_spans_round_trip_through_the_dump() {
     assert!(dump.contains("; THC OFF") && dump.contains("; SIGNAL ON MARK"), "{dump}");
     let back = text::from_text(&dump).unwrap();
     assert_eq!(back.plasma, path.plasma);
+}
+
+/// #5052: the shared lay keeps plasma's note words - an action point that
+/// runs past its torch off says so, and the summary counts the THC locks.
+#[test]
+fn plasma_rule_notes_keep_their_words_after_the_shared_lay() {
+    let a = ActionPoint { at: Point2::new(50.0, 0.0), length: 1000.0, feed: 0.5, thc_lock: false, signal: None };
+    let path = cut(PathRules { actions: vec![a], ..PathRules::default() }).unwrap();
+    assert!(path.notes.iter().any(|n| n.starts_with("plasma: action point A1 runs past the torch off of contour C2")), "{:?}", path.notes);
+    assert!(path.notes.iter().any(|n| n.starts_with("plasma: path rules - 0 corner(s) found") && n.ends_with("the THC locked over 0 piece(s)")), "{:?}", path.notes);
+}
+
+/// #5053: the corner rule with its dwell.
+fn dwelling(secs: f64) -> PathRules {
+    PathRules { corner: Some(CornerRule { dwell: Some(secs), ..corner_rule() }), ..PathRules::default() }
+}
+
+#[test]
+fn the_corner_dwell_stands_once_at_each_ruled_corner_and_nowhere_else() {
+    let path = cut(dwelling(0.5)).unwrap();
+    let rec = path.plasma.as_ref().unwrap();
+    let outer = torch(&path, ContourRole::Outer, false);
+    assert_eq!(rec.dwells.len(), 4, "one dwell at each of the 4 outline corners: {:?}", rec.dwells);
+    let corners = [(0.0, 0.0), (100.0, 0.0), (100.0, 60.0), (0.0, 60.0)];
+    let mut met = [0usize; 4];
+    for d in &rec.dwells {
+        assert_eq!(d.secs, 0.5);
+        assert!(outer.on <= d.at && d.at <= outer.off, "the dwell rides the outline's lit span: {d:?}");
+        let end = path.moves[d.at].to;
+        let (k, gap) = corners
+            .iter()
+            .enumerate()
+            .map(|(k, (x, y))| (k, (end.x - x).hypot(end.y - y)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap();
+        // The kerf ring turns round the corner at the kerf radius, 0.75
+        // mm: the dwell stands on the corner's bisector, mid-join.
+        assert!((gap - 0.75).abs() < 0.01, "a dwell {gap} mm from the nearest corner");
+        let (cx, cy) = corners[k];
+        assert!(((end.x - cx).abs() - (end.y - cy).abs()).abs() < 0.01, "off the bisector: {end:?}");
+        assert_eq!(path.moves[d.at].feed, Some(0.5 * FEED), "the dwell lies inside the slowed stretch");
+        met[k] += 1;
+    }
+    assert_eq!(met, [1; 4], "each corner once");
+    // The round holes have no corner under the angle: no dwell there.
+    for hole in [torch(&path, ContourRole::Inner, false), torch(&path, ContourRole::Inner, true)] {
+        assert!(rec.dwells.iter().all(|d| d.at < hole.on || d.at > hole.off), "no dwell on a round hole");
+    }
+    assert!(path.notes.iter().any(|n| n.contains("the torch dwells at 4 corner(s)")), "{:?}", path.notes);
+    let back = text::from_text(&text::to_text(&path).unwrap()).unwrap();
+    assert_eq!(back.plasma, path.plasma, "the dwells round-trip the dump");
+}
+
+#[test]
+fn with_the_dwell_off_the_corner_rule_lays_no_dwell_and_the_moves_it_always_laid() {
+    let plain = cut(PathRules { corner: Some(corner_rule()), ..PathRules::default() }).unwrap();
+    assert!(plain.plasma.as_ref().unwrap().dwells.is_empty());
+    assert!(!plain.notes.iter().any(|n| n.contains("dwell")), "{:?}", plain.notes);
+    assert!(cut(PathRules::default()).unwrap().plasma.unwrap().dwells.is_empty());
+    // A dwell only splits a piece at its corner (zero motion): the slowed
+    // length (to the chord tolerance of the split arcs) and the locks are
+    // the same, and the moves end where they ended.
+    let dwelt = cut(dwelling(0.25)).unwrap();
+    let (a, b) = (torch(&plain, ContourRole::Outer, false), torch(&dwelt, ContourRole::Outer, false));
+    let (la, lb) = (length_at(&plain, &a, 0.5 * FEED), length_at(&dwelt, &b, 0.5 * FEED));
+    assert!((la - lb).abs() < 1e-3, "{la} against {lb}");
+    assert_eq!(plain.moves[a.off].to, dwelt.moves[b.off].to);
+    assert_eq!(signals(&dwelt, &b, &Signal::ThcLock).len(), 4);
+}
+
+#[test]
+fn a_corner_dwell_the_records_cannot_state_is_refused_by_name() {
+    for bad in [-1.0, 0.0, 0.0004, f64::NAN, f64::INFINITY, 60.5] {
+        let why = cut(dwelling(bad)).map(|_| ()).unwrap_err().to_string();
+        assert!(why.contains("corner dwell must lie from 0.001 to 60 s"), "{bad}: {why}");
+    }
+    assert!(cut(dwelling(60.0)).is_ok() && cut(dwelling(0.001)).is_ok());
+}
+
+#[test]
+fn the_corner_dwell_stands_on_the_bisector_of_an_inside_corner_too() {
+    // An L plate: five outside corners and one inside corner at (40, 30),
+    // where the kerf ring meets itself at a sharp vertex r / sin 45 deg off.
+    let l = Loop::new(
+        [(0.0, 0.0), (80.0, 0.0), (80.0, 30.0), (40.0, 30.0), (40.0, 60.0), (0.0, 60.0)]
+            .into_iter()
+            .map(|(x, y)| Point2::new(x, y))
+            .collect(),
+    )
+    .unwrap();
+    let part = Region::new(vec![l.clone()]).unwrap();
+    let path = plasma_profile(&[l], &[], &part, &params(dwelling(0.5))).unwrap();
+    let rec = path.plasma.as_ref().unwrap();
+    assert_eq!(rec.dwells.len(), 6, "{:?}", rec.dwells);
+    let end = path.moves[rec.dwells.iter().map(|d| d.at).find(|&i| {
+        let e = path.moves[i].to;
+        (e.x - 40.0).hypot(e.y - 30.0) < 2.0
+    }).expect("a dwell at the inside corner")]
+    .to;
+    let off = 0.75 / std::f64::consts::FRAC_1_SQRT_2;
+    assert!(((end.x - 40.0).hypot(end.y - 30.0) - off).abs() < 0.01, "the ring's vertex: {end:?}");
+    assert!(((end.x - 40.0) - (end.y - 30.0)).abs() < 0.01, "on the bisector: {end:?}");
 }

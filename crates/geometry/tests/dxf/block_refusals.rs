@@ -4,7 +4,8 @@
 //! Provenance: hand-built records from the public DXF BLOCK and INSERT group codes; a
 //! fixed-seed mutation loop.
 
-use camcraft_geometry::dxf::{Limits, MAX_BLOCK_DEPTH, parse, parse_with_limits};
+use camcraft_geometry::dxf::{MAX_BLOCK_DEPTH, parse, parse_with_limits};
+use camcraft_geometry::drawing::ImportLimits as Limits;
 use std::time::Instant;
 
 fn drawing(blocks: &str, entities: &str) -> String {

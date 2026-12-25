@@ -86,7 +86,7 @@ fn drill(hole: Hole, bottom_z: Option<Height>, dwell: f64) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 

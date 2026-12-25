@@ -1,9 +1,0 @@
-## #6555 - The stock at the start of one operation (slice S1b)
-
-**Decision.** Add the pure type `StockAtStart` to `camcraft-sim` (`crates/sim/src/stock_sim/at_start.rs`). It holds the program ahead of one operation through the trait `ProgramAhead`, cuts each grid (left standing and sure) at most once on the first read, and keeps the yawed copy. It owns the first-level law `first_level_top` (the #1559 carried top and the #5641 lowered top) and the region read `region_top` (moved from `top_stock::prior_top`). `PriorCell` is now a thin view over `StockAtStart<PriorPlan>`, with the same methods. `top_stock::carried` and `top_stock::remaining` call the law of the type. The macros `carried_top!`, `remaining_top!` and `carry_need!` in `generate.rs` call these functions, so they read the stock through `StockAtStart` without a change to their text.
-
-**Why.** The law and the lazy grids now have one place and pins of their own in sim: each grid is cut once, a refusal is unknown (the raw stock stands), and the law cuts nothing while the raw top is at the operation's Top. The behaviour is the same, line for line: the moved code keeps its order of reads, its tolerance (the generator's `Z_TOL`, passed in) and its log lines. No stamp and no generator output change. `generate.rs` has more than 5000 lines and many open PRs change it, so this slice does not edit it. S2 removes the macros when the level arms read the type directly.
-
-**Dropped from this slice.** The read set, the provenance and receipt, and the `Unproven` notes of the plan are not added. They have no reader before S3 (staleness by dependency) and S2 (the notes change the path output). Adding them now would be code without a consumer.
-
-**Cost to change.** The type is crate-public in sim and has one user (`PriorCell`). A later slice can add fields or methods without a change to the callers of `PriorCell`.

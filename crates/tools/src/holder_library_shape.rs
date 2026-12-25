@@ -32,6 +32,7 @@ pub enum ShapeClamp {
     /// An ER collet chuck of a standard size: the size states the collet
     /// range and the nut's length.
     Er(ErSize),
+    DrillChuck { min_shank: f64, max_shank: f64 },
     /// A Weldon side-lock bore.
     Weldon,
     /// A shrink-fit bore.
@@ -148,6 +149,7 @@ impl HolderShape {
     #[must_use]
     pub fn clamps(&self) -> (f64, f64) {
         match self.clamp {
+            ShapeClamp::DrillChuck { min_shank, max_shank } => (min_shank, max_shank),
             ShapeClamp::Er(er) => (er.min_bore, er.max_bore),
             ShapeClamp::Weldon | ShapeClamp::Shrink => (self.bore, self.bore),
         }
@@ -160,6 +162,16 @@ impl HolderShape {
         let nose_d = positive(self.nose_d, "nose diameter")?;
         let largest_d = positive(self.largest_d, "largest diameter")?;
         let clamp = match self.clamp {
+            ShapeClamp::DrillChuck { min_shank, max_shank } => {
+                self.codes()?;
+                if nose_d <= max_shank {
+                    return Err(ShapeError::NoseTooSmall { nose_d, inner: max_shank });
+                }
+                if largest_d < nose_d {
+                    return Err(ShapeError::Outline("the drill chuck sleeve cannot be narrower than the nose".to_owned()));
+                }
+                Clamp::DrillChuck { min_shank, max_shank, nose_d, body_d: largest_d }
+            }
             ShapeClamp::Er(er) => {
                 if nose_d <= er.max_bore {
                     return Err(ShapeError::NoseTooSmall { nose_d, inner: er.max_bore });
@@ -184,7 +196,7 @@ impl HolderShape {
                 }
             }
         };
-        if !matches!(self.clamp, ShapeClamp::Shrink) && (largest_d - nose_d).abs() > 1e-9 {
+        if matches!(self.clamp, ShapeClamp::Er(_) | ShapeClamp::Weldon) && (largest_d - nose_d).abs() > 1e-9 {
             return Err(ShapeError::OneBody { largest_d, nose_d });
         }
         Ok(HolderEntry { taper: Some(self.taper), clamp, gauge_len: self.gauge_len, label: "" })
@@ -195,6 +207,7 @@ impl HolderShape {
     pub fn codes(&self) -> Result<(ConnectionCode, ConnectionCode), ShapeError> {
         let mcs = ConnectionCode::parse(self.taper.name).map_err(|_| ShapeError::Taper(self.taper.name.to_owned()))?;
         let csw = match self.clamp {
+            ShapeClamp::DrillChuck { min_shank, max_shank } => ConnectionCode::DrillChuck { min_shank, max_shank }.canonical(),
             ShapeClamp::Er(er) => ConnectionCode::parse(er.name),
             ShapeClamp::Weldon => ConnectionCode::parse(&format!("WELDON {}", self.bore)),
             ShapeClamp::Shrink => ConnectionCode::parse(&format!("CYL {}", self.bore)),
@@ -246,6 +259,9 @@ impl HolderShape {
         };
         let taper = tapers().into_iter().find(|t| ConnectionCode::parse(t.name).is_ok_and(|c| &c == mcs))?;
         let (clamp, bore) = match csw {
+            ConnectionCode::DrillChuck { min_shank, max_shank } => (
+                ShapeClamp::DrillChuck { min_shank: *min_shank, max_shank: *max_shank }, 0.0,
+            ),
             ConnectionCode::Er { size } => {
                 let name = format!("ER{size}");
                 (ShapeClamp::Er(*ER_SIZES.iter().find(|e| e.name == name)?), 0.0)
@@ -262,7 +278,7 @@ impl HolderShape {
         radii.sort_by(f64::total_cmp);
         radii.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
         let margin = match clamp {
-            ShapeClamp::Er(_) => 0.0,
+            ShapeClamp::Er(_) | ShapeClamp::DrillChuck { .. } => 0.0,
             ShapeClamp::Weldon => WELDON_SCREW,
             ShapeClamp::Shrink => SHRINK_MARGIN,
         };
@@ -282,7 +298,7 @@ impl HolderShape {
         };
         for &rn in &radii {
             let nose_d = grid(2.0 * (rn - margin));
-            if clamp == ShapeClamp::Shrink {
+            if matches!(clamp, ShapeClamp::Shrink | ShapeClamp::DrillChuck { .. }) {
                 // A radius on the nose cone stands for a body the cone does
                 // not reach: a micrometre more keeps it out of the outline.
                 for rb in radii.iter().filter(|r| **r >= rn).flat_map(|r| [*r, r + 1e-3]) {

@@ -58,6 +58,8 @@ fn crossing_hop(center_cutting: bool, cleared: bool) -> Toolpath {
         kept: false,
         settle: Cell::new(0.0),
         arcs: None,
+        feed_scales: &[],
+        active_feed_scale: Cell::new(1.0),
     };
     let mut b = PathBuilder::new(Point3::new(-10.0, 0.6, -1.0));
     if cleared {

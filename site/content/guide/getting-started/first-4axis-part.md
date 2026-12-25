@@ -75,7 +75,7 @@ operations, and each operation carries its own index. See
    [index swing check](@/guide/multi-axis/checks.md) uses that number.
 2. **Pick the post.** In the browser, click the **Post** row and pick
    `Tormach PathPilot` in the list.
-3. **Set the unit.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. In the **Units** row,
+3. **Set the unit.** On the same page, in the **Program units** row,
    choose **Inches**. The document unit is also the unit of the posted
    program, so this program starts with `G20`.
 
@@ -86,8 +86,8 @@ operations, and each operation carries its own index. See
    CamCraft reads its numbers as millimetres. The Stock page shows the model
    size: 1.5 x 0.75 x 0.75 in. The bar axis is the X axis. The free end
    is at X 0 and the axis goes through Y 0, Z 0.
-2. **Fit the stock.** On the Stock page, choose **Box**, set **Fit margin**
-   to 0 and click **Fit to Models**. The stock is now the box that the
+2. **Fit the stock.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. Choose **Box**,
+   set **Extra material** to 0 and click **Fit to Models**. The stock is now the box that the
    round bar fits in: **Length (X)** 1.5, **Width (Y)** 0.75 and
    **Height (Z)** 0.75, with **X center** -0.75, **Y center** 0 and
    **Z bottom** -0.375. A Cylinder stock always stands along Z, so it cannot

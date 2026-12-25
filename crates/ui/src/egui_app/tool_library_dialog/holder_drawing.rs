@@ -174,7 +174,7 @@ fn build(e: &HolderEntry, clamps: (f64, f64), rect: Rect, u: Unit, dims: bool, i
         let y = at(z_max, 0.0).y - 8.0;
         d.shapes.push(Shape::line_segment([Pos2::new(at(0.0, -r_max).x, y), Pos2::new(at(0.0, r_max).x, y)], stroke));
         d.labels.push((Pos2::new(axis, y - 2.0), Align2::CENTER_BOTTOM, format!("Ø {}", len(largest_d(e)))));
-        let rn = e.body_r();
+        let rn = e.nose_r();
         let y = at(0.0, 0.0).y + 8.0;
         d.shapes.push(Shape::line_segment([Pos2::new(at(0.0, -rn).x, y), Pos2::new(at(0.0, rn).x, y)], stroke));
         d.labels.push((Pos2::new(at(0.0, -rn).x - 4.0, y), Align2::RIGHT_CENTER, format!("nose Ø {}", len(rn * 2.0))));

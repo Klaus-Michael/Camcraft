@@ -20,13 +20,13 @@ use super::pick_button::pick_button;
 pub(super) fn row(ui: &mut Ui, state: &mut State, tab: usize) {
     // Leaving the Geometry tab (or the kind) stops the pick, so it is never
     // armed where its button is not drawn.
-    if state.op_ui.hole_pick && (!state.section_shown(SEC_GEO) || !crate::hole_pick::takes(&state.op_ui.params)) {
+    if state.op_ui.picks.holes && (!state.section_shown(SEC_GEO) || !crate::hole_pick::takes(&state.op_ui.params)) {
         crate::hole_pick::disarm(state);
     }
     if tab != SEC_GEO || !crate::hole_pick::takes(&state.op_ui.params) {
         return;
     }
-    let armed = state.op_ui.hole_pick;
+    let armed = state.op_ui.picks.holes;
     let label = if armed { STOP_PICKING } else { PICK_HOLES };
     let help = "click a hole's round wall or round edge in the viewport: a hole not in the list goes in, a listed hole comes out - one undo step each";
     if pick_button(ui, armed, label).on_hover_text(help).clicked() {

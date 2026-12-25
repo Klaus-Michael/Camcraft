@@ -72,7 +72,7 @@ fn a_corner_rule_set_through_the_page_applies_and_undo_removes_it() {
     assert_eq!(rules(h.state()), PathRules::default(), "the world waits for Apply");
     press(&mut h, "Apply");
     h.state_mut().drain_actions();
-    let want = CornerRule { angle: 90.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true };
+    let want = CornerRule { angle: 90.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true, dwell: None };
     assert_eq!(rules(h.state()).corner, Some(want), "Apply committed the rule: {}", h.state().status);
     undo(&mut h);
     assert_eq!(rules(h.state()), PathRules::default(), "one undo removes the rule");
@@ -109,4 +109,21 @@ fn an_action_point_is_added_applied_and_removed_by_the_page() {
     assert_eq!(rules(h.state()).actions, vec![want], "Apply committed the point: {}", h.state().status);
     undo(&mut h);
     assert!(rules(h.state()).actions.is_empty(), "undo removes the point");
+}
+
+#[test]
+fn the_corner_dwell_row_sets_the_dwell_through_apply_and_undo() {
+    // #5053: the dwell row lives under the corner rule, off by default.
+    let mut h = page(opened(super::op_tabs::SEC_PASSES));
+    h.run();
+    assert!(h.query_by_label("Corner dwell").is_none(), "no dwell row while the corner rule is off");
+    press(&mut h, "Corner rule");
+    assert!(h.query_by_label("Corner dwell time").is_none(), "the dwell is off by default");
+    press(&mut h, "Corner dwell");
+    assert!(h.query_by_label("Corner dwell time").is_some(), "the dwell shows its time row");
+    press(&mut h, "Apply");
+    h.state_mut().drain_actions();
+    assert_eq!(rules(h.state()).corner.and_then(|c| c.dwell), Some(0.25), "Apply committed the dwell: {}", h.state().status);
+    undo(&mut h);
+    assert_eq!(rules(h.state()), PathRules::default(), "one undo removes the rule and its dwell");
 }

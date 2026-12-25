@@ -167,6 +167,10 @@ pub(crate) fn clamp_result(
 pub(crate) fn clamp_text(clamp: Clamp, shank_d: f64, u: Unit) -> String {
     let s = short(shank_d, u);
     match clamp {
+        Clamp::DrillChuck { min_shank, max_shank, .. } => format!(
+            "{FITS} round shank Ø{s} in drill chuck {} to {} {}.",
+            short(min_shank, u), short(max_shank, u), u.suffix()
+        ),
         Clamp::Er(er) => format!(
             "{FITS} the shank Ø{s} is in the clamping range {} to {} {} ({} collets).",
             short(er.min_bore, u),

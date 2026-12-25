@@ -36,6 +36,10 @@ mod open_comp;
 // #5448: law (c4) reads a turned stock as it stands, not by its world box.
 #[path = "area_open/kerf_tilted_stock.rs"]
 mod kerf_tilted_stock;
+// A 2D Contour confined to a Limit boundary: each setup of a plate wider
+// than the travel cuts only its half of the outline.
+#[path = "area_open/contour_limit.rs"]
+mod contour_limit;
 
 use area_support::*;
 

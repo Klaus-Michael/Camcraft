@@ -1,0 +1,330 @@
+{
+  "control": "haas-ngc-lathe",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.465): M-code same_block: only one M-code per block; M-code limit: one M-code per block.",
+      "id": "HAAS-NGC-LATHE-01",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "source": {
+        "doc": "96-8910",
+        "page": 465
+      },
+      "why": "A block may hold one M code; put each further M code in its own block."
+    },
+    {
+      "fact": "G codes of one modal group (groups 01, 06, 07, 09, 10, 12, 13, 15) must not share a block (verified ncfacts claims, haas-ngc-lathe p.349).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G32",
+          "G90",
+          "G92",
+          "G94"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G89",
+          "G156",
+          "G184",
+          "G186"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59",
+          "G110",
+          "G111",
+          "G114",
+          "G115",
+          "G116",
+          "G117",
+          "G118",
+          "G119",
+          "G120",
+          "G121",
+          "G122",
+          "G123",
+          "G124",
+          "G125",
+          "G126",
+          "G127",
+          "G128",
+          "G129",
+          "G154"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G61",
+          "G64"
+        ]
+      ],
+      "id": "HAAS-NGC-LATHE-02",
+      "kind": "same_group",
+      "source": {
+        "doc": "96-8910",
+        "page": 349
+      },
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G96 and G97)."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.365): G04 requires_word: P.",
+      "id": "HAAS-NGC-LATHE-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 365
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 gives its time in a P word."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.366): G10 requires_word: L.",
+      "id": "HAAS-NGC-LATHE-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 366
+      },
+      "triggers": [
+        "G10"
+      ],
+      "why": "G10 needs an L word that selects which offset table it writes."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.366): G10 requires_word: P.",
+      "id": "HAAS-NGC-LATHE-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 366
+      },
+      "triggers": [
+        "G10"
+      ],
+      "why": "G10 names the offset entry it sets in a P word."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G70/G71/G72/G73 needs the word P (verified ncfacts claim, haas-ngc-lathe p.389).",
+      "id": "HAAS-NGC-LATHE-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 389
+      },
+      "triggers": [
+        "G70",
+        "G71",
+        "G72",
+        "G73"
+      ],
+      "why": "The finishing and roughing cycles G70 to G73 name the first block of the contour in a P word."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "G70/G71/G72/G73 needs the word Q (verified ncfacts claim, haas-ngc-lathe p.389).",
+      "id": "HAAS-NGC-LATHE-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 389
+      },
+      "triggers": [
+        "G70",
+        "G71",
+        "G72",
+        "G73"
+      ],
+      "why": "The finishing and roughing cycles G70 to G73 name the last block of the contour in a Q word."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.405): G76 requires_word: K.",
+      "id": "HAAS-NGC-LATHE-08",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 405
+      },
+      "triggers": [
+        "G76"
+      ],
+      "why": "The threading cycle G76 needs the thread height in a K word."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.405): G76 requires_word: D.",
+      "id": "HAAS-NGC-LATHE-09",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 405
+      },
+      "triggers": [
+        "G76"
+      ],
+      "why": "The threading cycle G76 needs the depth of its first pass in a D word."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "G81/G82/G83/G84/G85/G86/G89 needs the word Z (verified ncfacts claim, haas-ngc-lathe p.409).",
+      "id": "HAAS-NGC-LATHE-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 409
+      },
+      "triggers": [
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G89"
+      ],
+      "why": "A drilling, tapping or boring cycle needs the hole bottom (Z) in the block that starts it."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G81/G82/G83/G84/G85/G86/G89 needs the word F (verified ncfacts claim, haas-ngc-lathe p.409).",
+      "id": "HAAS-NGC-LATHE-11",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "96-8910",
+        "page": 409
+      },
+      "triggers": [
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G89"
+      ],
+      "why": "A drilling, tapping or boring cycle needs a feed rate F."
+    },
+    {
+      "codes": [
+        "G74",
+        "G75",
+        "G76",
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.230): G74 conflicts_with: G41; G74 conflicts_with: G42; G75 conflicts_with: G41; G75 conflicts_with: G42; G76 conflicts_with: G41; G76 conflicts_with: G42; G92 conflicts_with: G41; G92 conflicts_with: G42.",
+      "id": "HAAS-NGC-LATHE-12",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "96-8910",
+        "page": 230
+      },
+      "state": "cutter_comp",
+      "why": "The grooving and threading cycles G74, G75, G76 and G92 cannot run with tool nose compensation G41/G42 on; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G103"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.295): G103 conflicts_with: cutter compensation.",
+      "id": "HAAS-NGC-LATHE-13",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "96-8910",
+        "page": 295
+      },
+      "state": "cutter_comp",
+      "why": "The block look-ahead limit G103 cannot be used while tool nose compensation is on."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.255): M98 requires_word: P; M97 requires_word: P.",
+      "id": "HAAS-NGC-LATHE-14",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 255
+      },
+      "triggers": [
+        "M97",
+        "M98"
+      ],
+      "why": "A subprogram call M97 or M98 names the subprogram in a P word."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-ngc-lathe p.430): G154 requires_word: P.",
+      "id": "HAAS-NGC-LATHE-15",
+      "kind": "requires_word",
+      "source": {
+        "doc": "96-8910",
+        "page": 430
+      },
+      "triggers": [
+        "G154"
+      ],
+      "why": "G154 selects one of the extra work offsets by number, so it needs a P word."
+    }
+  ],
+  "title": "Haas NGC lathe (generated from ncfacts)"
+}

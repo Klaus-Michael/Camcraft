@@ -3,9 +3,11 @@
 //! hexagon pocket with round corners. A later band placed its helix on its
 //! own room's circle, which crossed the helix of an earlier band at a
 //! shared depth, and the verifier held the post. Pinned on a synthetic
-//! hexagon.
+//! hexagon. Issue #7587 - the later bands then flew that helix again in
+//! air and dived at their pass start; pinned on the issue's slot shape.
 //! Gate map: covers camcraft_motion::machining2d (contour_finish,
-//! contour_bore, start_plane), camcraft_motion::verify (crossing).
+//! contour_bore, contour_band_column, start_plane),
+//! camcraft_motion::verify (crossing).
 
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
@@ -68,6 +70,7 @@ fn params(level: Link) -> ContourParams {
         links: Links { level, ..Links::PLANAR },
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -132,8 +135,9 @@ fn helix_starts(t: &Toolpath) -> usize {
 /// the verifier held the post. Each later band now flies an orbit that
 /// crosses no feed of an earlier band, on one level and on two, with
 /// retract or clearance level links, climb or conventional, at the default
-/// plunge height and at a low one; every band and level still enters by
-/// its helix.
+/// plunge height and at a low one. #7587: every level of the rough band
+/// enters by its helix, and every level of a later band goes down in a
+/// column an earlier band cut on it (no helix in air, no second dive).
 #[test]
 fn a_finished_hexagon_bore_with_a_helix_entry_has_no_crossing() {
     for level in [Link::Retract, Link::Clearance] {
@@ -147,7 +151,9 @@ fn a_finished_hexagon_bore_with_a_helix_entry_has_no_crossing() {
                     let (t, pairs, bad) = findings(&hexagon(12.7, 3.81), &p);
                     assert!(pairs.is_empty() && bad.is_empty(), "{what}: crossings {pairs:?}, {bad:?}\nnotes {:?}{}", t.notes, dump(&t));
                     let starts = helix_starts(&t);
-                    assert_eq!(starts, 3 * levels, "{what}: every band and level enters by its helix: {:?}{}", t.notes, dump(&t));
+                    assert_eq!(starts, levels, "{what}: the rough band enters each level by its helix: {:?}{}", t.notes, dump(&t));
+                    let opened = opened_plunges(&t);
+                    assert_eq!(opened, 2 * levels, "{what}: each later band goes down in an opened column: {:?}{}", t.notes, dump(&t));
                 }
             }
         }
@@ -181,6 +187,74 @@ fn rounded(corners: &[(f64, f64)], rc: f64) -> Region {
     Region::new(vec![Loop::new(pts).expect("loop")]).expect("polygon")
 }
 
+/// A round-ended slot `len` long and `w` wide on the origin (the issue's
+/// 22 x 9.5 mm slot), each end a 24-chord half circle.
+fn slot(len: f64, w: f64) -> Region {
+    let (r, hx) = (w / 2.0, (len - w) / 2.0);
+    let mut pts = Vec::new();
+    for (cx, a0) in [(hx, -std::f64::consts::FRAC_PI_2), (-hx, std::f64::consts::FRAC_PI_2)] {
+        for k in 0..=24 {
+            let a = a0 + std::f64::consts::PI * f64::from(k) / 24.0;
+            pts.push(Point2::new(cx + r * a.cos(), r * a.sin()));
+        }
+    }
+    Region::new(vec![Loop::new(pts).expect("loop")]).expect("slot")
+}
+
+/// The distance from `q` to the nearest chord of a feed of `done` cut on
+/// the plane `z` (infinite where none is).
+fn off_level_cut(done: &[Move], q: Point2, z: f64) -> f64 {
+    let seg = |a: Point2, b: Point2| {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        (a.x + dx * t - q.x).hypot(a.y + dy * t - q.y)
+    };
+    done.iter()
+        .filter(|m| m.kind == MoveKind::Feed && (m.from.z - z).abs() < 1e-9 && (m.to.z - z).abs() < 1e-9)
+        .flat_map(|m| m.chords(0.001))
+        .map(|(a, b)| seg(a, b))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The plunges of `t`; each must stand on a feed that an earlier move cut
+/// on its own floor (its column is open), and a cut on that floor follows.
+fn opened_plunges(t: &Toolpath) -> usize {
+    let what = || format!("notes {:?}{}", t.notes, dump(t));
+    let plunges: Vec<usize> = (0..t.moves.len()).filter(|&i| t.moves[i].kind == MoveKind::Plunge).collect();
+    for &i in &plunges {
+        let z = t.moves[i].to.z;
+        let at = Point2::new(t.moves[i].to.x, t.moves[i].to.y);
+        let off = off_level_cut(&t.moves[..i], at, z);
+        assert!(off <= 1e-5, "plunge #{i} at {at:?} is {off} mm off every earlier cut on Z{z}: {}", what());
+        let next = t.moves.get(i + 1).filter(|n| n.kind == MoveKind::Feed && n.from.z == z && n.to.z == z);
+        assert!(next.is_some(), "plunge #{i} is not followed by a cut on its floor: {}", what());
+    }
+    plunges.len()
+}
+
+/// #7587: on the issue's slot (22 x 9.5 mm, 4.318 mm deep, two levels) and
+/// on the #7158 hexagon, the finishing and spring bands flew the rough
+/// band's helix again in air, then retracted and fed straight down at
+/// their pass start ("a second dive at the pass start"), the allowance
+/// taken by the side of the tool. Each later band now goes down in a
+/// column that an earlier band cut on that level and feeds out to its pass
+/// start at depth (or, on a pass the band before cut, at the start): only
+/// the rough band helixes, and the path crosses and gouges nothing.
+#[test]
+fn a_later_finish_band_enters_in_an_opened_column_not_an_air_helix_or_a_second_dive() {
+    let mut p = params(Link::Retract);
+    (p.top_z, p.bottom_z, p.stepdown) = (0.0, -4.318, 3.81);
+    for (name, region) in [("slot", slot(22.0, 9.525)), ("hexagon", hexagon(12.7, 3.81))] {
+        let (t, pairs, bad) = findings(&region, &p);
+        let what = format!("{name}: notes {:?}{}", t.notes, dump(&t));
+        assert!(pairs.is_empty() && bad.is_empty(), "{name}: crossings {pairs:?}, {bad:?}\n{what}");
+        assert!(!t.notes.iter().any(|n| n.contains("second dive")), "{what}");
+        assert_eq!(helices(&t).len(), 2, "only the rough band helixes, once on each level: {what}");
+        assert_eq!(opened_plunges(&t), 4, "the two later bands go down once on each level: {what}");
+    }
+}
+
 /// Each helix of `t`: its centre, its start and its floor.
 fn helices(t: &Toolpath) -> Vec<(Point2, f64, f64)> {
     let mut out: Vec<(Point2, f64, f64)> = Vec::new();
@@ -207,6 +281,8 @@ fn helices(t: &Toolpath) -> Vec<(Point2, f64, f64)> {
 /// moved a lower level of a spring band onto an unopened column (shape 1:
 /// level 4 at Z-5, 27 % of the disc in stock 5 mm higher), and `verify` did
 /// not name it. A choice that keeps the first site crosses the earlier band.
+/// Since #7587 only the rough band helixes here; the pins of the helix
+/// columns and of the crossings stay.
 #[test]
 fn each_level_of_a_band_takes_the_same_helix_site_and_crosses_no_earlier_band() {
     let sheared = [
@@ -231,7 +307,10 @@ fn each_level_of_a_band_takes_the_same_helix_site_and_crosses_no_earlier_band() 
     for (k, (region, p, finish, levels)) in cases.iter().enumerate() {
         let t = contour_finish_bands(region, None, p, finish, None).expect("bands");
         let hs = helices(&t);
-        assert_eq!(hs.len(), 4 * levels, "shape {}: every band and level enters by its helix: {hs:?} {:?}", k + 1, t.notes);
+        // #7587: the rough band helixes on each level; each later band goes
+        // down in a column an earlier band cut on that level.
+        assert_eq!(hs.len(), *levels, "shape {}: the rough band enters each level by its helix: {hs:?} {:?}", k + 1, t.notes);
+        assert_eq!(opened_plunges(&t), 3 * levels, "shape {}: each later band goes down in an opened column: {:?}", k + 1, t.notes);
         for (i, (c, top, _)) in hs.iter().enumerate().filter(|(_, h)| h.1 < p.top_z) {
             let floor = top - p.links.approach.plunge_height;
             assert!(

@@ -272,6 +272,7 @@ fn the_full_depth_outside_ring_is_a_gouge_to_the_verifier() {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     let t = contour(&hole, &p).expect("the flat contour builds the ring");
     let tool = mill(6.0);

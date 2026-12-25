@@ -207,6 +207,7 @@ fn threading_world(inch: bool, hand: ThreadHand, pitch: f64, depth: f64, free_en
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand,
+        thread_spec: None,
         picks: Default::default(),
     };
     create(&world, &mut history, "TH1", "TD-1732-60", params);
@@ -234,7 +235,7 @@ pub fn program_with(world: &World, options: PostOptions) -> String {
     let warns: Vec<String> = records
         .iter()
         .filter_map(|r| match r {
-            cnc::Record::Warn { text } => Some(text.clone()),
+            cnc::Record::Warn { text, .. } => Some(text.clone()),
             _ => None,
         })
         .collect();

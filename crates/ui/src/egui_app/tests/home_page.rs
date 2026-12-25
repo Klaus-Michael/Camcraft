@@ -3,8 +3,8 @@
 //! the dock. The page lists the recent projects newest first, a gone file
 //! marked "Missing" (a click is refused by name in the status strip, the
 //! kit's row has no disabled state); a click on a project opens it through Open's own
-//! command (the unsaved-changes prompt included), and the page closes when
-//! the document changes. A cancelled prompt keeps the page. The page
+//! command (which parks dirty work), and the page closes when the document
+//! changes. A refused Open keeps the page. The page
 //! shows at a start with no file named.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 //!
@@ -18,7 +18,6 @@ use camcraft_app::recent::RecentKind;
 
 use super::super::home::{self, BACK, HOME, MISSING, NEW, NO_RECENT, TITLE};
 use super::*;
-use crate::unsaved::UnsavedChoice;
 
 /// A fresh folder for one test, canonical (macOS temp is a symlink).
 fn temp_dir(tag: &str) -> PathBuf {
@@ -100,17 +99,17 @@ fn home_shows_the_recent_projects_in_place_of_the_dock_and_back_returns() {
     assert!(h.query_by_role_and_label(Role::Pane, "Properties").is_some(), "the dock is back");
     press_home(&mut h);
     press_home(&mut h);
-    assert!(!page_up(&h), "a second press on Home closes the page too");
+    assert!(page_up(&h), "a second press on Home keeps the Start page open");
+    h.get_by_label_contains(BACK).click();
+    h.run_steps(2);
+    assert!(!page_up(&h), "Back still closes the Start page");
 }
 
 #[test]
 fn a_project_click_opens_it_through_open_and_closes_the_page() {
     let (mut h, a) = with_recent("open");
-    // A clean document: the open needs no prompt. The seed is unsaved
-    // work, so New asks first.
+    // New parks the seed and starts a clean tab.
     h.state_mut().state.pending.push_back(CommandKind::NewDocument);
-    h.run_steps(2);
-    crate::actions::resolve_unsaved(&mut h.state_mut().state, UnsavedChoice::DontSave);
     h.run_steps(2);
     assert!(!h.state().state.history.is_dirty(), "a clean new document");
     press_home(&mut h);
@@ -123,17 +122,30 @@ fn a_project_click_opens_it_through_open_and_closes_the_page() {
 }
 
 #[test]
-fn a_cancelled_unsaved_prompt_keeps_the_page_and_the_document() {
+fn opening_a_recent_project_preserves_the_current_document_in_another_tab() {
     let (mut h, a) = with_recent("cancel");
     assert!(h.state().state.history.is_dirty(), "the seed is unsaved work");
+    let old = h.state().state.document_id();
+    let count = h.state().state.document_count();
     press_home(&mut h);
     h.get_by_label("a.camproj").click();
-    h.run_steps(2);
-    assert!(h.state().state.unsaved_prompt.is_some(), "the open is held for Open's prompt");
-    crate::actions::resolve_unsaved(&mut h.state_mut().state, UnsavedChoice::Cancel);
-    h.run_steps(2);
-    assert_ne!(h.state().state.project_path.as_deref(), Some(a.as_path()), "nothing opened");
-    assert!(page_up(&h), "the page stays while the document is the same");
+    h.run_steps(3);
+    assert!(h.state().state.unsaved_prompt.is_none(), "Open keeps the old dirty tab instead of asking");
+    assert_eq!(h.state().state.document_count(), count + 1);
+    assert_eq!(
+        h.state().state.project_path.as_deref(),
+        Some(a.as_path()),
+        "the recent project opens in a new tab"
+    );
+    assert!(!page_up(&h), "the opened document leaves the Start page");
+    assert!(
+        h.state()
+            .state
+            .document_summaries()
+            .iter()
+            .any(|document| document.id == old && document.dirty),
+        "the prior dirty document remains parked"
+    );
 }
 
 #[test]
@@ -145,10 +157,6 @@ fn an_empty_list_says_so_and_new_project_closes_the_page() {
     assert!(super::structural::painted(&h).iter().any(|(t, _)| t == NO_RECENT), "an empty list says so");
     h.get_by_role_and_label(Role::Button, NEW).click();
     h.run_steps(3);
-    if h.state().state.unsaved_prompt.is_some() {
-        crate::actions::resolve_unsaved(&mut h.state_mut().state, UnsavedChoice::DontSave);
-        h.run_steps(3);
-    }
     assert!(!page_up(&h), "New project changes the document, so the page closes");
 }
 
@@ -193,19 +201,16 @@ fn a_click_on_a_missing_recent_is_refused_by_name_and_opens_nothing() {
     assert!(page_up(&h), "the page stays up");
 }
 
-/// #5961: while Open's unsaved-changes prompt is up, Escape is the
-/// prompt's Cancel; it does not also close the page behind it.
+/// #7030: Open no longer asks to replace dirty work. Escape closes the
+/// Start page only when the page is still shown.
 #[test]
-fn escape_with_the_unsaved_prompt_up_cancels_the_prompt_not_the_page() {
+fn escape_closes_home_without_an_unsaved_open_prompt() {
     let (mut h, _) = with_recent("esc-prompt");
     press_home(&mut h);
-    h.get_by_label("a.camproj").click();
-    h.run_steps(2);
-    assert!(h.state().state.unsaved_prompt.is_some(), "the open is held for Open's prompt");
+    assert!(h.state().state.unsaved_prompt.is_none());
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
-    assert!(h.state().state.unsaved_prompt.is_none(), "Escape cancelled the prompt");
-    assert!(page_up(&h), "the page stays up");
+    assert!(!page_up(&h), "Escape closes the page");
 }
 
 /// #5961: Escape is the Back row's key, as Back itself: it closes the page.

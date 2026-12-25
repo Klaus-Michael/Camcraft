@@ -1,7 +1,7 @@
 //! The operation page's "Cutting data" group on the Feeds tab (M13.2):
-//! the document's workpiece material, the op tool's edge material and
+//! the material in force (read only, from the Stock page), the op tool's edge material and
 //! flute count, and the "Suggest feeds & speeds" readout with its one
-//! explicit Apply. Every write is a command - `SetWorkMaterial`,
+//! explicit Apply. Every write is a command -
 //! `ChangeTool`, `ApplyCuttingData` - so undo puts each back; nothing
 //! here overwrites a number on its own, and the Apply waits until the
 //! page's own draft is applied (a suggestion never clobbers typing).
@@ -14,7 +14,7 @@ use egui::Ui;
 
 use camcraft_app::cutting;
 use camcraft_app::model;
-use camcraft_app::tools::{ToolMaterial, WorkMaterial};
+use camcraft_app::tools::ToolMaterial;
 use camcraft_app::units;
 
 use super::fields::combo;
@@ -37,17 +37,17 @@ pub(super) fn cutting_group(ui: &mut Ui, state: &mut State, name: &str) {
 
 fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
     let u = state.units();
-    // The document's material: index 0 is "not stated".
-    let mut names: Vec<&str> = vec!["Not stated"];
-    names.extend(WorkMaterial::ALL.iter().map(|m| m.label()));
-    let now = cutting::material_of(&state.world);
-    let mut idx = now.map_or(0, |m| m as usize + 1);
-    prop_row_hint(ui, "Workpiece material", "the document's material - every operation reads it", |ui| {
-        combo(ui, "cut.material", &mut idx, &names)
+    // #8143: the material is the setup's, read only. The Stock page states it
+    // (the document's material speaks where the stock states none).
+    let line = camcraft_app::stock_material::in_force_line(&state.world, op.setup.as_deref());
+    prop_row_hint(ui, "Material", "the material in force for this operation's setup: its stock's, else the document's", |ui| {
+        list_row_wrapped(ui, line)
     });
-    let picked = idx.checked_sub(1).and_then(|i| WorkMaterial::ALL.get(i).copied());
-    if picked != now {
-        state.pending.push_back(CommandKind::SetWorkMaterial(picked));
+    if button_enabled(ui, true, "Open Stock page").on_hover_text("state the workpiece material on this setup's stock").clicked() {
+        match camcraft_app::setup::effective(&state.world, op.setup.as_deref()) {
+            Some(s) => super::browser_pane::click(state, super::browser_tree::Leaf::Stock(s)),
+            None => crate::actions::target(state, crate::state::UiTarget::Stock),
+        }
     }
 
     // The op's tool: edge material and flutes, edited through ChangeTool
@@ -84,14 +84,16 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             // #225: the spindle speed, editable as rpm or surface speed.
             // (Skipped on a frame that already queued a tool change, so
             // two ChangeTools never race on one tool.)
-            super::spindle_row::row(ui, state, &tool_name, &tool);
-            super::spindle_row::op_row(ui, state, name, op, &tool);
+            super::spindle_row::row(ui, state, &tool_name, &tool, op);
+            // #8143: the speed that posts, not the tool's own, is what the op row names.
+            let posted = camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), &tool);
+            super::spindle_row::op_row(ui, state, name, op, &camcraft_app::tools::Tool { rpm: posted, ..tool.clone() });
             for note in cutting::spindle_override_notes(&state.world, op, &tool) {
                 hint(ui, &note);
             }
             // Vc and fz of this operation read the speed it runs at: its
             // own spindle speed when set (#5172), else the tool's.
-            let op_tool = camcraft_app::tools::Tool { rpm: op.spindle_rpm.unwrap_or(tool.rpm), ..tool.clone() };
+            let op_tool = camcraft_app::tools::Tool { rpm: op.spindle_rpm.unwrap_or_else(|| camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), &tool)), ..tool.clone() };
             op_chip_load_rows(ui, state, &op_tool, u);
         }
     }
@@ -136,7 +138,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 })
                 .unwrap_or(0.0);
             let tool_now = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t));
-            let rpm_now = op.spindle_rpm.unwrap_or_else(|| tool_now.as_ref().map_or(0.0, |t| t.rpm));
+            let rpm_now = op.spindle_rpm.unwrap_or_else(|| tool_now.as_ref().map_or(0.0, |t| camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), t)));
             // #5172: an operation that states its own spindle speed does not
             // write the shared tool, so a tool whose Vc still differs is not
             // a reason to offer Apply again. The feed and the rpm still have
@@ -144,8 +146,12 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             let data_same = op.spindle_rpm.is_some()
                 || s.turning.is_none()
                 || tool_now.and_then(|t| t.turning).is_some_and(|d| d.vc == s.vc && d.feed_per_rev == s.fz);
-            prop_row(ui, "Spindle", |ui| list_row_wrapped(ui, format!("{rpm_now:.0} -> {:.0} rpm", s.rpm)));
-            prop_row(ui, "Feed", |ui| list_row_wrapped(ui, format!("{} -> {}", units::feed(feed_now, u), units::feed(s.feed, u))));
+            // #7529: a suggestion row says what it is. "Spindle" and "Feed"
+            // here repeated the group's own "Spindle speed" and "Feed" rows,
+            // so two rows of one group carried one label; a reader of the
+            // pane and a screen reader could not tell them apart.
+            prop_row(ui, "Suggested spindle speed", |ui| list_row_wrapped(ui, format!("{rpm_now:.0} -> {:.0} rpm", s.rpm)));
+            prop_row(ui, "Suggested feed", |ui| list_row_wrapped(ui, format!("{} -> {}", units::feed(feed_now, u), units::feed(s.feed, u))));
             for n in &s.notes {
                 hint(ui, n);
             }

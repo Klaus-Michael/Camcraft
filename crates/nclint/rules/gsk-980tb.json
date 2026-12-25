@@ -1,0 +1,357 @@
+{
+  "control": "gsk-980tb",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03, 06, 07) must not share a block (verified ncfacts claims, gsk-980tb p.33).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G32",
+          "G33",
+          "G34",
+          "G90",
+          "G92",
+          "G94"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "GSK-980TB-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 33
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other: two motion modes or turning cycles (G00 to G03, G32 to G34, G90, G92, G94), two spindle modes, two feed modes, two units or two compensation sides. The control alarms or keeps only one, so the block may run in a mode you did not mean."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.39): G02 conflicts_with: simultaneous R and I/K in same block.",
+      "first": [
+        "R"
+      ],
+      "id": "GSK-980TB-02",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "K"
+      ],
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 39
+      },
+      "suggest": [
+        {
+          "fix": "Keep I/K and remove R.",
+          "trade_off": "I/K are exact for any arc; the numbers are harder to read."
+        },
+        {
+          "fix": "Keep R and remove I/K.",
+          "trade_off": "Easier to read; the sign of R picks the short or the long arc."
+        }
+      ],
+      "triggers": [
+        "G02"
+      ],
+      "when": "motion",
+      "why": "An arc is given by its radius R or by its centre I/K, not both. With both in one block the control alarms or picks one, and the arc may be a different one than you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.42): G32 conflicts_with: simultaneous F and I in same block.",
+      "first": [
+        "F"
+      ],
+      "id": "GSK-980TB-03",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I"
+      ],
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 42
+      },
+      "suggest": [
+        {
+          "fix": "Keep F for a metric pitch, or I for threads per inch, and remove the other.",
+          "trade_off": "The thread must be the one on the drawing."
+        }
+      ],
+      "triggers": [
+        "G32"
+      ],
+      "why": "A thread G32 takes its lead either as F (metric pitch) or as I (threads per inch), not both. With both the control alarms or cuts a thread of the wrong pitch."
+    },
+    {
+      "codes": [
+        "G40"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.213): G40 conflicts_with: G02 or G03 in the cancel block.",
+      "id": "GSK-980TB-04",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 213
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Cancel with G40 in a G00 or G01 block after the arc.",
+          "trade_off": "The lead-out must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Tool nose compensation is cancelled with a straight move. Cancelling it with G40 in an arc block (G02 or G03) is not allowed; the control alarms or the tool leaves the contour in the wrong place."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.208): G41 same_block: startup uses G00 or G01 with X/Z motion; G42 same_block: startup uses G00 or G01 with X/Z motion.",
+      "id": "GSK-980TB-05",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 208
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Make the block with G41 or G42 a G00 or G01 move.",
+          "trade_off": "The lead-in must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Tool nose compensation G41/G42 is started with a straight move (G00 or G01). Starting it in an arc mode is not allowed; the control alarms or offsets the arc wrongly."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.46): G50 same_block: cannot appear with M, S, or T in same block.",
+      "first": [
+        "X",
+        "Z",
+        "U",
+        "W"
+      ],
+      "id": "GSK-980TB-06",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "M",
+        "S",
+        "T"
+      ],
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 46
+      },
+      "suggest": [
+        {
+          "fix": "Move the M, S or T word to its own block before or after G50.",
+          "trade_off": "One more block."
+        }
+      ],
+      "triggers": [
+        "G50"
+      ],
+      "why": "A coordinate setting G50 with axis words must not share its block with an M, S or T word. The control alarms, or the tool or spindle command runs before the new coordinate system is in force."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M98 needs the word P (verified ncfacts claim, gsk-980tb p.184).",
+      "id": "GSK-980TB-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which subprogram is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 184
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "A subprogram call M98 needs P with the number of the subprogram. Without P the control does not know which program to run."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.17): S needs_decimal_point: no decimal point allowed; S limit: 0 to 9999 r/min; S limit: 00 to 04; S limit: 10 to 99.",
+      "id": "GSK-980TB-08",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 17
+      },
+      "suggest": [
+        {
+          "fix": "Write S as a whole number from 0 to 9999 (S1200, not S1200.).",
+          "trade_off": "A speed fraction is lost; it is too small to matter."
+        }
+      ],
+      "why": "An S word on this control is a whole number without a decimal point: a spindle speed up to 9999 r/min, a gear step or a call number. A decimal point or a larger value is not accepted.",
+      "word": "S"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.17): P needs_decimal_point: no decimal point allowed.",
+      "id": "GSK-980TB-09",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "min": 0,
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 17
+      },
+      "suggest": [
+        {
+          "fix": "Write P as a whole number (G04 P1500 for 1.5 s).",
+          "trade_off": "A dwell in P is in milliseconds; X or U gives it in seconds."
+        }
+      ],
+      "why": "A P word on this control (a dwell in milliseconds, a subprogram number or a block number) is a whole number without a decimal point. P with a decimal point is not accepted.",
+      "word": "P"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.13): X conflicts_with: U in the same block; G00 in_modal_group: 01; G01 in_modal_group: 01; G02 in_modal_group: 01; G03 in_modal_group: 01.",
+      "first": [
+        "X"
+      ],
+      "id": "GSK-980TB-10",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "U"
+      ],
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 13
+      },
+      "suggest": [
+        {
+          "fix": "Keep X for an absolute end point, or U for an incremental one, and remove the other.",
+          "trade_off": "The other axis words of the block are not changed."
+        }
+      ],
+      "triggers": [
+        "G00",
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "X (absolute) and U (incremental) both give the end point on the X axis. With both in one move the control alarms or takes one, and the tool may end at a diameter you did not mean."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.13): Z conflicts_with: W in the same block; G00 in_modal_group: 01; G01 in_modal_group: 01; G02 in_modal_group: 01; G03 in_modal_group: 01.",
+      "first": [
+        "Z"
+      ],
+      "id": "GSK-980TB-11",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "W"
+      ],
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 13
+      },
+      "suggest": [
+        {
+          "fix": "Keep Z for an absolute end point, or W for an incremental one, and remove the other.",
+          "trade_off": "The other axis words of the block are not changed."
+        }
+      ],
+      "triggers": [
+        "G00",
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "Z (absolute) and W (incremental) both give the end point on the Z axis. With both in one move the control alarms or takes one, and the tool may end at a length you did not mean."
+    },
+    {
+      "codes": [
+        "G71",
+        "G72",
+        "G73",
+        "G74",
+        "G75",
+        "G76",
+        "G92",
+        "G32",
+        "G33",
+        "G34"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.223): cutter-comp conflicts_with: G71-G76 and threading G92, G32, G33, G34; G71 in_modal_group: 00; G72 in_modal_group: 00; G73 in_modal_group: 00; G74 in_modal_group: 00; G75 in_modal_group: 00; G76 in_modal_group: 00; G92 in_modal_group: 01; G32 in_modal_group: 01; G33 in_modal_group: 01; G34 in_modal_group: 01.",
+      "id": "GSK-980TB-12",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 223
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the cycle or the thread.",
+          "trade_off": "Compensation must be switched on again for the next contour."
+        }
+      ],
+      "why": "The roughing and grooving cycles G71 to G76 and the threading codes G92, G32, G33 and G34 must not run while tool nose compensation is on. The control alarms, or the cycle cuts with an offset path."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-980tb p.15): N limit: 0 to 9999.",
+      "id": "GSK-980TB-13",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "GSK980TB-User",
+        "page": 15
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 9999, or leave the N words out.",
+          "trade_off": "Cycles and jumps that name a block number (G70 to G73 P and Q) must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers from 0 to 9999. A larger or broken number is not accepted.",
+      "word": "N"
+    }
+  ],
+  "title": "GSK 980TB lathe control (generated from ncfacts)"
+}

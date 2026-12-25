@@ -1,0 +1,84 @@
+{
+  "control": "emco-winnc-sinumerik-operate-mc",
+  "rule": [
+    {
+      "any_of": [
+        "F",
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-sinumerik-operate-mc p.235): G4 requires_word: F or S.",
+      "id": "EMCO-WINNC-SINUMERIK-OPERATE-MC-01",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the dwell the operation needs, so no fix can be suggested safely; add the F or S word.",
+      "source": {
+        "doc": "EMCO-EN-1848",
+        "page": 235
+      },
+      "triggers": [
+        "G4"
+      ],
+      "why": "The dwell G4 needs its duration: F in seconds or S in main spindle revolutions. Without one of the two there is no dwell time programmed."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-sinumerik-operate-mc p.239): G33 requires_word: Z, K.",
+      "id": "EMCO-WINNC-SINUMERIK-OPERATE-MC-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the depth of the thread, so no fix can be suggested safely; add the Z word.",
+      "source": {
+        "doc": "EMCO-EN-1848",
+        "page": 239
+      },
+      "triggers": [
+        "G33"
+      ],
+      "why": "Thread cutting G33 needs Z, the thread depth, and K, the thread pitch in the Z direction. Without Z the block has no thread depth."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-sinumerik-operate-mc p.238): G25/G26 same_block: must be programmed in a separate block; G25 is_a: lower spindle speed limitation; G26 is_a: upper spindle speed limitation.",
+      "groups": [
+        [
+          "G25",
+          "G26"
+        ]
+      ],
+      "id": "EMCO-WINNC-SINUMERIK-OPERATE-MC-03",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO-EN-1848",
+        "page": 238
+      },
+      "suggest": [
+        {
+          "fix": "Give G25 and G26 blocks of their own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The lower speed limitation G25 and the upper speed limitation G26 must be programmed in a separate block, each with its S word."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-sinumerik-operate-mc p.239): G33 requires_word: Z, K.",
+      "id": "EMCO-WINNC-SINUMERIK-OPERATE-MC-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the pitch of the thread, so no fix can be suggested safely; add the K word.",
+      "source": {
+        "doc": "EMCO-EN-1848",
+        "page": 239
+      },
+      "triggers": [
+        "G33"
+      ],
+      "why": "Thread cutting G33 needs Z, the thread depth, and K, the thread pitch in the Z direction. Without K the block has no pitch."
+    }
+  ],
+  "title": "EMCO WinNC for SINUMERIK Operate Mill (generated from ncfacts)"
+}

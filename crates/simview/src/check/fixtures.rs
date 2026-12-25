@@ -43,6 +43,31 @@ pub fn check(program: &Program, boxes: &[[f64; 6]], tools: &BTreeMap<u32, ToolSp
         .iter()
         .map(|b| FixtureBox { min: Point3::new(b[0], b[1], b[2]), max: Point3::new(b[3], b[4], b[5]) })
         .collect();
+    let unstated = |t: Option<u32>| {
+        let t = t.map_or_else(|| "no tool".to_owned(), |n| format!("T{n}"));
+        format!("{t} has no flute length and holder in --tools")
+    };
+    let mut laws = |path: &Toolpath, g: &ToolGeom, _: u32| {
+        let mut hits = bands_vs_fixtures(path, g, &boxes, None, 0.01);
+        hits.extend(rapids_vs_fixtures(path, g, &boxes));
+        hits
+    };
+    let (judged, found) = walk(program, tools, &unstated, "a fixture box", &mut laws, report);
+    if judged > 0 && found == 0 {
+        report.pass(CHECK, &format!("{judged} moves clear of {} fixture boxes", boxes.len()));
+    }
+}
+
+/// Run `laws` over the known moves of each section, in the stock's frame, and report each
+/// hit against `struck` by its NC line. Gives the moves judged and the hits found.
+pub(super) fn walk(
+    program: &Program,
+    tools: &BTreeMap<u32, ToolSpec>,
+    unstated: &dyn Fn(Option<u32>) -> String,
+    struck: &str,
+    laws: &mut dyn FnMut(&Toolpath, &ToolGeom, u32) -> Vec<Warning>,
+    report: &mut Report,
+) -> (usize, usize) {
     let base = program.sections.first().map(|s| (s.offset, s.origin));
     let (mut judged, mut found) = (0usize, 0usize);
     for s in &program.sections {
@@ -56,8 +81,7 @@ pub fn check(program: &Program, boxes: &[[f64; 6]], tools: &BTreeMap<u32, ToolSp
             continue;
         };
         let Some(g) = s.tool.and_then(|n| tools.get(&n)).and_then(geom) else {
-            let t = s.tool.map_or_else(|| "no tool".to_owned(), |n| format!("T{n}"));
-            report.not_judged(CHECK, &format!("lines {first}-{last}: {t} has no flute length and holder in --tools"));
+            report.not_judged(CHECK, &format!("lines {first}-{last}: {}", unstated(s.tool)));
             continue;
         };
         // Keep only the moves that the run knows, with their NC lines.
@@ -70,8 +94,7 @@ pub fn check(program: &Program, boxes: &[[f64; 6]], tools: &BTreeMap<u32, ToolSp
             .map(|((m, l), _)| (shifted(m, d), *l))
             .unzip();
         let path = Toolpath::new(moves);
-        let mut hits: Vec<Warning> = bands_vs_fixtures(&path, &g, &boxes, None, 0.01);
-        hits.extend(rapids_vs_fixtures(&path, &g, &boxes));
+        let hits = laws(&path, &g, s.tool.unwrap_or_default());
         let mut seen: Vec<usize> = Vec::new();
         for w in hits {
             if let Warning::FixtureHit { at, fixture_part } = w
@@ -88,12 +111,10 @@ pub fn check(program: &Program, boxes: &[[f64; 6]], tools: &BTreeMap<u32, ToolSp
                     FixturePart::Flute => "flute",
                 };
                 let t = s.tool.unwrap_or_default();
-                report.fail(CHECK, &format!("line {line}: the {part} of T{t} strikes a fixture box"));
+                report.fail(CHECK, &format!("line {line}: the {part} of T{t} strikes {struck}"));
             }
         }
         judged += lines.len();
     }
-    if judged > 0 && found == 0 {
-        report.pass(CHECK, &format!("{judged} moves clear of {} fixture boxes", boxes.len()));
-    }
+    (judged, found)
 }

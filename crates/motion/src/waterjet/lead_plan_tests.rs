@@ -2,11 +2,11 @@
 //! the corner start, the edge start off the plate, the lead overrides of
 //! single contours, the manual cut sequence and the tabbed rule - each
 //! with its named refusal - and the pin that the default plan cuts each
-//! earlier file byte for byte.
+//! earlier file byte for byte (each number read to 1e-9, #6978).
 //!
 //! Provenance: our own tests over our own fixtures.
 
-use super::compat_fixtures::{cuts, fnv, laser_cut};
+use super::compat_fixtures::{cuts, laser_cut, stamp};
 use super::*;
 use crate::cl::{MoveKind, Toolpath};
 use crate::laser::{laser_profile, laser_profile_on_plate, LaserParams};
@@ -111,25 +111,28 @@ fn noted(path: &Toolpath, words: &str) -> bool {
     path.notes.iter().any(|n| n.contains(words))
 }
 
-/// The fingerprints of `compat_fixtures::cuts`, recorded on the code
-/// before #5107 (main 2b473cab0; each earlier option, the default plan).
+/// The fingerprints of `compat_fixtures::cuts` (each earlier option, the
+/// default plan). The full-text stamps were recorded on the code before
+/// #5107 (main 2b473cab0); #6978 read each number to 1e-9 and recorded
+/// these on main d14c28c75, where the full text still matched those
+/// stamps, so they stand for the same code.
 const BEFORE: [(&str, u64); 16] = [
-    ("arc", 0x6eab_542b_6632_16b9),
-    ("straight", 0x5443_aa26_7a47_aaea),
-    ("arc g41", 0x6c9c_2f8d_c66b_b5eb),
-    ("straight g41", 0x6c9c_2f8d_c66b_b5eb),
-    ("arc tabs", 0xbbf0_a015_e88d_76ef),
-    ("straight tabs", 0xb05e_4a20_79a1_dc4a),
-    ("auto tabs g41", 0xf54b_f079_8c05_d16a),
-    ("tight hole", 0x7cb0_dca4_181d_8e27),
-    ("tight hole straight", 0x740f_65b8_1659_cc1a),
-    ("finish", 0x8e34_0076_747f_217c),
-    ("open runs left", 0x092c_c69b_83de_fdc9),
-    ("reversed chords", 0x9299_cf8c_24dc_87f5),
-    ("no silhouette", 0x834b_ab68_c7f3_e5e0),
-    ("long lead shortened", 0x498f_9bff_ac57_af82),
-    ("zero leads", 0xe1b1_0285_4a05_fde6),
-    ("laser", 0x5535_e8a4_9fd4_b85a),
+    ("arc", 0x2442_de80_35a8_21ca),
+    ("straight", 0x2a9f_b6ba_8775_41b7),
+    ("arc g41", 0xf776_ea43_48a6_46aa),
+    ("straight g41", 0xf776_ea43_48a6_46aa),
+    ("arc tabs", 0xb5b8_53d9_aeca_dbb6),
+    ("straight tabs", 0x94d1_5013_44b6_3df3),
+    ("auto tabs g41", 0x7867_f82f_e7fa_f420),
+    ("tight hole", 0x4883_d3c2_aa47_dff9),
+    ("tight hole straight", 0x5f82_d05b_541b_d4fa),
+    ("finish", 0x9948_53db_3dc4_6363),
+    ("open runs left", 0xba27_f79f_e98a_9cb8),
+    ("reversed chords", 0xe9c5_9ddc_9d11_dca1),
+    ("no silhouette", 0xd00b_7a5b_4ab3_5dc9),
+    ("long lead shortened", 0x4f1c_7513_e9ef_8cbc),
+    ("zero leads", 0x1902_25f9_f509_7176),
+    ("laser", 0x5f46_a616_106b_7769),
 ];
 
 #[test]
@@ -138,7 +141,7 @@ fn the_default_plan_cuts_each_earlier_file_byte_for_byte() {
     assert_eq!(got.len(), BEFORE.len());
     for ((name, debug), (want_name, want)) in got.iter().zip(BEFORE) {
         assert_eq!(*name, want_name);
-        assert_eq!(fnv(debug), want, "the {name} cut changed under the default plan: {debug}");
+        assert_eq!(stamp(&debug.replacen(", lost: []", "", 1)), want, "the {name} cut changed under the default plan: {debug}");
     }
     // The fixtures reach the rules they name.
     let has = |name: &str, words: &str| got.iter().any(|(n, d)| *n == name && d.contains(words));
@@ -149,7 +152,7 @@ fn the_default_plan_cuts_each_earlier_file_byte_for_byte() {
     // recorded on the same code.
     let laser = laser_cut(&beam(LeadPlan::default()));
     assert!(laser.contains("requested power 80.0 %"), "{laser}");
-    assert_eq!(fnv(&laser), 0x3caf_f9ec_fba7_142e, "the laser cut changed under the default plan: {laser}");
+    assert_eq!(stamp(&laser.replacen(", lost: []", "", 1)), 0x53e3_ac23_6137_25d2, "the laser cut changed under the default plan: {laser}");
 }
 
 #[test]

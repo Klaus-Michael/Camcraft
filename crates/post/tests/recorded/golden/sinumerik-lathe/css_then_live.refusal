@@ -1,0 +1,5 @@
+; sinumerik-lathe.cps refused css_then_live: 4 warning(s), the program is never released
+warning: operation Cross mill: is C-axis live-tool work (the spindle turns as C under a radial live tool), but this post script does not declare liveTooling - use a lathe post that voices the C axis
+warning: tool change mode (T direct or M6) is not stated by the machine file or post options
+warning: live tool / C axis work is not supported on this turning post
+warning: live tool / C axis / rotary move (A/B/C words) is not supported on this turning post

@@ -100,6 +100,11 @@ impl FieldBody {
         let stock_z = top.iter().copied().filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
         let stock_z = if stock_z.is_finite() { stock_z } else { 0.0 };
         let dex = Dexel::from_grid(lat.x0, lat.y0, lat.cell, lat.nx, lat.ny, stock_z, top);
-        Body::from_parts(dex, floor, self.carried.flipped())
+        let mut body = Body::from_parts(dex, floor, self.carried.flipped())?;
+        // #8289: the blank rides the read-back, so `volume` clips the
+        // lattice's overhanging columns to the declared stock - the same
+        // clip the column arm's history makes.
+        body.blank_xy = self.blank;
+        Ok(body)
     }
 }

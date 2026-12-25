@@ -67,6 +67,7 @@ fn cut(part: &Region, lead: Lead) -> Toolpath {
         links: Links::PLANAR,
         picks: PathPicks::default(),
         stock_footprint: None,
+        stock_solid: None,
     };
     contour(part, &p).unwrap()
 }
@@ -81,8 +82,9 @@ fn facing(n: &[Neck]) -> Option<Neck> {
     n.iter().copied().find(|k| k.at.x > 29.0 && k.at.x < 37.0 && k.at.y > 0.0 && k.at.y < 30.0)
 }
 
+/// The notes on the tabs themselves, not the ones on a dropped lead (#8369).
 fn tab_notes(t: &Toolpath) -> Vec<&String> {
-    t.notes.iter().filter(|s| s.starts_with("tabs:")).collect()
+    t.notes.iter().filter(|s| s.starts_with("tabs:") && !s.contains("the tabbed levels have no lead-")).collect()
 }
 
 /// The `leaves only N mm` number of the note on the tab near `(x, _)`.
@@ -146,14 +148,16 @@ fn a_tab_whose_leads_leave_a_thin_way_out_is_named() {
     // A gap of 18 (16 for the arc): the strip is 6 (4) mm wide, but each
     // lead ends 2 (1) mm short of the other ring's kerf. The tab joins the
     // stock only through those 2 (1) mm. On main: no note (Perpendicular,
-    // Tangential at 18) or the strip's 3.231 mm (Arc at 16).
+    // Tangential at 18) or the strip's 3.231 mm (Arc at 16). Since #8369
+    // these levels drop the leads, and the fit still counts them: the tab
+    // keeps at least what its note says.
     for (g, lead, room) in [(18.0, LEADS[0], 2.0), (16.0, LEADS[1], 1.0), (18.0, LEADS[2], 2.0)] {
         let part = pair(g);
         let t = cut(&part, lead);
         assert!(!cut_free(&t), "pair({g}) {lead:?}: {:?}", tab_notes(&t));
         assert_eq!(thin_note(&t, 33.0), Some(room), "pair({g}) {lead:?}: {:?}", tab_notes(&t));
         let k = facing(&necks(&part, &t)).expect("the facing tab");
-        assert!((k.width - room).abs() <= TOL, "pair({g}) {lead:?}: {k:?}");
+        assert!(k.width >= room - TOL, "pair({g}) {lead:?}: {k:?}");
     }
 }
 

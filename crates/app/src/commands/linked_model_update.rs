@@ -26,7 +26,7 @@ impl LinkedModelUpdate {
         path: &Path,
         project: Option<&Path>,
     ) -> Result<Option<Self>, CommandError> {
-        let Some(source) = import.source.as_ref() else {
+        let Some(source) = import.source() else {
             return Ok(None);
         };
         let links = crate::model_source::linked_models_at(
@@ -145,15 +145,15 @@ fn update(
     import: &ImportModel,
     source: ModelSource,
 ) -> Result<UpdateModel, CommandError> {
-    Ok(UpdateModel::new(world, name, import.mesh.clone())?
-        .with_fidelity(import.coarse_mm)
-        .with_file_tolerance(import.file_tolerance)
-        .with_coarse_cause(import.coarse_cause)
-        .with_hole(import.hole.clone())
-        .with_budget(import.facet_budget)
-        .with_step_source(import.step_source.clone())
+    Ok(UpdateModel::new(world, name, import.mesh().clone())?
+        .with_fidelity(import.coarse_mm())
+        .with_file_tolerance(import.file_tolerance())
+        .with_coarse_cause(import.coarse_cause())
+        .with_hole(import.hole().map(str::to_string))
+        .with_budget(import.facet_budget())
+        .with_step_source(import.step_source().map(str::to_string))
         .with_source(Some(source))
-        .with_source_faces(import.source_faces.clone())
-        .with_brep_faces(import.brep_faces.clone())
-        .with_threads(import.threads.clone()))
+        .with_source_faces(import.source_faces())
+        .with_brep_faces(import.brep_faces())
+        .with_threads(import.threads()))
 }

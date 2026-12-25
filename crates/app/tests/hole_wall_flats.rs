@@ -70,7 +70,7 @@ fn drill_ahead(world: &flecs_ecs::prelude::World, h: &mut History, radius: f64) 
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(world, CreateOperation::new(world, "TAP", "TAP-DRILL", SrcRef::Entity("part".into()), params).expect("create drill"));
     h.execute(world, GenerateOperation::new(world, "TAP").expect("generate drill"));
@@ -153,6 +153,7 @@ fn verdict(model_hole: &[P2], kind: Kind, radius: f64) -> Vec<Warning> {
             hand: camcraft_app::cl::ThreadHand::Right,
             external: false,
             passes: camcraft_app::machining2d::ThreadPasses::default(),
+            insert: None,
             picks: Default::default(),
         },
         Kind::Bore => OpParams::Bore {
@@ -188,7 +189,7 @@ fn verdict(model_hole: &[P2], kind: Kind, radius: f64) -> Vec<Warning> {
             plunge_feed: 100.0,
             holes,
             cross: Vec::new(),
-            picks: Default::default(),
+            picks: Default::default(), deep_peck: None,
         },
     };
     h.execute(&world, CreateOperation::new(&world, "OP", tool_name, SrcRef::Entity("part".into()), params).expect("create"));

@@ -178,11 +178,11 @@ fn touching_lobes_and_odd_slopes_read_as_region_contains() {
     );
 }
 
-/// A comb of 60 teeth: 120 edges as tall as the region, so the first grid
-/// would list each of them in every bucket. The grid is made coarser and
-/// stays exact.
+/// A comb of 60 teeth: 120 edges as tall as the region, which would fill
+/// every bucket. They go to the long list; the grid keeps its bucket count
+/// and stays exact.
 #[test]
-fn a_comb_of_long_edges_coarsens_the_grid_and_stays_exact() {
+fn a_comb_of_long_edges_keeps_its_buckets_and_stays_exact() {
     let mut pts = vec![(0.0, 0.0), (120.0, 0.0)];
     for t in (0..60).rev() {
         let x = 2.0 * t as f64;
@@ -196,13 +196,13 @@ fn a_comb_of_long_edges_coarsens_the_grid_and_stays_exact() {
     let comb = region("comb", vec![pts]);
     let ix = index("comb", &comb);
     let edges = super::edges(&comb).count();
-    assert!(
-        ix.buckets < edges / super::EDGES_PER_BUCKET,
-        "the grid was not made coarser: {} buckets",
-        ix.buckets
+    assert_eq!(
+        ix.buckets,
+        edges / super::EDGES_PER_BUCKET,
+        "the grid was made coarser"
     );
     assert!(
-        ix.slots.len() <= super::SLOTS_PER_EDGE * edges + 64,
+        ix.slots.len() <= super::LONG_SPAN * edges,
         "{} slots for {edges} edges",
         ix.slots.len()
     );
@@ -354,12 +354,19 @@ fn the_index_keeps_few_bytes_per_edge() {
     for (z, r) in relief_sections() {
         let ix = index("relief", &r);
         let edges = super::edges(&r).count();
-        let bytes = ix.start.capacity() * 4 + ix.slots.capacity() * 8;
+        let bytes = ix.start.capacity() * 4
+            + ix.slots.capacity() * 8
+            + ix.lens.capacity()
+            + ix.long.capacity() * std::mem::size_of::<super::Long>()
+            + ix.tops.capacity() * 4;
         assert!(
             bytes <= 20 * edges + 64,
             "section at {z}: {bytes} bytes for {edges} edges"
         );
         // The cached slice keeps the region and this index, nothing more.
-        assert!(IndexedSlice::new(r).is_some());
+        assert!(IndexedSlice::new(r).index.is_some());
     }
 }
+
+#[path = "slice_index_long_tests.rs"]
+mod long;

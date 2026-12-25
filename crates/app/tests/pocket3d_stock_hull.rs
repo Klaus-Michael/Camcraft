@@ -6,6 +6,7 @@
 //!
 //! Gate map (#5445): covers app::operation (generate's Pocket3D arm,
 //! pass_start_stock), motion::machining3d (ladder, level_side, hsm).
+//! #7072: also cl::path::notes (an entry note is not lost coverage).
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
@@ -148,6 +149,9 @@ fn a_plain_stock_body_keeps_its_entries_from_the_air() {
         let (w, mut h) = world(false);
         let path = generated(&w, &mut h, rough(strategy)).unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
         assert!(path.notes.iter().any(|n| n == camcraft_app::machining3d::AIR_ENTRY), "{strategy:?}: {:?}", path.notes);
+        // #7072: an entry note is information; it leaves no material, so the
+        // path has no lost-coverage note and does not read incomplete.
+        assert!(path.lost.is_empty() && !path.lost_coverage(), "{strategy:?}: {:?} lost {:?}", path.notes, path.lost);
         assert!(air_plunges(&path) >= 4, "{strategy:?}: one entry from the air for each of the four levels");
         for n in &path.notes {
             assert!(!n.contains("may not plunge into solid"), "{strategy:?}: {n}");

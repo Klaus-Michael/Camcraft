@@ -1,7 +1,7 @@
 //! Provenance: the public values of sketch chaining - options, identities, chains, rejections
 //! and the named errors. Our own design for issue 1861; no vendor material consulted.
 
-use crate::dxf::Primitive;
+use crate::drawing::Entity2D as Primitive;
 use crate::geo2d::Point2;
 use std::fmt;
 

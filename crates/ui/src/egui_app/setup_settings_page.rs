@@ -75,6 +75,7 @@ fn groups(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         if ui.radio(is_active, ACTIVE_SETUP_LABEL).clicked() && !is_active {
             state.pending.push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
         }
+        summary_rows(ui, state, name);
     });
     group(ui, GROUPS[1], None, |ui| super::setup_stock_pick::picker(ui, state, name));
     group(ui, GROUPS[2], None, |ui| {
@@ -128,5 +129,28 @@ fn readout(ui: &mut Ui, state: &State, name: &str) {
             line.push_str(&format!(", datum from {}", def.datum_from));
         }
         ui.label(RichText::new(line).small().weak());
+    }
+}
+
+/// #6570: the setup's machine and post, one line each, with "Change..." that
+/// opens the window of that choice. A summary, not a picker: no command.
+fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
+    let machine = camcraft_app::setup_mount::machine_label(&camcraft_app::setup_mount::machine_of(&state.world, Some(name)));
+    let post = camcraft_app::posting::post_ref_label(&camcraft_app::setup_mount::post_of(&state.world, Some(name)));
+    let mut open = None;
+    for (which, words) in [("Machine", machine), ("Post", post)] {
+        solidcraft_ui_kit::row(ui, which, |ui| {
+            // The button first: a long machine name then runs out at the edge, never over the button.
+            let change = super::layout::button(ui, "Change...").on_hover_text(format!("Open the {which} window for {name}"));
+            if super::fields::named(change, &format!("Change {which}")).clicked() {
+                open = Some(which);
+            }
+            solidcraft_ui_kit::text(ui, &words, solidcraft_ui_kit::Text::Inline);
+        });
+    }
+    match open {
+        Some("Machine") => state.open_machines_window(name),
+        Some(_) => state.open_post_window(name),
+        None => {}
     }
 }

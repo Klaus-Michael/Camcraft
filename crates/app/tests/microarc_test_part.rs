@@ -28,10 +28,11 @@ use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use flecs_ecs::prelude::World;
-use std::path::{Path, PathBuf};
 
 #[path = "microarc_test_part/document_post.rs"]
 mod document_post;
+#[path = "microarc_test_part/wrap_golden.rs"]
+mod wrap_golden;
 
 const IN: f64 = 25.4;
 /// 3/4" bar, 1.5" sticking out of the chuck.
@@ -39,9 +40,9 @@ const R: f64 = 0.375 * IN;
 const STICK: f64 = 1.5 * IN;
 const KIT: &str = "docs/tester-kits/tormach-microarc-4th";
 
-fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
-}
+#[path = "microarc_test_part/support.rs"]
+mod support; // #7472: split out (the 400-line law).
+use support::{ok, repo};
 
 /// The bar's outer skin as a closed 48-gon prism along X, -STICK..0.
 /// The MODEL is the core the cuts never reach (radius 0.340", below the
@@ -138,10 +139,6 @@ fn cross() -> OpParams {
         floor_radius: 0.0,
         picks: Default::default(),
     }
-}
-
-fn ok<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {
-    r.unwrap_or_else(|e| panic!("{what}: {e:?}"))
 }
 
 /// The document: machine, post, stock, model, tools, the three indexed ops.
@@ -248,6 +245,7 @@ fn wrap_world_with(pivot: bool) -> World {
     let world = build_with(pivot);
     let mut h = History::default();
     let wrap = OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         tolerance: 0.5,
         chord_tolerance: None,
         stepover: Some(3.0),
@@ -268,6 +266,8 @@ fn wrap_world_with(pivot: bool) -> World {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     let ball = tool("BN-0600", 0.125, 8000.0, 8.0 * IN);
     h.execute(&world, ok(AddTool::new(&world, "BN 1/8", ball), "ball"));
@@ -335,50 +335,6 @@ fn compare_wrap_golden(actual: &str, expected: &str) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-#[test]
-fn wrap_golden_allows_only_bounded_platform_rounding() {
-    let windows = "G93 G1 X0 Y0 Z0 A-41.921 F116.959\nG1 X0 Y0 Z0 A-45 F116.921";
-    let linux = "G93 G1 X0 Y0 Z0 A-41.922 F116.921\nG1 X0 Y0 Z0 A-45 F116.959";
-    assert!(compare_wrap_golden(linux, windows).is_ok());
-    // The exact Windows pair from the parent review, plus representative
-    // rate-capped pairs reproducing its other reported absolute spreads.
-    for (actual, expected) in [
-        ("209.668", "209.79"),
-        ("132.109", "132.158"),
-        ("385.852", "386.266"),
-        ("518.731", "519.48"),
-    ] {
-        let actual = format!("G93 G1 X0 A1 F{actual}");
-        let expected = format!("G93 G1 X0 A1 F{expected}");
-        assert!(compare_wrap_golden(&actual, &expected).is_ok());
-        assert!(compare_wrap_golden(&expected, &actual).is_ok());
-    }
-    // A relative allowance stays tight at low F and rejects larger
-    // timing changes at high F, in either comparison direction.
-    for (actual, expected) in [("5.35", "5.335"), ("520.52", "519.48")] {
-        let actual = format!("G93 G1 X0 A1 F{actual}");
-        let expected = format!("G93 G1 X0 A1 F{expected}");
-        assert!(compare_wrap_golden(&actual, &expected).is_err());
-        assert!(compare_wrap_golden(&expected, &actual).is_err());
-    }
-    for changed in [
-        linux.replace("A-41.922", "A-41.923"),
-        linux.replace("F116.921", "F116.65"),
-        linux.replace("X0", "X0.0001"),
-        linux.replace("G93", "G94"),
-        linux.replace("G1", "G0"),
-        linux.replace(" A-45", ""),
-        format!("{linux}\nM5"),
-        linux.replace("F116.921", "FNaN"),
-    ] {
-        assert!(compare_wrap_golden(&changed, windows).is_err(), "accepted {changed}");
-    }
-    assert!(compare_wrap_golden("G0 X0 Y0 Z0.8746 A-42.718", "G0 X0 Y0 Z0.8746 A-42.717").is_ok());
-    assert!(compare_wrap_golden("G0 X0 Y0 Z0.8746 A-42.719", "G0 X0 Y0 Z0.8746 A-42.717").is_err());
-    assert!(compare_wrap_golden("G94 G1 A3 F359.999", "G94 G1 A3 F360").is_err());
-    assert!(compare_wrap_golden("G1 X0 F1.001", "G1 X0 F1").is_err());
 }
 
 #[test]

@@ -113,6 +113,7 @@ fn shipped_milling_posts_declare_valid_option_schemas() {
         "writeVersion",
         "optionalStop",
         "useRadiusArcs",
+        "rigidTapM29",
         "safeRetract",
         "rotaryBrake",
         "rotaryClamp",

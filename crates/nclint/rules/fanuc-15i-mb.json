@@ -1,0 +1,587 @@
+{
+  "control": "fanuc-15i-mb",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 18, 19, 25, 26) must not share a block (verified ncfacts claims, fanuc-15i-mb p.60).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G02.2",
+          "G02.3",
+          "G02.4",
+          "G03",
+          "G03.2",
+          "G03.3",
+          "G03.4",
+          "G06.1",
+          "G06.2",
+          "G33"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G22",
+          "G23"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G41.2",
+          "G41.3",
+          "G42",
+          "G42.2"
+        ],
+        [
+          "G43",
+          "G43.1",
+          "G44",
+          "G49"
+        ],
+        [
+          "G73",
+          "G74",
+          "G76",
+          "G80.5",
+          "G81.5",
+          "G83",
+          "G84",
+          "G84.2",
+          "G84.3",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G66",
+          "G66.1",
+          "G67"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G54.2",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G62",
+          "G63",
+          "G64"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G50.1",
+          "G51.1"
+        ],
+        [
+          "G40.1",
+          "G41.1",
+          "G42.1"
+        ],
+        [
+          "G25",
+          "G26"
+        ],
+        [
+          "G12.1",
+          "G13.1"
+        ]
+      ],
+      "id": "FANUC-15I-MB-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 60
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G96 and G97). The control alarms or keeps only one, so the program may run in a mode you did not mean."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15i-mb p.425): G41 conflicts_with: offset plane switch in offset mode; G42 conflicts_with: offset plane switch in offset mode; cutter-comp conflicts_with: offset plane change while offset mode active; G17 in_modal_group: 02; G18 in_modal_group: 02; G19 in_modal_group: 02.",
+      "id": "FANUC-15I-MB-02",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 425
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40, change the plane, then switch compensation on again.",
+          "trade_off": "Two more blocks and a new lead-in move."
+        }
+      ],
+      "why": "The offset plane must not change while cutter compensation is on: the compensation is computed in the plane that was active when it started. The claims say the control raises an alarm and stops the tool."
+    },
+    {
+      "codes": [
+        "G31"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15i-mb p.636): G31 conflicts_with: cutter compensation active.",
+      "id": "FANUC-15I-MB-03",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 636
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the G31 block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The skip function G31 must not be commanded while cutter compensation is active: the claims say an alarm occurs unless compensation is cancelled first."
+    },
+    {
+      "codes": [
+        "G45"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15i-mb p.421): G45 conflicts_with: G41 or G42 (cutter compensation).",
+      "id": "FANUC-15I-MB-04",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 421
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40, or move the G45 block before the compensation starts.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Do not command the tool offset G45 while cutter compensation G41 or G42 is active."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15i-mb p.321): G81 conflicts_with: group 01 G-code in same block; G82 conflicts_with: group 01 G-code in same block; G84.2 conflicts_with: group 01 G-codes in same block; G85 conflicts_with: group 01 G codes in same block; G86 conflicts_with: group 01 G codes in same block; G00 in_modal_group: 01; G01 in_modal_group: 01; G02 in_modal_group: 01; G03 in_modal_group: 01.",
+      "groups": [
+        [
+          "G81",
+          "G00"
+        ],
+        [
+          "G81",
+          "G01"
+        ],
+        [
+          "G81",
+          "G02"
+        ],
+        [
+          "G81",
+          "G03"
+        ],
+        [
+          "G82",
+          "G00"
+        ],
+        [
+          "G82",
+          "G01"
+        ],
+        [
+          "G82",
+          "G02"
+        ],
+        [
+          "G82",
+          "G03"
+        ],
+        [
+          "G84.2",
+          "G00"
+        ],
+        [
+          "G84.2",
+          "G01"
+        ],
+        [
+          "G84.2",
+          "G02"
+        ],
+        [
+          "G84.2",
+          "G03"
+        ],
+        [
+          "G85",
+          "G00"
+        ],
+        [
+          "G85",
+          "G01"
+        ],
+        [
+          "G85",
+          "G02"
+        ],
+        [
+          "G85",
+          "G03"
+        ],
+        [
+          "G86",
+          "G00"
+        ],
+        [
+          "G86",
+          "G01"
+        ],
+        [
+          "G86",
+          "G02"
+        ],
+        [
+          "G86",
+          "G03"
+        ]
+      ],
+      "id": "FANUC-15I-MB-05",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 321
+      },
+      "suggest": [
+        {
+          "fix": "Put the cycle in a block of its own, without G00, G01, G02 or G03.",
+          "trade_off": "One more block per cycle."
+        }
+      ],
+      "why": "The spot drilling cycle G81, the deep hole drilling cycle G83 with dwell, the boring cycles G82, G85 and G86 and the rigid tapping cycle G84.2 are cancelled when a group 01 code (G00 to G03) is written in their block: the block runs as an ordinary move and the hole is not made as programmed."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15i-mb p.513): G51 conflicts_with: G27, G28, G29, G30, G92.",
+      "groups": [
+        [
+          "G51",
+          "G27"
+        ],
+        [
+          "G51",
+          "G28"
+        ],
+        [
+          "G51",
+          "G29"
+        ],
+        [
+          "G51",
+          "G30"
+        ],
+        [
+          "G51",
+          "G92"
+        ]
+      ],
+      "id": "FANUC-15I-MB-06",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 513
+      },
+      "suggest": [
+        {
+          "fix": "Cancel scaling with G50, then give the reference return or the G92 in another block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Scaling mode must be cancelled before the reference position returns G27 to G30 or the work coordinate system setting G92 is specified; with one of them in the scaling block the scaling is not applied as you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15i-mb p.213): G53 conflicts_with: G50, G51, G50.1, G51.1, G68, G69.",
+      "groups": [
+        [
+          "G53",
+          "G50"
+        ],
+        [
+          "G53",
+          "G51"
+        ],
+        [
+          "G53",
+          "G50.1"
+        ],
+        [
+          "G53",
+          "G51.1"
+        ],
+        [
+          "G53",
+          "G68"
+        ],
+        [
+          "G53",
+          "G69"
+        ]
+      ],
+      "id": "FANUC-15I-MB-07",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 213
+      },
+      "suggest": [
+        {
+          "fix": "Give G53 a block of its own, without these codes and not while the rotation G68 is active: before G68, or after G69.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The machine coordinate move G53 ignores the scaling G50 and G51, the mirror image G50.1 and G51.1 and the rotation G68 and G69 when they are in its block: they are not applied to the move."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15i-mb p.516): G68 conflicts_with: G27, G28, G29, G30, G52-G59, G92; G27 in_modal_group: 00; G28 in_modal_group: 00; G29 in_modal_group: 00; G30 in_modal_group: 00; G52 in_modal_group: 00; G53 in_modal_group: 00; G54 in_modal_group: 14; G55 in_modal_group: 14; G56 in_modal_group: 14; G57 in_modal_group: 14; G58 in_modal_group: 14; G59 in_modal_group: 14.",
+      "groups": [
+        [
+          "G68",
+          "G27"
+        ],
+        [
+          "G68",
+          "G28"
+        ],
+        [
+          "G68",
+          "G29"
+        ],
+        [
+          "G68",
+          "G30"
+        ],
+        [
+          "G68",
+          "G52"
+        ],
+        [
+          "G68",
+          "G53"
+        ],
+        [
+          "G68",
+          "G54"
+        ],
+        [
+          "G68",
+          "G55"
+        ],
+        [
+          "G68",
+          "G56"
+        ],
+        [
+          "G68",
+          "G57"
+        ],
+        [
+          "G68",
+          "G58"
+        ],
+        [
+          "G68",
+          "G59"
+        ],
+        [
+          "G68",
+          "G92"
+        ]
+      ],
+      "id": "FANUC-15I-MB-08",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 516
+      },
+      "suggest": [
+        {
+          "fix": "Move the other code to a block before G68, or cancel the rotation with G69 before you give it.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The reference position returns G27 to G30 and the coordinate system codes G52 to G59 and G92 must not be specified while the rotation G68 is active; with one of them in the rotation block it is not applied as you meant."
+    },
+    {
+      "codes": [
+        "G51"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15i-mb p.509): G51 same_block: must be in a separate block.",
+      "id": "FANUC-15I-MB-09",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 509
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own before this one. A reference return G27 to G30 or G92 after it needs the scaling cancelled with G50 first.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The scaling start G51 is programmed in a block of its own, without another G code. A typical post that writes G90 G51 on one line is refused."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15i-mb p.285): M00 conflicts_with: any other M code in same block; M01 conflicts_with: any other M code in same block; M02 conflicts_with: any other M code in same block; M198 conflicts_with: any other M code in same block; M30 conflicts_with: any other M code in same block; M98 conflicts_with: any other M code in same block; M99 conflicts_with: any other M code in same block.",
+      "groups": [
+        [
+          "M00",
+          "M01"
+        ],
+        [
+          "M00",
+          "M02"
+        ],
+        [
+          "M00",
+          "M30"
+        ],
+        [
+          "M00",
+          "M98"
+        ],
+        [
+          "M00",
+          "M99"
+        ],
+        [
+          "M00",
+          "M198"
+        ],
+        [
+          "M01",
+          "M02"
+        ],
+        [
+          "M01",
+          "M30"
+        ],
+        [
+          "M01",
+          "M98"
+        ],
+        [
+          "M01",
+          "M99"
+        ],
+        [
+          "M01",
+          "M198"
+        ],
+        [
+          "M02",
+          "M30"
+        ],
+        [
+          "M02",
+          "M98"
+        ],
+        [
+          "M02",
+          "M99"
+        ],
+        [
+          "M02",
+          "M198"
+        ],
+        [
+          "M30",
+          "M98"
+        ],
+        [
+          "M30",
+          "M99"
+        ],
+        [
+          "M30",
+          "M198"
+        ],
+        [
+          "M98",
+          "M99"
+        ],
+        [
+          "M98",
+          "M198"
+        ],
+        [
+          "M99",
+          "M198"
+        ]
+      ],
+      "id": "FANUC-15I-MB-10",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "B-63784EN/01",
+        "page": 285
+      },
+      "suggest": [
+        {
+          "fix": "Give each of these M codes a block of its own.",
+          "trade_off": "One more block per code."
+        }
+      ],
+      "why": "A program stop, the optional stop, the program ends, the subprogram call and return and the external subprogram call are not taken with another M code in one block: one of them is dropped without a message."
+    }
+  ],
+  "title": "FANUC Series 15i-MB / 150i-MB (generated from ncfacts)"
+}

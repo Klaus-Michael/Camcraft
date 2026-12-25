@@ -19,7 +19,8 @@ use super::material::{Material, Z_TOL};
 /// chord is unknown (#1091 review, #1056: a from-model copy whose source
 /// is gone - `model_fidelity::stock_fidelity_known`). `excess` is the op's model excess (#864/#904):
 /// the material may stand that much outside its facets. Only removes
-/// convictions (see the sim's module).
+/// convictions (see the sim's module). #2658: the feed plunges of law (d3)
+/// too (`verify::acquit_plunge_by_stock_top`).
 pub(super) fn acquit(
     path: &Toolpath,
     mode: Mode,
@@ -30,10 +31,14 @@ pub(super) fn acquit(
     warns: &mut Vec<Warning>,
 ) {
     let Some(stock) = stock else { return };
-    if !warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })) {
-        return;
+    if warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })) {
+        verify::acquit_by_stock_top(path, mode, &[stock, part], tool, Z_TOL, excess, warns);
     }
-    verify::acquit_by_stock_top(path, mode, &[stock, part], tool, Z_TOL, excess, warns);
+    // #2658: a feed plunge (#3679) the depth law read against the stock's
+    // highest point, re-read against the same solids under the tool.
+    if warns.iter().any(|w| matches!(w, Warning::PlungeTooDeep { .. })) {
+        verify::acquit_plunge_by_stock_top(path, mode, &[stock, part], tool.radius, Z_TOL, excess, warns);
+    }
 }
 
 /// #5448: law (c4) reads a column no move has cut at the stock's highest

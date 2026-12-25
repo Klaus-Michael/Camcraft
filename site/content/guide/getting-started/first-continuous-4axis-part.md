@@ -64,7 +64,7 @@ offset G54 is at the free end of the bar, on the A centreline.
    **Library** list, pick `Tormach 770MX + microARC 4`.
 2. **Pick the post.** In the browser, click the **Post** row and pick
    `Tormach PathPilot` in the list.
-3. **Set the unit.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. In the **Units** row,
+3. **Set the unit.** On the same page, in the **Program units** row,
    choose **Inches**. This program starts with `G20`.
 
 The machine file states four things about the A axis. Compare each one with
@@ -90,7 +90,7 @@ other values, edit a copy of the machine file: see
    `examples/models/first-continuous-4axis-part.obj`. An OBJ file has no
    unit and CamCraft reads its numbers as millimetres. The model's axis is
    the X axis. Its free end is at X 0 and the axis goes through Y 0, Z 0.
-2. **Set the stock.** On the Stock page, choose **Box**. Type
+2. **Set the stock.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. Choose **Box**. Type
    **Length (X)** 2, **Width (Y)** 0.75 and **Height (Z)** 0.75, then
    **X center** -1, **Y center** 0 and **Z bottom** -0.375. Click
    **Apply**. The box is the 2 in of bar that is out of the jaws. A
@@ -118,9 +118,10 @@ machine:
 
 ## The tool
 
-Use a 1/8 in ball-nose end mill. Rotary Parallel requires a ball-nose tool
-even for this plain cylinder; it refuses a flat end mill. The rounded tip
-follows the radial contact points of the pass.
+Use a 1/8 in ball-nose end mill. Its rounded tip follows the radial contact
+points of the pass. Rotary Parallel also plans with a flat end mill or a
+bull-nose tool, but such a program cannot post yet: the stock it leaves is
+not measured. For a part that you want to cut, use the ball-nose tool.
 
 Click {{ <icon name="tools" /> }} **Tools**, then **New tool…**. Set **Type** to **Ball nose** and
 type these values:
@@ -156,7 +157,7 @@ Add a {{ <icon name="op-rotary-parallel" /> }} **Rotary Parallel** from the **Mu
 | **Heights** | **Bottom Z** | **From** Fixed value, **Offset** -0.375 |
 | **Passes** | **Stepover** | 0.1 (turn **Auto** off) |
 | **Passes** | **Tool lead angle** | 0 |
-| **Passes** | **Tool lag angle** | 0 |
+| **Passes** | **Side tilt angle** | 0 |
 | **Passes** | **Max tilt** | 60 |
 | **Passes** | **Cusp height** | 0.02 |
 | **Feeds** | **Feed** | 8 |

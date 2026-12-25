@@ -70,10 +70,11 @@ fn assert_world_keeps_hit(world: &flecs_ecs::prelude::World, angle: f64, check_y
         &camcraft_tools::holder_profile::HolderStack::cylinder(&tool),
         None,
     );
-    let wh = Workholding {
+    let wh = Workholding { a_turn_short: false,
         turning: &boxes,
         fixed: &[],
         axis: None,
+        chain: None,
     };
     let steel = MeshSteel {
         fixtures: &meshes,
@@ -271,10 +272,11 @@ fn step_reference_profile_keeps_collision_results_through_library_and_undo() {
         );
         let meshes = fixture::meshes_for(world, None);
         let current_boxes = fixture::boxes_for(world, None);
-        let wh = Workholding {
+        let wh = Workholding { a_turn_short: false,
             turning: &current_boxes,
             fixed: &[],
             axis: None,
+            chain: None,
         };
         let steel = MeshSteel {
             fixtures: &meshes,

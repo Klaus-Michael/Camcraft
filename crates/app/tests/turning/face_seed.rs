@@ -100,6 +100,8 @@ fn facing_job(dir: &Path, part_h: f64, stock_h: f64) -> Client {
     write_bar_stl(&stl, 10.0, part_h);
     let mut c = Client::new();
     c.ok("load_machine", json!({ "path": repo("assets/machines/lathe.mch") }));
+    // #8606: verify judges the post of the document too.
+    c.ok("select_post", json!({ "post": repo("assets/posts/fanuc-lathe.cps") }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
     c.ok("set_stock", json!({ "cylinder": { "diameter": 20.0, "height": stock_h } }));
     c.ok("add_tool", json!({ "catalog": "TN-1600-0R8" }));

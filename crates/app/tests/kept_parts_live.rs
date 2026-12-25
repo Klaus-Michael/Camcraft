@@ -240,3 +240,20 @@ fn lowering_a_clamp_that_warned_at_generation_still_catches_moved_kept_part() {
     assert_ok(&world, "N1");
     assert_refused_by_name(&world, "lowered-kept-moved", "N1", "keep");
 }
+
+#[test]
+fn an_undersize_stock_contour_never_widens_the_live_judge_of_an_added_part() {
+    // #7434: a Contour round the turned stock at -0.5 mm wall stock (the
+    // wall 0.5 mm inside the stock edge), clean on its own. A part then
+    // added 0.2 mm into that cut: the live re-judge reads the kept part at
+    // 0 mm, not at the undersize wall's -0.5, and refuses by name.
+    let (world, mut h) = job(vec![], true);
+    let mut p = contour(TOP, TOP - 0.3, Side::Outside);
+    if let OpParams::Contour { stock_to_leave, .. } = &mut p {
+        *stock_to_leave = -0.5;
+    }
+    generated_clean(&world, &mut h, "U1", SrcRef::Stock, p);
+    h.execute(&world, ImportModel::from_mesh("boss", boxed(Point3::new(30.0, -5.0, 0.0), Point3::new(39.7, 5.0, TOP))));
+    assert_ok(&world, "U1");
+    assert_refused_by_name(&world, "undersize-added", "U1", "boss");
+}

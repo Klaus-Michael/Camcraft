@@ -170,3 +170,25 @@ fn count_keeps_english_plurals_and_translates_the_unit() {
     assert_eq!(count(1, "tool"), "1 tool");
     assert_eq!(count(3, "tool"), "3 tools");
 }
+
+/// #853 Part 2: the override seam a host uses to pose `CAMCRAFT_LANG` without
+/// touching the process environment. A shipped tag pins the language and sets
+/// the override flag; an unshipped or absent tag follows the system locale and
+/// clears it.
+#[test]
+fn the_override_seam_sets_and_clears_the_flag() {
+    assert_eq!(init_from(Some("zh")), Lang::ZhCn);
+    assert_eq!(lang(), Lang::ZhCn);
+    assert!(env_override(), "a shipped tag sets the override");
+
+    assert_eq!(init_from(Some("de")), system_lang(), "an unshipped tag is not an override");
+    assert!(!env_override(), "an unshipped tag clears the override");
+
+    assert_eq!(init_from(None), system_lang(), "no tag follows the system locale");
+    assert!(!env_override(), "no tag clears the override");
+
+    init_from(None); // leave the source language for whatever follows
+    assert!(!env_override());
+    set_lang(Lang::En);
+    assert_eq!(lang(), Lang::En);
+}

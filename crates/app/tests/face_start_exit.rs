@@ -43,7 +43,7 @@ fn face_op(stepover: f64, start: Pt, exit: Pt) -> OpParams {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        picks: PathPicks { start: of(start), exit: of(exit) }.into(),
+        picks: PathPicks { start: of(start), exit: of(exit), tabs: Vec::new() }.into(),
     }
 }
 

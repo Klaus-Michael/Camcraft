@@ -28,25 +28,30 @@ use crate::geometry::Triangle;
 use crate::geometry::revision::{self, FeatureChanges, IdDiff};
 use crate::model;
 use crate::script::Env;
+use crate::thread_callouts::{Entity, World};
 
 /// One model's facets (shared, so no triangle is copied) and its revision
-/// counter, as they stood.
-type Snapshot = (Option<Arc<[Triangle]>>, u64);
+/// counter, as they stood, and how many of its threads were replaced.
+type Snapshot = (Option<Arc<[Triangle]>>, u64, usize);
 
 /// Each model's snapshot before an import: the side of the diff that an
 /// update replaces.
 pub(super) struct Before(HashMap<String, Snapshot>);
 
+fn replaced(w: &World, e: &Entity) -> usize {
+    crate::modeled_threads::raw(w, e).and_then(|r| r.replaced).map_or(0, |r| r.callouts.len())
+}
+
 /// Snapshot every model now. The import names its model only when it runs
 /// (the given name, or the file stem), so the answer's own `model` selects
 /// the entry afterwards, and the stem rule is not copied here.
 pub(super) fn before(env: &Env) -> Before {
-    let w = &env.world;
+    let w = env.session.world();
     Before(
         model::named_entities(w)
             .into_iter()
             .filter(|(_, e)| model::is_model(w, e))
-            .map(|(name, e)| (name, (model::facets_of(w, &e), model::rev_of(w, &e))))
+            .map(|(name, e)| (name, (model::facets_of(w, &e), model::rev_of(w, &e), replaced(w, &e))))
             .collect(),
     )
 }
@@ -59,7 +64,7 @@ pub(super) fn add(env: &Env, before: &Before, out: &mut Value) {
     let Some(name) = out.get("model").and_then(Value::as_str).map(str::to_owned) else {
         return;
     };
-    let w = &env.world;
+    let w = env.session.world();
     let Some(e) = model::find_by_name(w, &name) else {
         return;
     };
@@ -75,7 +80,7 @@ pub(super) fn add(env: &Env, before: &Before, out: &mut Value) {
             out["threads_not_checked"] = json!(why);
         }
     }
-    let Some((old, rev)) = before.0.get(&name) else {
+    let Some((old, rev, callouts)) = before.0.get(&name) else {
         return;
     };
     if model::rev_of(w, &e) <= *rev {
@@ -88,6 +93,10 @@ pub(super) fn add(env: &Env, before: &Before, out: &mut Value) {
     let now = model::facets_of(w, &e);
     let changes = revision::changes(&features(old.as_ref()), &features(now.as_ref()));
     out["changes"] = view(&changes);
+    // #6374: the new mesh has its modeled threads again.
+    if *callouts > 0 && replaced(w, &e) == 0 {
+        out["thread_callouts_removed"] = json!(callouts);
+    }
 }
 
 /// The `changes` object: the carried, added and missing counts of each id

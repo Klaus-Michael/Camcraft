@@ -75,7 +75,11 @@ pub fn work_voice(cps: &str) -> Result<WorkVoice, PostError> {
 /// A script that does not load, or a `serves` that is empty or holds a
 /// word that names no machine kind (a typo must not read as "stated").
 pub fn declared_serves(cps: &str) -> Result<Option<Vec<crate::machine::Kind>>, PostError> {
-    let mut s = Script::load(cps)?;
+    declared_serves_from(&mut Script::load(cps)?)
+}
+
+/// Read `serves` from an already-loaded [`Script`].
+pub fn declared_serves_from(s: &mut Script) -> Result<Option<Vec<crate::machine::Kind>>, PostError> {
     let Some(words) = s.words_global("serves")? else {
         return Ok(None);
     };
@@ -121,6 +125,18 @@ pub fn voices_wcs_rotation(cps: &str) -> Result<bool, PostError> {
 pub fn turns_rotaries_first(cps: &str) -> Result<bool, PostError> {
     let v = Script::load(cps)?.eval_src("typeof rotariesBeforeTraverse !== \"undefined\" && rotariesBeforeTraverse === true")?;
     Ok(v.as_boolean() == Some(true))
+}
+
+/// Whether the script runs the non-RTCP AC trunnion pass on its
+/// simultaneous sections (#3590): it declares
+/// `trunnionInverseKinematics = true`, the pass's own test
+/// (`trunnion_ik::declared`). A script that does not gets the stream's
+/// sections untouched and writes their rotary words itself.
+///
+/// # Errors
+/// A script that does not load is a clean refusal, as everywhere.
+pub fn runs_trunnion_pass(cps: &str) -> Result<bool, PostError> {
+    super::trunnion_ik::declared(&mut Script::load(cps)?)
 }
 
 /// Whether the script's manifest declares `traverseAtAxisTop = true`
@@ -212,6 +228,7 @@ mod tests {
         assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/haas-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/tormach-lathe.cps")), WorkVoice::WorkSpindle);
+        assert_eq!(shipped(include_str!("../../../../assets/posts/doosan-puma-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc.cps")), WorkVoice::ToolSpindle);
     }
 

@@ -101,6 +101,11 @@ pub struct ThreadInfeed {
     /// each start is the same pass ladder begun one pitch further along
     /// the axis. 1 is every thread before the field existed.
     pub starts: u8,
+    /// The thread's taper (#5565): diameter change per unit of axial
+    /// length along the cut, positive growing toward the chuck; 0 - every
+    /// thread before the field existed - is straight. See
+    /// [`super::thread_taper`].
+    pub taper: f64,
 }
 
 impl Default for ThreadInfeed {
@@ -119,6 +124,7 @@ impl Default for ThreadInfeed {
             repeat_each_depth: false,
             dips: ThreadDips::default(),
             starts: 1,
+            taper: 0.0,
         }
     }
 }
@@ -144,6 +150,9 @@ impl ThreadInfeed {
         let a = self.starts_refusal().or_else(|| self.allowance_refusal(depth));
         if a.is_some() {
             return a;
+        }
+        if let Some(why) = super::thread_taper::refusal(self.taper, self.dips.is_on()) {
+            return Some(why);
         }
         if let Some(why) = self.dips.refusal(first_depth) {
             return Some(why);
@@ -179,7 +188,14 @@ impl ThreadInfeed {
                     self.flank_angle
                 ));
             }
-            if !(half.is_finite() && half > 0.0) || self.flank_angle > half + 1e-9 {
+            if !(half.is_finite() && half > 0.0) {
+                return Some(format!(
+                    "a flank infeed angle of {:.2} degrees does not fit a flat grooving blade \
+                     (vertical flanks, 0 degree half-angle) - use radial infeed",
+                    self.flank_angle
+                ));
+            }
+            if self.flank_angle > half + 1e-9 {
                 return Some(format!(
                     "a flank infeed angle of {:.2} degrees does not fit a {:.1} degree insert - past \
                      its {:.2} degree half-angle the trailing flank would cut the finished thread's \
@@ -248,6 +264,9 @@ impl ThreadInfeed {
             && self.spring_passes <= MAX_SPRING_PASSES
             && self.dips.is_sane()
             && (1..=MAX_THREAD_STARTS).contains(&self.starts)
+            && self.taper.is_finite()
+            && self.taper.abs() < super::thread_taper::MAX_TAPER
+            && (self.taper == 0.0 || self.taper.abs() >= super::thread_taper::MIN_TAPER)
     }
 
     /// The pass list from the crest `ref_top` down to the `root`, the

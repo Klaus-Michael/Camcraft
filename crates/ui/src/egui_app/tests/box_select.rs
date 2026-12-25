@@ -4,8 +4,10 @@
 //! right: a window) around one cutout in Edge mode draws a rubber band
 //! instead of orbiting, and its release adds exactly that cutout's four
 //! top-rim chains to Contour1 as ONE `SetOperationGeometry` - one undo
-//! restores the seed's pick. A plain drag still orbits; a right-to-left
-//! drag over one rim side is a crossing box and takes that side alone.
+//! restores the seed's pick. A plain drag still orbits in CamCraft's own
+//! mouse mapping. In a mapping shared with SolidCraft it draws the box and
+//! moves no camera (#7559). A right-to-left drag over one rim side is a
+//! crossing box and takes that side alone.
 //! The box honours the Pick through toggle as a click does: off, the
 //! hidden rims under the top face stay out; on, they are taken too.
 //! Provenance: our own gesture test over our own shell; no vendor
@@ -166,6 +168,38 @@ fn a_right_to_left_drag_is_a_crossing_box_and_a_plain_drag_still_orbits() {
     drag(&mut harness, a, b, Modifiers::NONE);
     assert_ne!(harness.state().state.cam.yaw, yaw0, "a plain drag orbits");
     assert_eq!(contour1(&harness), after, "an orbit picks nothing");
+}
+
+/// #7559: in a mouse mapping shared with SolidCraft (here Fusion's) the left
+/// button moves no camera, so a plain left drag draws the box, as in
+/// SolidCraft. Its release adds what the box holds as one undo step.
+#[test]
+fn a_plain_drag_draws_the_box_in_a_mapping_shared_with_solidcraft() {
+    let mut harness = plate_harness();
+    harness.state_mut().state.mouse_mapping = Some("fusion".into());
+    harness.run();
+    let before = contour1(&harness);
+    let yaw0 = harness.state().state.cam.yaw;
+    let r = screen_box(harness.state(), [X0 + 15.0, 15.0], [X0 + 45.0, 45.0]);
+    let (a, b) = (r.left_top(), r.right_bottom());
+    move_to(&mut harness, a, Modifiers::NONE);
+    press(&mut harness, a, true, Modifiers::NONE);
+    move_to(&mut harness, a + (b - a) * 0.5, Modifiers::NONE);
+    move_to(&mut harness, b, Modifiers::NONE);
+    {
+        let st = &harness.state().state;
+        assert!(st.pick_box.is_some(), "a plain drag draws the pick box");
+        assert_eq!(st.drag, None, "and moves no camera");
+    }
+    press(&mut harness, b, false, Modifiers::NONE);
+    harness.run_steps(2);
+    assert_eq!(harness.state().state.cam.yaw, yaw0, "the camera stayed");
+    let after = contour1(&harness);
+    assert_eq!(&after[..before.len()], &before[..], "the box adds to the picks");
+    assert_eq!(after.len() - before.len(), 4, "the cutout's four top-rim chains: {after:?}");
+    harness.state_mut().state.pending.push_back(CommandKind::Undo);
+    harness.run_steps(2);
+    assert_eq!(contour1(&harness), before, "one undo takes the box back");
 }
 
 /// The same window around the first cutout, Pick through off then on.

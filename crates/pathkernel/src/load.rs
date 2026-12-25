@@ -4,18 +4,26 @@
 //! agrees with a reading. The planner is [`LoadStage`] in `load/` (#4026):
 //! the engagement law (`law.rs`), constant engagement on rings
 //! (`rings.rs`), trochoidal loops (`trochoid.rs`) and the read of the
-//! stay-down links of the finished plan (`links.rs`, #4272).
+//! stay-down links of the finished plan (`links.rs`, #4272). The load limit
+//! refusal of the base strategies (#4895 step a5, design 5) is `limit.rs`
+//! with its material reading `width.rs`.
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "Stage 3: Load control"; radial engagement as in Stori & Wright (2000)
 //! and Held & Spielberger (2009).
 
 mod law;
+mod limit;
 mod links;
 mod rings;
 mod stage;
 mod trochoid;
+mod width;
 
 pub use law::NO_RASTER;
+pub use limit::{
+    BAD_LIMIT_CUT, BAD_LIMIT_INPUT, ExemptRead, FULL_WIDTH_SLOT, LIMIT_TOO_LONG, LIMIT_TOO_MUCH_STOCK, LOAD_OVER, LOAD_PLACE_NOT_A_CORNER, LimitInput,
+    LimitReading, LimitRefusal, MAX_LIMIT_COORD, MAX_LIMIT_READS, load_limit,
+};
 pub use links::{LINK_FULL_WIDTH, LINK_OVER, LinkLoad};
 pub use rings::{AT_FLOOR, LOAD_GEOMETRY, LOAD_GEOMETRY_INVALID, NOT_A_RING, NOT_FIXED, TOO_MANY_PASSES};
 pub use stage::{DEFAULT_LIMIT, FRESH_CUT, LOAD_NOT_PLANAR, LoadStage, NO_CONTROL, SET_NOT_KEPT, STOCK_REACH_ELSEWHERE};
@@ -25,7 +33,7 @@ use crate::frame::{Positive, Spot};
 use crate::order::OrderedSet;
 use crate::region::KernelRegion;
 use crate::verdict::{NO_REASON, Refusal, Stage, Verdict};
-use crate::{KERNEL_TOL, Point2};
+use crate::{KERNEL_TOL, Loop, Point2};
 
 /// The relative tolerance of the load limit: a cut above
 /// `load x (1 + PLAN_TOL)` is over the limit.
@@ -251,6 +259,12 @@ pub trait StockRead {
     /// True when material stands at `p` in the plan's plane; `None` when the
     /// reader does not know (the stage must then not claim a proof).
     fn material_at(&self, p: Point2) -> Option<bool>;
+    /// The loops that bound the material, as far as the reader knows them.
+    /// The stage marks each raster cell that a loop crosses as material, so
+    /// a strip of stock narrower than one cell is not lost between the cell
+    /// centres (#4555). A reader that cannot name its boundary returns no
+    /// loop; the stage then reads the cell centres only.
+    fn boundary(&self) -> Vec<&Loop>;
 }
 
 /// A load planner.

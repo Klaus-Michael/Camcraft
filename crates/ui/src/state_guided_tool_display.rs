@@ -8,7 +8,7 @@ use camcraft_app::machine::Kind as MachineKind;
 use camcraft_app::model::ToolAttachment;
 use camcraft_app::tool_picker_inputs::{self, ToolPickerRevisions};
 use camcraft_app::units::Unit;
-use camcraft_app::{cutting, holder_library, model, tools};
+use camcraft_app::{holder_library, model, tools};
 use flecs_ecs::prelude::Entity;
 
 use super::{SOURCE_MISSING, SourceSnapshot, Start, State, ToolUi};
@@ -329,7 +329,7 @@ impl GuideDisplay {
             attachment: selected
                 .and_then(|(entity, _)| model::tool_attachment_of(&state.world, &entity)),
             mounted: self.mounted.revision,
-            material: cutting::material_of(&state.world),
+            material: camcraft_app::stock_material::in_force(&state.world, camcraft_app::setup::active(&state.world).as_deref()),
         };
         if self
             .refusal

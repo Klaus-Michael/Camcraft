@@ -63,8 +63,8 @@ fn key_of(r: &ToolRow, column: usize) -> Key<'_> {
         4 => Key::Number(Some(t.diameter)),
         5 => Key::Number(Some(t.flute_len)),
         6 => Key::Number(t.flutes.map(f64::from)),
-        7 => Key::Text(r.holder.as_deref()),
-        8 => Key::Number(r.gauge),
+        7 => Key::Text(r.holder.as_ref().map(|h| h.name.as_str())),
+        8 => Key::Number(r.holder.as_ref().and_then(|h| h.gauge)),
         // A count of rows stays far inside f64's exact integers.
         9 => Key::Number(Some(t.cutting.len() as f64)),
         _ => Key::Text(Some(&r.name)),
@@ -105,6 +105,7 @@ pub(super) fn apply(rows: &mut [&ToolRow], order: Order) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::{HolderKind, RowHolder};
 
     /// A row of a catalog tool with this name, number and diameter.
     fn row(name: &str, number: Option<u32>, diameter: f64) -> ToolRow {
@@ -112,7 +113,11 @@ mod tests {
             panic!("the catalog has a tool");
         };
         tool.diameter = diameter;
-        ToolRow { name: name.to_owned(), tool, number, holder: None, gauge: None, in_document: false, text: String::new() }
+        ToolRow { name: name.to_owned(), tool, number, holder: None, in_document: false, text: String::new() }
+    }
+
+    fn holder(kind: HolderKind, name: &str, gauge: Option<f64>) -> Option<RowHolder> {
+        Some(RowHolder { kind, name: name.to_owned(), gauge, lathe: false, assumed: false })
     }
 
     fn names(rows: &[&ToolRow]) -> Vec<String> {
@@ -139,12 +144,32 @@ mod tests {
     #[test]
     fn a_text_column_puts_a_row_without_the_text_last_both_ways() {
         let mut all = [row("a", None, 1.0), row("b", None, 1.0), row("c", None, 1.0)];
-        all[0].holder = Some("ER32".into());
-        all[2].holder = Some("BT40".into());
+        all[0].holder = holder(HolderKind::Linked, "ER32", Some(70.0));
+        all[2].holder = holder(HolderKind::Linked, "BT40", Some(90.0));
         let mut rows: Vec<&ToolRow> = all.iter().collect();
         apply(&mut rows, Order { column: 7, sort: Sort::Ascending });
         assert_eq!(names(&rows), ["c", "a", "b"], "Holder, A to Z: BT40, ER32, then none");
         apply(&mut rows, Order { column: 7, sort: Sort::Descending });
         assert_eq!(names(&rows), ["a", "c", "b"], "Holder, Z to A: ER32, BT40, then none");
+    }
+
+    /// #7024: a drawn profile sorts by its text, among the linked holders;
+    /// its unknown gauge goes last with the rows without a holder.
+    #[test]
+    fn a_drawn_holder_sorts_by_its_text_and_its_unknown_gauge_goes_last() {
+        let mut all = [row("a", None, 1.0), row("b", None, 1.0), row("c", None, 1.0), row("d", None, 1.0)];
+        all[1].holder = holder(HolderKind::Drawn, "Drawn", None);
+        all[2].holder = holder(HolderKind::Linked, "ER32", Some(70.0));
+        all[3].holder = holder(HolderKind::Linked, "BT40", Some(90.0));
+        let mut rows: Vec<&ToolRow> = all.iter().collect();
+        for (column, sort, want) in [
+            (7, Sort::Ascending, ["d", "b", "c", "a"]),
+            (7, Sort::Descending, ["c", "b", "d", "a"]),
+            (8, Sort::Ascending, ["c", "d", "a", "b"]),
+            (8, Sort::Descending, ["d", "c", "a", "b"]),
+        ] {
+            apply(&mut rows, Order { column, sort });
+            assert_eq!(names(&rows), want, "column {column}, {sort:?}");
+        }
     }
 }

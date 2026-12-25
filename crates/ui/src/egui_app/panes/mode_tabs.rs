@@ -58,7 +58,7 @@ pub(in crate::egui_app) fn select(state: &mut State, tab: WorkTab) {
 /// start. The tabs and their "»" door stop at `right`, left of the
 /// search field and Fold (#5499).
 pub(super) fn tab_row(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect, right: f32) -> f32 {
-    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
+    let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
     let mode = mode_button(ui, state, pal, band);
     let tabs = tabs_for(machine);
     let active = state.ribbon_view.active(machine);
@@ -157,7 +157,7 @@ pub(super) fn tab_has_focus(ui: &Ui, state: &State) -> bool {
         return false;
     };
     let scope = ui.scope_id();
-    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
+    let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
     focused == scope.with("ribbon-tabs-overflow")
         || tabs_for(machine).iter().any(|t| focused == scope.with(("ribbon-work-tab", t.id())))
 }

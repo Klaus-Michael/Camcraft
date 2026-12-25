@@ -1,0 +1,408 @@
+{
+  "control": "hurco-winmax",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03, 05, 07, 08, 09, 10, 11, 14, 15, 16, 17, 18, 19) must not share a block (verified ncfacts claims, hurco-winmax p.364).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G02.4",
+          "G03",
+          "G03.4"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G94.1"
+        ],
+        [
+          "G40",
+          "G41",
+          "G41.2",
+          "G42"
+        ],
+        [
+          "G43",
+          "G43.4",
+          "G44",
+          "G49"
+        ],
+        [
+          "G73",
+          "G76",
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G84.2",
+          "G84.3",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G64"
+        ],
+        [
+          "G68",
+          "G68.2",
+          "G68.3",
+          "G69"
+        ],
+        [
+          "G15",
+          "G16"
+        ],
+        [
+          "G50.1",
+          "G51.1"
+        ],
+        [
+          "G05.1",
+          "G05.2",
+          "G05.3"
+        ]
+      ],
+      "id": "HURCO-WINMAX-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 364
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91). The control does not refuse the block: the last one wins, so the program may run in a mode you did not mean."
+    },
+    {
+      "codes": [
+        "G20",
+        "G21",
+        "G51"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (hurco-winmax p.399): G20 same_block: Must appear in an independent block before coordinate setup; G21 same_block: Must appear in an independent block before coordinate setup; G51 same_block: Must be programmed in an independent block.",
+      "id": "HURCO-WINMAX-02",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 399
+      },
+      "suggest": [
+        {
+          "fix": "Put G20, G21 or G51 in a block of its own; the unit code goes at the start of the program.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The unit codes G20 (inch) and G21 (metric) and scaling G51 are written in a block of their own. With another G code in the block the control may not switch the unit or the scale before the other code runs, and later values are read wrongly."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (hurco-winmax p.376): G02 conflicts_with: Cutter compensation startup block; G03 conflicts_with: Cutter compensation startup block; G40 same_block: Requires G00 or G01 active to cancel cutter compensation; G41 in_modal_group: 07; G42 in_modal_group: 07.",
+      "id": "HURCO-WINMAX-03",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 376
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Switch compensation on or off in a G00 or G01 block.",
+          "trade_off": "The lead-in or lead-out must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Cutter compensation is switched on (G41/G42) and off (G40) with a straight move (G00 or G01). Doing it in an arc block is not allowed; the control alarms or the tool enters or leaves the contour in the wrong place."
+    },
+    {
+      "codes": [
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (hurco-winmax p.468): G92 conflicts_with: cutter-comp.",
+      "id": "HURCO-WINMAX-04",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 468
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before G92, and start it again after it.",
+          "trade_off": "A lead-out and a lead-in move are needed around the block."
+        }
+      ],
+      "why": "A coordinate setting G92 is not allowed while cutter compensation G41/G42 is on. The control alarms, or the offset path is broken at the new origin."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (hurco-winmax p.422): G51.1 conflicts_with: G50; G51.1 conflicts_with: G68.",
+      "groups": [
+        [
+          "G51.1",
+          "G50"
+        ],
+        [
+          "G51.1",
+          "G68"
+        ]
+      ],
+      "id": "HURCO-WINMAX-05",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 422
+      },
+      "suggest": [
+        {
+          "fix": "Put G51.1 in a block of its own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Mirror image G51.1 must not share a block with G50 or with rotation G68. The control alarms, or mirrors and rotates in an order you did not mean."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M98 needs the word P (verified ncfacts claim, hurco-winmax p.501).",
+      "id": "HURCO-WINMAX-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which subprogram is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 501
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "A subprogram call M98 needs P with the number of the program to call. Without P the control does not know which program to run."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G54.1 needs the word P (verified ncfacts claim, hurco-winmax p.431).",
+      "id": "HURCO-WINMAX-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the setup sheet says which work offset holds the part origin, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 431
+      },
+      "triggers": [
+        "G54.1"
+      ],
+      "why": "G54.1 selects one of the extra work offsets, and P says which one. Without P the control does not know which origin to use, and the part is cut in the wrong place."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G68 needs the word R (verified ncfacts claim, hurco-winmax p.433).",
+      "id": "HURCO-WINMAX-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says by how much the part is turned, so no fix can be suggested safely; add the R word.",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 433
+      },
+      "triggers": [
+        "G68"
+      ],
+      "why": "Coordinate rotation G68 takes its angle from the R word. Without R the control has no angle and alarms, or rotates by an angle left from earlier."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G65 needs the word P (verified ncfacts claim, hurco-winmax p.538).",
+      "id": "HURCO-WINMAX-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which macro is meant, so no fix can be suggested safely; add the P word with the program number.",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 538
+      },
+      "triggers": [
+        "G65"
+      ],
+      "why": "A macro call G65 names the program to run with its P word. Without P the control does not know which program to call and alarms."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (hurco-winmax p.480): canned-cycle requires_word: Z; G73 in_modal_group: 09; G76 in_modal_group: 09; G81 in_modal_group: 09; G82 in_modal_group: 09; G83 in_modal_group: 09; G84 in_modal_group: 09; G85 in_modal_group: 09; G86 in_modal_group: 09; G89 in_modal_group: 09.",
+      "id": "HURCO-WINMAX-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 480
+      },
+      "suggest": [
+        {
+          "fix": "Add the Z of the hole bottom to the cycle block.",
+          "trade_off": "The depth must clear the part and the fixture."
+        }
+      ],
+      "triggers": [
+        "G73",
+        "G76",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G89"
+      ],
+      "why": "A drilling, tapping or boring cycle needs the hole bottom (Z) in the block that starts it. Without Z the control alarms, or drills to a depth left from earlier."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (hurco-winmax p.479): canned-cycle requires_word: R; G73 in_modal_group: 09; G76 in_modal_group: 09; G81 in_modal_group: 09; G82 in_modal_group: 09; G83 in_modal_group: 09; G84 in_modal_group: 09; G85 in_modal_group: 09; G86 in_modal_group: 09; G89 in_modal_group: 09.",
+      "id": "HURCO-WINMAX-11",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 479
+      },
+      "suggest": [
+        {
+          "fix": "Add R with the height of the retract plane above the part.",
+          "sure": false,
+          "trade_off": "A higher R plane is safer but adds air cutting time."
+        }
+      ],
+      "triggers": [
+        "G73",
+        "G76",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G89"
+      ],
+      "why": "In ISNC mode a drilling, tapping or boring cycle needs the R plane, where the feed starts, in the block that starts it. Without R the control alarms, or starts the feed at a height left from earlier."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (hurco-winmax p.334): N limit: Maximum value 9999999.",
+      "id": "HURCO-WINMAX-12",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999999,
+      "min": 0,
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 334
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers up to 9999999. A larger or broken number is not accepted.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (hurco-winmax p.413): H limit: Offset index range H00 through H200; H limit: 01 to 200.",
+      "id": "HURCO-WINMAX-13",
+      "impact": "unsafe",
+      "integer": true,
+      "kind": "word_range",
+      "max": 200,
+      "min": 0,
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 413
+      },
+      "suggest": [
+        {
+          "fix": "Use the H number of the loaded tool, from 1 to 200.",
+          "sure": false,
+          "trade_off": "The offset must have been measured."
+        }
+      ],
+      "why": "The tool length offset table has 200 entries (H00 to H200). A larger or broken H number is not accepted, and a length offset from the wrong entry can drive the tool into the part.",
+      "word": "H"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (hurco-winmax p.485): T limit: maximum of two digits.",
+      "id": "HURCO-WINMAX-14",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "source": {
+        "doc": "Hurco-WinMax-Mill-v469",
+        "page": 485
+      },
+      "suggest": [
+        {
+          "fix": "Use a tool number from 1 to 99.",
+          "trade_off": "The tool must be set up under that number."
+        }
+      ],
+      "why": "Tool numbers on this control have at most two digits (0 to 99). A longer or broken number is not accepted.",
+      "word": "T"
+    }
+  ],
+  "title": "Hurco WinMax mill, NC programs (generated from ncfacts)"
+}

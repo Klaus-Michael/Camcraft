@@ -31,8 +31,8 @@ fn the_import_lands_the_table_beside_the_facets_in_order() {
     let world = new_world();
     let mut history = History::default();
     let import = box_import("part");
-    let parsed = import.mesh.facets.clone();
-    assert!(import.brep_faces.is_some(), "a STEP import carries its table");
+    let parsed = import.mesh().facets.clone();
+    assert!(import.brep_faces().is_some(), "a STEP import carries its table");
     history.execute(&world, import);
     let entity = model::find_by_name(&world, "part").expect("part");
     let facets = model::facets_of(&world, &entity).expect("facets");
@@ -87,7 +87,7 @@ fn an_update_drops_or_replaces_the_table_and_its_undo_brings_the_old_one_back() 
     let back = table(&world, "part").expect("undo brings the table back");
     assert!(Arc::ptr_eq(&first, &back));
     let fresh = box_import("part");
-    let (mesh, new_table) = (fresh.mesh.clone(), fresh.brep_faces.clone());
+    let (mesh, new_table) = (fresh.mesh().clone(), fresh.brep_faces());
     history.execute(&world, UpdateModel::new(&world, "part", mesh).expect("update").with_brep_faces(new_table));
     let replaced = table(&world, "part").expect("the update lands the new table");
     assert!(!Arc::ptr_eq(&first, &replaced), "a new table for the new landing");
@@ -117,12 +117,12 @@ fn a_delete_and_its_undo_and_a_duplicate_keep_the_table() {
 fn a_table_that_does_not_tile_the_facets_is_never_stored() {
     let world = new_world();
     let mut history = History::default();
-    let mut import = ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(2.0, 3.0, 4.0)));
     let step = box_import("other");
     // 12 facets of a plain cube, but the table of the 12-facet box with one range cut short.
-    let mut short = (*step.brep_faces.clone().expect("table")).clone();
+    let mut short = (*step.brep_faces().expect("table")).clone();
     short.ranges.pop();
-    import.brep_faces = Some(Arc::new(short));
+    let import = ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(2.0, 3.0, 4.0)))
+        .with_brep_faces(Some(Arc::new(short)));
     history.execute(&world, import);
     assert!(table(&world, "part").is_none(), "a table that does not tile is dropped, not kept");
 }

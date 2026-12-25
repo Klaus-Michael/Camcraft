@@ -35,12 +35,15 @@ process and talks to it.
 The attached mode is off unless you ask for it. The app listens on the
 loopback address (127.0.0.1) only, serves one client at a time, and
 disconnects a client that sends no complete line for 300 seconds by default.
+An active `--mcp-port` session also yields after 30 minutes (or after
+`--mcp-idle-timeout` when that is longer) if another client waits to connect.
 Port `0` picks a free port.
 
 Set `camcraft-ui --mcp-port 7777 --mcp-idle-timeout 1800` for a longer
 idle window. `CAMCRAFT_MCP_IDLE_TIMEOUT` supplies the same value; the option
 wins. Use non-negative whole seconds that fit a 64-bit unsigned integer.
-`0` disables idle expiry, including after authentication on the UI link.
+`0` disables idle expiry, including after authentication on the UI link,
+and disables the 30-minute session yield.
 A blank environment variable uses the default. An invalid value stops startup
 with a named error. The UI link still requires a valid hello within five
 seconds. Line limits, one-client ownership and shutdown remain unchanged.
@@ -273,28 +276,37 @@ time. The current, authoritative tool list is whatever the client's
 
 | Area | Tools |
 |---|---|
-| Document and history | `open_project`, `new_document`, `save_project`, `get_job`, `get_selection`, `set_units`, `undo`, `redo` |
+| Document and history | `open_project`, `new_document`, `list_documents`, `activate_document`, `close_document`, `save_project`, `get_job`, `get_selection`, `set_units`, `set_planner`, `undo`, `redo` |
 | Help | `list_tips` |
-| Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `model_brep`, `list_threads`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
+| Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `model_brep`, `list_threads`, `detect_threads`, `replace_threads`, `restore_threads`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `move_model_group`, `rotate_model_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
 | DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile` |
 | Engraving text | `insert_text` |
 | Quick ops (shapes by dimensions) | `add_sketch_recipe`, `edit_sketch_recipe`, `add_quick_op` |
 | Outline-font text (closed shapes) | `insert_outline_text` |
-| Setups and work offsets | `add_setup`, `finish_setup_guide`, `activate_setup`, `set_wcs`, `set_wcs_from_features`, `set_wcs_circle_centre`, `place_setup_origin`, `set_work_offset`, `load_machine`, `set_workholding_max_rpm`, `set_sheet_job`, `set_part_in_spindle`, `set_table_station`, `get_setup_trunnion`, `set_setup_trunnion`, `set_stock`, `fit_stock`, `set_raw_stock_only`, `set_setup_stock_source`, `set_operation_setup`, `reorder_setup`, `delete_setup`, `set_program`, `set_setup_post`, `set_wcs_flip`, `edit_machine`, `get_rotary_stack`, `set_setup_nose_to_axis`, `set_setup_wcs_from_pivot` |
-| Fixtures and workholding | `add_fixture`, `remove_fixture`, `move_fixture`, `locate_part`, `get_fixture_findings`, `add_builtin_vise`, `set_vise`, `add_mod_vise_pair`, `set_mod_jaw`, `refit_mod_vise`, `add_accessory`, `set_accessory`, `add_fixture_plate`, `set_fixture_plate`, `place_on_plate`, `detect_plate_grid`, `get_plate_grid`, `turn_fixture`, `import_dxf_fixture`, `set_fixture_profile`, `derive_fixture_profile`, `get_fixture_profile`, `export_fixture_dxf` |
+| Setups and work offsets | `add_setup`, `finish_setup_guide`, `activate_setup`, `set_wcs`, `set_wcs_from_features`, `set_wcs_circle_centre`, `place_setup_origin`, `set_work_offset`, `set_setup_probe_work_offset`, `load_machine`, `set_workholding_max_rpm`, `set_sheet_job`, `set_part_in_spindle`, `set_table_station`, `get_setup_trunnion`, `set_setup_trunnion`, `set_stock`, `fit_stock`, `set_raw_stock_only`, `set_setup_stock_source`, `get_setup_incoming_stock`, `set_operation_setup`, `reorder_setup`, `delete_setup`, `set_program`, `set_setup_post`, `set_wcs_flip`, `edit_machine`, `get_rotary_stack`, `set_setup_nose_to_axis`, `set_setup_wcs_from_pivot` |
+| Fixtures and workholding | `add_fixture`, `remove_fixture`, `move_fixture`, `locate_part`, `get_fixture_findings`, `get_fixture_clearance`, `set_fixture_clearance_threshold`, `set_fixture_fixed`, `add_builtin_vise`, `set_vise`, `seat_fixture`, `add_mod_vise_pair`, `set_mod_jaw`, `refit_mod_vise`, `add_accessory`, `set_accessory`, `add_fixture_plate`, `set_fixture_plate`, `place_on_plate`, `detect_plate_grid`, `get_plate_grid`, `turn_fixture`, `import_dxf_fixture`, `set_fixture_profile`, `derive_fixture_profile`, `get_fixture_profile`, `export_fixture_dxf` |
 | Tools and holders | `list_tool_catalog`, `add_tool`, `set_tool`, `import_tool_library`, `export_tool_library`, `list_holder_library`, `set_tool_holder`, `get_tool_cutter_profile`, `set_tool_cutter_profile`, `set_tool_cutter_params`, `edit_tool`, `delete_tool`, `duplicate_tool`, `rename_tool`, `import_tool_holder_dxf`, `export_tool_holder_dxf`, `convert_tool_step_to_profile` |
 | Materials and cutting data | `set_work_material`, `set_stock_material`, `suggest_cutting_data`, `apply_cutting_data` |
 | Setup sheet | `export_setup_sheet_pdf` |
+| Sim job | `export_sim_job` |
 | Tool bodies and numbers | `set_tool_number`, `get_tool_body`, `set_tool_body`, `set_lathe_tool_body`, `attach_tool_body_piece`, `remove_tool_body_piece`, `set_lathe_insert_zone`, `clear_tool_body` |
 | Tool components and assemblies | `list_tool_components`, `get_tool_assembly`, `set_tool_assembly`, `create_indexable_mill`, `upsert_tool_component`, `set_tool_component_mesh`, `delete_tool_component`, `sync_tool_component`, `save_library_component`, `delete_library_component`, `edit_user_holder`, `export_holders`, `import_holders`, `convert_tools_to_components` |
-| Operations | `list_operation_types`, `add_operation`, `face_to_size`, `edit_operation`, `delete_operation`, `rename_operation`, `reorder_operation`, `add_program_entry`, `edit_program_entry`, `set_operation_coolant`, `get_thread_infeed`, `set_thread_infeed`, `mark_operation_reviewed`, `electrode_from_faces`, `save_cut_recipe`, `list_cut_recipes`, `rename_cut_recipe`, `delete_cut_recipe`, `apply_cut_recipe` |
+| Operations | `list_operation_types`, `add_operation`, `face_to_size`, `edit_operation`, `delete_operation`, `rename_operation`, `reorder_operation`, `add_program_entry`, `edit_program_entry`, `set_operation_coolant`, `set_operation_suppressed`, `get_thread_infeed`, `set_thread_infeed`, `mark_operation_reviewed`, `electrode_from_faces`, `save_cut_recipe`, `list_cut_recipes`, `rename_cut_recipe`, `delete_cut_recipe`, `apply_cut_recipe` |
 | Pattern folders | `create_pattern_folder`, `edit_pattern_folder`, `set_pattern_members`, `set_pattern_instance_enabled`, `delete_pattern_folder` |
 | Hole patterns from numbers (no model) | `add_hole_pattern` |
+| Sheet nesting (stateless layout) | `nest_sheet` |
 | One picked hole in or out of a hole list | `add_picked_hole`, `remove_picked_hole` |
 | A planar operation's Tilted plane (3+2) from one picked flat face | `set_tilt_from_face` |
-| Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box`, `measure` |
+| Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box`, `measure`, `pick_sheet_tab`, `list_sheet_tabs` |
 | Generate, verify, post | `generate`, `verify`, `get_sheet_report`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post`, `get_readback` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
+| Probe measurement import | `import_probe_results` |
+
+The document tab tools work only in an attached live window. `list_documents`
+returns stable IDs and identifies the active tab. `activate_document` and
+`close_document` refuse while a post runs or stops. Other MCP tools address
+the active tab; GUI tab switches are not communicated to the agent. Parked
+work waits until its tab is active again.
 
 A shared geometry is a named pick list that operations will be able to
 share; operations cannot link to one yet. `create_shared_geometry` takes
@@ -444,6 +456,11 @@ selects the document's post in one undo step. Give a `.cps` path for a custom sc
 or `path`, and a `sample` (`Facing`, `Contour`, `Pocket`, `Drilling`). Omit `sample` to use
 the document's operations and their mounted machines. Give `machine` for a sample only.
 A script error returns `ok: false` and the error line, counted from one.
+`findings` gives the warnings in the shape of the findings of `verify`.
+
+When the program gate or a warning refuses `post` or `preview_post`, the answer keeps its
+text and adds structured content: `reason` (the same text) and `findings`, in the shape of
+the findings of `verify`. A written `post` lists its own warnings in `findings`.
 
 `save_post_script {"file":"my-post","source":"..."}` saves under `CAMCRAFT_POSTS`, or under
 `camcraft/posts` in the user data folder. Give a plain file name. Use `"overwrite": true`
@@ -468,13 +485,23 @@ Import the ISO geometry and keep its SBR beside the SBL during script import. Cr
 
 On the offline Classic 2S, the formal check of the work reports undefined technology (`Technologie: te definiëren`). Checking the whole piece also reports that its dimensions are too small (`Dimensions X, Y, Z: Waarde te laag`), because the inspection piece records zero for its unknown length and width.
 
+### Sim job
+
+`export_sim_job` writes the sim job of one setup to a new or empty
+`directory`; `setup` is needed when the project has more than one. It is the
+same export as [`camcraft-cli sim-job`](@/guide/automate/cli.md#export-a-sim-job),
+which lists the files and the refusals. It changes no document.
+
 ### Tool libraries and machine tool tables
 
 `import_tool_library` and `export_tool_library` accept native
 `.camtools` files as well as Tormach PathPilot `.csv` tool tables and
 Hurco WinMax `.TCM` libraries. Pass optional `format` (`"auto"`,
 `"camtools"`, `"pathpilot"` or `"hurco"`) and `units` (`"mm"` or
-`"inch"`, defaulting to document units for controller tables). See
+`"inch"`, defaulting to document units for controller tables). A Hurco
+`.TCM` export refuses a tool whose holder states no gauge length (a drawn
+profile, an imported body, a component stack): export such a tool to
+`.camtools`. See
 [Tools and tool libraries](@/guide/set-up/tools.md#machine-tool-tables-tormach-pathpilot-and-hurco-winmax)
 for field mapping and refusals.
 
@@ -513,7 +540,7 @@ step, as in the app. The call then answers with an error that names each
 refused operation, one line each in program order, and a last line
 `generated: A, B` with the operations that it did generate. A named
 `generate` regenerates the operations that it names, whatever their state.
-`cam.generate()` in a script works the same way.
+`cam.generate()` in a script works the same way. To rebuild every operation, current or not, see [Regenerate all](@/guide/automate/mcp-regenerate-all.md).
 
 While a headless `generate` worker runs:
 
@@ -557,6 +584,17 @@ While a headless `generate` worker runs:
   current step before releasing the slot, so a second `generate` can be
   refused for a while. On standard input EOF, the server waits for a
   non-cancelled active worker to finish and write its reply before exiting.
+
+### Sheet nesting
+
+`nest_sheet` lays 2D parts onto rectangular sheets and answers with the
+layout as a stateless proposal: the per-sheet placements, the counts and
+the utilization, and the unplaced parts with the solver's reason. Each
+placement states `tx`, `ty`, `angle_deg` and `mirrored`. Apply them in
+this order: mirror X (`x` to `-x`) when `mirrored` is set, then turn
+counter-clockwise about the origin of the part coordinates by `angle_deg`,
+then move by `tx` and `ty`. For a mirrored part at 90 or 270 degrees, a
+different order gives a different position.
 
 ## Example session
 

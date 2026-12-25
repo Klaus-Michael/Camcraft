@@ -13,6 +13,8 @@
 //! Each line of a work-turning rotary passes through the WCS origin
 //! (the indexed post's setup law, as the index-swing clause reads it).
 //! A stated non-zero `pivot` or `offset` moves it off: refused (#3127).
+//! Nested rotaries (C in A, #1973) are read about the point where their
+//! real lines meet, C's stated offset from A's pivot placing the A line.
 //! Decisions #3084 and #3100 have the premises and the limits.
 
 use crate::cl::{TiltedFrame, Toolpath};
@@ -58,6 +60,12 @@ fn posed_kind(params: &OpParams) -> bool {
     multi_axis(params) || params.tilt().is_some() || matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
 }
 
+/// #1973: whether an operation turns the work (the [`posed_kind`]s): on
+/// nested rotaries its fixed steel is judged through the turning chain.
+pub(crate) fn turns_work(params: &OpParams) -> bool {
+    posed_kind(params)
+}
+
 /// The machine's work-turning rotaries (`turns_part == Some(true)`).
 fn work_turning(rotaries: &[AxisLimits]) -> Vec<&AxisLimits> {
     rotaries.iter().filter(|a| a.rotary && a.turns_part == Some(true)).collect()
@@ -89,6 +97,19 @@ pub(super) fn turn_of(params: &OpParams, mill: bool, rotaries: Option<&[AxisLimi
         )
     };
     if turning.len() >= 2 {
+        // #1973: nested rotaries (C in A) turn the work about the point
+        // where their real lines meet, wherever C's offset puts it.
+        let all: Vec<AxisLimits> = turning.iter().map(|a| (*a).clone()).collect();
+        match crate::fixture_chain::meeting_point(&all, wcs_origin) {
+            Some(Ok(x)) => return Ok(Some(PosedTurn::About { origin: x })),
+            Some(Err(why)) => {
+                return Err(format!(
+                    "{}: {why}, so the first traverse over the work the rotaries turn cannot be judged",
+                    params.kind().info().label
+                ));
+            }
+            None => {}
+        }
         if let Some(a) = turning.iter().find(|a| off_origin(a)) {
             return Err(off(a));
         }
@@ -111,6 +132,51 @@ pub(super) fn turn_of(params: &OpParams, mill: bool, rotaries: Option<&[AxisLimi
             a.name
         )),
     }
+}
+
+/// #7971 audit: why the posed first-traverse law refuses this op's setup
+/// where it reads the turning chain, or None. The law reads the chain -
+/// the nested rotaries' meeting point, #1973 - only for a posed kind on
+/// a machine that reads as a chain (`fixture_chain::chain_of` Chain);
+/// there the work is read through poses of lines that stand for the
+/// unturned part with the zero at the platter centre, so a turned setup,
+/// or one whose zero is not known to be the platter centre
+/// (`fixture_turning::chain_refusal`), is refused by name.
+pub(super) fn chain_read_refusal(
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    params: &OpParams,
+) -> Option<String> {
+    if !posed_kind(params) {
+        return None;
+    }
+    let m = crate::machine::of_setup(world, setup).1?;
+    if !matches!(crate::fixture_chain::chain_of(&m), crate::fixture_chain::ChainRead::Chain(_)) {
+        return None;
+    }
+    let why = crate::fixture_turning::chain_refusal(world, setup)?;
+    Some(format!(
+        "{}: {why}, so the first traverse over the work the rotaries turn cannot be judged",
+        params.kind().info().label
+    ))
+}
+
+/// [`turn_of`] with the chain's own refusal ahead of it (#7971 audit), for
+/// the two live readers that hold the world (the opening-traverse law and
+/// the live recheck); generation stores [`chain_read_refusal`] on the job
+/// at collect, where the world is read.
+pub(super) fn turn_of_chain(
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    params: &OpParams,
+    mill: bool,
+    rotaries: Option<&[AxisLimits]>,
+    wcs_origin: [f64; 3],
+) -> Result<Option<PosedTurn>, String> {
+    if let Some(e) = mill.then(|| chain_read_refusal(world, setup, params)).flatten() {
+        return Err(e);
+    }
+    turn_of(params, mill, rotaries, wcs_origin)
 }
 
 /// #3084: whether the posed law reads this operation on its setup's
@@ -299,7 +365,7 @@ mod tests {
             cycle: CycleChoice::Auto, peck: 0.0, dwell: 0.0, feed: 120.0, plunge_feed: 80.0,
             holes: vec![],
             cross: vec![CrossHole { origin: Point3::new(10.0, 0.0, 0.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -6.0, through: false }],
-            break_through: None, break_through_from: Default::default(), picks: Default::default(),
+            break_through: None, break_through_from: Default::default(), picks: Default::default(), deep_peck: None,
         };
         assert!(!multi_axis(&params) && params.tilt().is_none(), "only the cross-drill branch can admit this kind");
         let origin = Point3::new(2.0, 3.0, 5.0);

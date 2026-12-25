@@ -14,7 +14,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::{
     ARC_FIT_TOL, GenError, PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, PocketStrategy,
-    ProofTally, RINGS_FALLBACK, Seg, StartSide, chord_clears, crossing_free, fit_arcs_sided, in_air,
+    ProofTally, RINGS_FALLBACK, Seg, StartSide, area_left, chord_clears, crossing_free, fit_arcs_sided, in_air,
     push_segs, uncounted_fallback,
 };
 
@@ -160,22 +160,6 @@ pub(super) fn ring_arcs(
         }
     });
     (runs, proof.note())
-}
-
-/// Which side of travel `center` lies on along the pass `w`, read a hair
-/// off the middle of its first edge; `None` with the area on both sides
-/// (or neither): the two-sided fit.
-fn area_left(center: &Region, w: &[Point2]) -> Option<bool> {
-    let (a, b) = (*w.first()?, *w.get(1)?);
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let l = dx.hypot(dy);
-    if l.is_nan() || l <= 1e-9 {
-        return None;
-    }
-    let (h, m) = (0.05, Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5));
-    let left = center.contains(Point2::new(m.x - dy / l * h, m.y + dx / l * h));
-    let right = center.contains(Point2::new(m.x + dy / l * h, m.y - dx / l * h));
-    (left != right).then_some(left)
 }
 
 /// #5445: where a ring that starts at `s` goes down: in the air beside the

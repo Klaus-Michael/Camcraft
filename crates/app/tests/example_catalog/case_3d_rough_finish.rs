@@ -228,6 +228,34 @@ mod catalog_3d_rough_finish {
         }
     }
 
+    /// #8068: a link that rides over a roughing step drops to the next cut
+    /// at the plunge feed. The 0.3 mm floor leaves out the raster's own
+    /// short chords, which may tip a little past 45 degrees.
+    #[test]
+    fn finish_links_feed_no_steep_descent_at_the_cutting_feed() {
+        use camcraft_app::{model, operation::OpParams, project, setup, world};
+        use camcraft_motion::cl::MoveKind;
+
+        let w = world::new_world();
+        project::load(&w, &repo("examples/catalog/3d/rough-finish").join("rough-finish.camproj")).expect("rough-finish project");
+        for name in ["3D Finish Parallel", "3D Finish Waterline"] {
+            let (_, e) = setup::operation_order(&w).into_iter().find(|(n, _)| n == name).expect(name);
+            let OpParams::Finish3D { feed, plunge_feed, .. } = model::operation_of(&w, &e).expect("op").params else {
+                panic!("{name}: a 3D Finish");
+            };
+            assert!(plunge_feed < feed);
+            let path = model::toolpath_of(&w, &e).expect("toolpath").path;
+            let steep: Vec<_> = path.moves.iter()
+                .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none())
+                .filter(|m| m.from.z - m.to.z > (m.to.x - m.from.x).hypot(m.to.y - m.from.y).max(0.3))
+                .collect();
+            assert!(!steep.is_empty(), "{name}: the case has a link that drops off a roughing step");
+            for m in steep {
+                assert_eq!(m.feed, Some(plunge_feed), "{name}: {m:?}");
+            }
+        }
+    }
+
     #[test]
     fn finish_parallel_accepts_retract_17_over_cleared_stock_and_refuses_retract_15() {
         use camcraft_app::commands::{EditOperationParams, GenerateOperation, History};

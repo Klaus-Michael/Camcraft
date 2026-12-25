@@ -30,9 +30,11 @@ workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (
 workOffsetMax = 9;      // LinuxCNC G-code reference: G54-G59.3 select coordinate systems 1-9
 coolantModes = true;    // reads PARAM Coolant (#112/#150)
 afterModes = true;      // reads PARAM AfterOperation (stop / optional stop) and PARAM SetupChange; a trip home is refused by name
+palletChange = true;    // reads PARAM Pallet (#5556); M60 only after a retract, and only between the two named pallets of a shuttle
 floatingTapping = true; // a floating-holder tap posts as G84 (LinuxCNC: not spindle-synchronized)
 uprightReturn = true;   // #6743: on an A machine each section lifts Z and writes its A (A0 upright) before its first X/Y traverse (indexFor); pinned by upright_after_tilt.rs
 manualToolChange = ["manual"]; // #4548: on a manual machine it writes its own stop after each T<n> M6 (manualStop)
+manualLoadTools = true;   // #7144: a tool loaded by hand gets a load and an unload stop (MSG + M0), never T M6
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before the program end when asked
 explains = "paren";       // LinuxCNC parenthesized comments; the shared helper keeps them inert
@@ -113,6 +115,8 @@ declaredOptions = {
     description: "Write G92.1 in the header to clear any G92 offset left on the control",
     default: true,
   },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -125,6 +129,9 @@ var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
+var toolManual = false;    // #7144: the coming tool is loaded by hand
+var manualIn = null;       // #7144: the hand-loaded tool in the spindle, until the unload stop
+var manualName = "";
 var loadedTool = null;     // only the tool this program emitted M6 for is known
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // g|Z|R|Q of the open group (modal X Y holes)
@@ -400,7 +407,7 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // keyword in any case ("Comments", "Messages", "Probe Logging",
 // "Logging", "Debug Messages"). A comment whose text would open with one
 // is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(M\s*S\s*G|D\s*E\s*B\s*U\s*G|P\s*R\s*I\s*N\s*T|L\s*O\s*G\s*O\s*P\s*E\s*N|L\s*O\s*G\s*A\s*P\s*P\s*E\s*N\s*D|L\s*O\s*G\s*C\s*L\s*O\s*S\s*E|L\s*O\s*G|P\s*R\s*O\s*B\s*E\s*O\s*P\s*E\s*N|P\s*R\s*O\s*B\s*E\s*C\s*L\s*O\s*S\s*E|A\s*B\s*O\s*R\s*T|A\s*X\s*I\s*S|P\s*Y\s*R\s*E\s*L\s*O\s*A\s*D|P\s*Y\s*R\s*U\s*N|P\s*Y)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }
@@ -487,6 +494,7 @@ function onOpen() {
   } else if (mode === "none") {
     note("NO RETRACT WRITTEN - THE CONTROL MOVES Z AT M6");
   }
+  writeStartProgramLines();
 }
 
 // ------------------------------------------------------------- retract
@@ -576,6 +584,18 @@ function onParameter(name, value) {
   else if (name === "OriginY" && has(value)) orgY = Number(value);
   else if (name === "OriginZ" && has(value)) orgZ = Number(value);
   else if (name === "WcsFlip") wcsFlip = String(value || "");
+  else if (name === "Pallet") {
+    // Stated includes 0 and "0". has() would drop a name: isFinite("P1") is false.
+    // String(value || "") would drop 0.
+    if (value !== null && value !== undefined && String(value) !== "") {
+      curPallet = String(value);
+      curPalletSet = true;
+      // #8617: the last name stated before a section is the pallet that
+      // section runs on. The start note is written at that section
+      // (onSection), not here: a program may state two names before one
+      // section, and the note must name the pallet the section runs on.
+    }
+  }
 }
 
 function onSpindleSpeed() {
@@ -589,10 +609,11 @@ function onSpindleSpeed() {
 // LinuxCNC's T word selects a tool-table entry; H on G43 must be a valid
 // tool number (the control errors on one it does not hold). A number
 // that is not a positive integer has no entry: refused by name.
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
   if (!has(number) || number < 1 || number !== Math.floor(number)) {
     msg("tool number " + ni(number) + " is not a positive whole number - LinuxCNC has no tool-table entry for it");
   }
@@ -652,8 +673,26 @@ function startPreamble() {
   block(["G17", "G90", wcsWord, "G40", tlo ? "G49" : "", "G80"]);
   planeG = 17;              // the preamble states the plane
   if (toolWait) {
+    // #7144: a hand-loaded tool comes out before any other tool goes in.
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
     toolNote();
-    if (loadedTool !== tNo) {
+    if (toolManual) {
+      // #7144: a tool loaded by hand never goes through the changer: one
+      // stop after retract to insert it, and no later stop for it.
+      if (manualIn !== tNo) {
+        liftZ();
+        if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+        if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+        block(["M5"]);
+        spindleOn = false;
+        stopped = true;
+        block(["(MSG, LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      loadedTool = null;     // the changer's tool is out of the spindle: the next one changes again
+    } else if (loadedTool !== tNo) {
       liftZ();
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
@@ -665,7 +704,9 @@ function startPreamble() {
     // right after the tool change (or before G43 when the tool stays).
     if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after the change, even without one
-    if (tlo) block(["G43", "H" + ni(tNo)]);
+    // #7144: a hand-loaded tool gets no M6, so no remap applies its length:
+    // its G43 H is written whatever writeToolLength says.
+    if (tlo || toolManual) block(["G43", "H" + ni(tNo)]);
     // #1596: Z up again before the section's first X/Y move - M6 (a
     // manual change, an ATC remap) may leave Z anywhere.
     liftZ();
@@ -732,7 +773,69 @@ function afterOp() {
   loadedTool = null;         // the operator may remove the tool at either stop
 }
 
-function onSection() { seatKnown = false; startPreamble(); }
+// #7144: the stop to take a hand-loaded tool out, after its last operation:
+// before the next tool goes in, or before M30.
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) liftZ();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(MSG, REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+  loadedTool = null;
+}
+
+var curPallet = "", lastPallet = "";
+var curPalletSet = false, lastPalletSet = false, hadPalletSection = false;
+var shuttleA = "", shuttleB = ""; // the two names a two-pallet shuttle may hold
+var startPallet = "", startPalletNote = false; // #8617: the pallet the first section runs on (full name), and the note that says it
+function onSection() {
+  // M60 has no pallet number. Write it only after the retract, and only for a
+  // change between the two named pallets. Each other case is refused by name.
+  if (hadPalletSection && curPalletSet !== lastPalletSet) {
+    var from = lastPalletSet ? lastPallet : "(none)";
+    var to = curPalletSet ? curPallet : "(none)";
+    throw new Error("pallet change requested between setups (" + from + " -> " + to + "), but only some sections name a pallet");
+  }
+  if (curPalletSet && lastPalletSet && curPallet !== lastPallet) {
+    if (shuttleA === "") shuttleA = lastPallet;
+    if (curPallet !== shuttleA && curPallet !== shuttleB) {
+      if (shuttleB === "") shuttleB = curPallet;
+      else throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but a two-pallet shuttle already names " + shuttleA + " and " + shuttleB);
+    }
+    if (typeof machine === "undefined" || !machine.palletChanger) {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but the machine has no pallet changer");
+    } else if (retractMode() === "none") {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but Retract is set to None");
+    } else if (!liftZ()) {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but no safe Z retract is stated");
+    } else {
+      block(["M60"]);
+      loadedTool = null;
+    }
+  }
+  // #8617: the start note names the pallet to load at cycle start, once, on
+  // a pallet-changer machine, at the first section that states one. It names
+  // the pallet THIS section runs on - the last PARAM Pallet stated before it -
+  // so two stated names before one section do not mislead. Only the note is
+  // cleaned (a parenthesis would end the comment early and its other text
+  // becomes program words); startPallet keeps the full name for the end
+  // comparison in onClose.
+  if (!startPalletNote && curPalletSet && !hadPalletSection
+      && typeof machine !== "undefined" && machine.palletChanger) {
+    startPallet = curPallet;
+    startPalletNote = true;
+    note("LOAD PALLET " + clean(startPallet) + " AT CYCLE START");
+  }
+  hadPalletSection = true;
+  lastPalletSet = curPalletSet;
+  if (curPalletSet) lastPallet = curPallet;
+  curPallet = "";
+  curPalletSet = false;
+  seatKnown = false;
+  startPreamble();
+}
 function onSectionEnd() { endPreamble(); wcsFlip = ""; hopZ = null; clearZ = null; }  // #1028: the next section states its own hop
 
 // ------------------------------------------------------- the 4th axis
@@ -1506,6 +1609,22 @@ function onProbeResult() {
     block(["M2"]);
     block([o, "endif"]);
   }
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also reports its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next #19n after the deviations: the trip span (High - Low) minus the
+  // nominal span, in the program's unit. Reported only: no tolerance
+  // test, no offset write.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = probeAxis(z.Axis);
+    sizeVar.push(dev + axes.length + s);
+    block(["#" + sizeVar[s] + "=[[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]-" + fu(z.Span) + "]"]);
+  }
+  function sizeReport(n) {
+    block(["(DEBUG, PROBE " + sizes[n].Axis + " DIA ERROR #" + sizeVar[n] + (inch ? " IN" : " MM") + ")"]);
+  }
   if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
     // in unrotated systems. With an XY rotation (R of G10 L2, parameter
@@ -1533,6 +1652,7 @@ function onProbeResult() {
     for (var d = 0; d < axes.length; d++) {
       block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
     }
+    for (var n = 0; n < sizes.length; n++) sizeReport(n);
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
@@ -1540,6 +1660,14 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
+    for (var c = 0; c < sizes.length; c++) {
+      // #6172: each measure-only DEBUG line has its own task test, as the
+      // deviation lines above, so the preview prints no unprobed value.
+      var sm = nextO();
+      block([sm, "if", "[#<_task> EQ 1]"]);
+      sizeReport(c);
+      block([sm, "endif"]);
+    }
     // #7106: a result in tolerance runs on - the DEBUG lines show the values
     // without a stop, and a result out of tolerance has ended the program
     // (M2) above. The probe stays loaded, so the next operation with the
@@ -1655,9 +1783,23 @@ function endUnitsWord() {
 function onClose() {
   endPreamble();
   liftZ();
+  unloadManual(false);  // #7144: the hand-loaded tool comes out before the end
   probeSummaryTask(false); // #7108: the measure-only results, all passed
   var u = endUnitsWord();
   if (u) block([u]);
-  block([optStr("programEnd", "M30") === "M2" ? "M2" : "M30"]);
+  writeEndProgramLines();
+  // #8617: M30 shuttles the pallet once, M2 does not. The program must end on
+  // the pallet it started on: under M2 the machine holds the last stated
+  // pallet, under M30 the other pallet of the two-pallet shuttle. A program
+  // that ends anywhere else is refused by name, never posted silently.
+  var endWord = optStr("programEnd", "M30") === "M2" ? "M2" : "M30";
+  if (startPalletNote && hadPalletSection) {
+    var endName = lastPallet;
+    if (endWord === "M30") endName = shuttleB === "" ? "" : (lastPallet === shuttleA ? shuttleB : shuttleA);
+    if (endName !== startPallet) {
+      throw new Error("the program does not end on its first pallet: after the " + endWord + " end the machine holds " + (endName === "" ? "another pallet" : endName) + ", but its first pallet is " + startPallet + " - M30 shuttles the pallet, M2 does not");
+    }
+  }
+  block([endWord]);
   if (optBool("percentDelimiters", false)) writeln("%");
 }

@@ -61,6 +61,7 @@ fn params(d: f64, side: Side, count: u32, w: f64, lead: Lead) -> ContourParams {
         links: Links::PLANAR,
         picks: PathPicks::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

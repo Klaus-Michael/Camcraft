@@ -39,7 +39,7 @@ fn job(live: &World, request: &PostRequest) -> Outcome {
     assert_eq!(in_window(live, request), None, "the job takes it");
     let post = match checked(live, request) {
         Checked::Passed(post) => post,
-        Checked::Refused(why) => return Outcome::Refused(why),
+        Checked::Refused(why) => return Outcome::Refused(why.reason),
         Checked::NotCopied(why) => panic!("not copied: {why}"),
     };
     match publish(post) {
@@ -67,7 +67,7 @@ fn names(dir: &Path) -> Vec<String> {
 
 /// A document of two mounts that posts: a face in each setup, on a box of
 /// its own; Setup2 has its own post.
-fn two_mounts() -> World {
+pub fn two_mounts() -> World {
     let (world, mut h) = (new_world(), History::default());
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
@@ -189,7 +189,7 @@ fn a_check_that_panics_is_a_refusal_and_writes_nothing() {
     let staged = Staged::of(&live).expect("copyable");
     let request = program(&dir.0);
     let end = std::thread::spawn(move || check(staged, request, Some(Box::new(|| panic!("a test panic"))))).join().expect("no panic leaves the job");
-    assert!(matches!(end, Checked::Refused(why) if why == STOPPED));
+    assert!(matches!(end, Checked::Refused(why) if why.reason == STOPPED));
     assert!(names(&dir.0).is_empty());
 }
 
@@ -240,7 +240,7 @@ fn per_op_missing_folder_keeps_sync_refusal_order() {
     std::fs::remove_dir(&dir.0).unwrap();
     let sync = posting::post_per_op(&live, &dir.0, "job").unwrap_err();
     let background = match checked(&live, &request) {
-        Checked::Refused(why) => why,
+        Checked::Refused(why) => why.reason,
         Checked::Passed(post) => publish(post).unwrap_err(),
         other => panic!("unexpected outcome {other:?}"),
     };
@@ -275,7 +275,7 @@ fn a_job_uses_the_captured_script_and_refuses_a_changed_script_at_publish() {
     let inputs = Inputs::capture(&live, &request);
     let staged = Staged::of(&live).unwrap();
     std::fs::write(&script, "invalid JavaScript @").unwrap();
-    let result = std::thread::spawn(move || check_with_inputs(staged, request, None, inputs)).join().unwrap();
+    let result = std::thread::spawn(move || check_with_inputs(staged, request, None, inputs, Default::default())).join().unwrap();
     let Checked::Passed(post) = result else { panic!("the worker must check the captured script: {result:?}") };
     let why = publish(post).unwrap_err();
     assert!(why.contains("external.cps changed while"), "{why}");

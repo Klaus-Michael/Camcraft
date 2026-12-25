@@ -9,6 +9,8 @@ use serde_json::{json, Map, Value};
 use super::{tmp_dir, write_dxf};
 
 const TOOL: &str = "EM-0400-2FL";
+#[path = "negative_wall_stock.rs"]
+mod negative_wall_stock; // #7434
 
 /// The small MCP client of `tests/mcp_dxf.rs`.
 struct Client {

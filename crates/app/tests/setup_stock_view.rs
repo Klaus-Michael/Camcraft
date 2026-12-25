@@ -132,3 +132,22 @@ fn the_incoming_stock_is_a_closed_block() {
     let open = edges.values().filter(|n| **n != 2).count();
     assert_eq!(open, 0, "{open} of {} edges are not shared by two facets", edges.len());
 }
+
+/// #8226: the eye draws no program that crosses setups. The refusal says
+/// which stock the operations use: the carried one only for a setup that
+/// takes it and whose carry stands.
+#[test]
+fn the_multi_setup_refusal_names_the_stock_that_the_operations_use() {
+    use camcraft_app::stock_view::field_view_with;
+    const WHY: &str = "the picture does not carry the stock from one setup to the next";
+    let (world, mut h) = flipped();
+    let err = field_view_with(&world, 2_000.0).expect_err("two setups");
+    assert_eq!(err, format!("{WHY}; the operations of Setup2 use what Setup1 leaves behind"));
+
+    // A third setup, turned back: each carried setup is named with its own.
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("Setup3"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup3", AlignPreset::AsModelled).expect("back"));
+    add_face(&world, &mut h, "Face3", 16.0);
+    let err = field_view_with(&world, 2_000.0).expect_err("three setups");
+    assert!(err.ends_with("Setup2 use what Setup1 leaves behind, the operations of Setup3 use what Setup2 leaves behind"), "{err}");
+}

@@ -19,6 +19,7 @@ fn pr(body: &str, files: &[&str], records: Vec<ReviewRecord>) -> ReadyPr {
         number: 9001,
         author: "paulsvc".into(),
         head: HEAD.into(),
+        head_committed_date: None,
         created_at: "2026-12-05T00:00:00Z".into(),
         body: body.into(),
         files: files.iter().map(|s| (*s).to_string()).collect(),
@@ -134,6 +135,100 @@ fn p1_pr_with_one_review_needs_two_including_post_open_and_commit_refs() {
 }
 
 #[test]
+fn review_from_the_pr_author_account_is_not_counted() {
+    // #8139: the PR author account cannot review its own PR, also not with an
+    // invented agent id, and its own legacy record does not count either.
+    let invented_agent = rec(
+        "paulsvc",
+        format!(
+            "<!-- pr-reviewer: {HEAD} -->\nAgent: fake-rev · paulsvc\nLevel: normal\nReady to merge\n\n| Cmd | Res |\n|---|---|\n| ok | ok |"
+        ),
+    );
+    let legacy_own = ReviewRecord {
+        author: "paulsvc".into(),
+        editor: None,
+        last_edited_at: None,
+        timestamp: "2026-11-30T10:00:00Z".into(),
+        body: format!("<!-- pr-reviewer: {HEAD} -->\nReady to merge"),
+    };
+    let p = pr(
+        "Agent: worker-1 · paulsvc\nFixes #100",
+        &["crates/app/src/lib.rs"],
+        vec![invented_agent, legacy_own],
+    );
+    let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
+    assert_eq!(c.have, 0);
+    assert_eq!(c.need, 1);
+}
+
+#[test]
+fn a_collaborator_author_account_gives_a_counted_review_of_another_agent() {
+    // #8139 rework (PR #8198 change request): the author-account refusal is
+    // for an outside author only. A different agent id of a collaborator
+    // author account counts (review.md **Each record names its agent**: the
+    // account does not decide this). The PR body's own agent id still does
+    // not count.
+    let same_account_other_agent = rec("mkinney", good_body("rev-7", "normal"));
+    let own_agent = rec("mkinney", good_body("worker-9", "normal"));
+    let mut p = pr(
+        "Agent: worker-9 · mkinney\nFixes #100",
+        &["crates/app/src/lib.rs"],
+        vec![same_account_other_agent, own_agent],
+    );
+    p.author = "mkinney".into();
+    let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
+    assert_eq!(c.have, 1);
+    assert_eq!(c.agents, vec!["rev-7"]);
+}
+
+#[test]
+fn record_edited_after_the_head_push_is_not_counted() {
+    // #8139: an edit after the push of the head can put its marker into an
+    // old review. The author's own edit passes the editor checks alone.
+    let edited_after_push = ReviewRecord {
+        author: "mkinney".into(),
+        editor: Some("mkinney".into()),
+        last_edited_at: Some("2026-12-05T02:00:00Z".into()),
+        timestamp: "2026-12-04T01:00:00Z".into(),
+        body: good_body("rev-4", "normal"),
+    };
+    let clean = rec("mkinney", good_body("rev-5", "normal"));
+    let mut p = pr(
+        "Agent: worker-1 · paulsvc\nFixes #100",
+        &["crates/app/src/lib.rs"],
+        vec![edited_after_push, clean],
+    );
+    p.head_committed_date = Some("2026-12-04T12:00:00Z".into());
+    let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
+    assert_eq!(c.have, 1);
+    assert_eq!(c.agents, vec!["rev-5"]);
+}
+
+#[test]
+fn a_review_of_the_head_edited_by_its_own_account_counts() {
+    // #8139 rework (PR #8198 change request): the edit refusal is for a
+    // record submitted before the head push and edited after it. A review
+    // submitted after the push, edited later to add a row (review.md
+    // **Review tier**), is a review of the head and counts.
+    let edited_rows = ReviewRecord {
+        author: "mkinney".into(),
+        editor: Some("mkinney".into()),
+        last_edited_at: Some("2026-12-04T14:00:00Z".into()),
+        timestamp: "2026-12-04T13:00:00Z".into(),
+        body: good_body("rev-8", "normal"),
+    };
+    let mut p = pr(
+        "Agent: worker-1 · paulsvc\nFixes #100",
+        &["crates/app/src/lib.rs"],
+        vec![edited_rows],
+    );
+    p.head_committed_date = Some("2026-12-04T12:00:00Z".into());
+    let c = count_pr(&p, &collabs(), RULE_FROM, &BTreeSet::new());
+    assert_eq!(c.have, 1);
+    assert_eq!(c.agents, vec!["rev-8"]);
+}
+
+#[test]
 fn record_edited_by_different_or_deleted_account_is_ignored() {
     let edited = ReviewRecord {
         author: "mkinney".into(),
@@ -187,13 +282,14 @@ fn is_safety_pr_covers_geometry_src_only() {
 #[test]
 fn empty_pr_body_and_paged_graphql_parse_cleanly() {
     let first_page = format!(
-        r#"{{"data":{{"repository":{{"pullRequest":{{"number":42,"isDraft":false,"state":"OPEN","createdAt":"2026-12-05T00:00:00Z","headRefOid":"{HEAD}","body":"","author":{{"login":"paulsvc"}},"closingIssuesReferences":{{"nodes":[{{"number":77}}]}},"commits":{{"nodes":[{{"commit":{{"message":"init"}}}}]}},"files":{{"pageInfo":{{"hasNextPage":true,"endCursor":"c1"}},"nodes":[{{"path":"crates/app/src/a.rs"}}]}},"reviews":{{"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}},"comments":{{"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}}}}}}}}}}"#
+        r#"{{"data":{{"repository":{{"pullRequest":{{"number":42,"isDraft":false,"state":"OPEN","createdAt":"2026-12-05T00:00:00Z","headRefOid":"{HEAD}","body":"","author":{{"login":"paulsvc"}},"closingIssuesReferences":{{"nodes":[{{"number":77}}]}},"commits":{{"nodes":[{{"commit":{{"message":"init","oid":"{HEAD}","committedDate":"2026-12-05T00:30:00Z"}}}}]}},"files":{{"pageInfo":{{"hasNextPage":true,"endCursor":"c1"}},"nodes":[{{"path":"crates/app/src/a.rs"}}]}},"reviews":{{"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}},"comments":{{"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}}}}}}}}}}"#
     );
     let second_page = r#"{"data":{"repository":{"pullRequest":{"files":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"path":"crates/geometry/src/b.rs"}]}}}}}"#;
     let parsed = parse_pr_json(&first_page, "NeoTech", "Camcraft", 42, |_| Ok(second_page.into()))
         .expect("parse")
         .expect("open ready");
     assert_eq!(parsed.body, "");
+    assert_eq!(parsed.head_committed_date.as_deref(), Some("2026-12-05T00:30:00Z"));
     assert_eq!(parsed.closing_issues, vec![77]);
     assert_eq!(parsed.files, vec!["crates/app/src/a.rs", "crates/geometry/src/b.rs"]);
 }

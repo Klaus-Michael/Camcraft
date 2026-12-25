@@ -34,7 +34,7 @@ fn one_row(width: f32, label: String, state: RowState) -> Harness<'static, (Brow
         suffix: String::new(),
         kind: tree_rows::Kind::Op,
         icon: None,
-        state: Some(state), live: None,
+        state: Some(state), live: None, mark: None,
         selected: false,
         hidden: false,
         depth: 2,

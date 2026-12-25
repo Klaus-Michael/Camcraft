@@ -1,6 +1,7 @@
 //! Structural tests for CamCraft's New tool guide (#4567).
 //! Gate map: covers ui::egui_app::guided_tool, ui::egui_app::layout::guide, ui::state.
 
+use camcraft_app::testkit;
 use super::*;
 use crate::egui_app::guided_tool::START;
 use crate::egui_app::tool_library_dialog::list_header::{GUIDED, NEW};
@@ -251,7 +252,7 @@ fn guided_simple_document_copy_preserves_the_stand_in_even_with_a_machine_defaul
     assert!(tool_body::body_of(&state.world, &entity).is_none());
     let mut machine = machine::of(&state.world).1.unwrap_or_default();
     machine.default_holder = Some("BT30 ER20".into());
-    machine::set(&state.world, "guide test", Some(&machine));
+    testkit::machine(&state.world, "guide test", Some(&machine));
     let automatic = AddTool::with_holder(
         &state.world,
         "Unused",
@@ -371,7 +372,7 @@ fn guided_document_copy_refuses_material_reseeding_of_stored_running_data() {
             .rpm,
         tool.rpm
     );
-    assert_document_copy_refused(&mut h, "document material would change the copy");
+    assert_document_copy_refused(&mut h, "material in force would change the copy");
 }
 
 #[test]
@@ -401,7 +402,7 @@ fn guided_document_copy_refuses_material_reseeding_at_review_after_an_edit() {
             .is_disabled()
     );
     assert!(
-        h.query_all_by_label_contains("document material would change the draft")
+        h.query_all_by_label_contains("material in force would change the draft")
             .next()
             .is_some()
     );

@@ -12,6 +12,11 @@ use camcraft_app::commands::ImportModel;
 use super::State;
 
 impl State {
+    /// Exercise the progress status update without waiting for wall time.
+    pub(crate) fn age_import_for_test(&mut self) {
+        self.import.started = Some(Instant::now() - std::time::Duration::from_secs(2));
+    }
+
     /// Land `command` as if the import worker of `file` returned it.
     pub(crate) fn land_import_for_test(&mut self, file: PathBuf, command: ImportModel) {
         self.import.file = Some(file);

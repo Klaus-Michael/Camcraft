@@ -1,0 +1,309 @@
+{
+  "control": "fanuc-16i-18i-tb",
+  "rule": [
+    {
+      "codes": [
+        "G68",
+        "G69"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.438): G68 same_block: single block; G69 same_block: single block.",
+      "id": "FANUC-16I-18I-TB-01",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 438
+      },
+      "suggest": [
+        {
+          "fix": "Give G68 or G69 a block of its own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The balance cut start G68 and cancel G69 must stand alone in their block: with other commands the control raises an alarm."
+    },
+    {
+      "codes": [
+        "G100",
+        "G101",
+        "G102",
+        "G103"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.408): G100 same_block: no other codes allowed in same block; G101 in_modal_group: 00; G102 in_modal_group: 00; G103 in_modal_group: 00.",
+      "id": "FANUC-16I-18I-TB-02",
+      "kind": "only_g_code",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 408
+      },
+      "suggest": [
+        {
+          "fix": "Give the G100 to G103 code a block of its own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The B-axis program registration blocks (G101, G102, G103 start one, G100 ends it) must hold no other code. The claim does not say what the control does with one."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.269): G02 conflicts_with: tool nose radius compensation start-up; G03 conflicts_with: tool nose radius compensation start-up; G41 is_a: tool nose radius compensation left; G42 is_a: tool nose radius compensation right.",
+      "id": "FANUC-16I-18I-TB-03",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 269
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Start compensation with G41 or G42 on a G00 or G01 block before the arc.",
+          "trade_off": "One more straight block, which needs room to approach the contour."
+        }
+      ],
+      "why": "Tool nose radius compensation must start in a straight move (G00 or G01): a circular interpolation command is not allowed in the start-up block."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.81): R conflicts_with: I J K in same block; I conflicts_with: R in same block; K conflicts_with: R in same block; G02 is_a: circular interpolation clockwise; G03 is_a: circular interpolation counterclockwise.",
+      "first": [
+        "R"
+      ],
+      "id": "FANUC-16I-18I-TB-04",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 81
+      },
+      "suggest": [
+        {
+          "fix": "Give the arc either R or its centre (I, J, K), not both.",
+          "trade_off": "R cannot give an arc of 180 degrees or more."
+        }
+      ],
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "when": "arc",
+      "why": "An arc with both R and I, J or K: the control takes R and ignores I, J and K, so the arc may not be the one the centre words describe."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.235): G84 conflicts_with: G00 to G03 (group 01) in same block; G88 is_a: side face rigid tapping cycle; G01 is_a: linear interpolation; G02 is_a: circular interpolation clockwise.",
+      "groups": [
+        [
+          "G84",
+          "G00"
+        ],
+        [
+          "G84",
+          "G01"
+        ],
+        [
+          "G84",
+          "G02"
+        ],
+        [
+          "G84",
+          "G03"
+        ],
+        [
+          "G88",
+          "G00"
+        ],
+        [
+          "G88",
+          "G01"
+        ],
+        [
+          "G88",
+          "G02"
+        ],
+        [
+          "G88",
+          "G03"
+        ]
+      ],
+      "id": "FANUC-16I-18I-TB-05",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 235
+      },
+      "suggest": [
+        {
+          "fix": "Position with G00 in the block before, then give G84 or G88 alone.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A G00, G01, G02 or G03 in the block of the tapping cycle G84 or G88 cancels the cycle, so the hole is not tapped."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G68.1 needs the word R (verified ncfacts claim, fanuc-16i-18i-tb p.239).",
+      "id": "FANUC-16I-18I-TB-06",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the rotation angle, so no fix can be suggested safely; add the R word.",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 239
+      },
+      "triggers": [
+        "G68.1"
+      ],
+      "why": "Three-dimensional coordinate conversion G68.1 needs its angle of rotation in R; the manual says R must be given in the G68.1 block."
+    },
+    {
+      "codes": [
+        "G20",
+        "G21"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.138): G20 same_block: independent block before coordinate system; G21 same_block: independent block before coordinate system.",
+      "id": "FANUC-16I-18I-TB-07",
+      "kind": "only_g_code",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 138
+      },
+      "suggest": [
+        {
+          "fix": "Give G20 or G21 a block of its own at the start of the program.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Inch or metric input (G20, G21) is commanded in a block of its own at the start of the program, before the coordinate system is set."
+    },
+    {
+      "codes": [
+        "G12.1",
+        "G13.1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.86): G12.1 conflicts_with: G41 or G42 active; G13.1 conflicts_with: G41 or G42 active.",
+      "id": "FANUC-16I-18I-TB-08",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 86
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before G12.1 or G13.1, and start it again inside the polar mode if it is needed.",
+          "trade_off": "Two more blocks."
+        }
+      ],
+      "why": "Polar coordinate interpolation starts (G12.1) and ends (G13.1) only with tool nose radius compensation off; cancel it with G40 first."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.172): O limit: 1 to 9999.",
+      "id": "FANUC-16I-18I-TB-09",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 172
+      },
+      "suggest": [
+        {
+          "fix": "Number the program from 1 to 9999.",
+          "trade_off": "A program called by its number (M98 P) must be called by the new one."
+        }
+      ],
+      "why": "A program number O is a whole number from 1 to 9999.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.170): N limit: 1 to 99999.",
+      "id": "FANUC-16I-18I-TB-10",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 170
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 1 to 99999.",
+          "trade_off": "A jump or a call to a sequence number (M99 P, GOTO) must use the new number."
+        }
+      ],
+      "why": "A sequence number N is a whole number from 1 to 99999.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.160): M-code limit: up to 3 M codes per block; multiple M commands limit: up to 3 M codes per block.",
+      "id": "FANUC-16I-18I-TB-11",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 3,
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 160
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M code to its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block holds up to three M codes. A fourth is more than the manual allows."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.142): S limit: one S code per block.",
+      "id": "FANUC-16I-18I-TB-12",
+      "kind": "max_per_block",
+      "letter": "S",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 142
+      },
+      "suggest": [
+        {
+          "fix": "Keep the one S code that the block needs.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A block holds one S code. With two the block does not say which spindle speed is meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-16i-18i-tb p.172): S limit: 0 to 20000.",
+      "id": "FANUC-16I-18I-TB-13",
+      "kind": "word_range",
+      "max": 20000,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows the speed the spindle and the part allow, so no fix can be suggested safely; check the S value.",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-63524EN/01",
+        "page": 172
+      },
+      "why": "An S value lies from 0 to 20000, the range of the spindle function.",
+      "word": "S"
+    }
+  ],
+  "title": "GE Fanuc Series 16i/18i-TB (lathe) (generated from ncfacts)"
+}

@@ -45,7 +45,7 @@ fn path() -> Toolpath {
         Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 5.0), Point3::new(10.0, 0.0, 5.0), Some(1200.0)),
         Move::new(MoveKind::Feed, Point3::new(10.0, 0.0, 5.0), Point3::new(20.0, 0.0, 5.0), Some(1200.0)),
     ];
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// A rapid down beside the box, then one feed straight through it:
@@ -55,7 +55,7 @@ fn gouge_path() -> Toolpath {
         Move::new(MoveKind::Rapid, Point3::new(10.0, -20.0, 25.0), Point3::new(10.0, -20.0, 0.0), None),
         Move::new(MoveKind::Feed, Point3::new(10.0, -20.0, 0.0), Point3::new(10.0, 20.0, 0.0), Some(1200.0)),
     ];
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// A closed box `lo`..`hi` as 12 triangles: the ray-parity read takes

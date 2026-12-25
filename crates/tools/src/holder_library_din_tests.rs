@@ -19,7 +19,7 @@ fn close(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
 fn names(taper: &str) -> Vec<String> {
     library()
         .into_iter()
-        .filter(|e| e.taper.is_some_and(|t| t.name == taper) && !matches!(e.clamp, super::super::Clamp::Shrink { .. }))
+        .filter(|e| e.taper.is_some_and(|t| t.name == taper) && !matches!(e.clamp, super::super::Clamp::Shrink { .. } | super::super::Clamp::DrillChuck { .. }))
         .map(|e| e.name())
         .collect()
 }

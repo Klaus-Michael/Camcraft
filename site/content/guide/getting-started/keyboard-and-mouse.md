@@ -33,6 +33,12 @@ New, open, save, post, quit, copy, paste and delete do nothing while a text
 field has the keyboard, so a typed letter never opens a dialog. Undo and redo
 work everywhere.
 
+The keys that change the document behind a window (Delete, Copy, Paste,
+Ctrl+G, Ctrl+M, F, P and I) also do nothing while a library, editor,
+settings or prompt window is open, such as the Tool library, and the status
+line says which window holds the key; the File keys (New, Open, Save, Post,
+Quit) still work.
+
 ## Windows and prompts
 
 Escape closes the top window of a stack: **Tips**, **Keyboard
@@ -60,6 +66,9 @@ close button are **Cancel**.
 |---|---|---|
 | Frame the whole scene | F | F |
 | Switch perspective and orthographic | P | P |
+| Turn the view by 15 degrees | Arrow keys: Left, Right, Up or Down | Same |
+| Turn the view by 90 degrees | Shift with an arrow key | Same |
+| Zoom in or out by a factor of 1.25, about the view centre | PageUp or PageDown | Same |
 | Measure features: arm or close (outside a text field) | I | I |
 | Increase interface scale | Ctrl+Plus or Ctrl+Equals | Cmd+Plus or Cmd+Equals |
 | Decrease interface scale | Ctrl+Minus | Cmd+Minus |
@@ -71,11 +80,25 @@ close button are **Cancel**.
 |---|---|---|
 | Orbit | Drag with the left button (past a 4 px travel), or drag with the middle button | Same. Middle-drag needs a middle button |
 | Pan | Drag with the right button | Same |
-| Zoom | Line or page mouse wheel, toward the cursor | Same |
+| Zoom | Line or page mouse wheel, toward the cursor (see the wheel settings below) | Same |
 | Pick (select a model, or a face, edge or vertex in those modes) | Left-click without dragging | Left-click without dragging |
 | Snap to a standard view from the view compass | Left-click an axis tip (click it again for the opposite side) | Same |
 | Frame all from the view compass | Left-click **Home** | Same |
 | Orbit from the view compass | Drag on the compass | Same |
+
+The wheel settings are in **Settings > Navigation**, under the mouse mapping:
+
+- **Reverse zoom direction**: off by default. It flips the wheel, pinch and
+  drag zoom. **SolidWorks** turns it on when you pick that mapping.
+- **Zoom to the cursor**: on by default. Off zooms about the centre of the view.
+- **Mouse wheel zoom speed**: 1.00x by default, from 0.25x to 4.00x. It scales
+  each wheel notch.
+- **Smooth wheel zoom**: on by default. Off applies each notch in one frame.
+
+The arrow keys and the PageUp and PageDown keys act only when the pointer is
+over the view, no field or control has the keyboard focus, and no menu or popup is open.
+A playing simulation keeps the arrow keys. An open simulation keeps PageUp and
+PageDown.
 
 The Orbit and Pan rows are CamCraft's own mouse mapping, the default. To
 change what the middle and right buttons do, open **Settings > Navigation**
@@ -140,15 +163,18 @@ Vertex modes. A plain click replaces the picks.
 |---|---|---|
 | Replace the picks with this one | Click | Click |
 | Add a face, vertex or edge to the picks | Ctrl+click or Shift+click | Cmd+click or Shift+click |
-| Add one edge, or remove it if it is already picked (Edge mode) | Ctrl+click | Cmd+click |
-| Pick the whole face loop the edge lies on (Edge mode) | Shift+click | Shift+click |
+| Add one edge, or remove it if it is already picked (Edge mode) | Ctrl+click or Shift+click | Cmd+click or Shift+click |
+| Pick the whole face loop the edge lies on (Edge mode) | Double-click the edge | Double-click the edge |
 | Pick one mesh segment instead of the whole chain (Edge mode, boundaries) | Alt+click | Option+click |
-| Remove an edge from the picks | Ctrl+click on the picked edge | Cmd+click on the picked edge |
+| Remove an edge from the picks | Ctrl+click or Shift+click on the picked edge | Cmd+click or Shift+click on the picked edge |
 
-In a boundary, Ctrl (Cmd on macOS) toggles a pick, Shift closes the picks around their
-face loop, and Alt takes one segment, the same keys as above. Ctrl- or Cmd-clicking
-a face or vertex that is already picked is refused with a status note;
-only edges toggle out.
+These are the selection gestures of SolidCraft.
+
+In a boundary, Ctrl or Shift (Cmd or Shift on macOS) toggles a pick, a double-click
+on an edge closes the picks around their face loop, and Alt takes one segment, the
+same keys as above. A double-click on a face takes the tangent faces. Ctrl-, Cmd- or
+Shift-clicking a face or vertex that is already picked takes it back out, as for an
+edge.
 
 On macOS the picking modifier is Cmd (the platform command key), so Control
 stays free for its secondary-click meaning.
@@ -157,9 +183,12 @@ stays free for its secondary-click meaning.
 
 Open an operation and choose Face or Edge selection mode. Hold Ctrl or Shift
 (Cmd or Shift on macOS) and drag with the left button to add features to its
-geometry. This gesture is unavailable while another geometry picker is
+geometry. In a mouse mapping shared with SolidCraft (each one but CamCraft's own
+and OpenSCAD), a plain left drag on empty space draws the box too, and the left
+button moves no camera, as in SolidCraft. In CamCraft's own mapping a plain left
+drag orbits. This gesture is unavailable while another geometry picker is
 active: while a Start/Exit point pick or any other picker is collecting, a
-Ctrl or Shift drag does not draw a box and never replaces the operation's
+drag does not draw a box and never replaces the operation's
 machining geometry.
 
 Drag to the right to select features wholly inside the box. Drag to the left
@@ -192,12 +221,12 @@ list stay in reach.
 
 These have no keyboard or mouse binding in the app today:
 
+- Ctrl with the arrow keys to pan.
 - A shortcut for the ribbon's Paths and Deviate, or for the Setup
   groups (Setups, Stock, Origin, Tools).
 - Select all (Cmd+A or Ctrl+A) outside a text field.
 - In the default mouse mapping: pan with Ctrl, Shift or Alt drag, or with
   the middle button alone. Other mappings have these.
-- Arrow keys to orbit or pan.
 - Escape or Enter in the machine editor and the tool shape editor. Both
   hold a draft that you type, so no key applies it or drops it: use
   **Apply**, **Revert to mounted** or the close button.

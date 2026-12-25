@@ -199,6 +199,22 @@ fn with_sim(state: &State, row: CheckRow) -> CheckRow {
     }
 }
 
+/// #7058: a passing collision row names the housing gaps the source
+/// reports. The Checks tab read no `fixture_housing` line, so a pass could
+/// sit beside an unchecked spindle housing without saying so. The note is
+/// the source's own coverage line (`fixture_housing::housing_not_judged`,
+/// the same line the post verdict shows), appended as a note; the verdict
+/// stays the row's own.
+fn with_housing(state: &State, row: CheckRow) -> CheckRow {
+    if row.verdict != Verdict::Passed {
+        return row;
+    }
+    match camcraft_app::fixture_housing::housing_not_judged(&state.world) {
+        Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
+        None => row,
+    }
+}
+
 /// The machine travel row: the machine's limit check over the program.
 fn travel_row(state: &State, p: &Paths) -> CheckRow {
     let check = Check::Travel;
@@ -269,7 +285,7 @@ pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
 /// The rows and the bodies the Fixture row covered (#6372).
 pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_cover::Coverage) {
     let p = paths(state);
-    let collision = with_sim(state, from_hits(Check::Collision, &p.collision, &p, "collision"));
+    let collision = with_housing(state, with_sim(state, from_hits(Check::Collision, &p.collision, &p, "collision")));
     let travel = travel_row(state, &p);
     let fixture = if p.fixture.is_empty() && setups_without_machine(state).0 > 0 {
         CheckRow { check: Check::Fixture, verdict: Verdict::DidNotRun, cause: "No machine: no fixture to check against.".to_owned() }
@@ -282,6 +298,7 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
         Some(cause) if fixture.verdict == Verdict::Passed => CheckRow { verdict: Verdict::Partial, cause, ..fixture },
         _ => fixture,
     };
+    let fixture = super::seat_rows::judged(state, fixture); // #8305
     (vec![collision, travel, fixture], cover)
 }
 

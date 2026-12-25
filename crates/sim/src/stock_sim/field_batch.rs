@@ -31,11 +31,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::field::{brick_of, center_of, cell_of, in_brick, SdfField, BRICK, BRICK3};
+use super::field::{brick_of, cell_of, SdfField, BRICK, BRICK3};
 use super::field_cut::Sweep;
-use super::field_ray;
-
-use crate::geometry::Point3;
 
 /// Moves per batch: a long program walks in batches this size, so the
 /// brick work list stays bounded while each brick is visited once per
@@ -56,6 +53,14 @@ pub(crate) struct CostLedger {
     /// Whether the ledger is kept (off during a playback jump, whose
     /// picture is sent whole: the per-cell insert is then pure cost).
     pub(crate) track_dirty: bool,
+    /// Test only (#5263): walk every brick by the reference walk, the
+    /// per-cell law over every cell with every entry searched.
+    #[cfg(test)]
+    pub(crate) reference: bool,
+    /// Test only (#5263): each entry search the reference walk ran -
+    /// the cell, its `phi`, the sweep's residual and the entry found.
+    #[cfg(test)]
+    pub(crate) searched: Vec<([i32; 3], f64, f64, f64)>,
 }
 
 impl Default for CostLedger {
@@ -66,6 +71,10 @@ impl Default for CostLedger {
             stats: CutStats::default(),
             dirty: HashSet::new(),
             track_dirty: true,
+            #[cfg(test)]
+            reference: false,
+            #[cfg(test)]
+            searched: Vec::new(),
         }
     }
 }
@@ -84,6 +93,9 @@ pub struct CutStats {
     pub bricks_skipped: u64,
     /// Per-cell swept-distance evaluations.
     pub cells_evaluated: u64,
+    /// Ray-entry searches run (#5263: only where one can lower the
+    /// entry layer).
+    pub entry_searches: u64,
 }
 
 impl SdfField {
@@ -189,20 +201,6 @@ pub(crate) fn region_of(f: &SdfField) -> [(i32, i32); 3] {
     r
 }
 
-/// Half the diagonal of a brick's cell-center lattice, in cells:
-/// centers span `BRICK - 1` cells per axis.
-const HALF_DIAG: f64 = 0.5 * (BRICK - 1) as f64 * 1.7320508075688772;
-
-/// How a sweep meets a whole brick, decided at its center.
-enum Meet {
-    /// No cell of the brick can be claimed.
-    Clear,
-    /// Every cell is `cap` deep inside: the law's clamp, wholesale.
-    Deep,
-    /// The surface runs through: the per-cell law decides.
-    Mixed,
-}
-
 impl SdfField {
     /// Fold a batch of prepared sweeps into the cut layers, brick by
     /// brick (see the module law). The caller proved every window
@@ -249,122 +247,6 @@ impl SdfField {
             }
         }
         Some(out)
-    }
-
-    /// One sweep against one brick: dismissed, filled, or walked.
-    fn cut_brick(&mut self, bk: [i32; 3], ax: [f64; 3], sw: &Sweep) {
-        let Some(w) = self.clipped(sw.window(self.cell, self.cap, ax)) else {
-            self.cost.stats.bricks_skipped += 1;
-            return;
-        };
-        let cell = self.cell;
-        let span = |a: usize| {
-            let b0 = bk[a].saturating_mul(BRICK);
-            (b0.max(w[a].0), b0.saturating_add(BRICK - 1).min(w[a].1))
-        };
-        let (si, sj, sk) = (span(0), span(1), span(2));
-        if si.0 > si.1 || sj.0 > sj.1 || sk.0 > sk.1 {
-            self.cost.stats.bricks_skipped += 1;
-            return;
-        }
-        let mid = |a: usize| (bk[a] as f64 * BRICK as f64 + 0.5 * BRICK as f64) * cell;
-        let c = Point3::new(mid(0), mid(1), mid(2));
-        let meet = self.meet(ax, sw, c);
-        if matches!(meet, Meet::Clear) {
-            self.cost.stats.bricks_skipped += 1;
-            return;
-        }
-        self.cost.stats.bricks_touched += 1;
-        for k in sk.0..=sk.1 {
-            for j in sj.0..=sj.1 {
-                for i in si.0..=si.1 {
-                    let key = [i, j, k];
-                    if self.cut_at(key) >= self.cap {
-                        continue; // a full cell is final
-                    }
-                    let (v, u) = match meet {
-                        Meet::Deep => (self.cap, 0.0),
-                        _ => {
-                            let q = Point3::new(center_of(i, cell), center_of(j, cell), center_of(k, cell));
-                            match self.claim(ax, sw, q) {
-                                Some(vu) => vu,
-                                None => continue,
-                            }
-                        }
-                    };
-                    if u.is_finite() {
-                        self.up_record(key, u);
-                    }
-                    self.claim_record(key, v);
-                }
-            }
-        }
-    }
-
-    /// The per-cell law, unchanged from M7.1 B/C: the cheap stadium
-    /// reject, the honest evaluation, the clamp, the ray entry.
-    fn claim(&mut self, ax: [f64; 3], sw: &Sweep, q: Point3) -> Option<(f64, f64)> {
-        if sw.stadium(q) >= self.cap {
-            return None; // a window corner, by one cheap test
-        }
-        self.cost.stats.cells_evaluated += 1;
-        let phi = sw.dist(ax, q);
-        if phi >= self.cap {
-            return None; // its cut could never beat the mesh's -cap
-        }
-        // The ray-entry companion rides every claim, no matter whether
-        // its magnitude wins the max (M7.1 C's law). Two answers are
-        // already in hand: a covered center enters at 0 (the entry's
-        // own first test, on this same value), and a solid more than a
-        // cell away (true distance >= phi - residual, 1-Lipschitz along
-        // the ray) never meets the cell's ray - NaN, as the search
-        // would conclude.
-        let u = if phi < 0.0 {
-            0.0
-        } else if phi - sw.residual() > self.cell {
-            f64::NAN
-        } else {
-            field_ray::vertical_entry(ax, sw, q, self.cell)
-        };
-        Some(((-phi).min(self.cap), u))
-    }
-
-    /// Max one claim into the cut layer, counting the brick full.
-    fn claim_record(&mut self, key: [i32; 3], v: f64) {
-        let cap = self.cap;
-        // Read first: a visit that changes nothing takes no writable
-        // slot, so it copies no brick that a keyframe shares (#2194).
-        let cur = self.cuts.get(&brick_of(key)).map_or(f64::NAN, |b| b[in_brick(key)]);
-        if cur.is_nan() || v > cur {
-            let was_full = cur >= cap;
-            *self.cut_mut(key) = v;
-            if v >= cap && !was_full {
-                *self.cost.full.entry(brick_of(key)).or_insert(0) += 1;
-            }
-            // The only write into the cut layer: every value change
-            // marks its brick for the next upload (M13.1) - while the
-            // ledger is kept at all.
-            if self.cost.track_dirty {
-                self.cost.dirty.insert(brick_of(key));
-            }
-        }
-    }
-
-    /// The brick test at its center (the module law's two bounds).
-    fn meet(&self, ax: [f64; 3], sw: &Sweep, c: Point3) -> Meet {
-        let reach = HALF_DIAG * self.cell;
-        let slack = sw.residual() + 1e-9 * self.cell;
-        if sw.stadium(c) >= self.cap + reach {
-            return Meet::Clear; // the stadium is a lower bound already
-        }
-        let d = sw.dist(ax, c);
-        if d - slack >= self.cap + reach {
-            Meet::Clear
-        } else if d + reach + slack <= -self.cap {
-            Meet::Deep
-        } else {
-            Meet::Mixed
-        }
     }
 }
 

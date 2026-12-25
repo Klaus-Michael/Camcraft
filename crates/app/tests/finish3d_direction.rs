@@ -1,6 +1,7 @@
 //! #2377: Parallel directions through the app's stock, area, and verifier.
 //! Gate map (#2377): covers app::operation (generate, finish_clip, wcs_yaw),
-//! camcraft_motion::finishing3d, camcraft_sim::verify.
+//! camcraft_motion::finishing3d, camcraft_sim::verify, app::project (validate).
+//! #5623: the holder tilt's door at creation and at project load.
 //! Provenance: analytic plane and ball tangency over an original fixture.
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
@@ -13,7 +14,7 @@ use camcraft_app::operation::{self, AreaControls, Containment, Height, OpParams,
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
 use camcraft_app::verify::Warning;
-use camcraft_app::{model, tools, world};
+use camcraft_app::{model, project, tools, world};
 use flecs_ecs::prelude::World;
 
 const TOOL: &str = "BN-0600";
@@ -280,24 +281,13 @@ fn nonparallel_patterns_keep_their_paths_and_stamp_with_a_saved_angle() {
             op.setup.as_deref(),
         )
         .unwrap();
-        // #5618 / #5983: Ramp forces ring entry ramps, and the wedge's
-        // vertical walls refuse them, so Ramp refuses by name at both
-        // angles. The angle must not change that outcome either.
         let generated = |op: &Operation| {
             operation::generate(&world, op, "Finish")
                 .map(|(path, _)| path.moves)
                 .map_err(|e| e.to_string())
         };
         let old_path = generated(&op);
-        if pattern == FinishPattern::Ramp {
-            assert!(
-                old_path.as_ref().is_err_and(|e| e.contains("ramp entry at z") && e.contains("refused")),
-                "Ramp on vertical walls refuses by name: {:?}",
-                old_path.as_ref().err()
-            );
-        } else {
-            assert!(old_path.is_ok(), "{pattern:?}: {:?}", old_path.as_ref().err());
-        }
+        assert!(old_path.is_ok(), "{pattern:?}: {:?}", old_path.as_ref().err());
         op.params = params(pattern, 45.0);
         let new_stamp = operation::current_stamp(
             &world,
@@ -338,4 +328,52 @@ fn finish_creation_refuses_invalid_typed_angles() {
             "accepted or misdiagnosed {angle}"
         );
     }
+}
+
+/// A parallel 3D Finish with the holder tilt `tilt` (#5623).
+fn tilted(tilt: Option<f64>) -> OpParams {
+    let mut p = params(FinishPattern::Parallel, 0.0);
+    if let OpParams::Finish3D { holder_tilt, .. } = &mut p {
+        *holder_tilt = tilt;
+    }
+    p
+}
+
+#[test]
+fn holder_tilt_outside_its_domain_is_refused_at_creation_by_name() {
+    let (world, _) = document(wedge(), 0.0);
+    let create = |tilt| CreateOperation::new(&world, "tilt", TOOL, SrcRef::Entity("part".into()), tilted(tilt));
+    for tilt in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0, -5.0, 85.001, 120.0] {
+        let result = create(Some(tilt));
+        assert!(
+            matches!(&result, Err(e) if e.to_string().contains("holder tilt")),
+            "accepted or misdiagnosed {tilt}: {:?}",
+            result.err()
+        );
+    }
+    for tilt in [None, Some(0.5), Some(30.0), Some(85.0)] {
+        assert!(create(tilt).is_ok(), "refused {tilt:?}");
+    }
+}
+
+#[test]
+fn a_project_file_with_a_holder_tilt_outside_its_domain_is_refused_at_load() {
+    fn set(v: &mut serde_json::Value, to: f64) -> usize {
+        match v {
+            serde_json::Value::Object(m) => m.iter_mut().map(|(k, x)| {
+                if k == "holder_tilt" && x.is_number() { *x = to.into(); 1 } else { set(x, to) }
+            }).sum(),
+            serde_json::Value::Array(a) => a.iter_mut().map(|x| set(x, to)).sum(),
+            _ => 0,
+        }
+    }
+    let (world, mut h) = document(wedge(), 0.0);
+    let op = CreateOperation::new(&world, "tilt", TOOL, SrcRef::Entity("part".into()), tilted(Some(30.0)));
+    h.execute(&world, op.expect("a 30 degree holder tilt is sane"));
+    let text = project::save_text(&world).expect("save");
+    project::open(&world::new_world(), &text).expect("the sane file opens");
+    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(set(&mut doc, 120.0), 1, "the file holds the one holder tilt");
+    let refused = project::open(&world::new_world(), &doc.to_string());
+    assert!(refused.as_ref().is_err_and(|e| e.to_string().contains("holder tilt")), "{refused:?}");
 }

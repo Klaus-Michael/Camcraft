@@ -18,6 +18,8 @@ use crate::cl::{ContourRole, PlasmaCut, Signal, TorchSpan};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+pub mod dwell;
+
 /// The section's plasma header: the cut's kerf and what the program
 /// states (`None` = the controller's AutoFS decides). Lengths mm,
 /// delay seconds.
@@ -75,6 +77,7 @@ impl PlasmaRec {
             torches: Vec::new(),
             marks: self.mark.map(|(dwell, head)| crate::cl::MarkSet { dwell, head, at: Vec::new() }),
             signals: Vec::new(),
+            dwells: Vec::new(),
         }
     }
 

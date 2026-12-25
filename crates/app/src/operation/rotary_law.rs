@@ -22,24 +22,26 @@ const CELL: f64 = 0.25;
 const STEP: f64 = 0.25;
 
 /// #7409: the radial allowance law (f) grows the part by - the stock
-/// to leave of the rotary ball kinds (Rotary Parallel, Flow, Guided);
+/// to leave of the rotary ball kinds (Rotary Parallel, Flow, Guided),
+/// and #8072 of 3D Finish, whose flat and bull-nose cutters refuse one;
 /// 0 for every other kind, Rotary Offset's ladder included (its leave
 /// is a shelf the rough's own verdict reads as before).
 pub(crate) fn ball_leave_of(params: &OpParams) -> f64 {
     match params {
         OpParams::RotaryParallel { stock_to_leave, .. }
         | OpParams::RotaryFlow { stock_to_leave, .. }
-        | OpParams::RotaryGuided { stock_to_leave, .. } => *stock_to_leave,
+        | OpParams::RotaryGuided { stock_to_leave, .. }
+        | OpParams::Finish3D { stock_to_leave, .. } => *stock_to_leave,
         _ => 0.0,
     }
 }
 
-/// #7409: the verdict note of a rotary ball program that law (f) judged
+/// #7409, #8072: the verdict note of a ball program that law (f) judged
 /// against the part grown by its allowance. It reads the very context
 /// verify ran with, so the note is there only when that law took the
-/// grown part (`verify::rotary_ball_leave`).
+/// grown part (`verify::rotary_ball_leave`, `verify::finish_ball_leave`).
 pub(super) fn grown_part_note(ctx: &verify::VerifyContext) -> Option<String> {
-    verify::rotary_ball_leave(ctx).map(|s| format!("verify: judged against the part grown by the {s:.3} mm stock to leave"))
+    verify::rotary_ball_leave(ctx).or_else(|| verify::finish_ball_leave(ctx)).map(|s| format!("verify: judged against the part grown by the {s:.3} mm stock to leave"))
 }
 
 /// The rotary kinds' finish budget (their `tolerance`), None for every

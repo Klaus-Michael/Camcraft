@@ -1,0 +1,190 @@
+{
+  "control": "osai-10",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups a, b, c, e, f, g, h, l, m) must not share a block (verified ncfacts claims, osai-10 p.29).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G33"
+        ],
+        [
+          "G16",
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G27",
+          "G28",
+          "G29"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G89"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G96",
+          "G97"
+        ]
+      ],
+      "id": "OSAI-10-01",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "OSAI-45004457K",
+        "page": 29
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group contradict each other: only one of them can act in a block. Only a warning: no claim says that the control raises an alarm."
+    },
+    {
+      "codes": [
+        "G16",
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (osai-10 p.182): G41 conflicts_with: G16-G17-G18-G19 (plane change); G42 conflicts_with: G16-G17-G18-G19 (plane change); G16 conflicts_with: G41-G42 (cutter diameter compensation); G17 conflicts_with: G41-G42 (cutter diameter compensation); G18 conflicts_with: G41-G42 (cutter diameter compensation); G19 conflicts_with: G41-G42 (cutter diameter compensation).",
+      "id": "OSAI-10-02",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "OSAI-45004457K",
+        "page": 182
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 to cancel the compensation before the plane change, and start it again after it.",
+          "trade_off": "The tool leaves the compensated path for the cancel and the new start move."
+        }
+      ],
+      "why": "The interpolation plane cannot be changed while cutter diameter compensation (G41 or G42) is active. Cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G33",
+        "G70",
+        "G71",
+        "G79",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G89"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (osai-10 p.182): G41 conflicts_with: G33 (threading); G42 conflicts_with: G33 (threading); G41 conflicts_with: G70-G71 (mm/inch programming); G42 conflicts_with: G70-G71 (mm/inch programming); G41 conflicts_with: G79 (machine zero programming); G42 conflicts_with: G79 (machine zero programming); G41 conflicts_with: G81-G89 (canned cycles); G42 conflicts_with: G81-G89 (canned cycles); G81-G89 conflicts_with: G41/G42 cutter diameter compensation; G82 in_modal_group: g; G83 in_modal_group: g; G84 in_modal_group: g; G85 in_modal_group: g; G86 in_modal_group: g.",
+      "id": "OSAI-10-03",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "OSAI-45004457K",
+        "page": 182
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 to cancel the compensation in a block before this one.",
+          "trade_off": "The tool leaves the compensated path for the cancel move."
+        }
+      ],
+      "why": "Threading (G33), the unit change (G70, G71), machine-zero programming (G79) and the canned cycles (G81 to G89) cannot be programmed while cutter diameter compensation (G41 or G42) is active. Cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G16",
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (osai-10 p.69): G16 conflicts_with: G81-G89 (standard canned cycles); G17 conflicts_with: G81-G89 (standard canned cycles); G18 conflicts_with: G81-G89 (standard canned cycles); G19 conflicts_with: G81-G89 (standard canned cycles).",
+      "id": "OSAI-10-04",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "OSAI-45004457K",
+        "page": 69
+      },
+      "state": "canned_cycle",
+      "suggest": [
+        {
+          "fix": "Program G80 to cancel the canned cycle before the plane change.",
+          "trade_off": "The cycle must be programmed again after the change."
+        }
+      ],
+      "why": "The plane cannot be changed while a canned cycle (G81 to G89) is active. Cancel it with G80 first."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (osai-10 p.95): G93 requires_word: F; G01 in_modal_group: a; G02 in_modal_group: a; G03 in_modal_group: a.",
+      "id": "OSAI-10-05",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the move time each block should take, so no fix can be suggested safely; add the F word.",
+      "source": {
+        "doc": "OSAI-45004457K",
+        "page": 95
+      },
+      "state": "inverse_time",
+      "triggers": [
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "In inverse time feed (G93) every block that runs must have its own F word: F is the inverse of the move time and is not kept from the block before."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (osai-10 p.21): sequence-number limit: N0 to N999999.",
+      "id": "OSAI-10-06",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999999,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which sequence number was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "OSAI-45004457K",
+        "page": 21
+      },
+      "why": "The sequence number is N followed by up to six digits: N0 through N999999. Only a warning: the claim names no control reaction.",
+      "word": "N"
+    }
+  ],
+  "title": "OSAI 10 Series (generated from ncfacts)"
+}

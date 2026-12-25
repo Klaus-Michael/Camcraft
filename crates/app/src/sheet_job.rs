@@ -145,6 +145,18 @@ pub fn invalid(job: &SheetJob) -> Option<String> {
     None
 }
 
+/// The refusal of a sheet job whose through-cut allowance nobody stated.
+pub const ALLOWANCE_UNSTATED: &str =
+    "the through-cut allowance into the spoilboard is required (mm) - it is never assumed; state it, 0 included";
+
+/// The one allowance rule of every front end (#6877): the allowance is the
+/// user's own answer. `stated` is what the user typed or sent, `None` when
+/// the field is empty or the argument is absent; no front end offers a
+/// value in its place. The range is judged by [`invalid`].
+pub fn stated_allowance(stated: Option<f64>) -> Result<f64, String> {
+    stated.ok_or_else(|| ALLOWANCE_UNSTATED.to_owned())
+}
+
 /// The stock placement and the WCS origin of `job`, for a sheet whose
 /// XY centre is at `(cx, cy)` and whose bottom face is at `z0`. The box
 /// stock is centred in XY on its location and rises from it in Z.

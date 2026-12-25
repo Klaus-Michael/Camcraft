@@ -49,6 +49,12 @@ pub(super) fn render_tool_list(world: &World, ctx: Option<&str>, out: &mut Strin
                 }
                 out.push_str(&geo);
                 out.push('\n');
+                if let Some(holder) = model::find_by_name(world, &row.tool).and_then(|e| crate::tool_body::drill_chuck::holder(world, &e)) {
+                    out.push_str(&format!("      HOLDER {holder}\n"));
+                    if !crate::tool_body::drill_chuck::axial(t.kind) {
+                        out.push_str(&format!("      REVIEW {}\n", crate::tool_body::drill_chuck::SIDE_LOAD));
+                    }
+                }
                 if let Some(line) = catalog_line(&t.catalog) {
                     out.push_str(&line);
                     out.push('\n');

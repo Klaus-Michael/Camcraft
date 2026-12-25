@@ -181,7 +181,7 @@ pub fn fixture(name: &str) -> (World, PostOptions) {
                 break_through_from: Default::default(),
                 clearance_z: h(30.0), retract_z: None, top_z: h(20.0), bottom_z: None, cycle: CycleChoice::Auto,
                 peck: 0.0, dwell: 0.0, feed: 120.0, plunge_feed: 80.0, holes: vec![hole], cross: vec![],
-                picks: Default::default(),
+                picks: Default::default(), deep_peck: None,
             };
             create(&w, &mut hi, "AX1", "DR-0400", p);
             (w, plain)
@@ -230,6 +230,7 @@ fn thread(g76: bool, dips: bool) -> (World, PostOptions) {
     let p = OpParams::Threading {
         tolerance: 0.05, clearance_z: h(end + 10.0), top_z: h(top_z), bottom_z: h(7.7), pitch, depth,
         infeed: 0.4, feed: 120.0, plunge_feed: 40.0, hand: ThreadHand::Right, infeed_plan,
+        thread_spec: None,
         picks: Default::default(),
     };
     create(&w, &mut hi, "TH1", "TD-1732-60", p);

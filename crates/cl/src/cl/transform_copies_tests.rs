@@ -64,7 +64,7 @@ fn cycle_anchors_follow_their_copy() {
         entry_z: 0.0,
         peck: 0.0,
         dwell: 0.0,
-        first_move: 1,
+        first_move: 1, deep: None,
     });
     let n = tp.moves.len();
     let out = copies(&tp, &[[0.0; 3], [20.0, 0.0, 0.0], [40.0, 0.0, 0.0]], 10.0).expect("joins");
@@ -94,4 +94,17 @@ fn a_tilted_move_is_refused() {
     let mut tp = contour();
     tp.moves[4] = tp.moves[4].with_axis([0.0, 0.6, 0.8]);
     assert_eq!(copies(&tp, &[[0.0; 3], [10.0, 0.0, 0.0]], 25.0), Err(TransformError::TiltedMove));
+}
+
+/// A join keeps the lost notes of both parts (#7072): the second part's
+/// lost note is not dropped, and a note on both parts is said once.
+#[test]
+fn a_join_keeps_the_lost_notes_of_both_parts() {
+    let mut first = contour();
+    first.lost.push("rings: 1 ring entry refused".to_owned());
+    let mut second = translate(&contour(), [40.0, 0.0, 0.0]).expect("shifts");
+    second.lost.push("rings: 1 ring entry refused".to_owned());
+    second.lost.push("raster: 2 samples refused".to_owned());
+    let joined = append(first, second, 25.0);
+    assert_eq!(joined.lost, ["rings: 1 ring entry refused".to_owned(), "raster: 2 samples refused".to_owned()]);
 }

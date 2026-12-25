@@ -11,19 +11,19 @@
 //! reports is the all-pairs law's exactly ([`crossed_pairs_all`], kept
 //! as the reference the equivalence tests hold it to).
 
+use super::crossing_apart::Proofs;
 use super::crossing_arcs::{planar_circles_non_crossing, planar_feed_runs};
 use super::crossing_joint::{VERTEX_SNAP_SHARE, joint_touch};
-use super::crossing_meet::{DESCENT_DEPTH_TOL, meet_depths};
+use super::crossing_meet::{Along, DESCENT_DEPTH_TOL, along, meet_depths};
 use super::laws::{CROSSING_TOUCH, dist2_seg, orient, proper_cross_touch};
 use super::types::{Mode, VerifyContext, Warning};
 
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
 
-/// A Feed chord: its move, its XY ends, the move's Z ends, and whether
-/// the chord IS its move (a straight feed, no arc: one chord, from end to
-/// end, so the Z ends are the chord's own and Z is linear along it).
-type Chord = (usize, Point2, Point2, f64, f64, bool);
+/// A Feed chord: its move, its XY ends, the move's Z ends, and how its
+/// depth is read along it (#7122 straight moves, #8220 XY arcs).
+type Chord = (usize, Point2, Point2, f64, f64, Along);
 
 /// A chord's walk far points, before its start and after its end.
 type Ends = [Option<Point2>; 2];
@@ -66,6 +66,18 @@ pub(super) fn crossings(path: &Toolpath, cx: &VerifyContext, chord_tol: f64) -> 
     if matches!(cx.mode, Mode::Envelope | Mode::Revolve | Mode::Radial | Mode::Rotary | Mode::Carve | Mode::Undercut) {
         return Vec::new();
     }
+    // #5811: an op whose source is open drawn centre-line chains runs the
+    // drawing's own centre-lines. Two runs may cross each other - a
+    // plus-shaped slot, a grid of oil grooves, a slot with a branch - and
+    // that crossing is the drawing's substance, not a path defect: the
+    // same reading the stand-downs above carry. The gouge and solid laws
+    // still judge the cut against the region and the mesh, and the stock
+    // check still reads the result against the part, so nothing unsafe
+    // passes unseen. The app sets this only where every source chain is
+    // an open drawn run; a closed profile keeps law (a) in force.
+    if cx.open_centerline {
+        return Vec::new();
+    }
     verify_crossed_pairs(path, chord_tol)
         .into_iter()
         .map(|moves| Warning::Crossing { moves })
@@ -80,15 +92,15 @@ fn chords(path: &Toolpath, chord_tol: f64) -> Vec<Chord> {
             continue;
         }
         let cs = m.chords(chord_tol);
-        // Straight moves only: an arc short enough for one chord still
-        // leaves its Z off the chord's line, so it keeps the band (#7122).
-        let whole = m.arc.is_none()
-            && cs.len() == 1
+        // A straight move is its one chord, Z linear along it (#7122); an
+        // XY arc is read by its whole curve (#8220).
+        let whole = cs.len() == 1
             && cs
                 .first()
                 .is_some_and(|(a, b)| a.x == m.from.x && a.y == m.from.y && b.x == m.to.x && b.y == m.to.y);
+        let k = along(m, whole);
         for (a, b) in cs {
-            feeds.push((i, a, b, m.from.z, m.to.z, whole));
+            feeds.push((i, a, b, m.from.z, m.to.z, k));
         }
     }
     feeds
@@ -146,14 +158,15 @@ fn rests(p: Point2, u: Point2, w: Option<Point2>, q0: Point2, q1: Point2) -> boo
 }
 
 /// The law's pair predicate: two chords of different moves cross in XY
-/// at a shared depth. `na` and `nb` are the chords' [`walk_ends`];
-/// `snap` is the verifier's joint reach (`None`: the exact law the
-/// generators check by).
-fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> bool {
+/// at a shared depth, `Some(true)` when only a proof that their moves
+/// are apart over their whole curves clears them (#8220). `na` and `nb`
+/// are the chords' [`walk_ends`]; `snap` is the verifier's joint reach
+/// (`None`: the exact law the generators check by).
+fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> Option<bool> {
     let (ia, a0, a1, za0, za1, wa) = *a;
     let (ib, b0, b1, zb0, zb1, wb) = *b;
     if ia == ib {
-        return false; // chords of one move share their joints
+        return None; // chords of one move share their joints
     }
     // Two planar chords cross only at a shared plane, exactly as
     // always. When a chord descends (a ramp diagonal, a helix arc
@@ -170,19 +183,23 @@ fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> bool 
     } else {
         za0.max(za1).min(zb0.max(zb1)) - za0.min(za1).max(zb0.min(zb1)) > 0.0
     };
-    // Two straight descents whose bands overlap can still pass their one
-    // XY meeting point at different depths: a later entry ramping in air
-    // over a track an earlier one cut deeper (#7122). As for two planes,
-    // that is no crossing. Arcs and near-parallel pairs keep the band.
-    let z_hit = z_hit
-        && (planar_pair
-            || !(wa && wb)
-            || meet_depths((a0, a1, za0, za1), (b0, b1, zb0, zb1)).is_none_or(|(za, zb)| (za - zb).abs() <= DESCENT_DEPTH_TOL));
+    // Two descents whose bands overlap can still pass their XY meeting
+    // points at different depths: a later entry ramping in air over a
+    // track an earlier one cut deeper (#7122), or two helices of one
+    // rest-rough pocket stacked over each other (#8220). As for two
+    // planes, that is no crossing. Two straight chords meet once and read
+    // their exact depths there; a pair with an XY arc is cleared only by
+    // the proof over both whole moves (`crossing_apart`), never by this
+    // chord pair alone. Near-parallel straight pairs and vertical-plane
+    // arcs keep the band.
+    let (read, straight) = (!planar_pair && wa != Along::Band && wb != Along::Band, (wa, wb) == (Along::Line, Along::Line));
+    let z_hit = z_hit && !(read && straight && meet_depths((a0, a1, za0, za1), (b0, b1, zb0, zb1)).is_some_and(|(za, zb)| (za - zb).abs() > DESCENT_DEPTH_TOL));
+    let unless_apart = read && !straight;
     // A shared vertex a rounding apart (within `CROSSING_TOUCH`) is a
     // touch, as an exact one always was (#1129).
     // An end that rests on the other chord's interior a rounding off,
     // the walk not passing through there, is a touch too (#6233).
-    z_hit
+    let hit = z_hit
         && proper_cross_touch(a0, a1, b0, b1)
         && !rests(a0, a1, na[0], b0, b1)
         && !rests(a1, a0, na[1], b0, b1)
@@ -190,26 +207,24 @@ fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> bool 
         && !rests(b1, b0, nb[1], a0, a1)
         // In the verifier only: a joint a tenth of the gouge tolerance
         // apart, the walks only touching there, is a touch too (#7035).
-        && !snap.is_some_and(|s| joint_touch([(a0, a1, na[0]), (a1, a0, na[1])], [(b0, b1, nb[0]), (b1, b0, nb[1])], s))
+        && !snap.is_some_and(|s| joint_touch([(a0, a1, na[0]), (a1, a0, na[1])], [(b0, b1, nb[0]), (b1, b0, nb[1])], s));
+    hit.then_some(unless_apart)
 }
 
 /// Pair crossing predicate shared by both [`crossed_pairs`] and
 /// [`crossed_pairs_all`] so the grid broad phase and all-pairs reference agree.
 /// Each chord comes with its [`walk_ends`].
-fn crosses_moves(path: &Toolpath, runs: &[usize], (chord_tol, snap): (f64, Option<f64>), (a, na): (&Chord, Ends), (b, nb): (&Chord, Ends)) -> bool {
-    if !crosses(a, b, na, nb, snap) {
+fn crosses_moves(path: &Toolpath, (runs, proofs): (&[usize], &mut Proofs), (chord_tol, snap): (f64, Option<f64>), (a, na): (&Chord, Ends), (b, nb): (&Chord, Ends)) -> bool {
+    let Some(unless_apart) = crosses(a, b, na, nb, snap) else {
+        return false;
+    };
+    if let (Some(ra), Some(rb), Some(ma), Some(mb)) = (runs.get(a.0), runs.get(b.0), path.moves.get(a.0), path.moves.get(b.0))
+        && ra == rb
+        && planar_circles_non_crossing(ma, mb, chord_tol)
+    {
         return false;
     }
-    let (Some(ra), Some(rb)) = (runs.get(a.0), runs.get(b.0)) else {
-        return true;
-    };
-    if ra != rb {
-        return true;
-    }
-    match (path.moves.get(a.0), path.moves.get(b.0)) {
-        (Some(ma), Some(mb)) => !planar_circles_non_crossing(ma, mb, chord_tol),
-        _ => true,
-    }
+    !(unless_apart && proofs.apart(&path.moves, (a.0, b.0), chord_tol))
 }
 
 /// The crossing move pairs, ascending and deduped, testing all chord
@@ -233,10 +248,11 @@ fn pairs_all(path: &Toolpath, (chord_tol, snap): (f64, Option<f64>)) -> Vec<[usi
     let feeds = chords(path, chord_tol);
     let ends = walk_ends(&feeds);
     let runs = planar_feed_runs(path);
+    let mut proofs = Proofs::default();
     let mut crossed = Vec::new();
     for (k, (a, na)) in feeds.iter().zip(&ends).enumerate() {
         for (b, nb) in feeds.iter().zip(&ends).skip(k + 1) {
-            if crosses_moves(path, &runs, (chord_tol, snap), (a, *na), (b, *nb)) {
+            if crosses_moves(path, (&runs, &mut proofs), (chord_tol, snap), (a, *na), (b, *nb)) {
                 crossed.push([a.0.min(b.0), a.0.max(b.0)]);
             }
         }
@@ -344,10 +360,11 @@ fn pairs_bucketed(path: &Toolpath, (chord_tol, snap): (f64, Option<f64>)) -> Vec
         }
     }
     let mut crossed = Vec::new();
+    let mut proofs = Proofs::default();
     let mut test = |p: usize, q: usize| {
         let (lo, hi) = (p.min(q), p.max(q));
         if let (Some(a), Some(b), Some(na), Some(nb)) = (feeds.get(lo), feeds.get(hi), ends.get(lo), ends.get(hi))
-            && crosses_moves(path, &runs, (chord_tol, snap), (a, *na), (b, *nb))
+            && crosses_moves(path, (&runs, &mut proofs), (chord_tol, snap), (a, *na), (b, *nb))
         {
             crossed.push([a.0.min(b.0), a.0.max(b.0)]);
         }

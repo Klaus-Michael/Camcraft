@@ -7,6 +7,10 @@
 //! Same device, lock and skip policy as the rest of `gpu_render`.
 //! Provenance: our own tests over our own pipelines.
 
+// #8780: the near plane of the perspective view, by what is drawn.
+#[path = "near_plane.rs"]
+mod near_plane;
+
 use std::sync::Arc;
 
 use super::{FORMAT, GPU_TEST_LOCK, SIDE, model_part, shared_device, test_cam};

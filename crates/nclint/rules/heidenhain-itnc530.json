@@ -1,0 +1,293 @@
+{
+  "control": "heidenhain-itnc530",
+  "dialect": "heidenhain_iso",
+  "rule": [
+    {
+      "codes": [
+        "M02",
+        "M30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-itnc530 p.655): M02 is_a: program stop and rewind to block 1; M30 is_a: program end identical to M02.",
+      "id": "HEIDENHAIN-ITNC530-01",
+      "impact": "will_fail",
+      "kind": "program_end",
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 655
+      },
+      "suggest": [
+        {
+          "fix": "End the program with an M2 (or M30) block before the N99999999 end block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A program ends with M2 or M30: both stop the program and rewind it to its first block. Without one the program runs off its end with spindle and coolant in the state the last block left them."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-itnc530 p.101): % is_a: program start block identifier; N99999999 is_a: program end block number; N99999999 same_block: %.",
+      "id": "HEIDENHAIN-ITNC530-02",
+      "impact": "will_fail",
+      "kind": "program_frame",
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 101
+      },
+      "suggest": [
+        {
+          "fix": "Add the % header line and the N99999999 % end block with the program name and the unit (G71 for mm, G70 for inch).",
+          "trade_off": "None."
+        }
+      ],
+      "why": "An ISO program opens with a % header line (program name and unit) and closes with the N99999999 % end block. Without them the control does not take the file as an ISO program."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-itnc530 p.666): * word_meaning: end of block.",
+      "id": "HEIDENHAIN-ITNC530-03",
+      "impact": "will_fail",
+      "kind": "word_format",
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 666
+      },
+      "suggest": [
+        {
+          "fix": "Give every address letter its number, and remove stray numbers.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "Each ISO block is one line of words that ends with `*`, and every word is an address letter with a well-formed number. A letter without a number, or a number without a letter, is not accepted."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "G12/G13/G15/G16 needs the word H (verified ncfacts claim, heidenhain-itnc530 p.237).",
+      "id": "HEIDENHAIN-ITNC530-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the end angle, so no fix can be suggested safely; add the H word.",
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 237
+      },
+      "triggers": [
+        "G12",
+        "G13",
+        "G15",
+        "G16"
+      ],
+      "why": "A move in polar coordinates (G12, G13, G15, G16) gives its end point as a polar angle H around the pole. Without H the control has no end point and alarms."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G24/G25 needs the word R (verified ncfacts claim, heidenhain-itnc530 p.224).",
+      "id": "HEIDENHAIN-ITNC530-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the drawing says how large the chamfer or the rounding is, so no fix can be suggested safely; add the R word.",
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 224
+      },
+      "triggers": [
+        "G24",
+        "G25"
+      ],
+      "why": "A chamfer G24 or a corner rounding G25 between two contour elements takes its size from the R word. Without R the control has no chamfer length or radius and alarms."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G26/G27 needs the word R (verified ncfacts claim, heidenhain-itnc530 p.221).",
+      "id": "HEIDENHAIN-ITNC530-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 221
+      },
+      "suggest": [
+        {
+          "fix": "Add R with the radius of the approach or departure arc.",
+          "trade_off": "A larger radius needs more room next to the part."
+        }
+      ],
+      "triggers": [
+        "G26",
+        "G27"
+      ],
+      "why": "A tangential approach G26 or departure G27 runs on an arc whose radius is given by R. Without R the control has no arc and alarms."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "G98 needs the word L (verified ncfacts claim, heidenhain-itnc530 p.266).",
+      "id": "HEIDENHAIN-ITNC530-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which label number the calls use, so no fix can be suggested safely; add the L word.",
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 266
+      },
+      "triggers": [
+        "G98"
+      ],
+      "why": "G98 sets a label, a jump target for a subprogram or a repeat, and the L word gives its number. Without L the label has no number and no call can reach it."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-itnc530 p.454): M128 conflicts_with: M91; M128 conflicts_with: M92; M128 conflicts_with: M114; M114 conflicts_with: M128.",
+      "groups": [
+        [
+          "M128",
+          "M91"
+        ],
+        [
+          "M128",
+          "M92"
+        ],
+        [
+          "M128",
+          "M114"
+        ]
+      ],
+      "id": "HEIDENHAIN-ITNC530-08",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 454
+      },
+      "suggest": [
+        {
+          "fix": "Put M91 or M92 moves in blocks without M128, and use only one of M114 and M128.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Tool tip tracking M128 must not be combined with a move in machine coordinates (M91, M92) or with M114. In one block the control alarms, or the tilting-axis correction is applied where it must not be, and the tool can hit the part or the fixture."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-itnc530 p.346): M120 conflicts_with: M114; M120 conflicts_with: M128; M120 conflicts_with: M138; M120 conflicts_with: M144.",
+      "groups": [
+        [
+          "M120",
+          "M114"
+        ],
+        [
+          "M120",
+          "M128"
+        ],
+        [
+          "M120",
+          "M138"
+        ],
+        [
+          "M120",
+          "M144"
+        ]
+      ],
+      "id": "HEIDENHAIN-ITNC530-09",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 346
+      },
+      "suggest": [
+        {
+          "fix": "Use M120 only in blocks without M114, M128, M138 or M144.",
+          "trade_off": "Look-ahead is not available while those functions are in use."
+        }
+      ],
+      "why": "The radius-compensated look-ahead M120 must not be combined with the tilting-axis functions M114, M128, M138 or M144. In one block the control alarms, or the look-ahead path ignores the tilt and the tool leaves the contour."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-itnc530 p.174): T limit: 0 to 30000.",
+      "id": "HEIDENHAIN-ITNC530-10",
+      "impact": "will_fail",
+      "kind": "word_range",
+      "max": 30000,
+      "min": 0,
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, DIN/ISO Programming (ID 737760-24)",
+        "page": 174
+      },
+      "suggest": [
+        {
+          "fix": "Use a tool number from 0 to 30000 that is in the tool table.",
+          "trade_off": "The tool must be set up under that number."
+        }
+      ],
+      "why": "Tool numbers on this control lie in 0 to 30000. A larger number is not accepted.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-itnc530 p.76): Cycle 200 Q201 limit: -99999.9999 to 99999.9999.",
+      "id": "HEIDENHAIN-ITNC530-11",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": -99999.9999,
+      "param": 201,
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, Cycle Programming (ID 670388-25)",
+        "page": 76
+      },
+      "suggest": [
+        {
+          "fix": "Give the depth within the range, as a distance from the workpiece surface.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "The hole depth Q201 lies in -99999.9999 to +99999.9999 mm. A value outside is not accepted."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-itnc530 p.76): Cycle 200 Q206 limit: 0 to 99999.999.",
+      "id": "HEIDENHAIN-ITNC530-12",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.999,
+      "min": 0,
+      "param": 206,
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, Cycle Programming (ID 670388-25)",
+        "page": 76
+      },
+      "suggest": [
+        {
+          "fix": "Give the plunging feed within the range.",
+          "trade_off": "The feed must suit the tool and the material; take it from your cutting data."
+        }
+      ],
+      "why": "The plunging feed Q206 lies in 0 to 99999.999 mm/min. A negative or larger value is not accepted."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-itnc530 p.111): G207 Q239 limit: -99.9999 to 99.9999; G209 Q239 limit: -99.9999 to 99.9999.",
+      "id": "HEIDENHAIN-ITNC530-13",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99.9999,
+      "min": -99.9999,
+      "param": 239,
+      "source": {
+        "doc": "HEIDENHAIN iTNC 530 User's Manual, Cycle Programming (ID 670388-25)",
+        "page": 111
+      },
+      "suggest": [
+        {
+          "fix": "Give the pitch of the tap within the range, positive for a right-hand thread.",
+          "trade_off": "The pitch must be the one of the tap in the spindle."
+        }
+      ],
+      "why": "The thread pitch Q239 of the rigid tapping cycles lies in -99.9999 to +99.9999 mm; its sign selects the thread hand. A value outside is not accepted."
+    }
+  ],
+  "title": "Heidenhain iTNC 530 (ISO programming, mill, generated from ncfacts)"
+}

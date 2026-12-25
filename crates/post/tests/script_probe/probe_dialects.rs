@@ -75,7 +75,8 @@ fn haas_bore_centre_posts_g31_skips() {
 fn haas_without_an_offset_to_set_stops_for_the_operator() {
     let prog = post_ok(HAAS, &bore_stream(None));
     assert!(!prog.contains("G10"), "nothing is set");
-    assert!(prog.contains("#3006=1(CHECK PROBE RESULT #190..)"), "{prog}");
+    // #6669: the bore's stop names its diameter errors too.
+    assert!(prog.contains("#3006=1(CHECK #190.. DIA #192 #193)"), "{prog}");
 }
 
 #[test]
@@ -104,7 +105,8 @@ fn mazak_bore_centre_posts_g31_skips_with_goto_tests() {
 fn mazak_without_an_offset_to_set_stops_for_the_operator() {
     let prog = post_ok(MAZAK, &bore_stream(None));
     assert!(!prog.contains("G10"), "nothing is set");
-    assert!(prog.contains("(CHECK PROBE RESULT #190..)\nM00\n"), "{prog}");
+    // #6669: the bore's stop names its diameter errors too.
+    assert!(prog.contains("(CHECK PROBE RESULT #190.. DIA ERROR #192 #193)\nM00\n"), "{prog}");
 }
 
 #[test]

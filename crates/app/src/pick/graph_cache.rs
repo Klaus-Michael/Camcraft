@@ -8,7 +8,6 @@
 use std::sync::Arc;
 
 use crate::geometry::Triangle;
-use crate::geometry::feature;
 
 use super::feature_graph::{FeatureGraph, feature_graph_in, tiling};
 use super::source_partition::SourcePartition;
@@ -38,7 +37,7 @@ pub fn feature_graph_cached_in(tris: &[Triangle], part: Option<&SourcePartition>
         return Arc::new(FeatureGraph::default());
     }
     let part = tiling(part, tris);
-    let key = (feature::digest_of(tris), part.map(SourcePartition::digest));
+    let key = (crate::model::facet_key(tris), part.map(SourcePartition::digest));
     GRAPH_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
@@ -54,9 +53,6 @@ pub fn feature_graph_cached_in(tris: &[Triangle], part: Option<&SourcePartition>
         g
     })
 }
-
-/// How many live meshes [`feature_graph_shared`] remembers.
-const SHARED_CAP: usize = 32;
 
 /// One shared-cache entry: the mesh allocation (weak), the partition it
 /// was built with (held, so its record cannot be freed and its address
@@ -87,14 +83,24 @@ pub fn feature_graph_shared_in(tris: &Arc<[Triangle]>, part: Option<&SourceParti
     if tris.is_empty() {
         return Arc::new(FeatureGraph::default());
     }
-    let part = tiling(part, tris);
+    // The pair is immutable. Validate the tiling on a miss in
+    // feature_graph_cached_in, not again on every pointer event.
+    if let Some(g) = shared(tris, part) {
+        return g;
+    }
+    let g = feature_graph_cached_in(tris, part);
+    install(tris, part, &g);
+    g
+}
+
+pub(super) fn shared(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>) -> Option<Arc<FeatureGraph>> {
     let key = Arc::downgrade(tris);
     let same = |p: &Option<SourcePartition>| match (p, part) {
         (None, None) => true,
         (Some(a), Some(b)) => a.same(b),
         _ => false,
     };
-    let hit = SHARED_CACHE.with(|cache| {
+    SHARED_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         cache.retain(|(w, _, _)| w.strong_count() > 0);
         let i = cache.iter().position(|(w, p, _)| w.ptr_eq(&key) && same(p))?;
@@ -102,17 +108,13 @@ pub fn feature_graph_shared_in(tris: &Arc<[Triangle]>, part: Option<&SourceParti
         let g = entry.2.clone();
         cache.push(entry); // MRU bump
         Some(g)
-    });
-    if let Some(g) = hit {
-        return g;
-    }
-    let g = feature_graph_cached_in(tris, part);
+    })
+}
+
+pub(super) fn install(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>, g: &Arc<FeatureGraph>) {
+    let key = Arc::downgrade(tris);
     SHARED_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
-        if cache.len() >= SHARED_CAP {
-            cache.remove(0);
-        }
         cache.push((key, part.cloned(), g.clone()));
     });
-    g
 }

@@ -92,24 +92,18 @@ impl State {
             .to_owned()
     }
 
-    /// Post one file per operation into `dir`, or be refused by name -
-    /// writing nothing (posting's own law). The viewer shows the first
-    /// file; the status line names how many were written and where.
-    pub(super) fn post_program_folder(&mut self, dir: PathBuf) {
-        let program = self.program_name();
-        self.post_program_folder_named(dir, &program);
-    }
-
-    /// Post with the program prefix entered in the Post dialog.
-    pub(super) fn post_program_folder_named(&mut self, dir: PathBuf, program: &str) {
-        match posting::post_per_op(&self.world, &dir, program) {
-            Ok(files) => {
+    /// What a post of one file per operation into `dir` gave: the files and
+    /// the earlier ones left there, or the refusal by name - writing nothing
+    /// (posting's own law). The viewer shows the first file; the status line
+    /// names how many were written and where. Returns whether files went out.
+    pub(crate) fn show_per_op_post(&mut self, dir: PathBuf, result: Result<(Vec<posting::PostedFile>, Vec<PathBuf>), posting::Refusal>) -> bool {
+        match result {
+            Ok((files, leftover)) => {
                 // #5955: a program went out; an earlier refusal is retired.
                 self.post_refusal = None;
                 self.clear_reason("Post warning");
                 self.post_last_dir = Some(dir.clone());
                 let lines: usize = files.iter().map(|f| f.posted.lines).sum();
-                let leftover = posting::leftover_files(&dir, program, &files);
                 *self.status = format!(
                     "posted {} file(s), one per operation, {lines} lines in {} to {}",
                     files.len(),
@@ -130,6 +124,7 @@ impl State {
                 self.append_post_warnings(warnings.iter().map(String::as_str));
                 if let Some(first) = files.into_iter().next() {
                     let p = first.posted;
+                    let not_judged = PostView::header_note(p.not_judged, &p.warnings);
                     self.post_view = Some(PostView {
                         path: first.path,
                         program: p.program,
@@ -138,22 +133,26 @@ impl State {
                         line: 0,
                         blocks: p.blocks,
                         trace: false,
-                        not_judged: p.not_judged,
+                        not_judged,
                     });
+                    self.bind_post_warning();
                 }
             }
             Err(err) => {
                 // #6185: the line is the word; the reason is the refusal window and the Issues card.
                 *self.status = camcraft_app::post_refusal_note::status_line(&err);
                 self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, dir, err));
+                return false;
             }
         }
+        true
     }
 
     /// A per-mount post's outcome (#388): the status line names the real
     /// split (#7055), every file with its setups, machine and post, and
     /// the file that the viewer shows (the first).
-    pub(super) fn show_posted_mounts(&mut self, files: Vec<posting::PostedMount>) {
+    pub(crate) fn show_posted_mounts(&mut self, files: Vec<posting::PostedMount>) {
+        self.clear_reason("Post warning");
         let kind = posting::split_kind(&self.world);
         *self.status = posting::posted_files_note(kind, &files, posting::unit_word(self.units()));
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
@@ -163,6 +162,7 @@ impl State {
         self.append_post_warnings(warnings.iter().map(String::as_str));
         if let Some(first) = files.into_iter().next() {
             let p = first.posted;
+            let not_judged = PostView::header_note(p.not_judged, &p.warnings);
             self.post_view = Some(PostView {
                 path: first.path,
                 program: p.program,
@@ -171,8 +171,9 @@ impl State {
                 line: 0,
                 blocks: p.blocks,
                 trace: false,
-                not_judged: p.not_judged,
+                not_judged,
             });
+            self.bind_post_warning();
         }
     }
 
@@ -185,6 +186,9 @@ impl State {
             self.download_program();
             return;
         }
+        // #7054: no key sees the text of a post file on the disk, so a
+        // dialog that opens never shows an earlier dialog's answer.
+        self.post_jobs.hold.forget();
         self.post_dialog = Some(crate::egui_app::post_dialog::PostDialogState::open(self));
     }
 }

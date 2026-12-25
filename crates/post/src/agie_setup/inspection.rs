@@ -2,7 +2,7 @@
 
 mod piece;
 
-use camcraft_geometry::dxf::{LayeredPrimitive, Primitive};
+use camcraft_geometry::drawing::{Entity2D as Primitive, LayeredEntity as LayeredPrimitive};
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::sketch_chains::{
     ChainClearance, ChainOptions, MIN_JOIN_TOLERANCE, chain, chain_bounds,

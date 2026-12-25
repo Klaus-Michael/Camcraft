@@ -47,7 +47,7 @@ const FLUTES: [u32; 7] = [1, 2, 3, 4, 5, 6, 8];
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     // #6889: the stated machine limits the held edits are judged by,
     // read once per frame from the machine the document answers to.
-    let lim = held::limits_of(&state.world);
+    let lim = held::limits_of(&state.world, &state.tool_ui);
     rows(ui, state, lim);
     ui.separator();
     // #6137: the base row's rpm keeps the held value too, as a table row does.
@@ -56,7 +56,32 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     // The choice is drawn for a rotating tool only: a lathe tool's rpm is never held.
     if rotating(state.tool_ui.tool_kind()) {
         held::held_base(ui, before, &mut state.tool_ui, u, lim);
+        max_chip_load_row(ui, &mut state.tool_ui, u);
     }
+}
+
+/// The row's label and the accessible name of its field (#6137).
+pub(crate) const MAX_FZ: &str = "Max chip load";
+
+/// #6137: the tool maker's stated maximum chip load per tooth. 0 is "not
+/// stated" and checks nothing; a chip load over a stated one is refused by
+/// the held edits. The draft only: Apply lands it as `ChangeTool`.
+fn max_chip_load_row(ui: &mut Ui, t: &mut ToolUi, u: Unit) {
+    use super::recipes_speeds::{field, fz_display, fz_metric, fz_suffix};
+    let (prec, speed) = match u {
+        Unit::Millimeters => (4, 0.001),
+        Unit::Inches => (5, 0.0001),
+    };
+    let shown = fz_display(t.max_chip_load.unwrap_or(0.0), u);
+    let hint = "the tool maker's maximum chip load per tooth; 0 is not stated and checks nothing";
+    if let Some(v) = prop_row(ui, MAX_FZ, |ui| field(ui, shown, fz_suffix(u), prec, speed, None, MAX_FZ, hint)) {
+        t.max_chip_load = max_chip_load_of(fz_metric(v, u));
+    }
+}
+
+/// The stated limit a typed value gives, mm: 0 (or less) states none.
+pub(super) fn max_chip_load_of(mm: f64) -> Option<f64> {
+    (mm > 0.0 || mm.is_nan()).then_some(mm)
 }
 
 /// The per-material rows, with the derived line and the buttons for a

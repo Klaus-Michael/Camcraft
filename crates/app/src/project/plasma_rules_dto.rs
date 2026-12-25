@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cl::{Signal, SignalSpan};
+use crate::cl::{Signal, SignalSpan, TorchDwell};
 use crate::geo2d::Point2;
 use crate::plasma::{ActionPoint, CornerRule, EndRule, LeadInRule};
 
@@ -21,15 +21,43 @@ pub struct CornerRuleDto {
     pub after: f64,
     #[serde(default)]
     pub thc_lock: bool,
+    /// #5053: the dwell at each ruled corner, seconds. Absent = none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dwell: Option<f64>,
 }
 
 impl CornerRuleDto {
     pub(super) fn from_rule(r: &CornerRule) -> Self {
-        CornerRuleDto { angle: r.angle, feed: r.feed, before: r.before, after: r.after, thc_lock: r.thc_lock }
+        CornerRuleDto { angle: r.angle, feed: r.feed, before: r.before, after: r.after, thc_lock: r.thc_lock, dwell: r.dwell }
     }
 
     pub(super) fn to_rule(&self) -> CornerRule {
-        CornerRule { angle: self.angle, feed: self.feed, before: self.before, after: self.after, thc_lock: self.thc_lock }
+        CornerRule {
+            angle: self.angle,
+            feed: self.feed,
+            before: self.before,
+            after: self.after,
+            thc_lock: self.thc_lock,
+            dwell: self.dwell,
+        }
+    }
+}
+
+/// One cached torch dwell (#5053): the lit move it follows, seconds.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct TorchDwellDto {
+    pub at: u64,
+    pub seconds: f64,
+}
+
+impl TorchDwellDto {
+    pub(super) fn from_dwell(d: &TorchDwell) -> Self {
+        TorchDwellDto { at: d.at as u64, seconds: d.secs }
+    }
+
+    /// `None` when the index does not fit: the path reads stale.
+    pub(super) fn to_dwell(&self) -> Option<TorchDwell> {
+        Some(TorchDwell { at: usize::try_from(self.at).ok()?, secs: self.seconds })
     }
 }
 

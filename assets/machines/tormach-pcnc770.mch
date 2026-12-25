@@ -11,7 +11,9 @@
           { "id": "head", "name": "head", "type": "head",
             "spindle": { "min_speed": 175.0, "max_speed": 10200.0, "power": 0.75,
               "ranges": [{ "min_speed": 175.0, "max_speed": 3250.0 }, { "min_speed": 525.0, "max_speed": 10200.0 }],
-              "rigid_tapping": false },
+              "rigid_tapping": false,
+              "body_diameter": 3.375, "body_length": 2.6772, "body_nose_only": true,
+              "body_source": "Tormach PCNC 770: nose diameter 3 3/8 in from 31725 Rev B1-4 Using Tormach PCNC 770, page 9-2; spindle face to the lower edge of the head 68 mm from drawing D40284, 770 Spindle Head Assembly (31758). The head above the nose (200 mm wide, drawing D40284) is not stated" },
             "tool_station": {
               "coolants": [
                 { "name": "Flood", "mCode": "M8" },

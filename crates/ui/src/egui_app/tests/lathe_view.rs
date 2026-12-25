@@ -5,10 +5,11 @@
 //! again takes the milling view back.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
+use camcraft_app::testkit;
 use super::*;
 use crate::view_frame::ViewFrame;
 use crate::viewport::Camera;
-use camcraft_app::machine::{self, AxisLimits, Machine};
+use camcraft_app::machine::{AxisLimits, Machine};
 
 fn ax(name: &str, travel: (f64, f64)) -> AxisLimits {
     AxisLimits { name: name.into(), travel: Some(travel), ..AxisLimits::default() }
@@ -68,7 +69,7 @@ fn assert_proper(cam: &Camera) {
 fn a_lathe_lays_the_envelope_along_the_spindle_axis_left_to_right() {
     let mut h = shell_harness();
     let undo_before = h.state().state.history.can_undo();
-    machine::set(&h.state().state.world, "test-lathe.mch", Some(&lathe()));
+    testkit::machine(&h.state().state.world, "test-lathe.mch", Some(&lathe()));
     h.state_mut().state.show_work_envelope = true;
     h.run();
     let st = &h.state().state;
@@ -101,14 +102,14 @@ fn a_lathe_lays_the_envelope_along_the_spindle_axis_left_to_right() {
 #[test]
 fn a_mill_again_takes_the_milling_view_back() {
     let mut h = shell_harness();
-    machine::set(&h.state().state.world, "test-lathe.mch", Some(&lathe()));
+    testkit::machine(&h.state().state.world, "test-lathe.mch", Some(&lathe()));
     h.run();
     assert_eq!(h.state().state.cam.frame, ViewFrame::Lathe);
-    machine::set(&h.state().state.world, "test-mill.mch", Some(&mill()));
+    testkit::machine(&h.state().state.world, "test-mill.mch", Some(&mill()));
     h.run();
     let st = &h.state().state;
     assert_eq!(st.cam.frame, ViewFrame::Mill);
-    assert_eq!((st.cam.yaw, st.cam.pitch), (-0.9, 0.5), "the house isometric");
+    assert_eq!((st.cam.yaw, st.cam.pitch), (crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH), "the house isometric, the true one (#7556)");
     let (right, _, _) = st.cam.view_basis();
     assert_eq!(right.2, 0.0, "a mill keeps world Z up: right has no Z");
     assert_proper(&st.cam);

@@ -1,0 +1,175 @@
+{
+  "control": "sinumerik-840d",
+  "keywords": [
+    "NORM",
+    "KONT",
+    "KONTC",
+    "KONTT"
+  ],
+  "rule": [
+    {
+      "codes": [
+        "G04"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-840d p.393): G4 same_block: must be alone in block.",
+      "id": "SINUMERIK-01",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "SINUMERIK 840D sl Fundamentals Programming Manual",
+        "page": 393
+      },
+      "why": "A dwell G4 must have its own block: no other G code may share it."
+    },
+    {
+      "any_of": [
+        "F",
+        "S",
+        "X",
+        "P",
+        "U"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-840d p.393): G4 takes_word: F; G4 takes_word: S; G04 takes_word: X, P, U.",
+      "id": "SINUMERIK-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "SINUMERIK 840D sl Fundamentals Programming Manual",
+        "page": 393
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G4 needs its duration: F (seconds) or S (spindle turns) in the native language, X, P or U in ISO mode. Inferred: the rows only say G4 takes these words."
+    },
+    {
+      "codes": [
+        "G110",
+        "G111",
+        "G112"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-840d p.183): G110 same_block: must be in separate NC block; G111 same_block: must be in separate NC block; G112 same_block: must be in separate NC block.",
+      "id": "SINUMERIK-03",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "SINUMERIK 840D sl Fundamentals Programming Manual",
+        "page": 183
+      },
+      "why": "A pole definition G110, G111 or G112 must have its own block."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-840d p.94): G73 takes_word: X, Y, Z, R, Q, F, K; G83 takes_word: X, Y, Z, R, Q, F, K.",
+      "id": "SINUMERIK-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "SINUMERIK ONE / 840D sl / 828D ISO Milling",
+        "page": 94
+      },
+      "triggers": [
+        "G73",
+        "G83"
+      ],
+      "why": "The peck cycles G73 and G83 need the peck depth in a Q word. Inferred: the rows only say the cycles take Q."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-840d p.72): G41 takes_word: D; G42 takes_word: D.",
+      "id": "SINUMERIK-05",
+      "kind": "requires_word",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "SINUMERIK ONE / 840D sl / 828D ISO Milling",
+        "page": 72
+      },
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "Cutter compensation G41 or G42 normally needs a cutting edge number D, in its block or an earlier one. Only a warning: machine data MD20270 can activate an edge on a tool change, and $MC_CUTTING_EDGE_DEFAULT sets a default, so a program with no D can be valid."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-840d p.266): G41 same_block: G0 or G1 and at least one plane axis; G42 same_block: G0 or G1 and at least one plane axis.",
+      "id": "SINUMERIK-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "SINUMERIK 840D sl Fundamentals Programming Manual",
+        "page": 266
+      },
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "Switching on cutter compensation G41 or G42 needs at least one axis of the working plane in the block. Weaker than the manual: the manual also wants G0 or G1 active and the axis in the active plane, which this check does not read."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-840d p.273): G41 conflicts_with: G17/G18/G19 working plane change; G42 conflicts_with: G17/G18/G19 working plane change; G17 conflicts_with: working plane change while cutter radius compensation is active; G18 conflicts_with: working plane change while cutter radius compensation is active; G19 conflicts_with: working plane change while cutter radius compensation is active.",
+      "id": "SINUMERIK-07",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "SINUMERIK 840D sl Fundamentals Programming Manual",
+        "page": 273
+      },
+      "state": "cutter_comp",
+      "why": "The working plane may not be changed while cutter compensation G41 or G42 is on."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-840d p.96): G00 in_modal_group: 01; G01 in_modal_group: 01; G02 in_modal_group: 01; G03 in_modal_group: 01; G73 conflicts_with: G00, G01, G02, G03; G76 conflicts_with: G00, G01, G02, G03; G81 cancelled_by: G80, G00, G01, G02, G03, another cycle; G82 conflicts_with: G00, G01, G02, G03; G83 conflicts_with: G00, G01, G02, G03; G84 conflicts_with: G00, G01, G02, G03; G85 conflicts_with: G00, G01, G02, G03; G86 conflicts_with: G00, G01, G02, G03; G87 conflicts_with: G00, G01, G02, G03; G88 conflicts_with: G00, G01, G02, G03; G89 conflicts_with: G00, G01, G02, G03.",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G73",
+          "G76",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89"
+        ]
+      ],
+      "id": "SINUMERIK-08",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK ONE / 840D sl / 828D ISO Milling",
+        "page": 96
+      },
+      "why": "A drilling cycle is deselected by a G00 to G03 motion code in the same block, so only one of them may stand in a block."
+    },
+    {
+      "codes": [
+        "M02",
+        "M30",
+        "M17"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-840d p.42): M2 is_a: end-of-program command; M30 is_a: end-of-program command; M17 is_a: end-of-program command.",
+      "id": "SINUMERIK-09",
+      "kind": "program_end",
+      "source": {
+        "doc": "SINUMERIK 840D sl Fundamentals Programming Manual",
+        "page": 42
+      },
+      "why": "A program ends with M2, M30 (main program) or M17 (subprogram)."
+    }
+  ],
+  "title": "Siemens Sinumerik 840D sl (mill, generated from ncfacts)"
+}

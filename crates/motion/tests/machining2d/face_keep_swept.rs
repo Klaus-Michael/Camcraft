@@ -44,6 +44,7 @@ fn plate() -> Region {
 fn p(blend: bool, staged: bool, stepover: f64) -> FaceParams {
     FaceParams {
         tool_diameter: 2.0 * R,
+        edge_over: [0.0; 2],
         stepover,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -153,35 +154,35 @@ fn a_level_with_blocked_first_rows_is_entered_one_time() {
     }
 }
 
-/// The plate with one 4x2 hole at `c`, faced at a 12 mm stepover: rows at
-/// Y -17, -5, 7 and 17.
+/// The plate with one 4x2 hole at `c`; grown by the tool radius it parts
+/// each row within 4 mm of its Y.
 fn holed(c: (f64, f64)) -> Region {
     Region::new(vec![sq_loop((0.0, 0.0), 30.0, 20.0), sq_loop(c, 2.0, 1.0)]).unwrap()
 }
 
 /// Item 5: the hole note is for a lift that a hole caused. The hole at
-/// Y 1 lies between the rows at Y -5 and 7 (grown by the tool radius it
-/// spans Y -3 to 5), so no row lifts for it. A keep-out on the row at
-/// Y -5 makes the only lift - in the row (keep-out at X 0) or at the
-/// row-end step (keep-out at X 33): the note must not name the holes. A
-/// hole on the row at Y 7 still gets the note, with or without the keep-out.
+/// Y 1 parts the rows at Y -2, 1 and 4 alone, and a keep-out bar over the
+/// whole width takes these three rows, so no lift is the hole's. The bar
+/// makes the only lift, or a pin on the row end at Y -11 makes one more:
+/// the note must not name the holes. A hole on the rows about Y 13 still
+/// gets the note, with or without the keep-out.
 #[test]
 fn the_hole_note_is_silent_when_only_the_keepout_caused_the_lift() {
     let says = |t: &Toolpath, what: &str| t.notes.iter().any(|n| n.contains(what));
-    let params = p(false, false, 12.0);
-    for x in [0.0, 33.0] {
-        let at = |_z: f64| -> Result<Region, GenError> { Ok(sq((x, -5.0), 4.0, 1.0)) };
+    let params = p(false, false, 3.0);
+    let bar = || sq_loop((0.0, 1.0), 45.0, 4.5);
+    for (what, loops) in [("bar", vec![bar()]), ("bar and pin", vec![bar(), sq_loop((33.0, -11.0), 4.0, 1.0)])] {
+        let zone = Region::new(loops).unwrap();
+        let at = |_z: f64| -> Result<Region, GenError> { Ok(zone.clone()) };
         let keep = FaceKeep { names: "pin".into(), at: &at };
         let between = face_over_kept(&holed((0.0, 1.0)), &params, 0.0, None, Some(&keep)).unwrap();
-        assert!(plunges(&between).len() > 1, "keep-out at X {x}: the keep-out makes the facer lift");
+        assert!(plunges(&between).len() > 1, "{what}: the keep-out makes the facer lift");
         assert!(says(&between, "Do not touch (pin)"), "{:?}", between.notes);
-        assert!(!says(&between, HOLE_NOTE), "keep-out at X {x}: no hole caused a lift: {:?}", between.notes);
+        assert!(!says(&between, HOLE_NOTE), "{what}: no hole caused a lift: {:?}", between.notes);
 
-        let on_row = face_over_kept(&holed((0.0, 7.0)), &params, 0.0, None, Some(&keep)).unwrap();
+        let on_row = face_over_kept(&holed((0.0, 13.0)), &params, 0.0, None, Some(&keep)).unwrap();
         assert!(says(&on_row, "Do not touch (pin)") && says(&on_row, HOLE_NOTE), "{:?}", on_row.notes);
     }
-    let unkept = face_over_kept(&holed((0.0, 7.0)), &params, 0.0, None, None).unwrap();
+    let unkept = face_over_kept(&holed((0.0, 13.0)), &params, 0.0, None, None).unwrap();
     assert!(says(&unkept, HOLE_NOTE), "{:?}", unkept.notes);
-    let quiet = face_over_kept(&holed((0.0, 1.0)), &params, 0.0, None, None).unwrap();
-    assert!(!says(&quiet, HOLE_NOTE) && plunges(&quiet).len() == 1, "{:?}", quiet.notes);
 }

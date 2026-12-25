@@ -53,6 +53,7 @@ fn bore_params(entry: Entry3D) -> ContourParams {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

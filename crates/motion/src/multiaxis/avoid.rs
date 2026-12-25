@@ -98,6 +98,57 @@ pub(crate) fn bands_hit_at(
     bands_hit(super::retip::tip_of(c, Some(a), r), a, r, flute_len, bands, facets, boxes)
 }
 
+/// Does the flute above the ball's equator cut into the part when the
+/// ball centred at `c` poses `a`? The upright plan owns that band only
+/// while the tool stands upright: a lean swings it about the centre,
+/// and a lean toward a wall the ball touches drives it into the wall.
+/// The band is the cylinder from the centre to the flute's top, `inset`
+/// thinner than the ball, so a wall the ball is planned to touch reads
+/// as touched only past that much. Facets come with their AABB shells.
+pub(crate) fn flute_hits_at(
+    c: Point3,
+    a: [f64; 3],
+    r: f64,
+    flute_len: f64,
+    inset: f64,
+    facets: &[Triangle],
+    boxes: &[[f64; 6]],
+) -> bool {
+    let br = r - inset;
+    if !(flute_len > r && br > 0.0) {
+        return false; // The ball is the whole flute.
+    }
+    let axis = Point3::new(a[0], a[1], a[2]);
+    let Some((u, v)) = frame(axis) else {
+        return true; // Cannot prove clearance without a tool frame.
+    };
+    let p = super::retip::tip_of(c, Some(a), r);
+    let local = |q: Point3| {
+        let d = q - p;
+        Point3::new(d.dot(u), d.dot(v), d.dot(axis))
+    };
+    let half = 0.5 * (flute_len - r);
+    let m = super::retip::along(p, a, r + half);
+    let reach = half.hypot(br) + BAND_EPS;
+    let planes = [
+        Plane {
+            n: Point3::new(0.0, 0.0, -1.0),
+            d: -r,
+        },
+        Plane {
+            n: Point3::new(0.0, 0.0, 1.0),
+            d: flute_len,
+        },
+    ];
+    facets.iter().zip(boxes).any(|(f, bx)| {
+        let dx = (bx[0] - m.x).max(m.x - bx[3]).max(0.0);
+        let dy = (bx[1] - m.y).max(m.y - bx[4]).max(0.0);
+        let dz = (bx[2] - m.z).max(m.z - bx[5]).max(0.0);
+        dx * dx + dy * dy + dz * dz <= reach * reach
+            && band_hits_face(&Triangle::new(local(f.a), local(f.b), local(f.c)), r, br, &planes)
+    })
+}
+
 /// Does the shank at tip `p` posing `a` (unit, tip-to-spindle) touch
 /// material? Facets come with their AABB shells; the box gate carries
 /// both bands' worst-case reach, so the exact test only runs where a
@@ -177,10 +228,11 @@ fn bands_hit(
 }
 
 /// Above the flute a facet can hit even a band narrower than the cutter.
-/// Clip before projecting: the portion below the flute must not supply
-/// the radial overlap for an otherwise clear crossing face.
-fn band_hits_face(f: &Triangle, flute_len: f64, radius: f64, planes: &[Plane; 2]) -> bool {
-    if [f.a, f.b, f.c].into_iter().all(|q| q.is_finite() && q.z <= flute_len) {
+/// Clip before projecting: the portion below the band's floor (the
+/// flute's top for the shank, the ball's centre for the flute) must not
+/// supply the radial overlap for an otherwise clear crossing face.
+fn band_hits_face(f: &Triangle, floor: f64, radius: f64, planes: &[Plane; 2]) -> bool {
+    if [f.a, f.b, f.c].into_iter().all(|q| q.is_finite() && q.z <= floor) {
         return false; // Includes a face on the flute's end plane.
     }
     let Some(poly) = intersection(f, planes) else {

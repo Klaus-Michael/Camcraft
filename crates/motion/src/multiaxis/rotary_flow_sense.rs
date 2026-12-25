@@ -5,7 +5,7 @@
 //!
 //! The law. The spindle turns M3: clockwise seen from the spindle, so
 //! its angular velocity is `-a`, with `a` the tool axis from tip to
-//! spindle (the station radial the emitter poses). The cutting edge at
+//! spindle (the pose the emitter states: `tool_axis`). The cutting edge at
 //! an engagement offset `c` from the ball centre moves along `-a x c`.
 //! Climb (down) milling is that edge moving against the tool's travel
 //! `t` over the part - with the part's own feed under the tool - so
@@ -37,7 +37,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::axis::Axis;
-use super::rotary_flow_frame::{cyl_of, station_radial};
+use super::rotary_flow_frame::{cyl_of, tool_axis};
 use super::rotary_flow_unwrap::Basis;
 
 /// The smallest length-weighted mean of `det[a, c, t] / |t|` that
@@ -118,7 +118,7 @@ impl<'a> SenseCtx<'a> {
         for w in centers.windows(2) {
             let t = w[1] - w[0];
             len += t.dot(t).sqrt();
-            let (Some(a), Some(c)) = (station_radial(self.ax, self.basis, w[0]), side(w[0])) else {
+            let (Some(a), Some(c)) = (tool_axis(self.ax, self.basis, w[0]), side(w[0])) else {
                 continue;
             };
             s += Point3::new(a[0], a[1], a[2]).dot(c.cross(t));

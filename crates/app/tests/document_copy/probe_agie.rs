@@ -45,7 +45,7 @@ fn punch() -> World {
         bottom_z: Height::fixed(0.0),
         condition: "AGIE_QN2".into(),
         side: WireSide::Punch,
-        picks: camcraft_app::path_picks::PathPicks { start: vec![start], exit: Vec::new() },
+        picks: camcraft_app::path_picks::PathPicks { start: vec![start], exit: Vec::new(), tabs: Vec::new() },
         capture: true,
         both_pieces_restrained: false,
         stock_centered_in_xy_travel: false,

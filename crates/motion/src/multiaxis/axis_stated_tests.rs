@@ -195,7 +195,7 @@ fn a_helical_part_refuses_the_stated_line_with_the_4_axis_wording() {
     let e = e.to_string();
     assert!(e.contains("disagree with the stated rotary line (A)"), "{e}");
     assert!(e.contains("share no rotation axis"), "{e}");
-    assert!(e.contains("not supported yet (#2772)"), "{e}");
+    assert!(e.contains("Rotary Offset plans contact for a turned surface"), "{e}");
     assert!(e.contains("5-Axis"), "{e}");
 }
 

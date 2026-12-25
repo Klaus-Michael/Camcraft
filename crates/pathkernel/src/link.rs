@@ -76,6 +76,9 @@ pub const CROSSES_CUT: &str = "the in-plane link would cross a cut planned on th
 /// Lift reason: the in-plane path has no finite point to stay on (a cut
 /// with no point, or a point that is not a finite number).
 pub const BAD_PATH: &str = "the in-plane link has no finite path to stay on";
+/// Lift reason: the next cut starts at another depth than the cut just
+/// made ends (#4556). An in-plane link feeds at one depth.
+pub const DEPTH_STEP: &str = "the next cut starts at another depth: an in-plane link stays at one depth";
 /// Lift reason: the region is not planar, and the link stage proves
 /// in-plane links on planar regions only.
 pub const NOT_PLANAR_LINK: &str = "the link stage proves in-plane links on planar regions only";

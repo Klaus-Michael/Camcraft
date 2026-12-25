@@ -378,7 +378,7 @@ impl TiltedFrame {
                 }
                 b
             }).collect();
-        Toolpath { moves, cycles: local.cycles.clone(), notes, comps, threads: Vec::new(), probes, breaks, plasma: local.plasma.clone(), skipped: local.skipped }
+        Toolpath { moves, cycles: local.cycles.clone(), notes, comps, threads: Vec::new(), probes, breaks, plasma: local.plasma.clone(), skipped: local.skipped, lost: local.lost.clone() }
     }
 
     /// A local planar region (the cut's footprint at local height

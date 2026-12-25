@@ -1,0 +1,57 @@
+{
+  "control": "anilam-4200t",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G1 needs the word F (verified ncfacts claim, anilam-4200t p.37).",
+      "id": "ANILAM-4200T-01",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "ANILAM 4200T notice 70000412",
+        "page": 37
+      },
+      "triggers": [
+        "G1"
+      ],
+      "when": "motion",
+      "why": "An active feed rate is required on a G1 block: it is programmed in this block or in an earlier one."
+    },
+    {
+      "codes": [
+        "G53"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-4200t p.48): G53 conflicts_with: G41/G42 must be cancelled before G53.",
+      "id": "ANILAM-4200T-02",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 4200T notice 70000412",
+        "page": 48
+      },
+      "state": "cutter_comp",
+      "why": "Cutter compensation G41 or G42 must be cancelled before programming G53."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-4200t p.82): G85 conflicts_with: Z when V is programmed.",
+      "first": [
+        "Z"
+      ],
+      "id": "ANILAM-4200T-03",
+      "kind": "words_together",
+      "second": [
+        "V"
+      ],
+      "source": {
+        "doc": "ANILAM 4200T notice 70000412",
+        "page": 82
+      },
+      "triggers": [
+        "G85"
+      ],
+      "why": "A tapered thread block uses Z or V, but not both in the same block."
+    }
+  ],
+  "title": "ANILAM 4200T CNC control (generated from ncfacts)"
+}

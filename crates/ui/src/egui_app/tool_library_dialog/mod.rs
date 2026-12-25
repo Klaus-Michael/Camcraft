@@ -43,6 +43,10 @@
 //! `EditDocumentComponent` that derives each of those tools again.
 //! #4339: "Convert to components…" opens a preview in place of the tool
 //! list (`convert`); its ticked rows convert in one undo step.
+//! #7697: the tool editor's Delete asks first and queues the same
+//! `CommandKind::DeleteTool` that Properties' page queues, so the window
+//! is one door to a document tool - open, edit and delete - and the
+//! Browser no longer lists the tools.
 //! Provenance: our own window, after the tool shape window pattern
 //! (`pages::tool_shape_editor_window`) and the egui `Window` docs; no
 //! HSMWorks material involved.
@@ -55,6 +59,7 @@ pub(crate) mod convert;
 mod delete_prompt;
 mod details_tab;
 pub(crate) mod frame;
+mod footer_apply;
 pub(crate) mod holder_drawing;
 pub(crate) mod holder_form;
 /// #3908: display only - private to this window, so no law can read it.
@@ -62,6 +67,7 @@ mod flutes;
 pub(crate) mod holder_view;
 pub(crate) mod help;
 pub(crate) mod holders;
+pub(crate) mod leave_prompt;
 pub(crate) mod indexable_mill;
 pub(crate) mod list;
 pub(crate) mod list_header;
@@ -93,7 +99,7 @@ use egui::Ui;
 
 use crate::actions;
 use crate::egui_app::layout::field_find;
-use crate::state::{LibraryPage, State, ToolEditorTab, UiTarget};
+use crate::state::{LeaveEditor, LibraryPage, State, ToolEditorTab, UiTarget};
 
 /// The window's title, and its AccessKit name.
 pub(crate) const TITLE: &str = "Tool library";
@@ -176,8 +182,9 @@ fn page(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// Do what the frame was asked. Back and Cancel drop an unapplied draft,
-/// as the old way back did; Apply queues the same commands as before.
+/// Do what the frame was asked. Back and Cancel drop the drafts of a
+/// component or a holder, as the old way back did; #8275: the tool editor
+/// asks first while one of its drafts is not applied (`leave_prompt`).
 fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
     use frame::{Ask, Face};
     match (ask, face) {
@@ -187,9 +194,11 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
                 v.component_edit = None;
             }
         }
+        // #8275: the tool editor asks before it drops an unapplied draft.
+        (Ask::Close, Face::Tool { .. }) => leave_prompt::leave(state, LeaveEditor::Window),
         (Ask::Close, _) => state.close_tool_library(),
         (Ask::Back | Ask::Cancel, Face::Component(_) | Face::UserHolder { .. }) => component_edit::close(state),
-        (Ask::Back | Ask::Cancel, Face::Tool { .. }) => state.close_tool_in_library(),
+        (Ask::Back | Ask::Cancel, Face::Tool { .. }) => leave_prompt::leave(state, LeaveEditor::List),
         (Ask::Back | Ask::Cancel, Face::Holder(_)) => state.open_holder_in_library(None),
         (Ask::Back | Ask::Cancel, Face::List(..)) => {}
         (Ask::Apply, Face::Component(_)) => component_edit::apply(state),
@@ -197,33 +206,32 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
         (Ask::Duplicate, Face::UserHolder { .. }) => holder_form::duplicate(state),
         (Ask::Duplicate, Face::Tool { name, .. }) => state.pending.push_back(crate::state::CommandKind::DuplicateTool(name.clone())),
         (Ask::Duplicate, _) => {}
-        (Ask::Apply, Face::Tool { .. }) => apply_tool(state),
-        (Ask::Apply, _) => {}
+        (Ask::Apply, Face::Tool { .. }) => footer_apply::apply_tool(state),
+        (Ask::Delete, Face::Tool { name, .. }) => ask_tool_delete(state, name),
+        (Ask::Apply | Ask::Delete, _) => {}
     }
 }
 
-/// One Apply queues the draft (`ChangeTool`, or `ReshapeTool` when a drawn
-/// cutter rides it) and, when the number changed, `SetToolNumber` - the
-/// same commands as Properties' Apply. A typed name lands last, and only
-/// if all earlier steps succeed.
-fn apply_tool(state: &mut State) {
-    let rename = state.library_rename();
-    let apply_fields = rename.is_none() || state.library_fields_changed();
-    let apply = state.with_library_draft(|state, _| {
-        use crate::state::CommandKind;
+/// #7697: ask before deleting the tool the editor shows. The question names
+/// it (`delete_prompt::show_tool`), and it is only asked while the document
+/// owns the name - never for a catalog entry or a tool another door removed.
+fn ask_tool_delete(state: &mut State, name: &str) {
+    if !owns_tool(state, name) {
+        return;
+    }
+    if let Some(v) = state.tool_library.as_mut() {
+        v.tool_delete_ask = Some(name.to_owned());
+    }
+}
 
-        let name = state.tool_ui.name.clone();
-        let mut steps = Vec::new();
-        if apply_fields {
-            steps.push(state.apply_tool_numbers(&name));
-            steps.extend(super::tool_settings::number_if_changed(state, &name));
-        }
-        if let Some((from, to)) = rename {
-            steps.push(CommandKind::RenameTool { from, to });
-        }
-        CommandKind::ApplyLibraryTool { name, steps }
-    });
-    state.pending.extend(apply);
+/// #7697: true when the document owns a tool of that name - the same test
+/// the library list's Document rows make (`State::tool_names`) and the
+/// Browser's menus made, so a catalog name, a library component or a name
+/// that is gone is never offered a delete.
+#[must_use]
+pub(super) fn owns_tool(state: &State, name: &str) -> bool {
+    camcraft_app::model::find_by_name(&state.world, name)
+        .is_some_and(|e| camcraft_app::model::is_tool(&state.world, &e))
 }
 
 /// The full list, or the rail beside the editor when a tool is open.

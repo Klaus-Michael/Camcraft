@@ -154,7 +154,7 @@ fn run_case(case: &str, drawings: &[Drawing], settings: &Settings, expected: Exp
             assert!(chain.is_closed(), "{case}: closed imported chain");
             assert_eq!(chain.segments().len(), spec.segments, "{case}: every authored segment survives");
             let curved = chain.segments().iter().any(|segment|
-                !matches!(&segment.curve, camcraft_app::dxf::Primitive::Line { .. }));
+                !matches!(&segment.curve, camcraft_app::drawing::Entity2D::Line { .. }));
             assert_eq!(curved,spec.corners.is_empty(),"{case}: input kind matches the imported primitives");
             let local = chain.sample(0.01);
             for corner in &spec.corners {

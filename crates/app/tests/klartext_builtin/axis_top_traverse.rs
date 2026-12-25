@@ -21,6 +21,9 @@ use std::process::Command;
 
 use super::generated_contour_and_face;
 
+#[path = "../scratch_support/mod.rs"]
+mod scratch;
+
 /// The clearance height of both operations is Z 25; the clamp tops out at Z 30.
 const CLAMP_TOP: f64 = 30.0;
 const HELD: &str = "under the fixture top at Z30.000";
@@ -50,14 +53,15 @@ fn program(world: &World, what: &str) -> String {
 /// The first X/Y traverse of each section runs at the top of the tool
 /// axis, not at Z 25: after the operator's check for a new tool, and after
 /// the retract alone for the tool that runs again (#6547). The far clamp at
-/// Z 30 leaves the 113-line program as it is, mounted after the generation
+/// Z 30 leaves the 114-line program as it is, mounted after the generation
 /// and at a new generation.
 #[test]
 fn a_far_clamp_over_the_clearance_height_posts_where_the_script_traverses_at_the_axis_top() {
     let world = generated_contour_and_face();
     let bare = program(&world, "the bare job");
-    // #7026: 113 lines, the seam chord of each level is an arc (CC and C).
-    assert_eq!(bare.lines().count(), 113, "{bare}");
+    // #7026: the seam chord of each level is an arc (CC and C), and
+    // #6549 adds one line to the Face: 114 lines.
+    assert_eq!(bare.lines().count(), 114, "{bare}");
     let blocks: Vec<&str> = bare.lines().collect();
     let words = |from: usize| -> Vec<&str> {
         blocks[from..].iter().map(|b| b.split_once(' ').map_or("", |(_, w)| w)).filter(|w| !w.starts_with(';')).take(7).collect()
@@ -179,12 +183,11 @@ fn an_edited_data_dir_post_is_read_at_the_clearance_height() {
     ];
 
     let source = std::env::current_exe().expect("test executable");
-    let exe_name = source.file_name().expect("executable name");
     for (label, edited, expect_same_len) in cases {
         assert_ne!(edited, shipped, "{label}: in-place edit must alter the post text");
         assert_eq!(edited.len() == shipped.len(), expect_same_len, "{label}: unexpected byte length");
 
-        let root = tempfile::tempdir().expect("isolated install folder");
+        let root = scratch::Scratch::new(&format!("5769-{label}"));
         let posts_dir = root.path().join("assets").join("posts");
         let machines_dir = root.path().join("assets").join("machines");
         std::fs::create_dir_all(&posts_dir).expect("posts folder");
@@ -194,8 +197,7 @@ fn an_edited_data_dir_post_is_read_at_the_clearance_height() {
         }
         std::fs::write(posts_dir.join("heidenhain-klartext.cps"), &edited).expect("write edited data-dir post");
 
-        let exe = root.path().join(exe_name);
-        std::fs::copy(&source, &exe).expect("copy test executable");
+        let exe = root.place_exe(&source);
         let output = Command::new(exe)
             .args(["--exact", EDITED_DATA_DIR_TEST, "--nocapture", "--test-threads=1"])
             .env(EDITED_DATA_DIR_CHILD, label)

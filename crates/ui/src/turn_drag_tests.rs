@@ -8,14 +8,14 @@
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
-use camcraft_app::commands::ImportModel;
+use camcraft_app::commands::{CreateModelGroup, ImportModel, MoveModel};
 use camcraft_app::geometry::{Point3, cube, quat_from_axis_angle, quat_mul};
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 
 use crate::interact::project_uv;
 use crate::move_drag::{self, shown_center};
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, ModelGroupAction, State, UiTarget};
 use crate::turn_drag::{self, rings, rings_px};
 
 fn run(state: &mut State, k: CommandKind) {
@@ -31,6 +31,43 @@ fn part() -> State {
     state.viewport_rect = ([0.0, 0.0], [800.0, 600.0]);
     run(&mut state, CommandKind::FrameAll);
     run(&mut state, CommandKind::Select(Some("part".into())));
+    state.rotate_handles = true;
+    state
+}
+
+fn group() -> State {
+    let mut state = State::new();
+    let mesh = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0));
+    state
+        .history
+        .execute(&state.world, ImportModel::from_mesh("Left", mesh.clone()));
+    state
+        .history
+        .execute(&state.world, ImportModel::from_mesh("Right", mesh));
+    state.history.execute(
+        &state.world,
+        MoveModel::new(
+            &state.world,
+            "Right",
+            Location {
+                pos: Point3::new(20.0, 0.0, 0.0),
+                ..Location::default()
+            },
+        )
+        .expect("right"),
+    );
+    let create = CreateModelGroup::new(
+        &state.world,
+        Some("Assembly"),
+        &["Left".to_owned(), "Right".to_owned()],
+    )
+    .expect("group");
+    let key = create.name().to_owned();
+    state.history.execute(&state.world, create);
+    crate::actions::target(&mut state, UiTarget::ModelGroup(key.clone()));
+    run(&mut state, CommandKind::Select(Some(key)));
+    state.viewport_rect = ([0.0, 0.0], [800.0, 600.0]);
+    run(&mut state, CommandKind::FrameAll);
     state.rotate_handles = true;
     state
 }
@@ -222,4 +259,45 @@ fn shift_snap_rounds_angle_and_keeps_unwrapped_raw_angle() {
     turn_drag::resnap(&mut state, true);
     turn_drag::release(&mut state);
     assert!(matches!(state.pending.front(), Some(CommandKind::TurnModelBy { axis: 2, angle_rad, .. }) if (angle_rad.to_degrees() - 45.0).abs() < 1e-6));
+}
+
+#[test]
+fn a_group_ring_previews_every_member_about_the_same_hidden_aware_pivot() {
+    let mut state = group();
+    state.hidden_models.push("Right".into());
+    let rings = rings(&state).expect("visible Left exposes group rings");
+    assert!(
+        near(rings.center, [15.0, 5.0, 5.0], 1e-9),
+        "the hidden member contributes to the pivot: {:?}",
+        rings.center
+    );
+    let from = ring_px(&state, 2, 0.2);
+    assert!(turn_drag::press(&mut state, from));
+    let to = ring_px(&state, 2, 0.7);
+    turn_drag::motion(&mut state, to);
+    let left = turn_drag::preview_turn(&state, "Left").expect("left preview");
+    let right = turn_drag::preview_turn(&state, "Right").expect("right preview");
+    assert_eq!(left, right, "both members receive the same group transform");
+    let scene = crate::egui_app::world::collect(&state);
+    assert_eq!(scene.parts.len(), 1, "the hidden member stays hidden");
+    state.history.mark_clean();
+    turn_drag::release(&mut state);
+    assert!(matches!(
+        state.pending.front(),
+        Some(CommandKind::ModelGroup(ModelGroupAction::TurnBy { group, axis: 2, .. }))
+            if group.members() == ["Left".to_owned(), "Right".to_owned()]
+    ));
+    state.drain_actions();
+    let view = |name: &str| {
+        let entity = model::find_by_name(&state.world, name).expect(name);
+        camcraft_app::setup_align::view_pose(&state.world, &entity).unwrap_or_default()
+    };
+    let after = [view("Left"), view("Right")];
+    assert!(
+        after[1].rot[2].abs() > 0.01,
+        "the group release turns the left member"
+    );
+    assert!(state.history.is_dirty(), "one ring release is one history step");
+    assert!(state.history.undo(&state.world));
+    assert!(!state.history.is_dirty());
 }

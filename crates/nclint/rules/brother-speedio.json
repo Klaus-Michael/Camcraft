@@ -1,0 +1,245 @@
+{
+  "control": "brother-speedio",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.379): m-code limit: up to 3 M codes per block.",
+      "id": "BROTHER-SPEEDIO-01",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 3,
+      "source": {
+        "doc": "69A799001",
+        "page": 379
+      },
+      "why": "A block may hold at most three M codes; put the others in a block of their own."
+    },
+    {
+      "fact": "G codes of one modal group (groups interpolation, plane-selection, cutter-comp, tool-length-offset, absolute-incremental, feedrate-mode, workpiece-coordinate-system, cutting-mode, canned-cycle-return) must not share a block (verified ncfacts claims, brother-speedio p.30).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G02.2",
+          "G03",
+          "G03.2",
+          "G33",
+          "G102",
+          "G103",
+          "G202",
+          "G203",
+          "G392"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42",
+          "G141",
+          "G142"
+        ],
+        [
+          "G43",
+          "G43.4",
+          "G43.5",
+          "G44",
+          "G49",
+          "G143",
+          "G144"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G64"
+        ],
+        [
+          "G98",
+          "G99"
+        ]
+      ],
+      "id": "BROTHER-SPEEDIO-02",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "69A799001",
+        "page": 30
+      },
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91); only one of them can be meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.381): M03 conflicts_with: M04/M05/M19/M111; M08 conflicts_with: M09.",
+      "groups": [
+        [
+          "M03",
+          "M04"
+        ],
+        [
+          "M03",
+          "M05"
+        ],
+        [
+          "M03",
+          "M19"
+        ],
+        [
+          "M03",
+          "M111"
+        ],
+        [
+          "M08",
+          "M09"
+        ]
+      ],
+      "id": "BROTHER-SPEEDIO-03",
+      "kind": "same_group",
+      "source": {
+        "doc": "69A799001",
+        "page": 381
+      },
+      "why": "Spindle start M03 cannot share a block with M04, M05, M19 or M111, and coolant on M08 cannot share one with coolant off M09."
+    },
+    {
+      "any_of": [
+        "I"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.56): G12 requires_word: I; G13 requires_word: I.",
+      "id": "BROTHER-SPEEDIO-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "69A799001",
+        "page": 56
+      },
+      "triggers": [
+        "G12",
+        "G13"
+      ],
+      "why": "The circle cutting moves G12/G13 take the circle radius from the I word."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.56): G12 requires_word: D; G13 requires_word: D.",
+      "id": "BROTHER-SPEEDIO-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "69A799001",
+        "page": 56
+      },
+      "triggers": [
+        "G12",
+        "G13"
+      ],
+      "why": "The circle cutting moves G12/G13 need the tool diameter offset number in a D word."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.101): G68 requires_word: R.",
+      "id": "BROTHER-SPEEDIO-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "69A799001",
+        "page": 101
+      },
+      "triggers": [
+        "G68"
+      ],
+      "why": "Coordinate rotation G68 needs its angle in an R word."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.74): G54.2 requires_word: P.",
+      "id": "BROTHER-SPEEDIO-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "69A799001",
+        "page": 74
+      },
+      "triggers": [
+        "G54.2"
+      ],
+      "why": "The rotary fixture offset G54.2 is selected by number, so it needs a P word."
+    },
+    {
+      "codes": [
+        "G51"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.96): G51 same_block: must be alone without other G or M codes.",
+      "id": "BROTHER-SPEEDIO-08",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "69A799001",
+        "page": 96
+      },
+      "why": "Scaling G51 must stand in a block without other G codes."
+    },
+    {
+      "codes": [
+        "G11"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.66): G11 same_block: must be commanded alone in its block.",
+      "id": "BROTHER-SPEEDIO-09",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "69A799001",
+        "page": 66
+      },
+      "why": "G11 (end of parameter input) must be commanded alone in its block."
+    },
+    {
+      "codes": [
+        "M98",
+        "M99",
+        "M198"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.350): M98 same_block: no other G code or M code allowed; M99 same_block: no other G code or M code allowed; M198 same_block: no other G code or M code allowed.",
+      "id": "BROTHER-SPEEDIO-10",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "69A799001",
+        "page": 350
+      },
+      "why": "A subprogram call or return (M98, M99, M198) must not share its block with a G code."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (brother-speedio p.23): N limit: 1 to 999999 (max 6 digits).",
+      "id": "BROTHER-SPEEDIO-11",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999999,
+      "min": 1,
+      "source": {
+        "doc": "69A799001",
+        "page": 23
+      },
+      "why": "A sequence number N is a whole number from 1 to 999999.",
+      "word": "N"
+    }
+  ],
+  "title": "Brother SPEEDIO CNC-D00 (generated from ncfacts)"
+}

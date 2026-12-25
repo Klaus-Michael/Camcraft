@@ -1,0 +1,331 @@
+{
+  "control": "num-1060m",
+  "rule": [
+    {
+      "codes": [
+        "G51"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.356): G51 same_block: must be alone with its axis arguments in the block.",
+      "id": "NUM-1060M-01",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 356
+      },
+      "why": "The mirror G51 and its axis arguments occupy a block by themselves. This check finds only another G code."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "G85 needs the word Z (verified ncfacts claim, num-1060m p.196).",
+      "id": "NUM-1060M-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 196
+      },
+      "triggers": [
+        "G85"
+      ],
+      "why": "The boring cycle G85 needs its depth point on the machining axis in a Z word."
+    },
+    {
+      "codes": [
+        "G52",
+        "G49",
+        "M00",
+        "M01",
+        "M02"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.157): G52 conflicts_with: radius compensation active; G52 note: requires G40 state; M00 conflicts_with: radius compensation active; M01 conflicts_with: radius compensation active; M02 conflicts_with: radius compensation active; G49 note: must be programmed in G40 state.",
+      "id": "NUM-1060M-03",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 157
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel radius compensation with G40 on a linear move before this block.",
+          "trade_off": "One more block, and a new lead-in move if compensation is needed again."
+        }
+      ],
+      "why": "G52, G49, M00, M01 and M02 are programmed in the G40 state: while radius compensation G41 or G42 is on, the control raises an error. Cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G18"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.58): G18 conflicts_with: G41 active.",
+      "id": "NUM-1060M-04",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 58
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel radius compensation with G40 before the plane change.",
+          "trade_off": "One more block, and a new lead-in move in the new plane."
+        }
+      ],
+      "why": "A change of plane to G18 is forbidden while tool radius compensation is active. Cancel it with G40 first. Only a warning: the claim names no control reaction."
+    },
+    {
+      "codes": [
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.306): G92 conflicts_with: radius compensation active.",
+      "id": "NUM-1060M-05",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 306
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel radius compensation with G40 before the G92 block.",
+          "trade_off": "One more block, and a new lead-in move if compensation is needed again."
+        }
+      ],
+      "why": "G92 cannot be programmed while radius compensation is active: the system must be in G40. Only a warning: the claim names no control reaction."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.548): G78 conflicts_with: M00, M01, M02.",
+      "groups": [
+        [
+          "G78",
+          "M00"
+        ],
+        [
+          "G78",
+          "M01"
+        ],
+        [
+          "G78",
+          "M02"
+        ]
+      ],
+      "id": "NUM-1060M-06",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 548
+      },
+      "suggest": [
+        {
+          "fix": "Put the M00, M01 or M02 in a block of its own after the G78 block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "M00, M01 or M02 cannot be programmed in the same block as the milestone wait G78. Only a warning: the claim names no control reaction."
+    },
+    {
+      "codes": [
+        "G40"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.161): G40 same_block: must be a linear move (G00 or G01).",
+      "id": "NUM-1060M-07",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 161
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Give G00 or G01 in the G40 block.",
+          "trade_off": "The cancel block becomes a straight move, so the path to its end point changes."
+        }
+      ],
+      "why": "The block that cancels radius compensation must be a linear move, G00 or G01. Only a warning: the claim names no control reaction."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.142): G92 same_block: cannot be combined with axis moves; G92 takes_word: R.",
+      "first": [
+        "R"
+      ],
+      "id": "NUM-1060M-08",
+      "kind": "words_together",
+      "second": [
+        "X",
+        "Y",
+        "Z",
+        "U",
+        "V",
+        "W",
+        "A",
+        "B",
+        "C"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 142
+      },
+      "suggest": [
+        {
+          "fix": "Put G92 R in a block of its own, before the moves.",
+          "trade_off": "One more block."
+        }
+      ],
+      "triggers": [
+        "G92"
+      ],
+      "why": "The tangential feed limit G92 R cannot be accompanied by trajectory commands in its block. Only a warning: the claim names no control reaction."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.541): N limit: 0 to 32767.",
+      "id": "NUM-1060M-09",
+      "integer": true,
+      "kind": "word_range",
+      "max": 32767,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which sequence number was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 541
+      },
+      "why": "The sequence number N is 0 through 32767. Only a warning: the claim names no control reaction.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.151): D limit: 1 to 255; D word_meaning: compensator number (0 to 255); D cancelled_by: D0 or a new D number.",
+      "id": "NUM-1060M-10",
+      "integer": true,
+      "kind": "word_range",
+      "max": 255,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which offset was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 151
+      },
+      "why": "The offset number D is 1 through 255, and D0 cancels the offset. Another number selects no offset. Only a warning: the claim names no control reaction.",
+      "word": "D"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.509): G00 cancelled_by: G01, G02, G03; G01 cancelled_by: G00, G02, G03; G02 cancelled_by: G00, G01, G03; G03 cancelled_by: G00, G01, G02; G17 cancels: G18, G19; G18 cancels: G17, G19; G19 cancels: G17, G18; G40 cancels: G29, G41, G42; G41 cancelled_by: G40; G42 cancelled_by: G40; G53 cancelled_by: G54; G54 cancelled_by: G53; G70 cancelled_by: G71; G71 cancelled_by: G70; G73 cancelled_by: G74; G74 cancelled_by: G73; G90 cancelled_by: G91; G91 cancelled_by: G90; G94 cancelled_by: G93 or G95; G95 cancelled_by: G93 or G94; G997 cancels: G998/G999; G998 cancels: G997/G999; G999 cancels: G997/G998.",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G53",
+          "G54"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G73",
+          "G74"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G997",
+          "G998",
+          "G999"
+        ]
+      ],
+      "id": "NUM-1060M-11",
+      "kind": "same_group",
+      "no_safe_suggestion": "Only the programmer knows which of the two codes was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 509
+      },
+      "why": "The codes of each list cancel one another: two of them in one block contradict, and only one can act. Only a warning: no claim says that the control raises an error."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060m p.83): M03 cancels: M04, M05; M04 cancels: M03, M05; M05 cancels: M03, M04; M09 cancels: M07/M08; M10 cancelled_by: M11; M11 cancelled_by: M10; M40 cancelled_by: M41-M45; M41 cancelled_by: M40,M42-M45; M42 cancelled_by: M40-M41,M43-M45; M43 cancelled_by: M40-M42,M44-M45; M44 cancelled_by: M40-M43,M45; M45 cancelled_by: M40-M44; M48 cancelled_by: M49; M49 cancelled_by: M48; M62 cancelled_by: M63, M64, M65; M63 cancelled_by: M62, M64, M65; M64 cancelled_by: M62, M63, M65; M65 cancelled_by: M62, M63, M64; M66 cancelled_by: M67, M68, M69; M67 cancelled_by: M66, M68, M69; M68 cancelled_by: M66, M67, M69; M69 cancelled_by: M66, M67, M68.",
+      "groups": [
+        [
+          "M03",
+          "M04",
+          "M05"
+        ],
+        [
+          "M07",
+          "M09"
+        ],
+        [
+          "M08",
+          "M09"
+        ],
+        [
+          "M10",
+          "M11"
+        ],
+        [
+          "M40",
+          "M41",
+          "M42",
+          "M43",
+          "M44",
+          "M45"
+        ],
+        [
+          "M48",
+          "M49"
+        ],
+        [
+          "M62",
+          "M63",
+          "M64",
+          "M65"
+        ],
+        [
+          "M66",
+          "M67",
+          "M68",
+          "M69"
+        ]
+      ],
+      "id": "NUM-1060M-12",
+      "kind": "same_group",
+      "no_safe_suggestion": "Only the programmer knows which of the two codes was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938819/5",
+        "page": 83
+      },
+      "why": "The M codes of each list cancel one another (spindle direction, coolant on and off, axis clamp, spindle range, override lock, spindle and measurement selection): two of them in one block contradict. Only a warning: no claim says that the control raises an error."
+    }
+  ],
+  "title": "NUM 1060M (mill, generated from ncfacts)"
+}

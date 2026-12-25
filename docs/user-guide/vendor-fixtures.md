@@ -13,9 +13,9 @@ the fixture library. Labels below are the ones the app shows.
    example, the overall length of a plate). If it is off by 25.4 times, the
    file's unit is not what the drawing says; ask the vendor for a metric or
    corrected model before going on.
-3. **Setup > Stock** has a **Units** choice, **Millimeters** or **Inches**.
-   It only changes how numbers are shown and typed. The model itself is
-   always stored in millimetres.
+3. The setup's **Post** page has a **Program units** choice, **Millimeters**
+   or **Inches**. It changes how numbers are shown and typed, and the posted
+   program's unit. The model itself is always stored in millimetres.
 4. A STEP assembly that moves, turns or repeats a part through its
    occurrences is refused, and the message names the body. CamCraft does
    not apply assembly placements yet (#6707). Before #6707 such a part came

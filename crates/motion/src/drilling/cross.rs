@@ -177,7 +177,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
     if p.stock_z_max.is_some_and(|z| !z.is_finite()) {
         return Err(GenError::Invalid("cross-drill stock Z top not usable".into()));
     }
-    if matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Bore | CycleChoice::BackBore | CycleChoice::Ream | CycleChoice::FineBore { .. } | CycleChoice::SpotTo { .. }) {
+    if matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap | CycleChoice::Bore | CycleChoice::BackBore | CycleChoice::Ream | CycleChoice::FineBore { .. } | CycleChoice::SpotTo { .. }) {
         return Err(GenError::Invalid(
             "radial tapping, boring, reaming and spotting to a diameter are not this cycle's word (M5.2 v1)".into(),
         ));

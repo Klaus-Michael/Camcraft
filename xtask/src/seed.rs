@@ -1,6 +1,6 @@
 //! Seeds a new worktree's `target/debug` from another checkout of the same repository (#2575), so cargo
 //! finds the dependency units (solidcore, the build-script crates) Fresh instead of compiling them again.
-//! Provenance: our own build tooling (#900, #2575); Cargo's target layouts (deps/, .fingerprint/, and build/<package>/<hash>/).
+//! Provenance: our own build tooling (#900, #2575, #7762); Cargo's target layouts (deps/, .fingerprint/, and build/<package>/<hash>/).
 //!
 //! Why not sccache: its Rust key hashes the `OUT_DIR` value and the cwd, and both name the worktree, so a
 //! build-script crate misses in each new worktree and every crate above it misses too. Cargo's own
@@ -110,11 +110,39 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// True when `dest` holds a unit of a local package other than `xtask`: this worktree has built local
+/// crates, and the seed must not replace the units they were built against (#7762, review finding).
+/// The same unit hash does not mean the same content: a crate that includes a file from `OUT_DIR` names
+/// its worktree in the crate metadata, so two checkouts hold the same hash with different content. A
+/// replaced unit over a `Fresh` fingerprint fails the next crate above it with E0460. `xtask` is exempt:
+/// the gate builds `xtask` before it seeds, so every worktree holds its units. All three parts are read:
+/// the nested layout keeps the build outputs in `build/`, the legacy layout in `deps/` and `.fingerprint/`.
+fn has_built_local_crates(dest: &Path, local: &[String]) -> bool {
+    let others: Vec<String> = local
+        .iter()
+        .filter(|name| name.as_str() != "xtask")
+        .cloned()
+        .collect();
+    if others.is_empty() {
+        return false;
+    }
+    PARTS.iter().any(|&part| {
+        let Ok(list) = fs::read_dir(dest.join(part)) else { return false };
+        list.filter_map(Result::ok).any(|item| {
+            let name = item.file_name().to_string_lossy().into_owned();
+            !name.starts_with(".seed-") && is_local(&name, &others)
+        })
+    })
+}
+
 /// Copies the units of the checkout in `sources` with the most units into `dest_root/target/debug`. `Ok(None)` when the worktree was seeded before; `Ok(Some(note))` says what was seeded or why not.
 pub fn seed(dest_root: &Path, sources: &[PathBuf], local: &[String]) -> Result<Option<String>, String> {
     let dest = dest_root.join("target").join("debug");
     if dest.join(MARKER).exists() {
         return Ok(None);
+    }
+    if has_built_local_crates(&dest, local) {
+        return Ok(Some("target seed: this worktree has built local crates; not seeded".into()));
     }
     let me = fs::canonicalize(dest_root).unwrap_or_else(|_| dest_root.to_path_buf());
     let mut found: Vec<(usize, &PathBuf)> = sources
@@ -181,17 +209,66 @@ fn copy_units(src: &Path, dest: &Path, local: &[String]) -> Result<usize, String
     Ok(copied)
 }
 
-/// Copies one entry `from` into the directory `to` as `name`. In the nested layout this is a whole
-/// package tree: its outputs and fingerprints become visible together, only after the copy completes.
+/// Copies one entry `from` into the directory `to` as `name`. A package directory of the nested
+/// layout (`build/<package>/`, whose children are unit-hash directories) is copied per unit hash:
+/// a hash only the target holds is never touched (#7762). Any other entry is one unit and is
+/// copied as a whole.
 fn copy_unit(from: &Path, to: &Path, name: &str) -> Result<(), String> {
+    if is_package_dir(from) {
+        return copy_package_units(from, to, name);
+    }
     // A copy under a temporary name, then one rename: a unit is complete or absent, never half there.
     let tmp = to.join(format!(".seed-{name}"));
     remove(&tmp);
     copy_tree(from, &tmp)?;
-    // A unit that is here already (`cargo xtask` built its own dependencies just now) has the same hash,
-    // so the same inputs; it is replaced, else its newer time makes each copied unit above it dirty.
+    // A unit that is here already (`cargo xtask` built its own dependencies just now) has the same hash;
+    // it is replaced, else its newer time makes each copied unit above it dirty. The same hash does not
+    // mean the same content (#7762, review finding): the replacement is safe only under the guard in
+    // `seed`, which never seeds a worktree that has built local crates.
     remove(&to.join(name));
     fs::rename(&tmp, to.join(name)).map_err(|e| format!("rename {}: {e}", tmp.display()))
+}
+
+/// True when `path` is a package directory of the nested layout: a directory whose children are all
+/// unit-hash directories (`.seed-` debris ignored; an empty directory counts as one, and copies nothing).
+fn is_package_dir(path: &Path) -> bool {
+    let Ok(list) = fs::read_dir(path) else { return false };
+    list.filter_map(Result::ok).all(|item| {
+        let name = item.file_name().to_string_lossy().into_owned();
+        name.starts_with(".seed-") || (is_unit_hash(&name) && item.file_type().is_ok_and(|t| t.is_dir()))
+    })
+}
+
+/// True when `name` is the name of a unit hash directory of cargo: a non-empty string of hex digits.
+fn is_unit_hash(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Copies each unit hash of the package directory `from` into `to/<name>` on its own (#7762). A hash
+/// only the target holds is a unit of this worktree: it is never removed. A hash both sides hold is
+/// replaced by the source copy, so the times of the copied units stay consistent. The same hash does
+/// not mean the same content (#7762, review finding): a crate that includes a file from `OUT_DIR`
+/// names its worktree in the crate metadata. The replacement is safe only under the guard in `seed`:
+/// a worktree that has built local crates is never seeded, so no local crate of the target was built
+/// against a unit the seed replaces.
+fn copy_package_units(from: &Path, to: &Path, name: &str) -> Result<(), String> {
+    let dest_pkg = to.join(name);
+    let hashes = fs::read_dir(from)
+        .map_err(|e| format!("read {}: {e}", from.display()))?
+        .filter_map(Result::ok)
+        .map(|item| item.file_name().to_string_lossy().into_owned())
+        .filter(|h| !h.starts_with(".seed-") && is_unit_hash(h))
+        .collect::<Vec<_>>();
+    for hash in hashes {
+        let (src_unit, dest_unit) = (from.join(&hash), dest_pkg.join(&hash));
+        // A copy under a temporary name, then one rename: a unit is complete or absent, never half there.
+        let tmp = dest_pkg.join(format!(".seed-{hash}"));
+        remove(&tmp);
+        copy_tree(&src_unit, &tmp)?;
+        remove(&dest_unit);
+        fs::rename(&tmp, &dest_unit).map_err(|e| format!("rename {}: {e}", tmp.display()))?;
+    }
+    Ok(())
 }
 
 /// The checkouts of this repository (`git worktree list`): the main checkout and its worktrees.

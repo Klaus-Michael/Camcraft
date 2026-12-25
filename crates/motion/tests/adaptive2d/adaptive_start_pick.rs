@@ -89,12 +89,23 @@ fn the_helix_goes_down_at_the_start_pick_on_a_small_t() {
     helix_at_the_pick(&small_t(), Point2::new(12.0, 21.0));
 }
 
-/// The T of the #3327 finding: the planner's own seed is X3.236 Y30.974; the
-/// pick puts the helix at X0 Y28, the point that sees the whole T.
+/// The T of the #3327 finding (#8290). With D8 and a load of 20% the HSM
+/// plan of the whole T reaches 9 passes a level by retract hops, over the
+/// budget of 8 (`pocket_hsm::HOP_BUDGET`, round 5): without a pick the
+/// Offset rings cut it, and a pick never changes what the plan cuts. So the
+/// pick at X0 Y28, the point that sees the whole T, is refused by name with
+/// that reason, and gives no path - never the rings in its place, never a
+/// helix somewhere else. Planning the T within the budget is #8298.
 #[test]
 #[ignore = "heavy lane: motion heavy: adaptive2d (minutes alone in debug, #3327)"]
-fn the_helix_goes_down_at_x0_y28_on_the_t_pocket_of_the_finding() {
-    helix_at_the_pick(&t_pocket(), Point2::new(0.0, 28.0));
+fn the_pick_at_x0_y28_on_the_t_pocket_of_the_finding_is_refused_with_the_hop_budget_of_the_plan() {
+    let (region, p, relief) = (t_pocket(), params(Entry3D::Helix), CornerRelief::default());
+    let plain = pocket_started_on(&region, &p, &[], &relief, &auto()).expect("the automatic plan");
+    let budget = "the HSM plan would reach 9 passes a level by retract hops (over 8)";
+    assert!(plain.notes.iter().any(|n| n.contains(budget) && n.contains("Offset rings cut")), "{:?}", plain.notes);
+    let why = refusal(pocket_started_picked_on(&region, &p, &[], &relief, &auto(), Some(Point2::new(0.0, 28.0))));
+    assert!(why.contains("the start point (0.000, 28.000) cannot hold the HSM plan") && why.contains(budget), "{why}");
+    assert!(why.contains("pick another place, or clear the start point"), "{why}");
 }
 
 #[test]
@@ -160,3 +171,4 @@ fn the_ramp_entry_and_a_pass_start_side_are_refused_by_name() {
     let m = refusal(pocket_started_picked_on(&region, &params(Entry3D::Helix), &[], &relief, &side, at));
     assert!(m.contains("Pass starts at"), "{m}");
 }
+

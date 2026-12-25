@@ -161,7 +161,7 @@ fn a_nested_sheet_splits_into_one_part_for_each_top_level_loop() {
     // No primitive is lost and none is made: the parts hold the drawing exactly once.
     let mut kept: Vec<_> = parts.iter().flat_map(|p| p.primitives().iter().cloned()).collect();
     let mut drawn = data.primitives().to_vec();
-    let key = |p: &camcraft_geometry::dxf::LayeredPrimitive| format!("{p:?}");
+    let key = |p: &camcraft_geometry::drawing::LayeredEntity| format!("{p:?}");
     kept.sort_by_key(key);
     drawn.sort_by_key(key);
     assert_eq!(kept, drawn);

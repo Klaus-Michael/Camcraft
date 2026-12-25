@@ -106,23 +106,30 @@ fn a_ramp_entry_bore_never_descends_steeper_than_its_ramp_angle() {
     }
 }
 
-/// The plunge that starts each ring again (the pass link back down the
-/// column the radial sweep just cut) is named: the user selected Ramp,
-/// so an axial move at the plunge feed never goes without a note.
+/// #3756 removed the lift this test used to pin: the bore's explicit
+/// sweep passes - and the climb-and-dive back down the column just cut -
+/// are gone. Each ring is entered by the entry law and its restart is a
+/// stepover link at depth (`bore_rings` pins the links), so a ramp-entry
+/// bore posts no axial ring restart dive and no `column` note. The #1665
+/// naming law stands for every axial descent a path does post; the test
+/// above is that pin. Ø12 rides one ring per level, Ø20 three: neither
+/// posts a dive or a lift note.
 #[test]
-fn the_ring_restart_plunge_of_a_ramp_entry_bore_is_named() {
-    let t = path(&params(12.0, true));
-    let axial = t
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid && m.from.z > m.to.z && xy_len(m) <= 1e-9)
-        .count();
-    assert!(axial > 0, "the ring restart dives axially: {:?}", t.notes);
-    assert!(
-        t.notes.iter().any(|n| n.starts_with("entry:") && n.contains("column")),
-        "the ring restart is named: {:?}",
-        t.notes
-    );
+fn the_ring_restart_of_a_ramp_entry_bore_links_at_depth() {
+    for diameter in [12.0, 20.0] {
+        let t = path(&params(diameter, true));
+        let axial = t
+            .moves
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid && m.from.z > m.to.z && xy_len(m) <= 1e-9)
+            .count();
+        assert_eq!(axial, 0, "Ø{diameter}: a ramp-entry bore posts an axial dive: {:?}", t.notes);
+        assert!(
+            !t.notes.iter().any(|n| n.contains("column") || n.starts_with("link: the tool lifted")),
+            "Ø{diameter}: the ring restart dives or lifts: {:?}",
+            t.notes
+        );
+    }
 }
 
 /// A hole barely wider than the cutter: Ø3.175 tool, Ø3.2 hole, so the

@@ -55,6 +55,7 @@ fn base_params(diam: f64, lead: Lead, ext: f64, climb: bool, comp: Compensation)
         },
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -251,4 +252,30 @@ fn centerline_and_invalid_leads_or_tight_open_corners_are_refused_by_name() {
     assert!((t_leave.comps[0].programmed[1].from.y - 0.5).abs() < 1e-3);
     assert!((t_leave.comps[0].radius - 3.0).abs() < 1e-9);
     let _ = wall;
+}
+
+/// #7434: a negative stock to leave programs the open wall on the material
+/// side of the chain (an undersize wall), in the order of the 0 mm wall;
+/// the control still adds the whole radius. Minus the radius is refused.
+#[test]
+fn a_negative_leave_programs_the_open_wall_past_the_chain() {
+    let source = [pt(0.0, 0.0), pt(40.0, 0.0)];
+    let run = |w: &[Point2]| w[w.len() - 1].x - w[0].x;
+    for (tool_left, side) in [(true, -1.0), (false, 1.0)] {
+        let zero = open_wall_at_leave(&source, 0.0, tool_left).unwrap();
+        let under = open_wall_at_leave(&source, -0.2, tool_left).unwrap();
+        assert!(under.iter().all(|q| (q.y - side * 0.2).abs() < 1e-6), "tool left {tool_left}: {under:?}");
+        assert!(run(&zero) * run(&under) > 0.0, "tool left {tool_left}: the wall keeps its order: {zero:?} {under:?}");
+    }
+    let wall = open_wall_at_leave(&source, -0.2, true).unwrap();
+    let mut p = base_params(6.0, Lead::Perpendicular { length: 5.0 }, 0.0, true, Compensation::Control);
+    p.stock_to_leave = -0.2;
+    let ride = offset_climb(&source, 2.8, true);
+    let t = contour_along_sided_chain(&ride, Some(&wall), &p).expect("control with an undersize wall");
+    assert!((t.comps[0].programmed[1].from.y + 0.2).abs() < 1e-3, "{:?}", t.comps[0].programmed);
+    assert!((t.comps[0].radius - 3.0).abs() < 1e-9);
+
+    p.stock_to_leave = -3.0;
+    let err = contour_along_sided_chain(&ride, Some(&wall), &p).expect_err("minus the radius").to_string();
+    assert!(err.contains("stock_to_leave -3 mm is as deep as the tool radius 3 mm"), "{err}");
 }

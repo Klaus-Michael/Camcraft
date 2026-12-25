@@ -220,13 +220,13 @@ fn shell_updates_slot_marks_when_properties_is_hidden_and_closed() {
     assert!(!slot_marks(&harness.state().0, 1.5).is_empty());
     {
         let (state, dock) = harness.state_mut();
-        dock.add_tab_beside(&Tab::Properties, Tab::Machines);
+        dock.add_tab_beside(&Tab::Properties, Tab::AiChat);
         state.properties_shown = true;
     }
     harness.run();
     assert!(
         !harness.state().0.properties_shown,
-        "the shell sees Properties behind Machines"
+        "the shell sees Properties behind AI Chat"
     );
     assert!(slot_marks(&harness.state().0, 1.5).is_empty());
     {

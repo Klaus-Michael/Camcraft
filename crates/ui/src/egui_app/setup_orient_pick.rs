@@ -244,22 +244,13 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
         // #1119: no row label beside it, so the combo carries a plain name.
         let _ = super::fields::named(r, "Box point");
         ui.data_mut(|m| m.insert_temp(id, point));
-        let read = if stock {
-            camcraft_app::model::stock_world_aabb_for(&state.world, Some(setup))
+        let words = if stock {
+            let found = crate::stock_corner_cache::read(state, Some(setup));
+            camcraft_app::stock_corner::words_of(&found, Some(setup))
         } else {
-            camcraft_app::setup_align::solid_aabb_in(&state.world, Some(setup))
-        };
-        let words = match read {
-            Some(b) => format!(
-                "box {:.1} .. {:.1} x {:.1} .. {:.1} x {:.1} .. {:.1}",
-                b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z
-            ),
-            None => {
-                if stock {
-                    format!("setup '{setup}' has no stock placed - place one on the Stock page")
-                } else {
-                    "there is no model to read a box from - import one first".to_owned()
-                }
+            match camcraft_app::setup_align::solid_aabb_in(&state.world, Some(setup)) {
+                Some(b) => camcraft_app::stock_corner::format_box(&b),
+                None => "there is no model to read a box from - import one first".to_owned(),
             }
         };
         ui.label(RichText::new(words).weak());

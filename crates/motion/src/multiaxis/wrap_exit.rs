@@ -258,7 +258,7 @@ pub(super) fn wrap_exit(
     // readable on the revolved one - the map re-emits every move, and
     // rebuilding the path without the notes would silence the very
     // verdict the entry law posts loudly.
-    path.notes.extend(base.notes.iter().cloned());
+    base.extend_notes_to(&mut path);
     if !path.all_finite() {
         return Err(GenError::Invalid(
             "a rotary offset path left the finite horizon".into(),

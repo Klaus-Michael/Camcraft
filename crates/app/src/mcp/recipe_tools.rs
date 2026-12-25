@@ -69,7 +69,7 @@ fn row(r: &CutRecipe) -> Value {
 
 fn save_cut_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "operation")?)?;
-    let recipe = CutRecipe::capture(&env.world, &key, req_str(a, "name")?)?;
+    let recipe = CutRecipe::capture(env.session.world(), &key, req_str(a, "name")?)?;
     let replace = match a.get("replace") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,
@@ -99,10 +99,10 @@ fn apply_cut_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         Some(n) => n.to_owned(),
         // #6882: the one free-name rule, as the UI's apply cut recipe;
         // refused by name when no serial is free.
-        None => free_name(&env.world, label).ok_or_else(|| format!("no free name for {label}"))?,
+        None => free_name(env.session.world(), label).ok_or_else(|| format!("no free name for {label}"))?,
     };
-    let cmd = ApplyCutRecipe::new(&env.world, &recipe, &name, src).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = ApplyCutRecipe::new(env.session.world(), &recipe, &name, src).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({ "operation": name, "recipe": recipe.name, "kind": label, "status": "never" }))
 }
 

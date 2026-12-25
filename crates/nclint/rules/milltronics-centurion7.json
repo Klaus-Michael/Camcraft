@@ -1,0 +1,159 @@
+{
+  "control": "milltronics-centurion7",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (milltronics-centurion7 p.310): G93 requires_word: F; G01 takes_word: F; G02 takes_word: F; G03 modal: yes.",
+      "id": "MILLTRONICS-CENTURION7-01",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the move time each block should take, so no fix can be suggested safely; add the F word.",
+      "source": {
+        "doc": "Milltronics-Centurion7",
+        "page": 310
+      },
+      "state": "inverse_time",
+      "triggers": [
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "In inverse time feed (G93) the F word is the inverse of the move time, and every motion block needs its own F. Without it the control gives an error."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (milltronics-centurion7 p.279): G71 requires_word: at least one of X, Y, or Z.",
+      "id": "MILLTRONICS-CENTURION7-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which axis to mirror and about which line, so no fix can be suggested safely; add the axis word.",
+      "source": {
+        "doc": "Milltronics-Centurion7",
+        "page": 279
+      },
+      "triggers": [
+        "G71"
+      ],
+      "why": "On this control G71 turns on mirror image, and at least one axis word must follow it to say which axis is mirrored and where the mirror line is."
+    },
+    {
+      "codes": [
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (milltronics-centurion7 p.309): G92 conflicts_with: cutter compensation active.",
+      "id": "MILLTRONICS-CENTURION7-03",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "severity": "warning",
+      "source": {
+        "doc": "Milltronics-Centurion7",
+        "page": 309
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel the compensation with G40 in a block before the G92 block.",
+          "trade_off": "The next cut must start the compensation again."
+        }
+      ],
+      "why": "The manual says to make sure cutter compensation is cancelled (G40) before a G92 coordinate setting. It does not name the reaction, so the rule is a warning."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (milltronics-centurion7 p.23): N limit: 1 to 99999.",
+      "id": "MILLTRONICS-CENTURION7-04",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "Milltronics-Centurion7",
+        "page": 23
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 1 to 99999, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers from 1 to 99999.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (milltronics-centurion7 p.23): O limit: 1 to 9999.",
+      "id": "MILLTRONICS-CENTURION7-05",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "Milltronics-Centurion7",
+        "page": 23
+      },
+      "suggest": [
+        {
+          "fix": "Give the program a number from 1 to 9999.",
+          "trade_off": "Calls of this program must use the new number."
+        }
+      ],
+      "why": "Program and subprogram numbers on this control are whole numbers from 1 to 9999.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (milltronics-centurion7 p.427): T limit: 0 to 99; T limit: 0 to 99.",
+      "id": "MILLTRONICS-CENTURION7-06",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Milltronics-Centurion7",
+        "page": 427
+      },
+      "suggest": [
+        {
+          "fix": "Use a tool number from T0 to T99.",
+          "trade_off": "The tool must be stored under that number."
+        }
+      ],
+      "why": "Tool numbers on this control are whole numbers from 0 to 99. A larger or broken number is not a tool the control has.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (milltronics-centurion7 p.427): H limit: 0 to 99.",
+      "id": "MILLTRONICS-CENTURION7-07",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Milltronics-Centurion7",
+        "page": 427
+      },
+      "suggest": [
+        {
+          "fix": "Use an offset number from H0 to H99.",
+          "trade_off": "The tool's length must be stored under that number."
+        }
+      ],
+      "why": "Tool length offset numbers on this control are whole numbers from 0 to 99. A larger or broken number is not an offset the control has.",
+      "word": "H"
+    }
+  ],
+  "title": "Milltronics Centurion 7 control (generated from ncfacts)"
+}

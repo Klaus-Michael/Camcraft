@@ -115,10 +115,36 @@ pub fn fit_to_stock(a: &Accessory, stock: &Aabb) -> Result<(Accessory, Point3), 
     Ok((fit, Point3::new(under.x, under.y, under.z + lift)))
 }
 
+/// The box that chuck `a` closes on in the machined stock `h` (#8305): the
+/// section over the length that the jaws or the collet hold, standing on the
+/// lowest face.
+pub fn box_in(a: &Accessory, h: &crate::held_stock::Held) -> Result<Aabb, String> {
+    use crate::held_stock::boxed;
+    let deep = match a {
+        Accessory::ThreeJawChuck(c) | Accessory::FourJawChuck(c) => c.jaw_height - seat(c),
+        Accessory::ColletChuck(c) => c.nose_length,
+        other => return Err(format!("only a lathe chuck fits to the stock, not a {}", other.label())),
+    };
+    let all = h.whole()?;
+    let z = (all.min.z, all.min.z + deep);
+    let (x, y) = h.section(z)?.ok_or_else(|| format!("nothing of what '{}' leaves stands in the chuck", h.from))?;
+    Ok(boxed(x, y, (all.min.z, all.max.z)))
+}
+
 /// How high over the chuck's face the work sits: on the step of stepped
 /// jaws, else on the face.
 fn seat(c: &JawChuck) -> f64 {
     if c.stepped() { c.step_height } else { 0.0 }
+}
+
+/// How high the end of the work sits over the frame of chuck `a`: a collet
+/// chuck's work ends its nose length under the nose face.
+pub(crate) fn seat_over_frame(a: &Accessory) -> f64 {
+    match a {
+        Accessory::ThreeJawChuck(c) | Accessory::FourJawChuck(c) => seat(c),
+        Accessory::ColletChuck(c) => -c.nose_length,
+        _ => 0.0,
+    }
 }
 
 /// `c`, when it grips outside: only that fits the stock's outside.

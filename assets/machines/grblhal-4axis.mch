@@ -12,7 +12,7 @@
         ] },
         { "id": "z_axis", "name": "Z", "type": "linear", "safe_retract": 0, "parts": [
           { "id": "head", "name": "head", "type": "head", "tool_station": {
-            "coolants": [{ "name": "Flood", "mCode": "M8" }, { "name": "Mist", "mCode": "M7" }]
+            "coolants": [{ "name": "Flood", "mCode": "M8" }, { "name": "Mist", "mCode": "M7" }], "default_coolant": "Off"
           } }
         ] }
       ] }

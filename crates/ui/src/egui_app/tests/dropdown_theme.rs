@@ -130,7 +130,7 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
     let narrow = Rect::from_min_size(Pos2::ZERO, Vec2::new(160.0, super::super::shell::RIBBON_H));
     let near_right = Rect::from_min_size(Pos2::new(100.0, 24.0), Vec2::new(50.0, 30.0));
 
-    let view_rows = panes::view_rows_of(near_right, narrow, &pal);
+    let view_rows = panes::view_rows_of(near_right, narrow, &pal, false);
     assert!(view_rows.iter().all(|(_, r)| r.width() <= narrow.width() && r.right() <= narrow.right()));
     assert!(view_rows[0].1.width() >= 80.0);
 
@@ -232,7 +232,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
 
     // 2. layout::view_rows / view_drop (width, gap, checkbox inset, text inset, expand hit zone)
     let view_btn = btn(Cmd::View);
-    let vrows = panes::view_rows_of(view_btn, strip, &pal);
+    let vrows = panes::view_rows_of(view_btn, strip, &pal, false);
     assert!((vrows[0].1.width() - 260.0).abs() < 0.01);
     assert!((vrows[0].1.top() - view_btn.bottom() - 10.0).abs() < 0.01);
     h.state_mut().state.ribbon_view_open = true;

@@ -52,6 +52,7 @@ fn params(entry: Entry3D, lead: Lead, links: Links) -> ContourParams {
         links,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -241,4 +242,114 @@ fn wall_arc_next_level_drop_names_its_dive_into_uncut_stock() {
     let w = entry_warnings(&t, false);
     assert!(w.iter().any(|w| matches!(w, Warning::StandInDive { .. })), "one StandInDive warning: {w:?}");
     assert!(t.is_chained() && t.all_finite(), "the motion is kept");
+}
+
+/// #8286: in 2D Contour with Keep down and a "Do not touch" block whose top
+/// lies between two levels, the lower level can reseat to a different start
+/// point. Staying down from the upper level's seam would plunge or feed
+/// across the part to the new start point; the generator must lift instead.
+#[test]
+fn keep_down_avoid_lifts_when_level_start_moves() {
+    let reg = Region::new(vec![rect(0.0, 0.0, 60.0, 100.0)]).unwrap();
+    // Protected block X 60.5..63.5, Y -9.5..-6.5, top Z 27.5, clearance 0.5:
+    // above Z 27.5 level 1 (Z 28.5) starts at the corner seam near (60.346, -2.980);
+    // at level 2 (Z 26.0) the ring stays unclipped, while ko_entry blocks the
+    // 5 mm linear lead-in so reseat moves level 2's start to (-3.000, 50.000).
+    let tris = box_facets([60.5, -9.5, 0.0], [63.5, -6.5, 27.5]);
+    let avoid = AvoidSpec {
+        items: vec![AvoidItem { label: "blocks".into(), tris, edges: vec![] }],
+        cutter: two_blocks().cutter,
+        clearance: 0.5,
+    };
+    let links = Links { level: Link::KeepDown, transition: Some(Entry3D::Plunge), ..Links::PLANAR };
+    for transition in [Entry3D::Plunge, Entry3D::Arc, Entry3D::Ramp, Entry3D::Helix] {
+        let mut p = params(Entry3D::Plunge, Lead::Linear { length: 5.0 }, Links { transition: Some(transition), ..links });
+        p.top_z = 32.5;
+        p.bottom_z = 26.0;
+        p.stepdown = 4.0;
+        p.clearance_z = 40.0;
+        p.retract_z = 35.0;
+        let t = contour_avoid(&reg, &p, &avoid).expect("a legal avoid contour");
+        for m in &t.moves {
+            if m.kind == MoveKind::Rapid || (m.from.z >= p.top_z - 1e-6 && m.to.z >= p.top_z - 1e-6) {
+                continue;
+            }
+            let mid = Point2::new((m.from.x + m.to.x) * 0.5, (m.from.y + m.to.y) * 0.5);
+            let inside_part = mid.x > 0.5 && mid.x < 59.5 && mid.y > 0.5 && mid.y < 99.5;
+            assert!(
+                !inside_part,
+                "{transition:?}: cutting move {:?} -> {:?} crosses the part interior",
+                m.from,
+                m.to
+            );
+        }
+        assert!(
+            t.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.from.z < 29.0 && m.to.z >= 35.0 - 1e-6),
+            "{transition:?}: must lift above the stock when the level start moves"
+        );
+        assert!(
+            t.notes.iter().any(|n| n.starts_with("level link: no stay-down onto Z 26.000")),
+            "{transition:?}: missing keep-down stand-down note: {:?}",
+            t.notes
+        );
+        assert!(t.is_chained() && t.all_finite(), "{transition:?}: the motion is kept");
+    }
+
+    // Lead::None with rotate_clear_start when ko_entry (26..35) covers the seam
+    // while ko_cut (26..26) stays clear (block floats between Z 27.0 and 27.5).
+    let float_tris = box_facets([58.0, -5.0, 27.0], [62.0, -1.0, 27.5]);
+    let float_avoid = AvoidSpec {
+        items: vec![AvoidItem { label: "upper-clamp".into(), tris: float_tris, edges: vec![] }],
+        cutter: two_blocks().cutter,
+        clearance: 0.5,
+    };
+    let mut p_none = params(Entry3D::Plunge, Lead::None, links);
+    p_none.top_z = 32.5;
+    p_none.bottom_z = 26.0;
+    p_none.stepdown = 4.0;
+    p_none.clearance_z = 40.0;
+    p_none.retract_z = 35.0;
+    let t_none = contour_avoid(&reg, &p_none, &float_avoid).expect("a legal Lead::None avoid contour");
+    for m in &t_none.moves {
+        if m.kind == MoveKind::Rapid || (m.from.z >= p_none.top_z - 1e-6 && m.to.z >= p_none.top_z - 1e-6) {
+            continue;
+        }
+        let mid = Point2::new((m.from.x + m.to.x) * 0.5, (m.from.y + m.to.y) * 0.5);
+        assert!(
+            !(mid.x > 0.5 && mid.x < 59.5 && mid.y > 0.5 && mid.y < 99.5),
+            "Lead::None: cutting move {:?} -> {:?} crosses the part interior",
+            m.from,
+            m.to
+        );
+    }
+    assert!(t_none.is_chained() && t_none.all_finite(), "Lead::None: the motion is kept");
+}
+
+/// Control for #8286: when a "Do not touch" block does not move the next
+/// level's start point, Keep down still descends directly at the shared seam.
+#[test]
+fn keep_down_avoid_stays_down_when_level_start_matches() {
+    let reg = Region::new(vec![rect(0.0, 0.0, 60.0, 100.0)]).unwrap();
+    let tris = box_facets([70.0, 20.0, 0.0], [75.0, 30.0, 27.5]);
+    let avoid = AvoidSpec {
+        items: vec![AvoidItem { label: "side-block".into(), tris, edges: vec![] }],
+        cutter: two_blocks().cutter,
+        clearance: 0.5,
+    };
+    let links = Links { level: Link::KeepDown, transition: Some(Entry3D::Plunge), ..Links::PLANAR };
+    let mut p = params(Entry3D::Plunge, Lead::Linear { length: 5.0 }, links);
+    p.top_z = 32.5;
+    p.bottom_z = 26.0;
+    p.stepdown = 4.0;
+    p.clearance_z = 40.0;
+    p.retract_z = 35.0;
+    let t = contour_avoid(&reg, &p, &avoid).expect("a legal avoid contour");
+    assert!(
+        t.moves.iter().any(|m| m.kind == MoveKind::Plunge
+            && (m.from.z - 28.5).abs() < 1e-6
+            && (m.to.z - 26.0).abs() < 1e-6
+            && (m.from.x - m.to.x).hypot(m.from.y - m.to.y) < 1e-6),
+        "expected an axial stay-down plunge when the seam is unchanged"
+    );
+    assert!(t.is_chained() && t.all_finite());
 }

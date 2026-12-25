@@ -64,7 +64,7 @@ fn cut(p: &PlasmaParams, picks: &PathPicks) -> Result<Toolpath, String> {
 }
 
 fn exit_at(q: Point2) -> PathPicks {
-    PathPicks { start: Vec::new(), exit: vec![PathPick::xy(q)] }
+    PathPicks { start: Vec::new(), exit: vec![PathPick::xy(q)], tabs: Vec::new() }
 }
 
 fn xy(p: crate::geometry::Point3) -> Point2 {
@@ -122,9 +122,9 @@ fn the_corner_rule_holds_over_a_looped_corner_and_over_the_overcut_past_it() {
     // The start 2 mm before the corner at (0, 0) (outer contours run
     // clockwise: the bottom edge right to left), and an overcut of 6 mm
     // that rides on past that corner on the plain ring.
-    let rules = PathRules { corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true }), ..Default::default() };
+    let rules = PathRules { corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true, dwell: None }), ..Default::default() };
     let p = PlasmaParams { rules, ..params(finish(6.0)) };
-    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(2.0, -1.0))], exit: Vec::new() };
+    let picks = PathPicks { start: vec![PathPick::xy(Point2::new(2.0, -1.0))], exit: Vec::new(), tabs: Vec::new() };
     let path = cut(&p, &picks).unwrap();
     assert!(has(&path, "contour C0 takes 4 corner loop(s) in the scrap"), "{:?}", path.notes);
     let t = &path.plasma.as_ref().unwrap().torches[0];
@@ -154,7 +154,7 @@ fn each_unsafe_pair_is_refused_at_the_door_by_name() {
     let (loops, part) = slab();
     let refuse = |p: &PlasmaParams| plasma_profile(&loops, &[], &part, p).unwrap_err().to_string();
     let comp = |p: PlasmaParams| PlasmaParams { control_comp: true, ..p };
-    let rules = PathRules { corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: false }), ..Default::default() };
+    let rules = PathRules { corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: false, dwell: None }), ..Default::default() };
     let finish_comp = "corner loops and the overcut are cut on the computer's kerf offset";
     let rules_comp = "path rules and action points need the computer's kerf offset";
     // The finish under G41/G42.
@@ -177,4 +177,15 @@ fn a_tabbed_plasma_contour_takes_no_loop_and_no_overcut_and_says_so() {
     assert_eq!(plain.moves, asked.moves, "the tabbed cut is the plain tabbed cut");
     assert!(has(&asked, "contour C0 (tabbed) takes no corner loops and no overcut"), "{:?}", asked.notes);
     assert!(!has(&plain, "corner loops"), "{:?}", plain.notes);
+}
+
+#[test]
+fn a_corner_dwell_over_a_looped_corner_is_refused_by_name() {
+    // #5053: a corner loop leaves no one point to stand still at.
+    let dwell = CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: false, dwell: Some(0.5) };
+    let p = PlasmaParams { rules: PathRules { corner: Some(dwell.clone()), ..Default::default() }, ..params(finish(0.0)) };
+    let why = cut(&p, &PathPicks::default()).unwrap_err();
+    assert!(why.contains("corner dwell has no point to stand at"), "{why}");
+    let plain = PlasmaParams { rules: PathRules { corner: Some(dwell), ..Default::default() }, ..params(ContourFinish::default()) };
+    assert_eq!(cut(&plain, &PathPicks::default()).unwrap().plasma.unwrap().dwells.len(), 4, "no loop, a dwell at each corner");
 }

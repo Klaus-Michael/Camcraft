@@ -89,6 +89,78 @@ pub const ROUGH_MILLS: &[ToolKind] = &[ToolKind::EndMill, ToolKind::BallNose, To
 /// refuses a non-ball at its door - the table says the same, earlier.
 pub const BALL: &[ToolKind] = &[ToolKind::BallNose];
 
+/// Swarf and Advanced Swarf (#7520): the side of the tool cuts the wall,
+/// so a flat end mill and a bull nose are the normal tools, beside the
+/// ball. The ball locus is the flank contact for them too: the cylinder
+/// stands tangent along the ruling where the sphere does, and the
+/// pivot law stands its end face at the ball's foot. What a sphere does
+/// not see (the rim and corner of a tilted flat tool) the verifier
+/// reads on the real shape (`verify::finish`, law (f)); a pose it
+/// cannot judge holds the post by name. The other multi-axis kinds
+/// stay on [`BALL`] until their generators are shown right for a flat
+/// tool (#7520 follow-up).
+pub const SWARF: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
+
+/// Rotary Parallel (#7523, the rotary half's first slice): the ball, and
+/// a flat end mill or a bull nose seated on the ball's passes by their
+/// own drop along the radial (`multiaxis::rotary_parallel_shaped`). The
+/// options that slice does not prove for them refuse by name at the
+/// generator; the other rotary kinds stay on [`BALL`].
+pub const ROTARY_PARALLEL: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
+
+/// The generator door of the rotary twins (#7523): None for a ball (the
+/// kinds as they were), the cutter for a flat end mill or a bull nose on
+/// Rotary Parallel, and a refusal by name for anything else.
+pub(super) fn rotary_twin_cutter(
+    is_contour: bool,
+    tool: &crate::tools::Tool,
+    tool_name: &str,
+) -> Result<Option<crate::multiaxis::ShapedCutter>, crate::machining2d::GenError> {
+    let kind = if is_contour { "Rotary Contour" } else { "Rotary Parallel" };
+    match tool.kind {
+        ToolKind::BallNose => Ok(None),
+        ToolKind::EndMill | ToolKind::BullNose if !is_contour => crate::multiaxis::ShapedCutter::of(kind, tool).map(Some),
+        _ if is_contour => Err(crate::machining2d::GenError::Invalid(format!("{kind} needs a ball-nose tool, '{tool_name}' is a {}", tool.kind))),
+        _ => Err(crate::machining2d::GenError::Invalid(format!(
+            "{kind} needs a ball-nose, flat end mill or bull-nose tool, '{tool_name}' is a {}",
+            tool.kind
+        ))),
+    }
+}
+
+/// Rotary Flow (#7523, the rotary half's second slice): the ball, and a
+/// flat end mill or a bull nose seated on the ball's flow passes along
+/// each pose (`multiaxis::rotary_flow_shaped`).
+pub const ROTARY_FLOW: &[ToolKind] = ROTARY_PARALLEL;
+
+/// The generator door of Rotary Flow (#7523): None for a ball (the kind
+/// as it was), the cutter for a flat end mill or a bull nose, and a
+/// refusal by name for anything else.
+pub(super) fn rotary_flow_cutter(tool: &crate::tools::Tool, tool_name: &str) -> Result<Option<crate::multiaxis::ShapedCutter>, crate::machining2d::GenError> {
+    match tool.kind {
+        ToolKind::BallNose => Ok(None),
+        ToolKind::EndMill | ToolKind::BullNose => crate::multiaxis::ShapedCutter::of("Rotary Flow", tool).map(Some),
+        _ => Err(crate::machining2d::GenError::Invalid(format!("Rotary Flow needs a ball-nose, flat end mill or bull-nose tool, '{tool_name}' is a {}", tool.kind))),
+    }
+}
+
+#[path = "tool_law_shaped.rs"]
+mod shaped;
+pub(super) use shaped::{flow_options, shaped_options};
+
+/// Rotary Guided (#7523, the rotary half's third slice): the ball, and a
+/// flat end mill or a bull nose seated on the ball's passes by slice 1's
+/// drop along the radial (`multiaxis::rotary_guided_shaped`). The options
+/// that slice does not prove for them refuse by name at the generator.
+/// #8210: the bull nose is offered again now that the verifier reads its
+/// corner on a turning pass (#8190); one whose flute ends inside its
+/// corner is still refused by name (`guided_cutter`).
+pub const ROTARY_GUIDED: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
+
+#[path = "tool_law_guided.rs"]
+mod guided;
+pub(super) use guided::{guided_cutter, guided_options};
+
 /// 3D Finish (#1531): the ball in every pattern, and a flat end mill or a
 /// bull-nose in the Waterline pattern only (`finish3d_tool` says which
 /// pattern, by name). The ball stays first: it is the kind a refusal
@@ -103,8 +175,8 @@ pub const INSERT: &[ToolKind] = &[ToolKind::Turning];
 /// footprint.
 pub const BLADE: &[ToolKind] = &[ToolKind::Groove];
 
-/// Threading: the V-form insert.
-pub const THREAD_INSERT: &[ToolKind] = &[ToolKind::Thread];
+/// Threading: the V-form insert, or a grooving blade for helical oil grooves (#5566).
+pub const THREAD_INSERT: &[ToolKind] = &[ToolKind::Thread, ToolKind::Groove];
 
 /// Form turning: the ground gauge.
 pub const FORM: &[ToolKind] = &[ToolKind::Form];
@@ -192,3 +264,43 @@ pub const UNDERCUT: &[ToolKind] = &[ToolKind::TSlot, ToolKind::Keyseat, ToolKind
 /// The wire EDM wire (#2011): the wire operations mount nothing else,
 /// and no cutting kind mounts a wire.
 pub const WIRE: &[ToolKind] = &[ToolKind::Wire];
+
+#[cfg(test)]
+mod rotary_twin_tests {
+    use super::*;
+
+    fn tool(name: &str) -> crate::tools::Tool {
+        crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
+    }
+
+    /// #7523: the ball keeps both twins as they were; Rotary Parallel seats
+    /// a flat end mill or a bull nose; Rotary Contour keeps its ball door.
+    #[test]
+    fn rotary_parallel_opens_to_a_flat_tool_and_rotary_contour_does_not() {
+        assert_eq!(rotary_twin_cutter(false, &tool("BN-0600"), "b").ok(), Some(None));
+        assert_eq!(rotary_twin_cutter(true, &tool("BN-0600"), "b").ok(), Some(None));
+        for name in ["EM-0600-4FL", "BB-0600-R1"] {
+            assert!(rotary_twin_cutter(false, &tool(name), name).is_ok_and(|c| c.is_some()), "{name}");
+            let e = rotary_twin_cutter(true, &tool(name), name).expect_err(name);
+            assert!(e.to_string().contains("Rotary Contour needs a ball-nose tool"), "{e}");
+        }
+        let mut drill = tool("EM-0600-4FL");
+        drill.kind = ToolKind::Drill;
+        let e = rotary_twin_cutter(false, &drill, "d").expect_err("a drill");
+        assert!(e.to_string().contains("Rotary Parallel needs a ball-nose, flat end mill or bull-nose tool"), "{e}");
+    }
+
+    /// #7523 slice 2: Rotary Flow keeps the ball as it was and seats a flat
+    /// end mill or a bull nose; any other cutter is refused by name.
+    #[test]
+    fn rotary_flow_opens_to_a_flat_tool_and_a_bull_nose() {
+        assert_eq!(rotary_flow_cutter(&tool("BN-0600"), "b").ok(), Some(None));
+        for name in ["EM-0600-4FL", "BB-0600-R1"] {
+            assert!(rotary_flow_cutter(&tool(name), name).is_ok_and(|c| c.is_some()), "{name}");
+        }
+        let mut drill = tool("EM-0600-4FL");
+        drill.kind = ToolKind::Drill;
+        let e = rotary_flow_cutter(&drill, "d").expect_err("a drill");
+        assert!(e.to_string().contains("Rotary Flow needs a ball-nose, flat end mill or bull-nose tool"), "{e}");
+    }
+}

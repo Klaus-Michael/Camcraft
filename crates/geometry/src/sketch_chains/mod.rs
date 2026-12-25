@@ -25,7 +25,7 @@ mod nesting;
 mod sample;
 mod types;
 
-use crate::dxf::LayeredPrimitive;
+use crate::drawing::LayeredEntity as LayeredPrimitive;
 use connect::{Component, Walk};
 use crossing::{Sealed, Search};
 use curve::{Key, Piece, Shape};

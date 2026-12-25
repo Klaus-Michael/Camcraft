@@ -36,21 +36,21 @@ pub(super) fn set_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) 
         None => Vec::new(),
         Some(v) => pick::picks_of(env, Some(v), "picks")?,
     };
-    let cmd = SetOperationDoNotTouch::new_if_changed(&env.world, &key, DoNotTouch { clearance, picks })
+    let cmd = SetOperationDoNotTouch::new_if_changed(env.session.world(), &key, DoNotTouch { clearance, picks })
         .map_err(cmd_err)?;
     if let Some(cmd) = cmd {
-        env.history.execute(&env.world, cmd);
+        env.session.execute(cmd);
     }
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     // #6123: the same word as every operation row ("unsafe" when its own findings hold the post). A
     // changed protection leaves the stamp behind, so the path reads "stale" here, never its old word.
     let mut row = json!({ "operation": key });
-    put_status(&env.world, &e, status_of(&env.world, &e), &mut row);
-    let dnt = model::operation_of(&env.world, &e)
+    put_status(env.session.world(), &e, status_of(env.session.world(), &e), &mut row);
+    let dnt = model::operation_of(env.session.world(), &e)
         .map(|o| o.area.do_not_touch)
         .unwrap_or_default();
     row["clearance"] = json!(dnt.clearance);
-    row["picks"] = Value::Array(pick::picks_view(&env.world, &dnt.picks));
+    row["picks"] = Value::Array(pick::picks_view(env.session.world(), &dnt.picks));
     Ok(row)
 }
 
@@ -61,12 +61,12 @@ pub(super) fn get_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) 
         }
     }
     let key = edit::find_op(env, req_str(a, "operation")?)?;
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     Ok(json!({
         "operation": key,
         "clearance": op.area.do_not_touch.clearance,
-        "picks": pick::picks_view(&env.world, &op.area.do_not_touch.picks),
+        "picks": pick::picks_view(env.session.world(), &op.area.do_not_touch.picks),
     }))
 }
 

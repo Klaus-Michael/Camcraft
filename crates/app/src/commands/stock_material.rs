@@ -3,8 +3,10 @@
 //! tool's seeds for the material now in force there (the feed of a row
 //! naming it, the row's stepdown / stepover; `cutting_rows`), all in one
 //! undo step. `None` clears it, and the document's material speaks for
-//! the setup again. The tools' running rpm / feed follow the document's
-//! material only (a tool is shared by every setup).
+//! the setup again. #8143: the spindle speed of each operation is read from
+//! its tool's row for the material in force there (`cutting_rows::rpm_in`),
+//! so a tool shared by two setups runs each setup's row; nothing on the
+//! tool entity moves.
 //!
 //! Provenance: our own command; the shape follows `SetStockSourceOnly`
 //! (resolve the stock at construction, snapshot, pure world writes in
@@ -41,17 +43,18 @@ impl SetStockMaterial {
             return Err(CommandError::Invalid(format!("'{stock_name}' already states that workpiece material")));
         }
         let material = next.or_else(|| crate::cutting::material_of(world));
-        let here = setup::effective(world, active.as_deref());
         let mut ops = Vec::new();
         for (name, e) in model::named_entities(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
-            if setup::effective(world, op.setup.as_deref()) != here {
+            // #8143: keyed on the stock entity, so setups that share a stock all follow it.
+            if setup::stock_entity_name(world, op.setup.as_deref()) != stock_name {
                 continue;
             }
             let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                 continue;
             };
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, material) {
+            let prev_in_force = stock_material::in_force(world, op.setup.as_deref());
+            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, crate::cutting::material_of(world)) {
                 ops.push(EditOperationParams::new(world, &name, params)?);
             }
         }

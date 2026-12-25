@@ -69,7 +69,7 @@ pub(super) fn insert(world: &World, setup: Option<&str>, records: &mut Vec<Recor
     let Some(at) = records.iter().position(|r| matches!(r, Record::Param { name, .. } if name == "StockZTop")) else {
         return;
     };
-    let (Some((kind, diameter)), Some(bounds)) = (kind_of(world, setup), model::stock_world_aabb_for(world, setup)) else {
+    let (Some((kind, diameter)), Some(bounds)) = (kind_of(world, setup), crate::setup_stock::effective_stock_aabb(world, setup)) else {
         return;
     };
     let mut add = vec![

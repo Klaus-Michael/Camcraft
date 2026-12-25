@@ -85,7 +85,7 @@ fn configured_spot(depth: f64, stock_top: f64, diameter: f64, tip_angle: f64) ->
         plunge_feed: 80.0,
         holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: BORE, entry_z: TOP, floor_z: FLOOR, through: false, stepped: false }],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     history.execute(
         &world,
@@ -221,7 +221,7 @@ fn recess_spot_warnings() -> Vec<Warning> {
         plunge_feed: 533.0,
         holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 5.0, entry_z: 8.0, floor_z: 7.0, through: false, stepped: false }],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     history.execute(
         &world,

@@ -5,6 +5,8 @@
 //! Provenance: our own design notes (M5.1 J, #6509); no vendor material
 //! consulted.
 
+use flecs_ecs::prelude::Entity;
+
 use super::*;
 
 /// The drive chains, in WORLD 3D (M5.1 J): the same entity/name/
@@ -25,8 +27,15 @@ pub(in crate::operation) fn drive_chains(
     close_rings: bool,
 ) -> Result<Vec<Vec<Point3>>, GenError> {
     let mut out: Vec<Vec<Point3>> = Vec::new();
+    // One name lookup per body, not per pick (#7693): every pick of one
+    // body names that same body, and a name lookup walks every named
+    // entity. The label comes from the entity this loop resolved.
+    let mut resolved: HashMap<&str, Option<Entity>> = HashMap::new();
     for g in items {
-        let Some(entity) = model::find_by_name(world, &g.entity) else {
+        let entity = *resolved
+            .entry(g.entity.as_str())
+            .or_insert_with(|| model::find_by_name(world, &g.entity));
+        let Some(entity) = entity else {
             return Err(GenError::Invalid(format!(
                 "the selection names '{}', which is gone",
                 g.entity
@@ -39,10 +48,10 @@ pub(in crate::operation) fn drive_chains(
             )));
         };
         let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
-        let label = crate::pick::geo_label(world, g);
+        let label = crate::pick::geo_label_on(world, &entity, g);
         match g.feature {
             FeatureSel::Chain(cid) => {
-                let Some(c) = crate::model::resolve_chain(&features, cid) else {
+                let Some(c) = crate::pick::resolve_chain_of(world, &entity, &features, cid) else {
                     return Err(GenError::Invalid(format!(
                         "{label} is no longer in the model: re-pick it"
                     )));

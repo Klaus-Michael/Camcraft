@@ -6,7 +6,7 @@
 //! chapters, CSS Syntax 3 and the XML 1.0 entity rules.
 //! Gate map (M4.4): covers camcraft_geometry::svg.
 
-use camcraft_geometry::dxf::{Limits, Primitive};
+use camcraft_geometry::drawing::{Entity2D as Primitive, ImportLimits as Limits};
 use camcraft_geometry::svg;
 use std::time::{Duration, Instant};
 

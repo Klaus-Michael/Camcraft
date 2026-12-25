@@ -126,6 +126,24 @@ fn the_ring_guide_reserves_the_estimate_of_its_region_in_the_process_budget() {
 }
 
 #[test]
+fn the_budget_numbers_are_the_ones_s8_measured() {
+    // S8 measured the peak scratch on the large fixtures and set
+    // BYTES_PER_VERTEX from the measured max bytes per vertex, rounded up
+    // to a multiple of 1024 (docs/decisions/4444-s8-scratch-measure.md).
+    // The budget stays the owner's 128 MiB (O6); the fit arithmetic and the
+    // consequence for large regions are recorded in the same file.
+    assert_eq!(BYTES_PER_VERTEX, 51_200, "S8: 50790 measured, rounded up to 1024");
+    assert_eq!(SCRATCH_BUDGET, 128 * 1024 * 1024, "O6: 128 MiB");
+    // The arithmetic of the record, as compile-time pins (the const-block
+    // form, as crates/app/src/operation/stamp_tests.rs): at 51200 B/vertex
+    // the 128 MiB budget fits one extra item for a region of at most 2621
+    // vertices, so the 4000-vertex measurement fixture falls back to
+    // serial. A budget number change makes the pins refuse at compile time.
+    const { assert!(2621 * BYTES_PER_VERTEX <= SCRATCH_BUDGET, "2621 vertices: one extra item fits"); };
+    const { assert!(2622 * BYTES_PER_VERTEX > SCRATCH_BUDGET, "2622 vertices: one extra item does not fit"); };
+}
+
+#[test]
 fn a_batch_job_never_gets_more_than_one_inner_thread() {
     let (r, g) = big();
     let serial = RingPlanner.guide(&r, &g, TOL);

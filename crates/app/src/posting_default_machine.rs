@@ -160,7 +160,7 @@ pub(super) fn default_machine_problems(world: &World) -> Vec<String> {
 
 /// The ops of a mount with no machine judged against the default
 /// machine's stated limits (#2321): each op's spindle speed against the
-/// spindle range, and each feed move against the slowest axis it drives.
+/// spindle range, and each feed move against each axis's share of its feed.
 /// The same two judgements a mounted machine's check makes, in the same
 /// words. Only these: the default file states no stroke, no tool table
 /// and no rotaries, so nothing else is claimed for it.
@@ -178,7 +178,7 @@ pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, En
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| format!("{name}: tool {} is not in the library", op.tool))?;
-        let rpm = super::posted_rpm_for(&op, &tool);
+        let rpm = super::posted_rpm_in(world, &op, &tool);
         if rpm > 0.0 {
             if let Some(msg) = crate::machine::turning_max_rpm_problem(name, &op, &tool, rpm) {
                 say(msg);
@@ -195,14 +195,13 @@ pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, En
             }
         }
         let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        // #6981: each axis against its own share of the feed; a part turned
+        // in the spindle, or any lean or C turn in the path, keeps the
+        // slowest-axis rule for all of it.
+        let slowest = !crate::machine::feeds_on_slides(world, &op) || crate::machine::path_posed(&cache.path.moves);
         for (i, mv) in cache.path.moves.iter().enumerate() {
-            let Some(feed) = mv.feed else { continue };
-            let d = [mv.to.x - mv.from.x, mv.to.y - mv.from.y, mv.to.z - mv.from.z];
-            if let Some(ceil) = m.feed_ceiling(d)
-                && feed > ceil
-            {
-                let axis = m.axes.iter().find(|a| a.feed == Some(ceil)).map_or("an axis", |a| a.name.as_str());
-                say(format!("{name}: move {i} feeds {feed:.0} mm/min, {axis} tops out at {ceil:.0}"));
+            if let Some(msg) = crate::machine::feed_problem_in(m, i, mv, slowest) {
+                say(format!("{name}: {msg}"));
             }
         }
     }

@@ -1,0 +1,6 @@
+; sinumerik-lathe.cps refused drill_full_diameter: 5 warning(s), the program is never released
+warning: tool change mode (T direct or M6) is not stated by the machine file or post options
+warning: operation Through: coolant request (flood) refused - machine file does not state coolant M codes
+warning: rapid off the spindle axis meridian (both X and Y move) - milling work, not turning
+warning: cycle off the spindle axis meridian (both X and Y move) - milling work, not turning
+warning: feed move off the spindle axis meridian (both X and Y move) - milling work, not turning

@@ -211,7 +211,15 @@ mod tests {
         let Some(high) = law(&after).high(&piece) else { panic!("the landing on cut stock") };
         assert!(high.high && after.covers(high.down[0], r - EDGE));
         let mut b = crate::cl::PathBuilder::new(crate::geometry::Point3::new(30.0, 8.96, 0.0));
-        crate::machining2d::microlift::link_at(&mut b, &high, 0.0, 5.0, 500.0);
+        // The high return's dive keeps the fixture's own plunge; its
+        // landing is the planner's proof, so the fallback's landing
+        // law stands inert here (the review of #8527).
+        let proved = |_: &crate::cl::PathBuilder, _: Point2| false;
+        let descend = |pb: &mut crate::cl::PathBuilder, e: Point2| {
+            pb.push(crate::cl::MoveKind::Plunge, crate::geometry::Point3::new(e.x, e.y, 0.0), Some(500.0));
+        };
+        let law = crate::machining2d::microlift::PlungeLaw { land: &proved, descend: &descend };
+        crate::machining2d::microlift::link_at(&mut b, &high, 0.0, 5.0, 500.0, &law);
         let path = b.finish();
         assert!(crate::approach::refusal(&path).is_none(), "a planner-proved high return remains allowed");
         assert!(path.moves.iter().any(|m| m.kind == crate::cl::MoveKind::Rapid && m.to.z == high.lift));
@@ -226,10 +234,10 @@ mod tests {
     }
 
     #[test]
-    fn a_crossing_low_return_cannot_rapid_onto_an_uncleared_wall_strip() {
+    fn a_crossing_low_return_falls_back_to_a_full_retract() {
         use crate::cl::{MoveKind, PathBuilder};
         use crate::geometry::Point3;
-        use crate::machining2d::microlift::{link_at, profile};
+        use crate::machining2d::microlift::{link_at, profile, PlungeLaw};
 
         let reach = rect(0.0, 0.0, 60.0, 14.0);
         let center = rect(5.0, 5.0, 55.0, 9.0);
@@ -281,9 +289,27 @@ mod tests {
         }
         assert!(crate::machining2d::arc_cross::moves_cross_prior(probe.moves(), b.moves()), "the low climb crosses an earlier feed");
         let before = b.moves_len();
-        link_at(&mut b, &ret, 0.0, 5.0, 500.0);
+        // The landing law stands inert here (the material top at the
+        // cut plane proves nothing below it): this test pins the
+        // fallback's shape - the traverse and the dive - not the
+        // landing proof, which microlift's own tests pin.
+        let proved = |_: &PathBuilder, _: Point2| false;
+        let descend = |pb: &mut PathBuilder, e: Point2| {
+            pb.push(MoveKind::Plunge, Point3::new(e.x, e.y, 0.0), Some(500.0));
+        };
+        let law = PlungeLaw { land: &proved, descend: &descend };
+        link_at(&mut b, &ret, 0.0, 5.0, 500.0, &law);
         let path = b.finish();
-        assert!(crate::approach::refusal(&path).is_some_and(|why| why.starts_with(crate::approach::MICROLIFT_REFUSAL)));
-        assert_eq!(path.moves.len(), before, "an unproved crossing fallback emits no rapid landing or plunge");
+        // Issue #8419: the crossing low return falls back to a full
+        // retract for that one return: the traverse rides the retract
+        // plane above the strip, the plunge takes the lead at feed,
+        // and the operation is not refused.
+        assert!(crate::approach::refusal(&path).is_none(), "the crossing return falls back instead of refusing");
+        let new = &path.moves[before..];
+        assert!(
+            new.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z == 5.0),
+            "the traverse rides the retract plane above the strip: {new:?}"
+        );
+        assert!(new.iter().any(|m| m.kind == MoveKind::Plunge && m.to.z == 0.0), "the lead takes the feed plunge: {new:?}");
     }
 }

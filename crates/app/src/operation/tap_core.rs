@@ -30,7 +30,7 @@ pub(super) fn core_tool(tool: &Tool, params: &OpParams, pair: Option<f64>) -> Op
     // tool forced into a Drill/Peck/Bore cycle keeps its full verdict.
     if !matches!(
         params,
-        OpParams::Drill { cross, cycle: CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Auto, .. }
+        OpParams::Drill { cross, cycle: CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap | CycleChoice::Auto, .. }
             if cross.is_empty()
     ) {
         return None;

@@ -11,6 +11,11 @@
 //! order, level, link, arc or feed fails here, so neither file can drift
 //! alone.
 //!
+//! Since #7918 `ARM64_CASES` is empty: all five fig8 Pocket cases record
+//! byte-identical files on x86_64 Linux and macOS arm64, so every pair
+//! file went by the rule above. The pin stays in place: a case that
+//! differs on arm64 again gets a pair file, and this test holds it.
+//!
 //! Provenance: our own test; an ordered point-to-polyline match in the
 //! spirit of the discrete Frechet distance (Eiter and Mannila, 1994).
 
@@ -212,7 +217,12 @@ fn fig8_pocket_arm64_goldens_hold_the_x86_64_toolpath() {
 /// feeds, a changed feed word, a dropped plunge and a changed note.
 #[test]
 fn the_arch_pin_rejects_a_changed_toolpath() {
-    let x86 = parse(&golden(&x86_64_golden(ARM64_CASES[0])));
+    // The source is any fig8 Pocket golden with a plunge and straight
+    // Feed vertices. waterline_auto was ARM64_CASES[0] while the pair
+    // files existed; #7918 emptied the list (all cases record
+    // byte-identical files on both platforms), and the pin still proves
+    // the comparison rejects a changed toolpath.
+    let x86 = parse(&golden(&x86_64_golden("waterline_auto")));
     assert_eq!(compare(&x86, &x86), Ok(()));
     // A Feed vertex between two long Feeds that turn less than 30 degrees:
     // 10 µm across the feed is far from both of them.

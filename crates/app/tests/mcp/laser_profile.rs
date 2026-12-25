@@ -108,3 +108,69 @@ fn laser_profile_is_added_edited_undone_redone_and_generated_over_mcp() {
     assert!(why.contains("laser profile") && why.contains("automatic tab spacing"), "{why}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #5052: the path rules over MCP - the plasma profile's keys, listed,
+/// set through the undoable params patch, refused by name in the
+/// laser's voice (a bad factor, a THC lock the beam has not got),
+/// generated, in the op's stamp, and kept by the project file only when
+/// set.
+#[test]
+fn laser_mcp_sets_path_rules_undoably_saves_and_regenerates() {
+    let dir = std::env::temp_dir().join(format!("camcraft-mcp-laser-5052-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp directory");
+    let mch = dir.join("laser.mch");
+    std::fs::write(&mch, LASER).expect("write mch");
+    let stl = dir.join("plate.stl");
+    std::fs::write(&stl, holed_plate_stl()).expect("write stl");
+    let mut c = Client::new();
+    c.ok("load_machine", json!({ "path": mch }));
+    c.ok("add_tool", json!({ "catalog": "LZ-KERF-020", "name": "Beam" }));
+    c.ok("import_model", json!({ "path": stl, "name": "plate" }));
+    c.ok("add_operation", json!({
+        "kind": "Laser Profile", "name": "Laser1", "tool": "Beam", "source": "plate",
+        "params": { "clearance_z": 10.0, "top_z": 3.0, "bottom_z": 0.0, "feed": 1200.0 }
+    }));
+    let kinds = c.ok("list_operation_types", json!({})).to_string();
+    for field in ["corner_rule", "cut_end_rule", "lead_in_rule", "action_points", "small_hole_thc_lock"] {
+        assert!(kinds.contains(field), "list_operation_types names {field}");
+    }
+    let plain = dir.join("plain.camproj");
+    c.ok("save_project", json!({ "path": plain }));
+    assert!(!std::fs::read_to_string(&plain).expect("saved").contains("corner_rule"), "no rule, no key");
+    let before = params(&mut c);
+    let rules = json!({
+        "corner_rule": { "angle": 100.0, "feed": 0.5, "before": 1.0, "after": 1.0 },
+        "action_points": [{ "x": 0.0, "y": -20.0, "length": 5.0, "feed": 0.4 }]
+    });
+    c.ok("edit_operation", json!({ "name": "Laser1", "params": rules }));
+    assert_eq!(params(&mut c)["corner_rule"]["feed"], json!(0.5));
+    assert_eq!(params(&mut c)["action_points"][0]["feed"], json!(0.4));
+    c.ok("undo", json!({}));
+    assert_eq!(params(&mut c), before, "one undo step clears the rules");
+    c.ok("redo", json!({}));
+    let set = params(&mut c);
+    let bad = json!({ "corner_rule": { "angle": 100.0, "feed": 1.5, "before": 1.0, "after": 1.0 } });
+    let why = c.refused("edit_operation", json!({ "name": "Laser1", "params": bad }));
+    assert!(why.contains("laser profile") && why.contains("corner feed factor"), "{why}");
+    let bad = json!({ "action_points": [{ "x": 0.0, "y": -20.0, "length": 5.0, "thc_lock": true }] });
+    let why = c.refused("edit_operation", json!({ "name": "Laser1", "params": bad }));
+    assert!(why.contains("laser profile") && why.contains("THC"), "{why}");
+    assert_eq!(params(&mut c), set, "a refused edit changes nothing");
+    let generated = c.ok("generate", json!({ "name": "Laser1" }));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert!(generated.to_string().contains("laser: path rules - "), "{generated}");
+    let status = |c: &mut Client| c.ok("get_job", json!({}))["operations"][0]["status"].clone();
+    assert_eq!(status(&mut c), json!("ok"));
+    c.ok("edit_operation", json!({ "name": "Laser1", "params": { "corner_rule": { "angle": 100.0, "feed": 0.4, "before": 1.0, "after": 1.0 } } }));
+    assert_eq!(status(&mut c), json!("stale"), "a rule edit stales the cut");
+    c.ok("undo", json!({}));
+    assert_eq!(status(&mut c), json!("ok"));
+    let file = dir.join("rules.camproj");
+    c.ok("save_project", json!({ "path": file }));
+    assert!(std::fs::read_to_string(&file).expect("saved").contains("\"corner_rule\""), "the file keeps the rules");
+    let mut d = Client::new();
+    d.ok("open_project", json!({ "path": file }));
+    assert_eq!(params(&mut d), params(&mut c), "the rules round-trip the project file");
+    let _ = std::fs::remove_dir_all(&dir);
+}

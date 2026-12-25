@@ -1,5 +1,7 @@
 //! Counted-review scanner for `cargo xtask merge-plan --reviewed-heads` (#5280).
-//! Evaluates collaborator status, `Agent:` id and account vs PR author, `RULE_FROM`
+//! Evaluates `Agent:` id and account vs PR author, the review author account vs the PR
+//! author account (outside authors only) and `lastEditedAt` vs the submit date and the
+//! head commit date (#8139), `RULE_FROM`
 //! (PR #5253 merge timestamp) for legacy reviews without `Agent:`, `Level:` and
 //! evidence table rows, GraphQL `editor` / `lastEditedAt`, and current or open-time `P1`.
 //! Provenance: our own review process tooling (`AGENTS.md` Review tier / Only
@@ -29,6 +31,10 @@ pub struct ReadyPr {
     pub number: u32,
     pub author: String,
     pub head: String,
+    /// Commit date of the head commit (`oid` == `head`), the proxy for the
+    /// head push time (#8139). `None` when the head commit is not in the
+    /// fetched commits.
+    pub head_committed_date: Option<String>,
     pub created_at: String,
     pub body: String,
     pub files: Vec<String>,
@@ -168,10 +174,11 @@ fn marker_prefix(head: &str) -> String {
 /// that are `P1` now or were `P1` when `pr` opened. A record of a contributor
 /// counts as a record of a collaborator (the maintainer's order of 2026-12-10,
 /// review.md "Only collaborators' reviews count", condition 1); the
-/// collaborator set is kept in the signature and no longer filters records.
+/// collaborator set limits one check only: the author-account refusal (#8139)
+/// applies to an outside author account only.
 pub fn count_pr(
     pr: &ReadyPr,
-    _collaborators: &BTreeSet<String>,
+    collaborators: &BTreeSet<String>,
     rule_from: &str,
     p1_issues: &BTreeSet<u32>,
 ) -> HeadCount {
@@ -185,6 +192,30 @@ pub fn count_pr(
 
     for rec in &pr.records {
         if !rec.body.starts_with(&marker) {
+            continue;
+        }
+        // #8139, AGENTS.md **Label for a contributor's review**: a review that
+        // the PR author account posted is not a review of the PR, also not
+        // with the `Agent:` line of a different agent. The refusal is for an
+        // outside author only: a different agent id of a collaborator author
+        // account gives a counted review (review.md **Each record names its
+        // agent**: the account does not decide this).
+        if rec.author == pr.author && !collaborators.contains(&pr.author) {
+            continue;
+        }
+        // #8139: a record that was submitted before the push of the head and
+        // edited after it can carry the marker of the head from an edit, not
+        // from a review of it. A review that was submitted after the push and
+        // edited later (a row added by the reviewer's account, review.md
+        // **Review tier**) is a review of the head. The head commit date is
+        // the proxy for the push time; when it is unknown the editor checks
+        // below decide.
+        if let Some(edited) = rec.last_edited_at.as_deref()
+            && let Some(push) = pr.head_committed_date.as_deref()
+            && !edited.is_empty()
+            && rec.timestamp.as_str() < push
+            && edited > push
+        {
             continue;
         }
         if let Some(editor) = &rec.editor

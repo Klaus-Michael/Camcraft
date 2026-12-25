@@ -37,6 +37,10 @@ pub(crate) mod dxf;
 pub(crate) mod text;
 pub use api::refusal_text;
 mod report;
+// What a finished run gives back.
+mod outcome;
+use outcome::outcome;
+pub use outcome::ScriptOutcome;
 // The shapes of the generated `cam.d.ts` header.
 mod dts;
 use dts::DTS_TYPES;
@@ -48,8 +52,7 @@ mod step_source_tests;
 #[cfg(test)]
 mod load_forget_tests;
 
-use crate::commands::History;
-use crate::world;
+use crate::session::Session;
 
 use boa_engine::{Context, JsError, JsString, JsValue, NativeFunction, Source};
 use serde_json::{json, Value};
@@ -58,42 +61,24 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// A run's finished report: whether it stood up, what the script
-/// printed, and what the last expression's value was (the REPL shape,
-/// on purpose - a trailing `cam.report()` is the log of a job).
-#[derive(Debug)]
-pub struct ScriptOutcome {
-    pub ok: bool,
-    /// `null` where the script's last expression had no JSON shape.
-    pub result: Value,
-    pub logs: Vec<String>,
-    /// Refusal text in engine order: a boot or eval error first, then
-    /// what the verbs refused. A script that caught its errors still
-    /// posts those lines here even if it ended well - the record is
-    /// the host's, not the script's.
-    pub errors: Vec<String>,
-}
-
 /// One script run's whole world: the document, its command history,
 /// and the console the script writes to. Owned by the run - a batch
 /// job gets a fresh world per script, which is the same isolation the
 /// app's Open gives (the loader clears it by law; M1.2).
 pub(crate) struct Env {
-    pub world: flecs_ecs::prelude::World,
-    pub history: History,
+    /// The document: world, history, file and disk stamp (#7219). A
+    /// `cam.load` reads the file and its stamp into it, a `cam.save`
+    /// records them, and each command moves its revision.
+    pub session: Session,
     pub logs: Vec<String>,
     pub errors: Vec<String>,
-    /// The document file a `cam.load` opened, or a `cam.save` wrote to
-    /// - what a bare `cam.save()` means the way the app's Ctrl+S does.
-    pub doc_path: Option<PathBuf>,
-    /// `doc_path` is open read-only (`open_project` with `read_only`,
+    /// #5859: the findings of a post that the last call refused, as verify
+    /// gives them; empty when that call was not refused, or refused with text only.
+    pub refused: Vec<Value>,
+    /// The session's file is open read-only (`open_project` with `read_only`,
     /// or a window started with `--read-only` on the live seam, #3609): a
     /// save to it is refused, and a save to another file ends it.
     pub doc_read_only: bool,
-    /// The disk stamp of `doc_path` when `cam.load` read it or `cam.save`
-    /// wrote it (#3608): a save over that file is refused when another
-    /// program changed it since, unless the call says `overwrite`.
-    pub doc_stamp: Option<crate::project::DiskStamp>,
     pub posted: Option<PathBuf>,
     /// The last verb result, parked for the shapes the host cannot
     /// pull (`cam.result()`, and the non-string read of a parked
@@ -152,13 +137,11 @@ impl Env {
     /// MCP session (#128), which drives the same verbs without a script.
     pub(crate) fn fresh() -> Self {
         Self {
-            world: world::new_world(),
-            history: History::default(),
+            session: Session::new(),
             logs: Vec::new(),
             errors: Vec::new(),
-            doc_path: None,
+            refused: Vec::new(),
             doc_read_only: false,
-            doc_stamp: None,
             posted: None,
             last_value: Value::Null,
             selection: None,
@@ -225,7 +208,11 @@ fn shim() -> String {
         "var cam = (function () {\n \"use strict\";\n\
          function invoke(name, args) {\n\
          \x20 var env = JSON.parse(String(__cam_call(name, JSON.stringify(args))));\n\
-         \x20 if (!env.ok) { throw new Error(env.error); }\n\
+         \x20 if (!env.ok) {\n\
+         \x20  var e = new Error(env.error);\n\
+         \x20  if (env.findings) { e.findings = env.findings; }\n\
+         \x20  throw e;\n\
+         \x20 }\n\
          \x20 return env.value;\n\
          }\n var api = {};\n",
     );
@@ -270,6 +257,8 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         // today; if one ever did, this names it instead of panicking.
         return err_envelope(format!("{name}: the host is already inside a verb"));
     };
+    // The findings of an earlier refused post do not belong to this call.
+    env.refused.clear();
     // An arity break is a refusal like any other: recorded even when
     // the script catches it, because the job did not run as typed.
     if verb.arity >= 0 && list.len() != verb.arity as usize {
@@ -286,8 +275,13 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         Err(msg) => {
             let line = format!("{name}: {msg}");
             env.errors.push(line.clone());
+            // #5859: the findings of a refused post, on the thrown Error.
+            let findings = env.refused.clone();
             drop(env);
-            err_envelope(line)
+            if findings.is_empty() {
+                return err_envelope(line);
+            }
+            json!({ "ok": false, "error": line, "findings": findings }).to_string()
         }
     }
 }
@@ -298,23 +292,6 @@ fn ok_envelope(v: Value) -> String {
 
 fn err_envelope(msg: impl std::fmt::Display) -> String {
     json!({ "ok": false, "error": msg.to_string() }).to_string()
-}
-
-fn outcome(env: &Rc<RefCell<Env>>, result: Value, eval: Result<(), String>) -> ScriptOutcome {
-    let mut e = env.borrow_mut();
-    if let Err(text) = eval {
-        // An uncaught refusal already rode the errors list from the
-        // dispatcher; the engine re-presenting it (decorated with the
-        // Error: prefix and a place) is one event, not two.
-        if !matches!(e.errors.last(), Some(last) if text.contains(last)) {
-            e.errors.insert(0, text);
-        }
-    }
-    let errors = std::mem::take(&mut e.errors);
-    let ok = errors.is_empty();
-    let logs = std::mem::take(&mut e.logs);
-    drop(e);
-    ScriptOutcome { ok, result, logs, errors }
 }
 
 /// The engine's error text through its Display: the kind, the
@@ -355,10 +332,10 @@ pub(crate) fn fnum(v: f64) -> Value {
 /// views that read the same list (the `operations()` verb and the
 /// per-op `verify()` roll-up).
 pub(crate) fn inventory(env: &Env) -> Vec<(String, flecs_ecs::prelude::Entity, crate::operation::OpStatus)> {
-    crate::setup::operation_order(&env.world)
+    crate::setup::operation_order(env.session.world())
         .into_iter()
         .map(|(name, e)| {
-            let status = crate::operation::status_of(&env.world, &e);
+            let status = crate::operation::status_of(env.session.world(), &e);
             (name, e, status)
         })
         .collect()

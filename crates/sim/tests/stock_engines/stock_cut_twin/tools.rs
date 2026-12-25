@@ -48,7 +48,7 @@ fn the_shanked_twin_stays_accurate_on_a_near_vertical_plunge() {
 
 /// The largest arc margin (`TwinChord::extra`) of the twin's chords
 /// for `moves`: the lag under the true arc is at most twice it.
-fn arc_slack(tool: &SdfTool, moves: &[Move]) -> f32 {
+pub(super) fn arc_slack(tool: &SdfTool, moves: &[Move]) -> f32 {
     let (_, meta) = block();
     let work = twin_work(moves, tool, &meta).expect("the work list");
     let extra = work.chords.iter().map(|c| c.extra).fold(0.0f64, f64::max);

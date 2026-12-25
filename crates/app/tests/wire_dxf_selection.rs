@@ -26,6 +26,9 @@ mod arc_lead;
 // #3332: the exit pick on a selected chain.
 #[path = "wire_dxf_selection/exit_pick.rs"]
 mod exit_pick;
+// #8360: a cut of an earlier setup in the same hold is not fresh stock.
+#[path = "wire_dxf_selection/same_hold.rs"]
+mod same_hold;
 
 const FIXTURE: &str = include_str!("edm/wire-iso-fixture.mch");
 const DXF: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
@@ -50,7 +53,7 @@ fn wire_op() -> WireContourOp {
         top_z: Height::of(HeightReference::TopOfStock, 0.0),
         bottom_z: Height::of(HeightReference::BottomOfStock, 0.0),
         side: WireSide::Punch,
-        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-4.0, 5.0))], exit: Vec::new() },
+        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-4.0, 5.0))], exit: Vec::new(), tabs: Vec::new() },
         tabs: None,
         capture: true,
         both_pieces_restrained: false,
@@ -269,14 +272,14 @@ fn selected_chain_requires_clear_stock_a_stated_start_and_slug_capture() {
         ),
         (
             WireContourOp {
-                picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(6.0, 5.0))], exit: Vec::new() },
+                picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(6.0, 5.0))], exit: Vec::new(), tabs: Vec::new() },
                 ..wire_op()
             },
             "inside the profile",
         ),
         (
             WireContourOp {
-                picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-50.0, 5.0))], exit: Vec::new() },
+                picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-50.0, 5.0))], exit: Vec::new(), tabs: Vec::new() },
                 ..wire_op()
             },
             "inside the box stock",

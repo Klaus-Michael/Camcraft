@@ -14,7 +14,7 @@ use super::sheet;
 use super::transform::Affine;
 use super::xml::{Node, Tree};
 use super::{SvgError, invalid};
-use crate::dxf::{ImportSummary, Limits};
+use crate::drawing::{ImportLimits as Limits, ImportSummary};
 use std::collections::HashMap;
 
 /// The deepest chain of `use` references followed.

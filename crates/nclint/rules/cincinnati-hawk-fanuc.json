@@ -1,0 +1,120 @@
+{
+  "control": "cincinnati-hawk-fanuc",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 02, 04, 07, 12, 14, 16, 21) must not share a block (verified ncfacts claims, cincinnati-hawk-fanuc p.95).",
+      "groups": [
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G66",
+          "G67"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G12.1",
+          "G13.1",
+          "G112",
+          "G113"
+        ]
+      ],
+      "id": "CINCINNATI-HAWK-FANUC-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Cincinnati-91203597B001",
+        "page": 95
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G96 and G97, or G54 and G55). The control alarms or keeps only one, so the program may run in a mode you did not mean."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-hawk-fanuc p.98): M same_block: maximum one M code per block.",
+      "id": "CINCINNATI-HAWK-FANUC-02",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "source": {
+        "doc": "Cincinnati-91203597B001",
+        "page": 98
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M code to its own block.",
+          "trade_off": "One more block; the commands run one after the other, not together."
+        }
+      ],
+      "why": "The control takes one M code in a block. A second one is rejected or ignored, so a spindle or coolant command may not happen."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-hawk-fanuc p.98): M limit: 0 to 99.",
+      "id": "CINCINNATI-HAWK-FANUC-03",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "no_safe_suggestion": "The tool cannot tell which M function was meant, so it offers no fix; look at the machine's M code list.",
+      "source": {
+        "doc": "Cincinnati-91203597B001",
+        "page": 98
+      },
+      "why": "M codes on this control are whole numbers from 0 to 99. Another number is not an M function the control knows.",
+      "word": "M"
+    },
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cincinnati-hawk-fanuc p.109): M76 same_block: must be in same block as T code; M77 same_block: must be in same block as T code.",
+      "id": "CINCINNATI-HAWK-FANUC-04",
+      "impact": "unsafe",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Cincinnati-91203597B001",
+        "page": 109
+      },
+      "suggest": [
+        {
+          "fix": "Put M76 or M77 in the block with the T word of the tool change.",
+          "trade_off": "None; the T word is in the program already."
+        }
+      ],
+      "triggers": [
+        "M76",
+        "M77"
+      ],
+      "why": "M76 and M77 force the turret to index clockwise or counter-clockwise for a tool change, and they act only in their own block. Without the T code in that block there is no index for them to act on, and the turret takes its default direction."
+    }
+  ],
+  "title": "Cincinnati Hawk turning center, FANUC Series 21i (generated from ncfacts)"
+}

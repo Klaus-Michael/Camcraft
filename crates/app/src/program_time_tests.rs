@@ -59,7 +59,7 @@ fn a_drill_cycle_dwell_is_cutting_time_and_is_also_listed_apart() {
         entry_z: 0.0,
         peck: 0.0,
         dwell: 0.75,
-        first_move: 0,
+        first_move: 0, deep: None,
     }];
     let t = time_of(ClPath { moves, cycles, ..Default::default() });
     assert!((t.dwell_s - 0.75).abs() < 1e-9, "{t:?}");

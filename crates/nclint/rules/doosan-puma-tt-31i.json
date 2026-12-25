@@ -1,0 +1,27 @@
+{
+  "control": "doosan-puma-tt-31i",
+  "rule": [
+    {
+      "codes": [
+        "G68",
+        "G69"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (doosan-puma-tt-31i p.113): G68 same_block: must be specified in a single block alone; G69 same_block: must be specified in a single block alone.",
+      "id": "DOOSAN-PUMA-TT-31I-01",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Doosan-TT31i-PGE90-ba3",
+        "page": 113
+      },
+      "suggest": [
+        {
+          "fix": "Give G68 or G69 a block of its own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The balance cut start G68 and cancel G69 must be specified in a single block alone: if one of them shares its block with other commands, the control raises an alarm."
+    }
+  ],
+  "title": "Doosan PUMA TT with FANUC 31i (generated from ncfacts)"
+}

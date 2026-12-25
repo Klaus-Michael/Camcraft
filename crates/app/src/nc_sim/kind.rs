@@ -12,13 +12,18 @@ pub enum NcFindingKind {
     RapidInStock,
     /// A rapid the station budget did not finish (#6030).
     RapidNotJudged,
+    /// A straight plunge into standing stock that the tool cannot make (#7967).
+    Plunge,
+    /// A straight plunge at a rim that the stock probe cannot read (#7967).
+    PlungeNotJudged,
     /// The shank or holder in the target model.
     Body,
     /// The tool, holder or spindle in a fixture or the table.
     Fixture,
     /// A machine limit: travel, feed, spindle speed, tool size.
     Machine,
+    /// A feed, an arc or a cycle that cuts stock while the spindle is stopped (#7966).
+    SpindleStopped,
     /// Any other path law.
     Path,
 }
-

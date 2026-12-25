@@ -36,7 +36,7 @@ pub fn drilled_doc(side: f64) -> World {
         plunge_feed: 180.0,
         holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 2.5, entry_z: 20.0, floor_z: 14.0, through: false, stepped: false }],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     let cmd = CreateOperation::new(&world, "Drill1", "DR-0500", SrcRef::Stock, params);
     history.execute(&world, cmd.expect("create drill"));

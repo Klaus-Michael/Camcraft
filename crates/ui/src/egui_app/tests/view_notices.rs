@@ -20,6 +20,8 @@ use super::structural::painted;
 use super::*;
 use egui_kittest::kittest::NodeT;
 
+mod step_refusal;
+
 fn import_row(h: &Harness<'static, ShellUi>) -> Option<String> {
     painted(h).into_iter().map(|(t, _)| t).find(|t| t.starts_with("Importing "))
 }
@@ -253,7 +255,7 @@ fn cancel_stops_the_worker_and_the_next_import_waits_until_it_has_stopped() {
 }
 
 #[test]
-fn a_document_switch_stops_a_running_import() {
+fn a_new_tab_keeps_a_running_import_with_its_old_document() {
     let mut h = shell_harness();
     h.run();
     let before = h.state().state.history.done_len();
@@ -262,10 +264,9 @@ fn a_document_switch_stops_a_running_import() {
     h.run_steps(2);
     let pending = &mut h.state_mut().state.pending;
     pending.push_back(CommandKind::NewDocument);
-    pending.push_back(CommandKind::ResolveUnsaved(crate::unsaved::UnsavedChoice::DontSave));
     h.run_steps(3);
-    assert!(stop.load(Ordering::Acquire), "the old document's import is told to stop");
-    assert!(tx.send(Err(CommandError::Needs("late".into()))).is_err(), "its result lands nowhere");
+    assert!(!stop.load(Ordering::Acquire), "the parked import keeps its worker");
+    assert!(tx.send(Err(CommandError::Needs("late".into()))).is_ok(), "its old receiver still exists");
     assert!(import_row(&h).is_none(), "no row after the switch");
     assert!(h.state().state.history.done_len() <= before, "nothing of the import is in the new document");
 }

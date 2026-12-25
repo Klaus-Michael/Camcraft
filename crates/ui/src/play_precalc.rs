@@ -2,8 +2,9 @@
 //! playback (#2181): progress while it runs, a Cancel button, and the
 //! word "incomplete" when it stopped early; and the line that names the
 //! operation the stock simulation stops before (#2280); the line that
-//! says the stock is hidden (#3315); and the line that says the replay
-//! timeline is cut short (#5741). Provenance: our own
+//! says the stock is hidden (#3315); the line that says a program of
+//! several setups is drawn on the uncut stock (#8226); and the line that
+//! says the replay timeline is cut short (#5741). Provenance: our own
 //! transport bar (`egui_app::shell`); nothing from vendor binaries.
 //!
 //! The line is display state only: no command, nothing undoable, and
@@ -11,6 +12,7 @@
 
 use camcraft_app::sim::Script;
 use camcraft_app::stock_play::Precalc;
+use camcraft_app::stock_view::MULTI_SETUP_REFUSAL;
 
 use crate::state::State;
 
@@ -78,6 +80,39 @@ pub fn stock_hidden_note(state: &State) -> Option<&'static str> {
     state.active_stock_hidden().then_some(STOCK_HIDDEN_NOTE)
 }
 
+/// The playback card's words while the block on screen is uncut (#8226).
+pub const UNCUT_STOCK_WORDS: &str = "Uncut stock shown (display only)";
+
+/// True while the picture shows the raw stock block of the active setup:
+/// the stock is not hidden, and neither the Deviate sheet nor the traced
+/// stock is drawn in its place.
+#[must_use]
+pub fn stock_drawn_uncut(state: &State) -> bool {
+    crate::play_setup::verdict(state).is_none() && !matches!(state.field_view, Some(Ok(_))) && !state.active_stock_hidden()
+}
+
+/// The refusal of a program that crosses setups, while the simulation
+/// shows the uncut block for it (#8226), else `None`.
+fn uncut_across_setups(state: &State) -> Option<&str> {
+    match &state.field_view {
+        Some(Err(why)) if why.starts_with(MULTI_SETUP_REFUSAL) && stock_drawn_uncut(state) => Some(why),
+        _ => None,
+    }
+}
+
+/// The line that says the drawn stock is uncut and which stock the
+/// operations use (#8226), else `None`.
+#[must_use]
+pub fn uncut_stock_note(state: &State) -> Option<String> {
+    uncut_across_setups(state).map(|why| format!("The simulation shows the uncut stock, for display only: {why}."))
+}
+
+/// `UNCUT_STOCK_WORDS` whenever `uncut_stock_note` has a line.
+#[must_use]
+pub fn uncut_stock_words(state: &State) -> Option<&'static str> {
+    uncut_across_setups(state).map(|_| UNCUT_STOCK_WORDS)
+}
+
 /// The line while the replay timeline is cut short (#5741).
 pub const TRUNCATED_NOTE: &str = "Replay incomplete: the timeline stops early (too many moves, or too long to time). \
      The tool and the stock after that point are not shown.";
@@ -104,6 +139,10 @@ pub(crate) fn transport_row(ui: &mut egui::Ui, state: &State, sc: &Script) {
     // #3315: before the worker check - a hidden stock is said whether
     // or not the stock removal is being calculated.
     if let Some(note) = stock_hidden_note(state) {
+        ui.label(note);
+    }
+    // #8226: before the worker check too - a refused picture has no worker.
+    if let Some(note) = uncut_stock_note(state) {
         ui.label(note);
     }
     let Some(play) = state.field_play.as_ref() else {

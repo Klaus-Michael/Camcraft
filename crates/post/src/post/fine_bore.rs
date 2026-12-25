@@ -162,6 +162,6 @@ mod hop_tests {
             m.x = 6.0;
         }
         assert_eq!(hop_z(&cycle(), &[mv(MoveKind::Rapid, 11.0), other]), None);
-        assert_eq!(hop_z(&cycle(), &[mv(MoveKind::Rapid, 11.0), Record::Warn { text: "n".into() }, mv(MoveKind::Rapid, 12.0)]), None);
+        assert_eq!(hop_z(&cycle(), &[mv(MoveKind::Rapid, 11.0), Record::warn("n"), mv(MoveKind::Rapid, 12.0)]), None);
     }
 }

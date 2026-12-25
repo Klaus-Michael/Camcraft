@@ -82,17 +82,51 @@ mod catalog_multiaxis_wrap_right_inch {
         }
     }
 
-    // The Rotary Parallel generation alone takes about 47 s in debug, too
-    // close to the 60 s budget. The heavy lane keeps both full checks; the
-    // test above pins the committed program.
+    /// #8264: the generation pays for each facet at each waterline level of
+    /// both halves, so the facets of the bar decide the heavy checks' time.
+    /// Between the groove rims and the bar's ends the skin is a plain
+    /// cylinder: axial stations there add facets and no shape. The mesh
+    /// keeps the plain skin to six stations: the two ends, the two coarse
+    /// steps and the two rims of the groove. Inside the groove it keeps the
+    /// 0.25 mm steps: at least 29 stations, none further apart than a step.
     #[test]
-    #[ignore = "heavy lane (#7109 multiaxis/wrap-right-inch): ~47 s generation in debug, too close to its 60 s budget - run with --release -- --ignored"]
+    fn keeps_its_fine_mesh_inside_the_groove() {
+        const BAR_RADIUS: f64 = 9.525;
+        let obj = fs::read_to_string(repo(DIR).join("model/wrap-right-inch.obj")).expect("read the bar mesh");
+        // Axial station (in um) -> each of its skin vertices is on the bar radius.
+        let mut stations = std::collections::BTreeMap::<i64, bool>::new();
+        for l in obj.lines() {
+            let Some(rest) = l.strip_prefix("v ") else { continue };
+            let v: Vec<f64> = rest.split_whitespace().filter_map(|w| w.parse().ok()).collect();
+            assert_eq!(v.len(), 3, "a vertex has three coordinates: {l}");
+            let r = v[1].hypot(v[2]);
+            if r < 1e-6 {
+                continue; // the centre of an end face
+            }
+            let plain = stations.entry((v[0] * 1e3).round() as i64).or_insert(true);
+            *plain &= (r - BAR_RADIUS).abs() < 1e-6;
+        }
+        let plain: Vec<f64> = stations.iter().filter(|(_, p)| **p).map(|(x, _)| *x as f64 / 1e3).collect();
+        assert!(stations.len() > plain.len() + 4, "the groove is meshed: {stations:?}");
+        let groove: Vec<f64> = stations.iter().filter(|(_, p)| !**p).map(|(x, _)| *x as f64 / 1e3).collect();
+        assert!(groove.len() >= 29, "{} stations in the groove, at least 29: {groove:?}", groove.len());
+        let widest = groove.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+        assert!(widest <= 0.25 + 1e-6, "the groove steps are {widest} mm, at most 0.25: {groove:?}");
+        assert!(plain.len() <= 6, "{} stations on the plain skin, at most 6: {plain:?}", plain.len());
+    }
+
+    // Each check costs 25-32 s in release on a host at load 250 (#8264:
+    // mostly the Rotary Parallel generation, then the post); more load
+    // stretches that. The heavy lane keeps both full checks; the tests
+    // above pin the committed program and the mesh that keeps it cheap.
+    #[test]
+    #[ignore = "heavy lane (#7109, #8264 multiaxis/wrap-right-inch): 25-32 s in release, too slow for its 60 s budget in debug - run with --release -- --ignored"]
     fn regenerates() {
         run_case("multiaxis", "wrap-right-inch", "regenerates", regenerate);
     }
 
     #[test]
-    #[ignore = "heavy lane (#7109 multiaxis/wrap-right-inch): ~47 s generation in debug, too close to its 60 s budget - run with --release -- --ignored"]
+    #[ignore = "heavy lane (#7109, #8264 multiaxis/wrap-right-inch): 25-32 s in release, too slow for its 60 s budget in debug - run with --release -- --ignored"]
     fn rebuilds() {
         run_case("multiaxis", "wrap-right-inch", "rebuilds", rebuild);
     }

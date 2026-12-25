@@ -87,6 +87,7 @@ fn orbit_rows(ui: &mut Ui, u: Unit, orbit: &mut Option<SinkerOrbit>) {
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
+    let kind = params.kind();
     let (p, side) = match params {
         OpParams::SinkerBurn(p) => (p, None),
         // #545: the side burn's plunge reads the burn's rows.
@@ -137,9 +138,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 orbit_rows(ui, u, orbit);
             }
         }
-        auto_opt(ui, "Layer step", "One layer", layer, "the whole depth at once", 1.0, |ui, v| num(ui, u, v));
-        auto_opt(ui, "Measured wear", "None", wear_lost, "not measured", 0.05, |ui, v| num(ui, u, v));
-        auto_opt(ui, "Measured over", "None", wear_over, "not measured", 5.0, |ui, v| num(ui, u, v));
+        auto_opt(ui, "Layer step", "One layer", layer, "the whole depth at once", auto_seed(kind, AutoField::SinkerLayer, SeedInputs::new()), |ui, v| num(ui, u, v));
+        auto_opt(ui, "Measured wear", "None", wear_lost, "not measured", auto_seed(kind, AutoField::SinkerWear, SeedInputs::new()), |ui, v| num(ui, u, v));
+        auto_opt(ui, "Measured over", "None", wear_over, "not measured", auto_seed(kind, AutoField::SinkerWearOver, SeedInputs::new()), |ui, v| num(ui, u, v));
         hint(ui, &wear);
         hint(ui, if is_side {
             "the electrode wear measured between burns (length lost over depth burned) deepens the plunge; the lateral move runs at the last compensated tip; with none the side burn is not compensated"

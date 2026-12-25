@@ -270,6 +270,37 @@ impl Grid {
         let theta = (run as f64 * span / RIM_SAMPLES as f64).min(std::f64::consts::PI);
         r * (1.0 - theta.cos())
     }
+
+    /// The lateral width of the stock that still stands above `z` under a disc that
+    /// drops straight down at `p` (#3581): the span of those cells along the line from
+    /// `p` to their centroid (along X when the centroid is at `p`), at most the
+    /// diameter. Stock on one side of a straight edge reads its true overlap; solid
+    /// stock, and a ring of stock round a smaller pilot hole, read the diameter.
+    pub fn plunge_width(&self, p: Point2, z: f64, r: f64, expected: &[bool], swept_z: &[f64]) -> f64 {
+        let mut standing = Vec::new();
+        let reach = (r / self.cell).ceil() as i64 + 1;
+        let Some((cx, cy)) = self.cell_of(p) else { return 0.0 };
+        for iy in (cy as i64 - reach).max(0)..=(cy as i64 + reach).min(self.h as i64 - 1) {
+            for ix in (cx as i64 - reach).max(0)..=(cx as i64 + reach).min(self.w as i64 - 1) {
+                let idx = self.idx(ix as usize, iy as usize);
+                let c = self.center(ix as usize, iy as usize);
+                let d = (c.x - p.x, c.y - p.y);
+                if d.0 * d.0 + d.1 * d.1 <= r * r && expected[idx] && swept_z[idx] > z + Z_EPS {
+                    standing.push(d);
+                }
+            }
+        }
+        if standing.is_empty() {
+            return 0.0;
+        }
+        let n = standing.len() as f64;
+        let mean = standing.iter().fold((0.0, 0.0), |m, d| (m.0 + d.0 / n, m.1 + d.1 / n));
+        let off = mean.0.hypot(mean.1);
+        let axis = if off > 0.5 * self.cell { (mean.0 / off, mean.1 / off) } else { (1.0, 0.0) };
+        let along = standing.iter().map(|d| d.0 * axis.0 + d.1 * axis.1);
+        let (lo, hi) = along.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), a| (lo.min(a), hi.max(a)));
+        (hi - lo + self.cell).min(2.0 * r)
+    }
 }
 
 fn longest_arc(hits: impl Iterator<Item = Rim>) -> usize {

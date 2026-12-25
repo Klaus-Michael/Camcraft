@@ -107,17 +107,19 @@ fn lead_or_lag_is_refused_until_the_shank_is_swept() {
     assert!(why.contains("Rotary Guided poses the tool on the radial only"), "{why}");
 }
 
+/// #7523: a flat end mill is taken (`rotary_guided_flat_tool`), a bull nose
+/// too since #8210, and any other tool is refused by name here.
 #[test]
-fn a_flat_tool_is_refused_by_name() {
+fn a_tool_that_is_no_ball_flat_end_mill_or_bull_nose_is_refused_by_name() {
     let world = twisted_bar::world_on(0, hand_change, guided(0.0, None), MICROARC);
     let mut h = History::default();
-    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("flat");
-    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("drill");
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "DR-0600", tool).expect("tool"));
     let e = camcraft_app::model::find_by_name(&world, "OP").expect("op");
     let mut op = camcraft_app::model::operation_of(&world, &e).expect("operation");
-    op.tool = "EM-0600-4FL".into();
-    let why = camcraft_app::operation::generate(&world, &op, "OP").map(|_| ()).expect_err("a flat end mill held").to_string();
-    assert!(why.contains("Rotary Guided needs a ball-nose tool"), "{why}");
+    op.tool = "DR-0600".into();
+    let why = camcraft_app::operation::generate(&world, &op, "OP").map(|_| ()).expect_err("a drill held").to_string();
+    assert!(why.contains("Rotary Guided needs a ball-nose, flat end mill or bull-nose tool"), "{why}");
 }
 
 #[test]

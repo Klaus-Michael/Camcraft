@@ -8,6 +8,13 @@ use crate::geo2d::{Loop, Point2, Region};
 use super::face_holes;
 use super::gen_error::GenError;
 
+/// Half the widest strip by which a level's keep-out may fall short of
+/// the level above and still count as the same keep-out (mm). Each level
+/// polygonizes the protected items on its own, so two nested keep-outs
+/// differ by grid and chord slivers some micrometres wide; a narrower loss
+/// is that jitter, a wider one is a keep-out that reopens stock (#6549).
+const KEEP_JITTER: f64 = 0.05;
+
 /// The cutter-centre keep-out that a Face reads at each level (#3343).
 pub struct FaceKeep<'a> {
     /// The protected items, named for a note or a refusal.
@@ -27,6 +34,17 @@ pub(super) struct Level<'p> {
 }
 
 impl Level<'_> {
+    /// The level above certifies the lower rapid stop only when neither
+    /// level is obstructed: a keep-out on the level above spared a column
+    /// of stock that this level may stand beside.
+    pub fn cleared_above(&self, previous: Option<&(f64, Level<'_>)>) -> Result<Option<f64>, GenError> {
+        let Some((z, above)) = previous else { return Ok(None) };
+        if !above.keepout.is_empty() {
+            return Ok(None);
+        }
+        Ok(self.keepout.is_empty().then_some(*z))
+    }
+
     /// True when the row-end step at `x` from row `y0` to row `y1` stays
     /// out of the keep-out. The test box holds the sharp step and the
     /// blended semicircle on either side of it.
@@ -103,22 +121,42 @@ impl Tally {
     }
 }
 
+/// A lower level can only cut where the level above had access (#6549):
+/// a shrinking keep-out reopens a column of uncut stock and makes the bite
+/// deeper than the stepdown. The keep-out of a level is its own keep-out
+/// joined with the level above's, so it never shrinks; a loss wider than
+/// the jitter of [`KEEP_JITTER`] is a broken keep-out and refuses.
+fn nested(own: Region, above: Option<&Region>) -> Result<Region, GenError> {
+    let Some(above) = above.filter(|a| !a.is_empty()) else { return Ok(own) };
+    let lost = above.difference(&own)?;
+    if lost.is_empty() {
+        return Ok(own);
+    }
+    if !lost.offset(-KEEP_JITTER)?.is_empty() {
+        return Err(GenError::Invalid("Face keep-out reopens material skipped by the previous level".into()));
+    }
+    Ok(own.union(above)?)
+}
+
 /// The rows of level `z`: `pieces` unchanged where the keep-out is empty
 /// (entered at `entry`, the facer's own start), else each piece cut short
-/// at the keep-out and the level entered at its first piece. `None` when
+/// at the keep-out and the level entered at its first piece. `above` is
+/// the level cut just before, whose keep-out this level keeps. `None` when
 /// the keep-out takes every row of the level.
 pub(super) fn level<'p>(
     keep: Option<&FaceKeep<'_>>,
     z: f64,
+    above: Option<&Level<'_>>,
     rows: &[(f64, f64, f64)],
     pieces: &'p [Vec<(f64, f64)>],
     entry: (f64, f64),
     tally: &mut Tally,
 ) -> Result<Option<Level<'p>>, GenError> {
-    let keepout = match keep {
+    let own = match keep {
         Some(k) => (k.at)(z)?,
         None => Region::empty(),
     };
+    let keepout = nested(own, above.map(|a| &a.keepout))?;
     tally.floor = Some(tally.floor.map_or(z, |f| f.min(z)));
     if keepout.is_empty() {
         tally.cut(z);

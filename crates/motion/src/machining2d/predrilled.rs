@@ -8,9 +8,12 @@
 //! has PROVED open under the tool's disc, each with the depth it is
 //! open to ([`PreHole::floor`]). A level below every proved floor, or
 //! with no hole the link law accepts, keeps the asked entry and says
-//! why. A tool that is not centre-cutting keeps the asked entry too:
-//! the plunge law reads only this path's own cuts, so a plunge down a
-//! hole the path did not cut would be refused (owed, named on #1449).
+//! why. A tool that is not centre-cutting takes the hole too (#1449):
+//! the proof opens its whole disc, plus clearance, down to the floor,
+//! so the plunge cuts no material - centre or rim. The plunge law reads
+//! only this path's own cuts, so the posting of that one plunge hands it
+//! the proof instead ([`proved_open`]): any other plunge of such a tool
+//! still meets the law.
 //!
 //! "Pre-drilled only" (`Approach::predrilled_only`) turns each of those
 //! stand-downs into the operation's refusal ([`unserved`]): the level is
@@ -33,10 +36,11 @@
 //! material consulted.
 
 use crate::approach::PREDRILLED_ONLY_REFUSAL;
-use crate::cl::lattice;
+use crate::cl::{PathBuilder, lattice};
 use crate::geo2d::{Point2, Region};
 
 use super::descent::{Descent, Lvl};
+use super::descent_dive::feed_down_over;
 use super::descent_pass_room::links_to;
 use super::levels::Motion;
 
@@ -67,7 +71,7 @@ fn active(m: &Motion) -> bool {
 /// `z`: the hole nearest the pass start that is open to `z` and whose
 /// dive link to the start is proved. `None` when no hole serves.
 pub(super) fn entry(l: &Lvl, z: f64, m: &Motion) -> Option<Descent> {
-    if !active(m) || !m.links.approach.center_cutting {
+    if !active(m) {
         return None;
     }
     let e = *l.pass.first()?;
@@ -87,6 +91,25 @@ pub(super) fn entry(l: &Lvl, z: f64, m: &Motion) -> Option<Descent> {
     ))
 }
 
+/// Is a plunge at `at` onto plane `z` the plunge down a proved hole: a
+/// hole handed to this ladder, centred exactly there, open to `z`? Then
+/// the tool's whole disc, plus the caller's clearance, is open down to
+/// the plane, and the plunge law's reading of solid (this path's own cuts
+/// only) does not apply to it. Exact equality: [`entry`] plunges at the
+/// hole's own centre, and no other point is proved.
+pub(super) fn proved_open(at: Point2, z: f64, m: &Motion) -> bool {
+    active(m) && m.holes.iter().any(|h| h.usable() && h.at == at && h.floor <= z + Z_EPS)
+}
+
+/// The feed plunge of a [`Descent::Plunge`] at `at` onto plane `z`. A
+/// proved hole is open under the whole disc ([`proved_open`]), so that one
+/// plunge does not ask the plunge law. Every other plunge keeps the stock
+/// signal the law already used.
+pub(super) fn plunge(b: &mut PathBuilder, at: Point2, z: f64, mat_top: f64, m: &Motion, feed: f64) {
+    let over = m.over_stock(at) && !proved_open(at, z, m);
+    feed_down_over(b, at, z, mat_top, m, feed, over);
+}
+
 /// Is "pre-drilled only" asked on this ladder? It is read only beside
 /// pre-drilled entry itself (the application refuses the one without the
 /// other at its door).
@@ -99,8 +122,6 @@ fn why_unserved(z: f64, m: &Motion) -> String {
     let deepest = m.holes.iter().filter(|h| h.usable()).map(|h| h.floor).fold(f64::INFINITY, f64::min);
     if !deepest.is_finite() {
         "no proved hole was handed to this operation".to_string()
-    } else if !m.links.approach.center_cutting {
-        "the tool is not centre-cutting, and the plunge law cannot yet read a hole it did not cut".to_string()
     } else if deepest > z + Z_EPS {
         format!("the deepest proved hole is open only to Z {deepest:.3}, above this level at Z {z:.3}")
     } else {

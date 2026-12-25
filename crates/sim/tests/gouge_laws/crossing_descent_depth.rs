@@ -3,10 +3,11 @@
 //! at a shared depth, exactly as two planar feeds on different planes do
 //! not. A rest pass that ramps in air over a track an earlier entry cut
 //! deeper was held for it. Descents that meet at one depth still cross,
-//! and arcs (one chord or several) and near-parallel pairs keep the
-//! whole-band reading.
+//! and near-parallel pairs keep the whole-band reading. Since #8220 a
+//! descending arc (one chord or several) is read by its whole curve
+//! (`crossing_helix_depth`), so it no longer keeps the band.
 //!
-//! Gate map (#7122): covers camcraft_sim::verify (crossing).
+//! Gate map (#7122, #8220): covers camcraft_sim::verify (crossing).
 //!
 //! Provenance: the orientation predicate (O'Rourke, "Computational
 //! Geometry in C") the law already cites, and the line-line meeting
@@ -78,31 +79,34 @@ fn near_parallel_descents_keep_the_band_reading() {
 }
 
 #[test]
-fn a_descending_arc_keeps_the_band_reading() {
+fn a_descending_arc_reads_its_depth_where_it_meets_a_leg() {
     // A helix half turn of radius 2 about the origin from Z 9.9 to 9.5,
-    // across a straight leg descending 9.61 to 9.6 near the arc's top
-    // (where the arc is near 9.68): the arc's chords carry the move's Z
-    // ends, so the band decides, as before #7122.
+    // across a straight leg descending 9.61 to 9.6 near the arc's top.
+    // They meet at (0.3, 1.977), a share acos(0.15) / pi of the sweep
+    // down: the arc at 9.719, the leg at 9.606. Before #8220 the arc kept
+    // the band rule and the pair crossed; now it reads its depth there.
     let o = Point2::new(0.0, 0.0);
     let moves = vec![
         feed(Point3::new(2.0, 0.0, 9.9), Point3::new(-2.0, 0.0, 9.5)).with_arc(o, true),
         feed(Point3::new(0.3, 0.0, 9.61), Point3::new(0.3, 5.0, 9.6)),
     ];
-    assert_eq!(pairs(moves), vec![[0, 1]]);
+    assert_eq!(pairs(moves), Vec::<[usize; 2]>::new());
 }
 
 #[test]
-fn a_one_chord_descending_arc_keeps_the_band_reading() {
+fn a_one_chord_descending_arc_reads_its_depth_where_it_meets_a_leg() {
     // A clockwise arc of radius 100 about (0, -100) over its top, from
     // x -1 to x 1 (sagitta 0.005, under the 0.01 chord tolerance), so its
-    // one chord runs from end to end - yet the move is no straight line,
-    // and its Z need not follow the chord. It descends 9.9 to 9.5; a
-    // straight leg across it descends 9.61 to 9.6. At the meeting point
-    // the chord reads 9.7, 0.09 above the leg, but the arc keeps the
-    // band rule: the bands overlap, so the pair crosses, as before #7122.
+    // one chord runs from end to end - yet the move is no straight line.
+    // It descends 9.9 to 9.5; a straight leg across it descends 9.61 to
+    // 9.6. At the meeting point the arc is half way round, at 9.7, 0.095
+    // above the leg: no crossing (#8220; before, the band rule held it).
     let y = 9999f64.sqrt() - 100.0;
     let arc = feed(Point3::new(-1.0, y, 9.9), Point3::new(1.0, y, 9.5)).with_arc(Point2::new(0.0, -100.0), false);
     assert_eq!(arc.chords(0.01).len(), 1, "the arc fits in one chord");
     let moves = vec![arc, feed(Point3::new(0.0, 3.0, 9.61), Point3::new(0.0, -3.0, 9.6))];
+    assert_eq!(pairs(moves), Vec::<[usize; 2]>::new());
+    // The same leg at the arc's depth there still crosses.
+    let moves = vec![arc, feed(Point3::new(0.0, 3.0, 9.7015), Point3::new(0.0, -3.0, 9.6985))];
     assert_eq!(pairs(moves), vec![[0, 1]]);
 }

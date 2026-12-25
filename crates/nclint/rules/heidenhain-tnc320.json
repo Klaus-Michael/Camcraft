@@ -1,0 +1,382 @@
+{
+  "control": "heidenhain-tnc320",
+  "dialect": "heidenhain_iso",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.525): % note: program start; N99999999 note: required end block in called program.",
+      "id": "HEIDENHAIN-TNC320-01",
+      "impact": "will_fail",
+      "kind": "program_frame",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, ISO Programming (ID 1096983-25)",
+        "page": 525
+      },
+      "suggest": [
+        {
+          "fix": "Add the % line and the N99999999 % block with the program name and the unit.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "An ISO program opens with a % line and closes with the N99999999 block."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.244): M130 conflicts_with: cycle call; M99 note: blockwise cycle call; M89 note: cycle call, modally effective; G79 is_a: cycle call.",
+      "groups": [
+        [
+          "M130",
+          "M99"
+        ],
+        [
+          "M130",
+          "M89"
+        ],
+        [
+          "M130",
+          "G79"
+        ]
+      ],
+      "id": "HEIDENHAIN-TNC320-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Klartext Programming (ID 1096950-25)",
+        "page": 244
+      },
+      "suggest": [
+        {
+          "fix": "Call the cycle in another block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "M130 with a cycle call stops the machining with an error."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.240): M note: up to four M functions per block.",
+      "id": "HEIDENHAIN-TNC320-03",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 4,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Klartext Programming (ID 1096950-25)",
+        "page": 240
+      },
+      "suggest": [
+        {
+          "fix": "Move an M function to another block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block holds up to four M functions."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.168): G24 takes_word: R; G25 takes_word: R; G26 takes_word: R; G27 takes_word: R.",
+      "id": "HEIDENHAIN-TNC320-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the R word.",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, ISO Programming (ID 1096983-25)",
+        "page": 168
+      },
+      "triggers": [
+        "G24",
+        "G25",
+        "G26",
+        "G27"
+      ],
+      "why": "The chamfer G24, the rounding G25 and the tangential moves G26 and G27 take their size from the R word."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.182): G16 takes_word: R.",
+      "id": "HEIDENHAIN-TNC320-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the R word.",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, ISO Programming (ID 1096983-25)",
+        "page": 182
+      },
+      "triggers": [
+        "G16"
+      ],
+      "why": "The tangential polar arc G16 needs R, the polar radius."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.147): G41 same_block: entered in a G01 block with target coordinates; G42 same_block: entered in a G01 block with target coordinates.",
+      "id": "HEIDENHAIN-TNC320-06",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, ISO Programming (ID 1096983-25)",
+        "page": 147
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Switch compensation in a G00 or G01 block.",
+          "trade_off": "The path needs a straight lead-in or lead-out move."
+        }
+      ],
+      "why": "Radius compensation G41 or G42 is turned on in a straight G01 block, not in an arc."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.80): Q200 limit: 0 to 99999.9999 or PREDEF.",
+      "id": "HEIDENHAIN-TNC320-07",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": 0,
+      "param": 200,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 80
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The set-up clearance Q200 lies in 0 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.80): Q201 limit: -99999.9999 to +99999.9999.",
+      "id": "HEIDENHAIN-TNC320-08",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": -99999.9999,
+      "param": 201,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 80
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The depth Q201 lies in -99999.9999 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.80): Q202 limit: 0 to 99999.9999.",
+      "id": "HEIDENHAIN-TNC320-09",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": 0,
+      "param": 202,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 80
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The plunging depth Q202 lies in 0 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.80): Q203 limit: -99999.9999 to +99999.9999.",
+      "id": "HEIDENHAIN-TNC320-10",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": -99999.9999,
+      "param": 203,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 80
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The workpiece surface coordinate Q203 lies in -99999.9999 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.80): Q204 limit: 0 to 99999.9999 or PREDEF.",
+      "id": "HEIDENHAIN-TNC320-11",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": 0,
+      "param": 204,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 80
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The second set-up clearance Q204 lies in 0 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.80): Q206 limit: 0 to 99999.999 or FAUTO, FU.",
+      "id": "HEIDENHAIN-TNC320-12",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.999,
+      "min": 0,
+      "param": 206,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 80
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The plunging feed rate Q206 lies in 0 to 99999.999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.181): Q207 limit: 0 to 99999.999 or FAUTO, FU, FZ.",
+      "id": "HEIDENHAIN-TNC320-13",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.999,
+      "min": 0,
+      "param": 207,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 181
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The milling feed rate Q207 lies in 0 to 99999.999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.83): Q208 limit: 0 to 99999.9999 or FMAX, FAUTO, PREDEF.",
+      "id": "HEIDENHAIN-TNC320-14",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": 0,
+      "param": 208,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 83
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The retraction feed rate Q208 lies in 0 to 99999.9999."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.80): Q210 limit: 0 to 3600.0000 or PREDEF.",
+      "id": "HEIDENHAIN-TNC320-15",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 3600,
+      "min": 0,
+      "param": 210,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 80
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The dwell time at the top Q210 lies in 0 to 3600."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.80): Q211 limit: 0 to 3600.0000 or PREDEF.",
+      "id": "HEIDENHAIN-TNC320-16",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 3600,
+      "min": 0,
+      "param": 211,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 80
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The dwell time at depth Q211 lies in 0 to 3600."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc320 p.137): Q239 (Cycle 207) limit: -99.9999 to +99.9999.",
+      "id": "HEIDENHAIN-TNC320-17",
+      "impact": "will_fail",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99.9999,
+      "min": -99.9999,
+      "param": 239,
+      "severity": "warning",
+      "source": {
+        "doc": "HEIDENHAIN TNC 320 User's Manual, Programming of Machining Cycles (ID 1303429-20)",
+        "page": 137
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The thread pitch Q239 lies in -99.9999 to 99.9999."
+    }
+  ],
+  "title": "Heidenhain TNC 320 (ISO programming, mill, generated from ncfacts)"
+}

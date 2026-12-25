@@ -6,6 +6,8 @@
 
 use std::path::PathBuf;
 
+use camcraft_app::export_files;
+
 use super::State;
 use crate::browser_files;
 
@@ -24,7 +26,7 @@ impl State {
             }
             return;
         }
-        let (text, count) = self.setup_sheet_text();
+        let (text, count) = export_files::setup_sheets_text(&self.world);
         match browser_files::offer(SHEET_NAME, text.as_bytes(), "text/plain") {
             Ok(()) => {
                 self.clear_reason("Export");
@@ -83,7 +85,7 @@ impl State {
                 return;
             }
         };
-        match std::fs::write(&path, bytes) {
+        match export_files::write_to(&path, bytes) {
             Ok(()) => {
                 self.clear_reason("Export");
                 *self.status = format!("machined stock: {n} facets written to {}", path.display());
@@ -92,30 +94,11 @@ impl State {
         }
     }
 
-    /// Setup sheets (M3.2 stage D): every setup's sheet as one text,
-    /// form feeds between pages so any print path paginates the same way
-    /// the screen does, and the number of sheets. A pure read like
-    /// posting - the sheet is derived from the document, nothing about it
-    /// goes in the history.
-    fn setup_sheet_text(&self) -> (String, usize) {
-        let sheets = camcraft_app::setup_sheet::render_all(&self.world);
-        let mut out = String::new();
-        for (i, (_title, sheet)) in sheets.iter().enumerate() {
-            if i > 0 {
-                out.push('\u{0c}');
-                out.push('\n');
-            }
-            out.push_str(sheet);
-        }
-        (out, sheets.len())
-    }
-
-    /// Write every setup's sheet to `path`; the status line is the only
-    /// effect.
+    /// Write every setup's sheet to `path` (M3.2 stage D, #6896: the app
+    /// writer that MCP shares); the status line is the only effect.
     pub(super) fn setup_sheet_path(&mut self, path: PathBuf) {
-        let (out, count) = self.setup_sheet_text();
-        match std::fs::write(&path, out) {
-            Ok(()) => {
+        match export_files::export_setup_sheets_to(&self.world, &path) {
+            Ok(count) => {
                 self.clear_reason("Export");
                 *self.status = format!("{count} setup sheet(s) written to {}", path.display());
             }

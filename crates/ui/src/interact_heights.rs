@@ -1,6 +1,29 @@
 //! Height-plane helpers for `interact::height_planes` (split from `crates/ui/src/interact.rs`).
 
+use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams};
+
+use crate::state::State;
+
+/// Whether the open draft's heights draw: its name is a real operation (a
+/// typed name is not) and its eye is on.
+pub(crate) fn operation_shown(state: &State) -> bool {
+    let name = &state.op_ui.name;
+    // #8304: a playback shows one setup, and the planes of another have no place in it.
+    !name.is_empty() && !crate::play_setup::elsewhere(state, name)
+        && !state.hidden_paths.contains(name)
+        && model::find_by_name(&state.world, name).is_some_and(|e| model::operation_of(&state.world, &e).is_some())
+}
+
+/// How far a height's shape reaches past the stock: the open tool's radius
+/// and 2 mm, so it always sits clear of the material. 0 with no tool.
+pub(crate) fn tool_pad(state: &State) -> f64 {
+    model::find_by_name(&state.world, &state.op_ui.tool)
+        .and_then(|e| model::tool_of(&state.world, &e))
+        .map(|t| t.diameter)
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .map_or(0.0, |d| d * 0.5 + 2.0)
+}
 
 pub(crate) fn cut_depth(draft: &OpParams, resolve: &dyn Fn(Height) -> Option<f64>, h: Height) -> Option<f64> {
     let z = resolve(h)?;
@@ -97,9 +120,8 @@ pub(crate) fn hop_height(draft: &OpParams) -> Option<Height> {
         // height exists to author or draw (M2.5 E B).
         | operation::OpParams::Deburr { .. } | operation::OpParams::MultiAxisDeburr { .. }
         // The flow band's links ride the RETRACT RADIUS about the
-        // stated axis (#2826) - a radius is no world-Z plane to draw,
-        // and the links are the kernel's own radial law. "Hop at
-        // clearance, say nothing extra" is the honest answer.
+        // stated axis (#2826) - a radius is no world-Z plane to draw:
+        // `radial_view` draws it as a cylinder (#8007).
         | operation::OpParams::RotaryFlow { .. }
         // #6462: the guided passes' links ride the same radius.
         | operation::OpParams::RotaryGuided { .. }

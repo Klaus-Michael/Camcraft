@@ -124,9 +124,11 @@ pub fn solid(a: &Accessory) -> Result<Vec<Triangle>, String> {
         Accessory::Block { length, width, height } => {
             cuboid(p(-0.5 * length, -0.5 * width, 0.0), p(0.5 * length, 0.5 * width, height))
         }
-        Accessory::SoftJaw { width, height, thickness, .. } => {
-            cuboid(p(-0.5 * width, 0.0, 0.0), p(0.5 * width, thickness, height))
-        }
+        Accessory::SoftJaw { width, height, thickness, ref spec } => match &spec.nest {
+            // #1511 part 3: the nest cut down from the top.
+            Some(nest) => nest.jaw_solid(width, height, thickness)?,
+            None => cuboid(p(-0.5 * width, 0.0, 0.0), p(0.5 * width, thickness, height)),
+        },
         // The bores and bolt counterbores drawn solid: never less steel.
         Accessory::RotarySubplate { length, width, thickness, bore_x, bore_y, .. } => {
             cuboid(p(-bore_x, -bore_y, 0.0), p(length - bore_x, width - bore_y, thickness))

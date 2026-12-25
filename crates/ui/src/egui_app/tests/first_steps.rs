@@ -28,7 +28,13 @@ fn browser_and_properties_each_draw_every_step_and_the_heading() {
 }
 
 #[test]
-fn the_guide_adds_no_machine_button_to_properties() {
-    let h = blank();
-    assert_eq!(h.query_all_by_label("Choose machine").count(), 0, "machine selection leaves Properties (#6570)");
+fn the_machine_step_has_a_button_that_opens_the_machines_window_in_both_panes() {
+    use crate::egui_app::first_steps::CHOOSE_MACHINE;
+    let mut h = blank();
+    assert_eq!(h.query_all_by_label(CHOOSE_MACHINE).count(), 2, "Browser and Properties both have the button");
+    assert!(h.state().state.machines_pane.window.is_none());
+    h.query_all_by_label(CHOOSE_MACHINE).next().expect("a button").click();
+    h.run_steps(3);
+    assert!(h.state().state.machines_pane.window.is_some(), "the click opens the Machines window");
+    assert!(h.state().state.pending.is_empty(), "opening a window queues no command");
 }

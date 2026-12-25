@@ -65,7 +65,7 @@ pub fn blade_warnings_excess(
             }
         })
         .collect();
-    judge(&pts, moves, (tol, excess), leave, false, None)
+    judge(&pts, moves, (tol, excess), leave, false, (None, 0.0))
 }
 
 /// One leg of a program composed for the final-part scan: the
@@ -138,5 +138,5 @@ pub fn blade_program_warnings_excess(
         }
         start += l.path.moves.len();
     }
-    judge(&pts, moves, (tol, excess), 0.0, false, None)
+    judge(&pts, moves, (tol, excess), 0.0, false, (None, 0.0))
 }

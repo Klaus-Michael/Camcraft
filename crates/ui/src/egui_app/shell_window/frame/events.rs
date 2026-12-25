@@ -90,6 +90,11 @@ impl winit::application::ApplicationHandler for Shell {
                     }
                 }
                 if self.exit_requested || self.state.request_quit {
+                    // A lost or occluded surface returns from draw before it
+                    // can record, and this exit still runs.
+                    if self.state.request_quit {
+                        crate::reopen::record_clean_quit_for_state(&self.state);
+                    }
                     el.exit();
                 }
             }
@@ -111,12 +116,22 @@ impl winit::application::ApplicationHandler for Shell {
                 window.request_redraw();
             }
         }
+        let now = std::time::Instant::now();
+        let post = self.poll_post_timer(now);
+        if self.exit_requested || self.state.request_quit {
+            el.exit();
+            return;
+        }
+        let post_wait = post.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         if self.occluded {
             // #7432: no frame polls the workers while hidden; a busy one
             // is polled here on a timer, and the timer ends with the work.
-            let flow = match crate::hidden_poll::wake(&mut self.state, std::time::Instant::now()) {
-                Some(next) => ControlFlow::WaitUntil(next),
-                None => ControlFlow::Wait,
+            // The post timer (#7054) shares the wake: the earlier one wins.
+            let hidden = crate::hidden_poll::wake(&mut self.state, now);
+            let flow = match (hidden, post) {
+                (Some(a), Some(b)) => ControlFlow::WaitUntil(a.min(b)),
+                (Some(at), None) | (None, Some(at)) => ControlFlow::WaitUntil(at),
+                (None, None) => ControlFlow::Wait,
             };
             el.set_control_flow(flow);
             return;
@@ -126,13 +141,13 @@ impl winit::application::ApplicationHandler for Shell {
         // supersedes older egui timers, including an immediate follow-up.
         let next = resize_due.or(self.next_repaint);
         match (next, self.window.as_ref()) {
-            (Some(deadline), Some(window)) if deadline <= std::time::Instant::now() => {
+            (Some(deadline), Some(window)) if deadline <= now => {
                 self.next_repaint = None;
                 window.request_redraw();
-                el.set_control_flow(ControlFlow::Wait);
+                el.set_control_flow(post_wait);
             }
-            (Some(deadline), Some(_)) => el.set_control_flow(ControlFlow::WaitUntil(deadline)),
-            _ => el.set_control_flow(ControlFlow::Wait),
+            (Some(deadline), Some(_)) => el.set_control_flow(ControlFlow::WaitUntil(post.map_or(deadline, |at| at.min(deadline)))),
+            _ => el.set_control_flow(post_wait),
         }
     }
 }

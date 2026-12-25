@@ -77,9 +77,8 @@ fn stl_drill() -> (World, History) {
         .facets.iter()
         .map(|t| Triangle::new(shifted(t.a), shifted(t.b), shifted(t.c)))
         .collect();
-    let mut import = ImportModel::from_bytes("part.stl", &stl_bytes(&facets), None).expect("binary STL");
-    import.name = "part".into();
-    let holes = recognize(&import.mesh.facets);
+    let import = ImportModel::from_bytes("part.stl", &stl_bytes(&facets), None).expect("binary STL").renamed("part");
+    let holes = recognize(&import.mesh().facets);
     let [hole] = holes.as_slice() else { panic!("expected exactly one fitted bore: {holes:?}") };
     assert!(hole.through);
     let change = (hole.radius - 2.75).abs();
@@ -110,7 +109,49 @@ fn side_on(fixture: fn() -> (World, History)) {
 fn one_setup_reamer() { one_setup(reamer); }
 
 #[test]
-fn one_setup_boring_bar() { one_setup(boring_bar); }
+fn one_setup_boring_bar() {
+    // #7547: a bar needs a hole ahead of it. The stock is a solid box, so
+    // the fixture pilots the hole first, as deep as the bar's lowest
+    // point. The pilot is Ø5.00, smaller than the bar's Ø5.50, so the
+    // chord band the bar credits is the bar's own cut: a Ø5.50 pilot
+    // would make the whole wall and leave the bar cutting air (the
+    // tank-mk probe on PR #7763). The smallest tool sets the lattice
+    // cell, so the centre follows the pilot radius: 2.5 x 0.125. The
+    // fixture lives in the test on purpose: the quick gate maps a
+    // changed line of a rooted test file to its test fn (#7765).
+    //
+    // #7765: the base fixture stays in the file unchanged. A hunk outside
+    // the #[test] fns, such as a deleted helper, sends the quick plan to a
+    // module filter that the tool refuses. The reference below keeps the
+    // helper in use; delete the helper and this line together when #7765
+    // lands.
+    let _base_fixture: fn() -> (World, History) = boring_bar;
+    let centre = chord_band_centre(2.5 * 0.125, SIDES);
+    let (world, mut history) = first_setup(coarse_plate(centre, false));
+    let mut pilot = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "DR-0550")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    pilot.diameter = 5.0;
+    pilot.shank_d = 5.0;
+    pilot.flute_len = 30.0;
+    history.execute(&world, AddTool::new(&world, "DR-0500", pilot).expect("pilot tool"));
+    generate(&world, &mut history, "PilotDrill", "DR-0500", drill_op(centre, true, None));
+    let mut cutter = tool(FACE_TOOL);
+    cutter.kind = ToolKind::Bore;
+    cutter.diameter = 5.5;
+    cutter.shank_d = 5.5;
+    cutter.flute_len = 30.0;
+    cutter.tip_angle = 0.0;
+    history.execute(&world, AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"));
+    let mut params = drill_op(centre, true, None);
+    if let OpParams::Drill { cycle: choice, .. } = &mut params {
+        *choice = CycleChoice::Bore;
+    }
+    generate(&world, &mut history, "BoringBar", "HoleCutter", params);
+    println!("one setup posted: {}", clean_with_credit(&world));
+}
 
 #[test]
 fn one_setup_circular_mill() { one_setup(circular_mill); }
@@ -122,7 +163,40 @@ fn one_setup_binary_stl_nominal_drill() { one_setup(stl_drill); }
 fn side_on_reamer() { side_on(reamer); }
 
 #[test]
-fn side_on_boring_bar() { side_on(boring_bar); }
+fn side_on_boring_bar() {
+    // The same fixture as one_setup_boring_bar: #7547, the Ø5.00 pilot
+    // goes ahead of the Ø5.50 bar, and the centre follows the pilot
+    // radius (the smallest tool sets the lattice cell).
+    let centre = chord_band_centre(2.5 * 0.125, SIDES);
+    let (world, mut history) = first_setup(coarse_plate(centre, false));
+    let mut pilot = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "DR-0550")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    pilot.diameter = 5.0;
+    pilot.shank_d = 5.0;
+    pilot.flute_len = 30.0;
+    history.execute(&world, AddTool::new(&world, "DR-0500", pilot).expect("pilot tool"));
+    generate(&world, &mut history, "PilotDrill", "DR-0500", drill_op(centre, true, None));
+    let mut cutter = tool(FACE_TOOL);
+    cutter.kind = ToolKind::Bore;
+    cutter.diameter = 5.5;
+    cutter.shank_d = 5.5;
+    cutter.flute_len = 30.0;
+    cutter.tip_angle = 0.0;
+    history.execute(&world, AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"));
+    let mut params = drill_op(centre, true, None);
+    if let OpParams::Drill { cycle: choice, .. } = &mut params {
+        *choice = CycleChoice::Bore;
+    }
+    generate(&world, &mut history, "BoringBar", "HoleCutter", params);
+    let single = clean_with_credit(&world);
+    finish_with_face(&world, &mut history, SIDE_ON, StockSource::FromPrevious);
+    let carried = clean_with_credit(&world);
+    assert_eq!(single, carried);
+    println!("one and two setups posted: {carried}");
+}
 
 #[test]
 fn side_on_circular_mill() { side_on(circular_mill); }
@@ -152,7 +226,10 @@ fn sampled_program(index: usize, state: &mut u64) -> (World, History) {
     };
     let mill = kind == ToolKind::EndMill;
     let tool_radius = if mill { cut_radius - 0.05 } else { cut_radius };
-    let size = tool_radius * 0.125;
+    // A bar needs a hole ahead of it (#7547), and the stock is solid: drill
+    // one that leaves the bar a wall to cut. The smallest tool sets the cell.
+    let pilot_radius = (kind == ToolKind::Bore).then_some(tool_radius - 0.25);
+    let size = pilot_radius.unwrap_or(tool_radius) * 0.125;
     let angle = std::f64::consts::PI / SIDES as f64;
     let r = radius - 0.002 - 0.004 * sample(state);
     let centre = (-30.0 + 100.5 * size - r * angle.cos(), -30.0 + 120.5 * size - r * angle.sin());
@@ -162,6 +239,14 @@ fn sampled_program(index: usize, state: &mut u64) -> (World, History) {
     };
     let dest = (centre.0 + offset.0, centre.1 + offset.1);
     let (world, mut history) = first_setup(plate_with(&circle(centre, radius, SIDES), false));
+    if let Some(radius) = pilot_radius {
+        let mut pilot = tool("DR-0550");
+        pilot.diameter = 2.0 * radius;
+        pilot.shank_d = pilot.diameter;
+        pilot.flute_len = 30.0;
+        history.execute(&world, AddTool::new(&world, "PilotTool", pilot).expect("pilot drill"));
+        generate(&world, &mut history, "SamplePilot", "PilotTool", drill_op(dest, true, None));
+    }
     let mut cutter = tool(if kind == ToolKind::Drill { "DR-0550" } else { FACE_TOOL });
     cutter.kind = kind;
     cutter.diameter = 2.0 * tool_radius;
@@ -183,13 +268,17 @@ fn sampled_program(index: usize, state: &mut u64) -> (World, History) {
 
 /// Run against both revisions with the same seed and compare the files.
 /// Each record contains every cell's deviation, the verification report
-/// outcome and note, and the post outcome.
+/// outcome and note, and the post outcome. `CAMCRAFT_6545_VERDICT_FILE`
+/// names the file. Without it the sample runs and keeps no file.
 #[test]
 #[ignore = "writes a comparison file for the origin/main property check"]
 fn single_setup_property_sample() {
     let mut seed = 0x6545_7091_d4ab_1e73;
-    let output = std::env::var_os("CAMCRAFT_6545_VERDICT_FILE").expect("verdict comparison path");
-    let mut output = BufWriter::new(std::fs::File::create(output).expect("create verdict file"));
+    let output: Box<dyn Write> = match std::env::var_os("CAMCRAFT_6545_VERDICT_FILE") {
+        Some(path) => Box::new(std::fs::File::create(path).expect("create verdict file")),
+        None => Box::new(std::io::sink()),
+    };
+    let mut output = BufWriter::new(output);
     let (mut cells, mut credited, mut gouged, mut posted) = (0, 0, 0, 0);
     for index in 0..PROGRAMS {
         let (world, _) = sampled_program(index, &mut seed);

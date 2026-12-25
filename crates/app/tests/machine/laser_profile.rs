@@ -76,6 +76,7 @@ pub(super) fn laser_op() -> LaserOp {
         picks: Default::default(),
         finish: Default::default(),
         leads: Default::default(),
+        rules: Default::default(),
     }
 }
 
@@ -227,4 +228,20 @@ fn corner_loops_and_the_overcut_edit_generate_and_round_trip() {
     let op = OpParams::LaserProfile(LaserOp { finish: ContourFinish { corner_loops: Some(CornerLoops { size: 0.0, ..finish.corner_loops.expect("loops") }), ..finish }, ..laser_op() });
     let why = format!("{:?}", EditOperationParams::new(&world, "Laser1", op).err().expect("refused"));
     assert!(why.contains("Laser Profile: the corner loop size must be a positive number"), "{why}");
+}
+
+/// #5052: the path rules are in the op's stamp - a rule edit reads the
+/// cached cut stale - and an op with no rule keeps the stamp it had.
+#[test]
+fn laser_path_rules_enter_the_stamp_only_when_set() {
+    use camcraft_app::sheet::rules::{CornerRule, PathRules};
+    let (world, _) = laser_doc();
+    let src = SrcRef::Entity("plate".into());
+    let st = |p: LaserOp| camcraft_app::operation::current_stamp(&world, HEAD, &src, &OpParams::LaserProfile(p), "Laser1", None).expect("stamps");
+    let corner = |feed: f64| PathRules { corner: Some(CornerRule { angle: 100.0, feed, before: 1.0, after: 1.0, thc_lock: false, dwell: None }), ..PathRules::default() };
+    let plain = st(laser_op());
+    assert_eq!(plain, st(LaserOp { rules: PathRules::default(), ..laser_op() }));
+    let half = st(LaserOp { rules: corner(0.5), ..laser_op() });
+    assert_ne!(plain, half, "setting a rule must read the cut stale");
+    assert_ne!(half, st(LaserOp { rules: corner(0.4), ..laser_op() }), "a rule's factor is in the stamp");
 }

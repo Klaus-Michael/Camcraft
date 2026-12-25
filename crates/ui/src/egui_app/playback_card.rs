@@ -7,16 +7,18 @@
 //! Only the controls moved: the playhead (`state::Sim`), its clock
 //! (`play_precalc::advance_playhead`), the op steps (`sim_steps`) and the
 //! stock removal are the ones the bar drove. The lines about the run (a
-//! truncated timeline (#5741), a hidden stock, an early stop, the
-//! calculation before playback) and the
-//! Deviate verdict stay in their strips at the top of the view, so the
+//! truncated timeline (#5741), a hidden stock, an uncut stock (#8226, also
+//! in short words on the card), an early stop, the calculation before
+//! playback) and the Deviate verdict stay in their strips at the top of the view, so the
 //! card never covers a finding. The playhead is immediate-mode view
 //! state (AGENTS.md), never a command.
 //! Provenance: our own card, laid out from the revD mockups of 2026-11-29;
 //! no HSMWorks material involved.
 
 pub(crate) mod glyphs;
+pub(crate) mod hover;
 pub(crate) mod timeline;
+pub(crate) mod tools;
 
 use egui::{Align, FontId, Layout, Rect, RichText, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 
@@ -162,6 +164,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     // rest of the readout is cached in `sim_readout` (nothing is cloned).
     let fixture = if sc.is_empty() { None } else { state.fixture_read() };
     let covered = state.checks_cache.cover.clone();
+    let op_tools = state.sim_readout_cache.tools.of(&state.world, sc, &starts);
+    let uncut = crate::play_precalc::uncut_stock_words(state);
     let Some(sim) = state.sim.as_mut() else { return false };
     let m = Measure::of(ui, &pal);
     paint_card(ui, card, &pal);
@@ -220,15 +224,23 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     let text = if total > 0.0 && !parts.bar {
         TOO_NARROW.to_owned()
     } else if total > 0.0 {
-        timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, sc, &starts, held, &pal);
+        timeline::draw(ui, Rows { bar, names, show_names: parts.names, tools: &op_tools }, sim, sc, &starts, held, &pal);
         readout = crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture);
-        sim_place(sc, sim.t, unit)
+        let place = tools::place(sc, sim.t, sim_place(sc, sim.t, unit), &op_tools.tools);
+        // #8304: with more setups the card names the one that plays.
+        crate::play_setup::playing(state).map_or(place.clone(), |(_, of)| format!("{of} \u{b7} {place}"))
     } else if sc.truncated {
         // #5741: one message - the strip at the top of the view says it
         // on its own line (`play_precalc::TRUNCATED_NOTE`).
         String::new()
     } else {
         "nothing to run".to_owned()
+    };
+    // #8226: on the place line, so the readout keeps its Fixture verdict in sight.
+    let text = match uncut {
+        Some(words) if text.is_empty() => words.to_owned(),
+        Some(words) => format!("{text} \u{b7} {words}"),
+        None => text,
     };
     ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)), |ui| {
         ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate());

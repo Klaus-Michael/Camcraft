@@ -32,6 +32,7 @@ fn plate() -> Region {
 fn p(stepover: f64) -> FaceParams {
     FaceParams {
         tool_diameter: 6.0,
+        edge_over: [0.0; 2],
         stepover,
         clearance_z: 5.0,
         cut_z: CUT_Z,
@@ -49,7 +50,7 @@ fn p(stepover: f64) -> FaceParams {
 
 fn picks(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> PathPicks {
     let of = |q: Option<(f64, f64)>| q.map(|(x, y)| PathPick::xy(Point2::new(x, y))).into_iter().collect();
-    PathPicks { start: of(start), exit: of(exit) }
+    PathPicks { start: of(start), exit: of(exit), tabs: Vec::new() }
 }
 
 fn run(region: &Region, p: &FaceParams, k: &PathPicks) -> Result<Toolpath, GenError> {

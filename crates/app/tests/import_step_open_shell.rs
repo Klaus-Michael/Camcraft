@@ -88,9 +88,9 @@ fn face() -> OpParams {
 /// An incomplete import, as `ImportModel` builds it from a graded mesh
 /// whose `open` names a hole.
 fn incomplete(name: &str) -> ImportModel {
-    let mut cmd = ImportModel::from_mesh(name, brick()).with_fidelity(Some(model_fidelity::UNKNOWN_MM));
-    cmd.hole = Some(HOLE.to_string());
-    cmd
+    ImportModel::from_mesh(name, brick())
+        .with_fidelity(Some(model_fidelity::UNKNOWN_MM))
+        .with_hole(Some(HOLE.to_string()))
 }
 
 /// The incomplete "part", a box stock, and a Face op on it, generated.

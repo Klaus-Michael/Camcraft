@@ -63,7 +63,7 @@ pub(super) fn split_turns(path: &Toolpath, facets: &[Triangle], r: f64, tol: f64
         }
     }
     let mut split = Toolpath::new(out);
-    split.notes = path.notes.clone();
+    path.copy_notes_to(&mut split);
     (split, splits)
 }
 

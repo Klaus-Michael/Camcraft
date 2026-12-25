@@ -47,6 +47,8 @@ pub(crate) enum Fix {
     ChooseTool(String),
     /// Open the operation's page, where its warnings are.
     Open(String),
+    /// #6442: open the operation at the field its refusal names (no value written).
+    Correct(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
     /// Open the setup's Post page (`""`: the implicit setup, #6132).
@@ -70,14 +72,15 @@ pub(crate) enum Fix {
     /// #6303: open the Settings window, where a pick or Apply retries the
     /// preferences write.
     OpenSettings,
-    /// #6300 slice A: remove the row of a failed action (its area); the
-    /// failure stays in the log.
-    Dismiss(String),
+    /// Remove one reason's row from Issues.
+    Dismiss(crate::status_reasons::ReasonId),
     /// #6387: the geometry that the operation machines is gone. Open the
     /// operation, where the geometry is chosen again.
     Reselect(String),
     /// #6300: open the setup's Settings page, where its stock source is set.
     ShowStockSource(String),
+    /// #8305: seat the fixture at the stock again; or the part hangs in it at this height.
+    SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String),
 }
 
 impl Fix {
@@ -87,6 +90,7 @@ impl Fix {
             Fix::Regenerate(_) => "Regenerate",
             Fix::ChooseTool(_) => "Choose tool",
             Fix::Open(_) => "Show warnings",
+            Fix::Correct(_) => "Show field",
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ChoosePost(_) => "Choose post",
             Fix::ChooseOffset(_) => "Choose offset",
@@ -101,6 +105,7 @@ impl Fix {
             Fix::Dismiss(_) => "Dismiss",
             Fix::Reselect(_) => "Choose geometry",
             Fix::ShowStockSource(_) => "Show stock source",
+            Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat",
         }
     }
 }
@@ -121,13 +126,11 @@ impl IssueRow {
     /// The operation this row is about, when it is one's.
     pub(crate) fn operation(&self) -> Option<&str> {
         self.op.as_deref().or(match &self.fix {
-            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.as_str()),
-            Fix::ChooseMachine(_)
-            | Fix::ChoosePost(_)
-            | Fix::ChooseOffset(_)
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Correct(n) => Some(n.as_str()),
+            Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
-            | Fix::ShowFixture(_)
+            | Fix::ShowFixture(_) | Fix::SeatFixture(_) | Fix::ConfirmHang(_) | Fix::ConfirmHeld(_) | Fix::ConfirmSeat(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
@@ -139,9 +142,7 @@ impl IssueRow {
             | Fix::Reselect(_) => None,
         })
     }
-}
 
-impl IssueRow {
     /// What the row is about, for its fields: the operation, the setup or
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
@@ -149,25 +150,26 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
             Fix::OpenSettings => Some("Preferences"),
-            Fix::Dismiss(area) => Some(area.as_str()),
+            Fix::Dismiss(id) => id.area(),
             Fix::Reselect(n) => Some(n.as_str()),
-            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
+            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) | Fix::Correct(_) => None,
         })
     }
 
     /// A key that stays with the row between frames (its open state).
     pub(crate) fn key(&self) -> String {
-        // The label, the subject, the level and a hash of the whole cause keep
-        // two rows of one setup apart (#6185). `DefaultHasher::new()` has fixed
-        // keys, so the key is the same on each frame for the same issue.
+        // Dismissible events can share the same cause, so hash the event ID as well.
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.cause.hash(&mut h);
+        if let Fix::Dismiss(id) = &self.fix {
+            id.hash(&mut h);
+        }
         format!("{}:{}:{}:{:016x}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word(), h.finish())
     }
 }
@@ -200,13 +202,14 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         }
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
-            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}."), Fix::Open(name))
+            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}.{}", crate::operation_state::chip_tail(state, e)), Fix::Open(name))
         }
         // #4480: a refused generation stands as a failure of the operation,
         // with the generator's own reason; generating again is the fix.
         Word::Failed => {
             let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
-            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), Fix::Regenerate(name))
+            let fix = super::refusal_field::fix_of(w, e, name.clone(), st.failure_field.as_deref());
+            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), fix)
         }
         Word::Stale => {
             let words = super::stale_reason_cache::words_of(state, e, &name);
@@ -220,17 +223,14 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
             // #6387: the lead sentence and the fix come from the edit state.
             let (lead, fix) = super::edit_words::lead_and_fix(&name, &words);
-            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}"), fix)
+            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}{}", crate::operation_state::chip_tail(state, e)), fix)
         }
-        // #5942: the path is correct but leaves edge stretches uncut.
+        // #5942, #7072: the path is correct but leaves material uncut; the line names what and where.
         Word::Incomplete => {
-            let line = st.incomplete_line().unwrap_or_default();
-            row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
+            let line = st.incomplete_detail().unwrap_or_default();
+            row(Level::Review, format!("{name}: {line}. See the path notes.{}", crate::operation_state::chip_tail(state, e)), Fix::Open(name))
         }
-        Word::Review if st.warnings > 0 => {
-            op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
-        }
-        Word::Review => op_row(Level::Note, name.clone(), format!("{name} has entry notes to review."), Fix::Open(name)),
+        Word::Review => super::entry_lines::review_row(state, e, name, &st),
         Word::Never | Word::UpToDate => return None,
     })
 }
@@ -270,7 +270,8 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
     // The whole reason, its lines joined: a refusal is never cut to its
     // first line. A closing full stop goes, as the sentence adds its own.
-    let whole = r.reason.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+    let shown = r.shown();
+    let whole = shown.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
     let whole = whole.trim_end_matches('.');
     let since = if r.doc_version == state.doc_version { "" } else { " The document has changed since." };
     Some(row(Level::Failed, format!("Post refused: {whole}. Nothing was written.{since}"), Fix::ShowRefusal))
@@ -299,6 +300,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     state.checks_cache.stale_lines.retain(&live);
     setup_rows(state, &mut out);
     super::fixture_box_rows::collect(state, &mut out);
+    out.extend(super::seat_rows::rows(state)); // #8305
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);
@@ -307,6 +309,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::tool_library_reasons::rows(state));
     super::separation_reason::collect(state, &mut out);
     out.extend(super::stock_reasons::rows(state));
+    super::stock_corner_row::collect(state, &mut out);
     out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
     out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);

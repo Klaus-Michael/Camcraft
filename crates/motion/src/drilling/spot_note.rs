@@ -61,7 +61,7 @@ mod tests {
     }
 
     fn cycle(kind: CycleKind, bottom_z: f64) -> Cycle {
-        Cycle { kind, xy: Point2::new(1.0, 2.0), r_z: 12.0, bottom_z, entry_z: 10.0, peck: 0.0, dwell: 0.0, first_move: 0 }
+        Cycle { kind, xy: Point2::new(1.0, 2.0), r_z: 12.0, bottom_z, entry_z: 10.0, peck: 0.0, dwell: 0.0, first_move: 0, deep: None }
     }
 
     #[test]

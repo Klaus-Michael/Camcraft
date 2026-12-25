@@ -134,6 +134,16 @@
 //!   finding names the dive and the post is not held.
 //!   [`VerifyContext::plunge_stepdown`] gates it: `None` keeps every
 //!   kind that cuts no levels silent.
+//! - [`Warning::RampTooSteep`] - a feed move (d5, #5447) that goes down
+//!   steeper than the tool's maximum ramp angle (a catalogue's RMPX)
+//!   while stock stands under the cutter's flat: a ramp, a helix or a
+//!   plunge into stock past what the tool is made for. A helix reads
+//!   its exact pitch angle; steep feeds that follow each other are one
+//!   descent, capped at the descent's start (#5626 review), and the
+//!   program ahead's own surface acquits it
+//!   ([`acquit_ramp_by_prior`]). Advisory by the
+//!   #3525 pattern, and [`VerifyContext::max_ramp_deg`] gates it:
+//!   `None`, a tool that states no limit, keeps it silent.
 //! - [`Warning::Envelope`] - the measured verdict of a 3-D finish
 //!   (`Mode::Envelope`, law (f) below): the swept ball envelope cuts
 //!   below, or leaves above, the model surface by more than
@@ -199,8 +209,11 @@ mod arc_bulge;
 mod arc_wall;
 mod arc_wall_plane;
 mod c_steel;
+mod chain_steel;
+pub mod clearance;
 mod contact;
 mod crossing;
+mod crossing_apart;
 mod crossing_arcs;
 mod crossing_joint;
 mod crossing_meet;
@@ -208,12 +221,15 @@ mod cut_index;
 mod engine;
 mod entry_advice;
 mod excess;
+mod facet_grid;
 mod fine_bore;
 mod finish;
-pub use finish::rotary_ball_leave;
+pub use finish::{finish_ball_leave, rotary_ball_leave};
 // #7409: law (f) against the part grown by a rotary ball program's allowance.
 #[cfg(test)]
 mod finish_leave_tests;
+#[cfg(test)]
+mod finish3d_leave_tests;
 mod first_traverse;
 mod first_traverse_posed;
 // #3525: a cut deeper than the flute length, named by its cause.
@@ -235,6 +251,11 @@ pub mod plasma;
 // #534: the wire EDM 2.5D laws (kerf, threading, slug).
 pub mod wire;
 mod posed_steel;
+// #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
+// #8197: the dip of that cutter's rim into the part.
+mod posed_dip;
+mod posed_erode;
+mod posed_gouge;
 mod prior;
 mod prior_bound;
 // #7112: a mark's depth re-read on the surface the program ahead left.
@@ -256,6 +277,12 @@ mod reach_points;
 mod reach_reference;
 #[cfg(test)]
 mod reach_tests;
+#[cfg(test)]
+mod reach_letter_tests;
+#[cfg(test)]
+mod reach_letter_probe;
+#[cfg(test)]
+mod failed_slice_tests;
 mod sample_grid;
 // #5625: one cut plane of samples at a time. The path's discs are indexed once.
 mod disc_index;
@@ -273,17 +300,20 @@ mod slab;
 mod slab_tests;
 // #3615: the exact Y-slab point-location index over a cached slice.
 mod slice_index;
+#[cfg(test)]
+mod slice_refusal_tests;
 mod rotary;
 // #6716: the radial field the rotary law reads, and the spots it names.
 mod rotary_field;
 mod rotary_geom;
-mod seat;
+pub(crate) mod seat;
 mod shaped_rest;
 mod section;
 mod solid;
 mod solid_index;
 mod stack_span;
 mod stock_top;
+mod plunge_stock_top;
 mod stock_top_shell;
 mod sweep;
 // #5625: law (c3) over one plane's samples, merged after every plane.
@@ -299,12 +329,20 @@ mod thread_opening;
 mod thread_wall_grant_tests;
 mod turn_cells;
 mod turn_hidden;
+mod turning_chain;
 mod types;
 mod warning;
+pub(crate) mod wall_sliver;
+mod wall_sliver_run;
+#[cfg(test)]
+mod wall_sliver_tests;
 mod warning_text;
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
 pub use warning_fold::{first_move, fold_warnings_located, moves_named};
+// #5859: the kind names of the verify findings, for the post warnings too.
+mod warning_kind;
+pub use warning_kind::kind_and_move;
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
 // #3679: the feed plunge depth law (d3).
@@ -312,7 +350,11 @@ mod plunge_depth;
 // #5681: law (d4), descents into thin stock the prism footprint misses.
 mod thin_stock;
 pub use thin_stock::ThinStock;
+// #5447: the ramp limit law (d5).
+mod ramp_limit;
 mod upright;
+// The body length an upright ball reaches through (finish envelope, `scan_reach`).
+mod upright_reach;
 mod workholding;
 mod corner_relief;
 
@@ -323,7 +365,7 @@ pub use excess::{band_growth, excess_floor, excess_floor_for, strict_floor, PROM
 pub use first_traverse::{box_top, first_traverse_low, first_traverse_low_swept, swept_top, SweptSteel};
 pub use first_traverse_posed::{first_traverse_low_posed, posed_top, PosedTurn, PosedWork};
 pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, LiveUnjudged};
-pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
+pub use nc_rapids::{PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
@@ -334,16 +376,19 @@ pub use crossing_meet::DESCENT_DEPTH_TOL;
 pub use crossing_joint::VERTEX_SNAP_SHARE;
 pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
+pub use finish::verify_finish_envelope;
 pub use flute_reach::{flute_note, flute_reach};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
 pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};
 pub use prior_mark::acquit_marks_by_prior;
+pub use ramp_limit::acquit_ramp_by_prior;
 pub use undercut::acquit_undercut_by_prior;
 pub use prior_traverse::{acquit_traverses_by_prior, prior_capsule_top, Traverse};
 pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;
 pub use stock_top::acquit_by_stock_top;
+pub use plunge_stock_top::acquit_plunge_by_stock_top;
 pub use kerf_stock_top::acquit_kerf_by_stock_top;
 pub use laws::{
     bands_vs_fixtures, bands_vs_fixtures_held, rapids_vs_fixtures, rapids_vs_fixtures_held,
@@ -356,6 +401,8 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, RotaryAxis, RotaryLaw};
+pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
+pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
 pub use seat::{seat_skin, undersides, MARK_FLOOR};
 pub use solid::{SolidLaw, solid_hits, solid_hits_relieved, solid_hits_threaded, solid_hits_walled, stack_hits};

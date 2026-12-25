@@ -2,7 +2,7 @@
 //! strokes of the golden string are read from the glyph table by hand.
 //! Gate map (M4.4): covers camcraft_geometry::stroke_text, camcraft_geometry::sketch_data.
 
-use camcraft_geometry::dxf::{Unit, Units};
+use camcraft_geometry::drawing::{Unit, Units};
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::sketch_data::SketchData;
 use camcraft_geometry::stroke_text::{self, CHARSET, LAYER, MAX_CHARS, MAX_HEIGHT, MIN_HEIGHT, TextError, TextSpec};

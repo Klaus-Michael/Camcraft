@@ -72,6 +72,7 @@ pub(super) fn drill_tool(d: f64) -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 
@@ -101,7 +102,7 @@ pub(super) fn params<'a>(tool: &'a Tool, holes: &'a [Hole]) -> CycleParams<'a> {
         feed: 500.0,
         plunge_feed: 100.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 

@@ -26,7 +26,7 @@ fn channel_job_tilted(tilt: Option<Tilt>) -> (Toolpath, Vec<camcraft_app::verify
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
     let imp = ImportModel::new(&path).expect("the user's STEP imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     // #5448: the one level is 25 mm deep; a 22 mm flute leaves the shank in the band's wall above it.

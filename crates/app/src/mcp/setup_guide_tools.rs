@@ -77,8 +77,9 @@ fn finish_setup_guide(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         origin: opt_nums::<3>(a, "origin")?.map(point),
         confirm_unassigned_operations: confirm,
     };
-    let name = draft.finish(&env.world, &mut env.history).map_err(cmd_err)?;
-    Ok(json!({ "setup": name, "active": setup::active(&env.world), "setups": setup::names(&env.world) }))
+    let (world, history) = env.session.parts();
+    let name = draft.finish(world, history).map_err(cmd_err)?;
+    Ok(json!({ "setup": name, "active": setup::active(env.session.world()), "setups": setup::names(env.session.world()) }))
 }
 
 fn s_finish_setup_guide() -> Value {

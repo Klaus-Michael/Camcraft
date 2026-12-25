@@ -1,0 +1,329 @@
+{
+  "control": "emco-emcotronic-tm02",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 0, 2, 3, 5, 6, 8, 9, 11, 12, 07) must not share a block (verified ncfacts claims, emco-emcotronic-tm02 p.79).",
+      "groups": [
+        [
+          "G01",
+          "G02",
+          "G03",
+          "G74",
+          "G82",
+          "G83",
+          "G84",
+          "G86",
+          "G87",
+          "G88",
+          "G89"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G53",
+          "G54",
+          "G55"
+        ],
+        [
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G25",
+          "G27"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19",
+          "G20",
+          "G21",
+          "G22"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G73",
+          "G75"
+        ],
+        [
+          "G70",
+          "G71"
+        ]
+      ],
+      "id": "EMCO-EMCOTRONIC-TM02-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 79
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other code must stand in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one group in a block contradict each other (for example G00 and G01). The manual says the last one of the group counts (p. 26), so the block may not do what you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-emcotronic-tm02 p.67): M03 in_modal_group: 0; M04 in_modal_group: 0; M05 in_modal_group: 0; M19 in_modal_group: 0; M38 in_modal_group: 1; M39 in_modal_group: 1; M00 in_modal_group: 2; M17 in_modal_group: 2; M30 in_modal_group: 2; M08 in_modal_group: 3; M09 in_modal_group: 3; M50 in_modal_group: 8; M51 in_modal_group: 8; M90 in_modal_group: 10; M91 in_modal_group: 10; M92 in_modal_group: 10; M93 in_modal_group: 10.",
+      "groups": [
+        [
+          "M03",
+          "M04",
+          "M05",
+          "M19"
+        ],
+        [
+          "M38",
+          "M39"
+        ],
+        [
+          "M00",
+          "M17",
+          "M30"
+        ],
+        [
+          "M08",
+          "M09"
+        ],
+        [
+          "M50",
+          "M51"
+        ],
+        [
+          "M90",
+          "M91",
+          "M92",
+          "M93"
+        ]
+      ],
+      "id": "EMCO-EMCOTRONIC-TM02-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 67
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other code must stand in another block if you need it."
+        }
+      ],
+      "why": "Two M codes of one group in a block contradict each other (for example M03 and M04). The manual says the last one of the group counts (p. 26), so the block may not do what you meant."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-emcotronic-tm02 p.12): G40 conflicts_with: disactivation in a G02 or G03 block; G41 conflicts_with: activation in a G02 or G03 block; G42 conflicts_with: activation in a G02 or G03 block; G40 conflicts_with: G02 or G03 in same block; G41 conflicts_with: G02 or G03 in same block; G42 conflicts_with: G02 or G03 in same block.",
+      "id": "EMCO-EMCOTRONIC-TM02-03",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 12
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Switch compensation in a G00 or G01 block.",
+          "trade_off": "The path needs a straight lead-in or lead-out move."
+        }
+      ],
+      "why": "Cutter radius compensation cannot be switched on or off in an arc: G40, G41 or G42 with G02 or G03 gives an alarm."
+    },
+    {
+      "codes": [
+        "M65"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-emcotronic-tm02 p.75): G41 conflicts_with: M65; G42 conflicts_with: M65; M65 conflicts_with: active cutter radius compensation.",
+      "id": "EMCO-EMCOTRONIC-TM02-04",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 75
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "M65 (wait for the bar loading magazine) cannot be programmed while cutter compensation is active."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-emcotronic-tm02 p.64): G59 conflicts_with: G92 in same block; G59 same_block: cannot be in same block as G92.",
+      "groups": [
+        [
+          "G59",
+          "G92"
+        ]
+      ],
+      "id": "EMCO-EMCOTRONIC-TM02-05",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 64
+      },
+      "suggest": [
+        {
+          "fix": "Program G59 in the block after G92.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "G59 may not stand in the block of G92: G92 writes the offset, and G59 in a later block turns it on."
+    },
+    {
+      "fact": "A whole value of X, Y, Z, U, V, W, I, J, K needs a decimal point (verified ncfacts claim, emco-emcotronic-tm02 p.26).",
+      "id": "EMCO-EMCOTRONIC-TM02-06",
+      "impact": "will_fail",
+      "kind": "decimal_point",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 26
+      },
+      "suggest": [
+        {
+          "fix": "Write the decimal point, for example X20. for 20 mm.",
+          "trade_off": "Check that the value was meant in mm or inch."
+        }
+      ],
+      "why": "These words must have a decimal point. Without it the control does not read the length you meant.",
+      "words": [
+        "X",
+        "Y",
+        "Z",
+        "U",
+        "V",
+        "W",
+        "I",
+        "J",
+        "K"
+      ]
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "G25 needs the word L (verified ncfacts claim, emco-emcotronic-tm02 p.76).",
+      "id": "EMCO-EMCOTRONIC-TM02-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the subroutine to call, so no fix can be suggested safely; add the L word.",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 76
+      },
+      "triggers": [
+        "G25"
+      ],
+      "why": "G25 needs an L word, the subroutine to call."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "G27 needs the word L (verified ncfacts claim, emco-emcotronic-tm02 p.76).",
+      "id": "EMCO-EMCOTRONIC-TM02-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the block to jump to, so no fix can be suggested safely; add the L word.",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 76
+      },
+      "triggers": [
+        "G27"
+      ],
+      "why": "G27 needs an L word, the block to jump to."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-emcotronic-tm02 p.17): N limit: 0000-9999.",
+      "id": "EMCO-EMCOTRONIC-TM02-09",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 17
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "Block numbers run from 0 to 9999.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-emcotronic-tm02 p.18): M limit: 00 to 99.",
+      "id": "EMCO-EMCOTRONIC-TM02-10",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 18
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "M codes run from 00 to 99.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-emcotronic-tm02 p.17): G limit: 00-99.",
+      "id": "EMCO-EMCOTRONIC-TM02-11",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCOTRONIC TM 02 milling manual EN7766",
+        "page": 17
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "G codes run from 00 to 99.",
+      "word": "G"
+    }
+  ],
+  "title": "EMCO EMCOTRONIC TM 02 milling control (generated from ncfacts)"
+}

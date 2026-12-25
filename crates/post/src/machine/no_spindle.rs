@@ -105,7 +105,7 @@ impl Machine {
         self.spindle_min.is_none() && self.spindle_max.is_none()
             && self.spindle_power.is_none() && self.spindle_ranges.is_empty()
             && self.rigid_tapping.is_none() && self.spindles.is_none()
-            && self.spindle_d.is_none() && self.spindle_len.is_none()
+            && self.spindle_d.is_none() && self.spindle_len.is_none() && !self.spindle_nose_only
             && self.live_tool.is_none() && self.coolants.is_empty()
             && self.axes.iter().all(|a| !a.rotary)
             && [0, 1].iter().all(|&k| self.axis(k).is_some_and(|a| !a.rotary))

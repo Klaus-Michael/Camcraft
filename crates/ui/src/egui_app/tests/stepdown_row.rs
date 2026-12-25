@@ -10,6 +10,9 @@
 use super::*;
 use camcraft_app::finishing3d::FinishPattern;
 
+#[path = "spacing_row.rs"]
+mod spacing_row; // #6371: the Parallel spacing note's tests ride this module (tests.rs stays its size).
+
 /// A real page render for PR evidence, only when asked for.
 fn evidence(h: &mut Harness<'static, ShellUi>, name: &str) {
     if let Some(dir) = std::env::var_os("CAMCRAFT_1531_EVIDENCE_DIR") {

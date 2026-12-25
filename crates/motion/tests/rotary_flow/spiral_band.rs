@@ -279,12 +279,12 @@ fn the_cylinder_seam_band_machines_as_one_continuous_spiral() {
         "the notes do not state the spiral: {:?}",
         path.notes
     );
-    // One circulation direction: ten revolutions forward, and no step
-    // of the wind runs backwards.
+    // One circulation direction: ten revolutions forward and the two
+    // edge rings (#7388), and no step of the wind runs backwards.
     let w = wind(&path, 3.0);
     assert!(
-        (w + 10.0 * TAU).abs() < 0.3,
-        "the spiral wound {w:.3} rad, not ten revolutions"
+        (w + 12.0 * TAU).abs() < 0.3,
+        "the spiral wound {w:.3} rad, not ten revolutions and two rings"
     );
     assert!(
         worst_backstep(&path, 3.0) > -1e-4,
@@ -349,12 +349,12 @@ fn the_second_band_cuts_from_its_shared_chain_no_start_sliver() {
     .unwrap();
     no_gouge(&path, &facets, 3.0);
     no_swept_gouge(&path, &facets, 3.0);
-    // Ten revolutions of one-direction wind: five per band, the second
-    // band's first turn included.
+    // Ten revolutions of one-direction wind, five per band with the second
+    // band's first turn, and three rings (#7388: band 0's two, band 1's exit).
     let w = wind(&path, 3.0);
     assert!(
-        (w + 10.0 * TAU).abs() < 0.3,
-        "the stacked spiral wound {w:.3} rad, not ten revolutions"
+        (w + 13.0 * TAU).abs() < 0.3,
+        "the stacked spiral wound {w:.3} rad, not ten revolutions and three rings"
     );
     // Band 1's start strip - the stepover past the shared chain - is
     // cut like the rest of the wall: every sample within the scallop
@@ -412,8 +412,8 @@ fn the_seam_gap_band_crosses_the_seam_and_cuts_it() {
     );
     let w = wind(&path, 3.0);
     assert!(
-        (w + 10.0 * TAU).abs() < 0.3,
-        "the gapped spiral wound {w:.3} rad, not ten revolutions"
+        (w + 12.0 * TAU).abs() < 0.3,
+        "the gapped spiral wound {w:.3} rad, not ten revolutions and two edge rings (#7388)"
     );
     assert!(
         worst_backstep(&path, 3.0) > -1e-4,
@@ -550,8 +550,8 @@ fn the_lobed_band_machines_as_one_continuous_spiral_of_chords() {
     );
     let w = wind(&path, 3.0);
     assert!(
-        (w + 7.0 * TAU).abs() < 0.3,
-        "the oval spiral wound {w:.3} rad, not seven revolutions"
+        (w + 9.0 * TAU).abs() < 0.3,
+        "the oval spiral wound {w:.3} rad, not seven revolutions and two edge rings (#7388)"
     );
     assert!(
         worst_backstep(&path, 3.0) > -1e-4,

@@ -89,7 +89,7 @@ pub fn file_bytes(tris: &[Triangle]) -> Result<(Vec<u8>, usize), String> {
 /// Extract and write `fv`'s machined stock to `path`; the facet count.
 pub fn write_stl(fv: &FieldView, path: &Path) -> Result<usize, String> {
     let (bytes, n) = file_bytes(&machined_mesh(fv)?)?;
-    std::fs::write(path, bytes).map_err(|e| format!("could not write {}: {e}", path.display()))?;
+    crate::export_files::write_to(path, bytes)?;
     Ok(n)
 }
 

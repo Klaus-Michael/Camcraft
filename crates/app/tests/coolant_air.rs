@@ -3,7 +3,11 @@
 //! them; an op asks for Air by name and every post that reads the ask
 //! resolves it from the machine's list (M7 from `Air`, never M8 from a
 //! seeded `Flood`), or refuses it by name when the machine states none -
-//! never a wrong M-code, never silently dry.
+//! never a wrong M-code, never silently dry. The Doosan DNM is the one
+//! exception (#7684, after #7292): the DN Solutions manual gives its
+//! control no air word and M07 is through-spindle coolant on, so a
+//! seeded `Air` M7 there is an alien code and the air ask is refused by
+//! name with no coolant word posted.
 //!
 //! Provenance: our own tests over our own fixtures; M7 / M9 "airflow"
 //! from the Carvera firmware's supported-codes list, RS-274 M8 / M9.
@@ -119,7 +123,11 @@ fn an_air_op_posts_the_air_code_not_the_seeded_flood() {
     // The user's profile: the blank machine's seeded Flood M8 kept, an
     // Air M7 added. Flood stays the default; the op asks for Air.
     let both = || bench(vec![coolant("Flood", "M8"), coolant("Air", "M7")]);
-    for name in GENERIC.iter().copied().chain([CARVERA]) {
+    // #7684: Doosan DNM is not in this loop. The DN Solutions manual gives
+    // the DNM control no air word, and M07 is through-spindle coolant on
+    // (#7292), so a seeded Air M7 is an alien code there. The dedicated
+    // test below pins its refusal by name.
+    for name in GENERIC.iter().copied().filter(|n| *n != "Doosan DNM").chain([CARVERA]) {
         let world = one_face(both(), None);
         assert_eq!(op_coolant(&world), CoolantMode::Flood, "a machine with a Flood code defaults to it");
         let world = one_face(both(), Some(CoolantMode::Air));
@@ -131,6 +139,34 @@ fn an_air_op_posts_the_air_code_not_the_seeded_flood() {
         let world = one_face(bench(vec![coolant("Flood", "M8"), coolant("air_blast", "M7")]), Some(CoolantMode::Air));
         assert_eq!(lines_with(&post_with(&world, name).program, "M7"), 1, "{name}: air blast");
     }
+}
+
+#[test]
+fn an_air_op_on_doosan_is_refused_by_name_and_posts_no_coolant_word() {
+    // #7684: main went red after #7319 on a stale pin in this file. The
+    // seeded Air M7 described the pre-#7292 Doosan, where M7 was mist /
+    // air blast. The DN Solutions manual Part 5 gives the DNM control no
+    // air word: M07 is through-spindle coolant on, and M88 / M89 are
+    // clamp words (#7292). A saved machine file that still states Air M7
+    // is an alien-code machine: the post refuses the air ask by name and
+    // posts no coolant word - never M7, never the seeded M8. This is a
+    // visible refusal, not a silent dry run.
+    let refused_by_name = |out: &post::PostOutput| {
+        out.warnings.iter().any(|w| {
+            w.contains("operation Face1") && w.contains("M07 as THROUGH THE SPINDLE COOLANT ON")
+        })
+    };
+    let world = one_face(bench(vec![coolant("Flood", "M8"), coolant("Air", "M7")]), Some(CoolantMode::Air));
+    let out = post_with(&world, "Doosan DNM");
+    assert!(refused_by_name(&out), "the air ask is refused by name: {:?}", out.warnings);
+    assert_eq!(lines_with(&out.program, "M7"), 0, "never M7 for an air ask: {}", out.program);
+    assert_eq!(lines_with(&out.program, "M8"), 0, "never the seeded M8 for an air ask: {}", out.program);
+    // "Air blast" reads as Air through the spelling law, so the same refusal holds.
+    let world = one_face(bench(vec![coolant("Flood", "M8"), coolant("air_blast", "M7")]), Some(CoolantMode::Air));
+    let out = post_with(&world, "Doosan DNM");
+    assert!(refused_by_name(&out), "the air-blast ask is refused by name: {:?}", out.warnings);
+    assert_eq!(lines_with(&out.program, "M7"), 0, "never M7 for an air-blast ask: {}", out.program);
+    assert_eq!(lines_with(&out.program, "M8"), 0, "never the seeded M8 for an air-blast ask: {}", out.program);
 }
 
 #[test]

@@ -6,7 +6,7 @@
 
 use std::f64::consts::{PI, TAU};
 
-use crate::dxf::Primitive;
+use crate::drawing::Entity2D as Primitive;
 use crate::geo2d::Point2;
 
 use super::curve::{Piece, dist};

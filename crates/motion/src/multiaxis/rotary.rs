@@ -59,12 +59,14 @@ use super::radial::{self, RadialHeights};
 use super::radial_band;
 use super::retip::{along, radial_at, tip_of};
 use super::{rotary_ends, rotary_links, rotary_pick};
+pub(super) use laid::Laid;
 use super::tilt::{command_axis, AxisControl};
 
 mod contact;
 mod flat;
 mod gaps;
 mod halves;
+mod laid;
 #[cfg(test)]
 mod single_frame_tests;
 
@@ -200,9 +202,6 @@ fn rotary_contour_about(
         // #2774: keep the whole rings whose tip radius touches the band of
         // cylinders first: the select drops the other rings and their links,
         // and the relink below owns every link.
-        // #2774: keep the whole rings whose tip radius touches the band of
-        // cylinders first: the select drops the other rings and their links,
-        // and the relink below owns every link.
         if let Some(b) = band {
             base = radial_band::band_select(&base, b, &|x, y, _z| x.hypot(y) - r, "Rotary Contour")
                 .map_err(|e| to_world(e, &f, &ax, c, r))?;
@@ -254,7 +253,7 @@ pub fn rotary_parallel_over(
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
     let ax = axis::fit(facets)?;
-    rotary_parallel_about(facets, stock, picked, ax, p, c, RadialHeights::NONE)
+    rotary_parallel_about(facets, stock, picked, ax, p, c, (RadialHeights::NONE, None))
 }
 
 /// [`rotary_parallel_in`] with #2774's radial heights. In the laid-down
@@ -270,7 +269,7 @@ pub fn rotary_parallel_radial(
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
     let ax = axis::fit(facets)?;
-    rotary_parallel_about(facets, stock, None, ax, p, c, radial)
+    rotary_parallel_about(facets, stock, None, ax, p, c, (radial, None))
 }
 
 /// [`rotary_parallel_over`] about an axis the caller STATES and has
@@ -289,12 +288,28 @@ pub fn rotary_parallel_over_stated(
     c: &AxisControl,
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
-    rotary_parallel_about(facets, stock, picked, ax, p, c, radial)
+    rotary_parallel_about(facets, stock, picked, ax, p, c, (radial, None))
 }
 
 /// The raster ladder about `ax`, the plain entry's own body.
 #[allow(clippy::too_many_arguments)]
-fn rotary_parallel_about(
+pub(super) fn rotary_parallel_about(
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    picked: Option<&[Triangle]>,
+    ax: Axis,
+    p: &Finish3DParams,
+    c: &AxisControl,
+    (radial, avoid): (RadialHeights, Option<&crate::verify::AvoidSpec>),
+) -> Result<Toolpath, GenError> {
+    let laid = rotary_parallel_laid(facets, stock, picked, ax, p, c, radial)?;
+    laid.linked(&laid.base, laid.clear, laid.hop, p, c, avoid)
+}
+
+/// The laid plan of [`rotary_parallel_about`], its cut not yet linked
+/// ([`Laid`]): the radial stepdown (#7472) holds it once per level.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn rotary_parallel_laid(
     facets: &[Triangle],
     stock: Option<&[Triangle]>,
     picked: Option<&[Triangle]>,
@@ -302,7 +317,7 @@ fn rotary_parallel_about(
     p: &Finish3DParams,
     c: &AxisControl,
     radial: RadialHeights,
-) -> Result<Toolpath, GenError> {
+) -> Result<Laid, GenError> {
     let flat = 1.0 - ax.dir.dot(UP) * ax.dir.dot(UP);
     if flat < LEAN_MIN * LEAN_MIN {
         return Err(GenError::Invalid(
@@ -428,35 +443,20 @@ fn rotary_parallel_about(
             }
         }
     };
-    let span = window.as_ref().map_or((f64::NEG_INFINITY, f64::INFINITY), |w| (w.lo, w.hi));
-    // M13.8: the raster's Z lifts become radial links - out along the
-    // radius to the retract cylinder, index, back in along the radius
-    // ([`rotary_links`]); the planes read as radii in the laid frame.
+    // M13.8: the raster's Z lifts become radial links ([`rotary_links`] in
+    // [`Laid::linked`]): out to the retract cylinder, index, back in.
     // #2774: when the op states radial heights, those are the cylinders.
     let clear = radial.clearance.unwrap_or(q.clearance_z);
     let hop = match radial.retract {
         Some(h) => h.min(clear),
         None => q.retract_z.map_or(clear, |h| h.min(clear)),
     };
-    let rho = rotary_links::local_rho_max(&local);
-    // #15: under the sloped-entry law (`entry_ramp`, the centre-cutting
-    // guard's retry) each infeed ramps along the pass where the ramp is
-    // proved clear of the part; off, every infeed stays a radial plunge.
-    let ramp = p.entry_ramp.then_some(rotary_links::Ramp { deg: p.ramp_angle, facets: &local, tol: p.tolerance, span });
-    let base = rotary_links::radial_relink(&base, r, clear, hop, rho, p.feed, p.plunge_feed, ramp)
-        .map_err(|e| to_world(e, &f, &ax, c, r))?;
-    let mut out = posed(&f, &base, &ax, c, r)?;
-    // #2970: the raster's and the rings' notes (samples refused, rest
-    // reported not cut) reach the path - never only the ramp's.
-    out.notes.extend(base.notes.iter().cloned());
-    for e in window.iter().flat_map(|w| &w.ends) {
-        let at = f.to_world(Point3::new(e.station, 0.0, 0.0));
-        out.notes.push(format!(
-            "Rotary Parallel: the stock goes on {:.3} mm past the end of the model at ({:.3}, {:.3}, {:.3}) - that end face is left, and the tool stops at its plane",
-            e.beyond, at.x, at.y, at.z
-        ));
-    }
-    Ok(out)
+    Ok(Laid { f, ax, local, base, window, clear, hop, r })
+}
+
+/// #2343: the note of a held end the stock runs `beyond` past, at `at`.
+fn end_face_note(beyond: f64, at: Point3) -> String {
+    format!("Rotary Parallel: the stock goes on {beyond:.3} mm past the end of the model at ({:.3}, {:.3}, {:.3}) - that end face is left, and the tool stops at its plane", at.x, at.y, at.z)
 }
 
 /// #1015: a refusal raised in the planning frame, carried to the world

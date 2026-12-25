@@ -1,0 +1,103 @@
+{
+  "control": "doosan-puma-lathe",
+  "rule": [
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (doosan-puma-lathe p.71): G41 takes_word: D; G42 takes_word: D.",
+      "id": "DOOSAN-PUMA-LATHE-01",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which offset number holds the tool radius, so no fix can be suggested safely; add the D word.",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "Doosan-PUMA-Turning-LiveTools",
+        "page": 71
+      },
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "Inferred: the rows only say G41 and G42 take D, the radius offset value for the compensation. A compensation block with no D in it and no D in an earlier block has no offset number programmed."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (doosan-puma-lathe p.71): G43 takes_word: H.",
+      "id": "DOOSAN-PUMA-LATHE-02",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which offset number holds the tool length, so no fix can be suggested safely; add the H word.",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "Doosan-PUMA-Turning-LiveTools",
+        "page": 71
+      },
+      "triggers": [
+        "G43"
+      ],
+      "why": "Inferred: the row only says G43 takes H, the tool offset number it uses. A G43 block with no H in it and no H in an earlier block has no offset number programmed."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (doosan-puma-lathe p.72): G54.1 takes_word: P.",
+      "id": "DOOSAN-PUMA-LATHE-03",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which extended set is meant, so no fix can be suggested safely; add the P word.",
+      "severity": "warning",
+      "source": {
+        "doc": "Doosan-PUMA-Turning-LiveTools",
+        "page": 72
+      },
+      "triggers": [
+        "G54.1"
+      ],
+      "why": "Inferred: the row only says G54.1 takes P, the number of the extended work coordinate system (P1 to P48 or P1 to P300). Without P the control does not know which set is selected."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (doosan-puma-lathe p.11): G96 takes_word: S; G97 takes_word: S.",
+      "id": "DOOSAN-PUMA-LATHE-04",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the speed the tool and the material need, so no fix can be suggested safely; add the S word.",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "Doosan-PUMA-Turning-LiveTools",
+        "page": 11
+      },
+      "triggers": [
+        "G96",
+        "G97"
+      ],
+      "why": "Inferred: the rows only say G96 and G97 take S, the constant surface speed or the spindle speed in RPM. A block with neither an S in it nor an S in an earlier block has no speed programmed."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (doosan-puma-lathe p.11): M03 takes_word: P; M04 takes_word: P; M05 takes_word: P.",
+      "id": "DOOSAN-PUMA-LATHE-05",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which spindle the command is for, so no fix can be suggested safely; add the P word.",
+      "severity": "warning",
+      "source": {
+        "doc": "Doosan-PUMA-Turning-LiveTools",
+        "page": 11
+      },
+      "triggers": [
+        "M03",
+        "M04",
+        "M05"
+      ],
+      "why": "Inferred: the rows only say M03, M04 and M05 take P, and their notes say each must include P11 (the main spindle), P12 (the live tool) or P13 (the sub spindle). A spindle command with no P in it does not say which spindle is meant."
+    }
+  ],
+  "title": "Doosan PUMA turning centers with live tools and sub spindle (generated from ncfacts)"
+}

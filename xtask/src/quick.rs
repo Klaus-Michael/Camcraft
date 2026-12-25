@@ -10,14 +10,14 @@ use regex::escape;
 
 use crate::assets;
 use crate::path_mods;
-use crate::plan::{ALL_CRATES, J, Plan, SHARED, Step, T, pkg, ps_cmp, ps_sorted};
+use crate::plan::{ALL_CRATES, J, Plan, SHARED, Step, T, clippy_for, pkg, ps_cmp, ps_sorted};
 use crate::scan::{self, re};
 use crate::suites;
 
 #[path = "quick_describe.rs"]
 mod describe;
-#[path = "quick_subs.rs"]
-mod subs;
+#[path = "quick_subs.rs"] mod subs;
+#[path = "quick_run.rs"] pub(crate) mod run; // #7764: the quick executor
 
 use describe::{by_fn, describe};
 
@@ -68,7 +68,10 @@ pub fn plan(root: &Path, diff: &Diff, heavy: bool) -> Result<Quick, String> {
     let suite_file = re(r"(?i)^tests/([^/]+?)(?:\.rs$|/)")?;
     let src_file = re(r"(?i)^src/([^/]+?)(\.rs)?(/([^/]+?)(\.rs)?(/.*)?)?$")?;
     let hunk_re = re(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")?;
-    let xtask = diff.changed.iter().any(|f| f.starts_with("xtask/"));
+    let xtask = diff
+        .changed
+        .iter()
+        .any(|f| f.starts_with("xtask/") || f == "AGENTS.md" || f.starts_with("docs/process/"));
     for f in diff.changed {
         let Some(c) = in_crate.captures(f) else {
             continue;
@@ -181,6 +184,12 @@ pub fn plan(root: &Path, diff: &Diff, heavy: bool) -> Result<Quick, String> {
     subs::settle(&mut p);
     describe(&p, heavy, xtask, &unmapped, &mut plan.notes);
     plan.steps = steps(p, heavy, xtask);
+    crate::ui_readers::add(root, &mut plan, diff.changed);
+    if plan.steps.iter().any(|s| s.args.first().is_some_and(|a| a == "clippy")) {
+        plan.notes.push(
+            "clippy: -D warnings for the crates the diff touches, so a green quick record covers them (#7702)".into(),
+        );
+    }
     if let Some(f) = crate::site_step::touched(diff.changed) {
         plan.notes.push(format!("site tests: {f} is an input of site/tests (site_step::INPUTS); a missing tool is a SKIP row"));
         plan.steps.push(crate::site_step::step(crate::site_step::Missing::Skip));
@@ -320,7 +329,10 @@ fn steps(mut p: Picks, heavy: bool, xtask: bool) -> Vec<Step> {
     }
     let whole = ps_sorted(p.whole.iter().cloned());
     let mut out = Vec::new();
+    // #7702: the crates the diff reaches, each of which gets a step below and one lint at the end.
+    let mut lint: Vec<&str> = Vec::new();
     for &d in ALL_CRATES {
+        let started = out.len();
         let pk = pkg(d);
         let mine = |k: &String| k.split(':').next() == Some(d);
         let bin = |k: &String| k.split(':').nth(1).unwrap_or("").to_string();
@@ -389,9 +401,18 @@ fn steps(mut p: Picks, heavy: bool, xtask: bool) -> Vec<Step> {
             }
         }
         out.extend(subs::steps(&p, d, &pk));
+        // A crate with a step is a crate the diff reaches; every pick of a crate yields at least one.
+        if out.len() > started {
+            lint.push(d);
+        }
     }
     if xtask {
         out.push(Step::new("xtask unit tests", &["test", "-j", J, "-p", "xtask", "--", T], ""));
+    }
+    // Last, as in batch and release: quick runs its steps one at a time, so the order costs no wall,
+    // and the per-crate build of a crate that does not compile reports before its lint does.
+    if !lint.is_empty() {
+        out.push(clippy_for(&lint));
     }
     out
 }

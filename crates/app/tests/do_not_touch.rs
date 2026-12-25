@@ -7,6 +7,8 @@ mod common;
 mod do_not_touch_support;
 #[path = "do_not_touch/contour.rs"]
 mod contour;
+#[path = "do_not_touch/contour_upright_cap.rs"]
+mod contour_upright_cap;
 #[path = "do_not_touch/trace.rs"]
 mod trace;
 #[path = "do_not_touch/approach.rs"]
@@ -15,6 +17,8 @@ mod approach;
 mod approach_tilted;
 #[path = "do_not_touch/yaw.rs"]
 mod yaw;
+#[path = "do_not_touch/rotary.rs"]
+mod rotary;
 
 use camcraft_app::commands::SetOperationDoNotTouch;
 use camcraft_app::verify::{FixturePart, Warning};
@@ -244,7 +248,7 @@ fn pocket3d_do_not_touch_keeps_clear_raises_links_and_blocks_impossible_cut() {
             && unsup.contains("2D Pocket")
             && unsup.contains("2D Offset")
             && unsup.contains("3D Pocket")
-            && unsup.contains("Engrave, Slot and 2D Chamfer operations"),
+            && unsup.contains("Engrave, Slot, 2D Chamfer, Rotary Parallel and Rotary Guided operations"),
         "unsupported msg: {unsup}"
     );
 

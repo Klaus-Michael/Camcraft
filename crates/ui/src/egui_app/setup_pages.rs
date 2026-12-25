@@ -16,7 +16,7 @@
 //! behaviour; #1515, a pick on one setup never re-mounts another); no
 //! HSMWorks material consulted.
 
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use camcraft_app::{setup, setup_mount};
 
@@ -65,14 +65,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, name: &str, page: SetupPage) 
     }
 }
 
-fn hint(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).weak());
-}
-
-/// A help line in the small size (#2105: the ownership block's lines wrap
-/// to three tall lines each in the narrow pane).
-fn hint_small(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).small().weak());
+fn hint(ui: &mut Ui, key: &str, words: &str) {
+    solidcraft_ui_kit::text(ui, words, solidcraft_ui_kit::Text::Note(key));
 }
 
 /// Whether `ctx` is the active setup (or the implicit one): the pages
@@ -119,7 +113,7 @@ pub(super) enum Mount {
 /// The own / follow-the-document choice of a setup's machine or post.
 pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which: Mount) {
     let Some(name) = ctx else {
-        hint(ui, "A document without setups uses the document's machine and post.");
+        hint(ui, "own-none", "A document without setups uses the document's machine and post.");
         return;
     };
     let w = &state.world;
@@ -138,15 +132,17 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
         Mount::Post => "post",
     };
     let mut pick = owns;
-    ui.radio_value(&mut pick, false, format!("Use the document's {word} ({doc})"));
-    ui.radio_value(&mut pick, true, format!("This setup has its own {word}"));
+    own_choice(ui, (name, word), &mut pick, [format!("Use the document's {word}"), format!("This setup has its own {word}")]);
+    if !owns {
+        hint(ui, "own-doc", &format!("The document's {word} is {doc}."));
+    }
     // #1515: say by name where a pick on this page lands - this setup's
     // own mount, or the document's (which every following setup reads).
     let target = match which {
         Mount::Machine => state.machine_target(),
         Mount::Post => state.post_target(),
     };
-    ui.label(RichText::new(target_line(word, name, target.as_deref() == Some(name))).small().weak());
+    hint(ui, "own-target", &target_line(word, name, target.as_deref() == Some(name)));
     if pick != owns {
         let setup = name.to_owned();
         state.pending.push_back(match which {
@@ -160,9 +156,22 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
     // row under the visible bottom of a 720 px window. They keep their
     // words and their AccessKit labels; they are drawn small and dimmed,
     // like the machine page's own help line.
-    hint_small(ui, &format!(
+    hint(ui, "own-one-post", &format!(
         "Setups with different {word}s post one at a time: a program is written by one post for one machine."
     ));
+}
+
+/// #6570: the own / follow-the-document choice as the kit's two-segment
+/// control. `pick` is true for "own". `key` salts the ids and names the control.
+pub(super) fn own_choice(ui: &mut Ui, key: (&str, &str), pick: &mut bool, labels: [String; 2]) {
+    let mut at = usize::from(*pick);
+    let names = [labels[0].as_str(), labels[1].as_str()];
+    // #7695 (review): this choice row takes the same guarded flag as every
+    // other choice row, so the page does not keep a second look.
+    let config = solidcraft_ui_kit::Segments { intrinsic: true, primary: super::layout::choice_primary(ui, true), ..Default::default() };
+    if ui.push_id(("own-choice", key), |ui| solidcraft_ui_kit::segmented(ui, &mut at, &names, config)).inner {
+        *pick = at == 1;
+    }
 }
 
 /// Where a machine (`word`) or post picked on setup `name`'s page lands
@@ -195,11 +204,11 @@ pub(super) fn post_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     ownership(ui, state, ctx, Mount::Post);
     // No setups: the hint runs straight into the post, as before.
     if ctx.is_some() {
-        ui.separator();
+        ui.add_space(8.0);
     }
     super::agie_inspection::section(ui, state, ctx);
     pages::post_section(ui, state);
-    ui.separator();
+    ui.add_space(8.0);
     super::setup_post_page::options_ownership(ui, state, ctx);
     super::post_script_options::section(ui, state);
 }

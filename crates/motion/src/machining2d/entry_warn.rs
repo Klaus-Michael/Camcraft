@@ -141,10 +141,11 @@ pub(super) fn refuse_outside_arc(start: PassStart, entry: Entry3D, rings: bool, 
 
 /// The tails of the notes that name a stand-in entry: the entry that the
 /// ladder used where the selected one did not fit.
-const STAND_IN_TAILS: [&str; 8] = [
+const STAND_IN_TAILS: [&str; 9] = [
     " - ramp along the pass instead",
     " - helix entry instead",
     " - ramp along the first cut instead",
+    super::cut_column::CUT_COLUMN_TAIL,
     "plunged into material at the plunge feed",
     "axial dive on the floor instead at (",
     "the floor has no dive room either; dived at the pass start",
@@ -201,8 +202,9 @@ pub(super) fn contour_stand_in_dive(b: &mut PathBuilder, asked: Entry3D, e: Poin
     b.note_once(STAND_IN_DIVE_NOTE);
 }
 
-/// Whether `note` names a substituted axial dive (the last four tails of
+/// Whether `note` names a substituted axial dive (the last five tails of
 /// [`STAND_IN_TAILS`]: the notes of `descent_dive::substituted_dive`, of
+/// `descent_dive::entry_restart`'s plunge (#7116), of
 /// [`contour_stand_in_dive`] and of [`no_room_dive`]).
 #[must_use]
 pub fn is_stand_in_dive(note: &str) -> bool {
@@ -234,11 +236,14 @@ pub fn entry_stand_ins(notes: &[String]) -> usize {
 }
 
 /// Mark a stand-in entry `note` of a start-side ladder (`m.cleared_links`,
-/// the start-side plan's link law of #3316).
+/// the start-side plan's link law of #3316); on each other ladder, a note
+/// that names a stand-in dive gets the dive marker (#7116, as [`mark_dive`]).
 /// `None`: the substituted axial dive, a stand-in always.
 pub(super) fn mark_stand_in(b: &mut PathBuilder, m: &Motion, note: Option<&str>) {
     if m.cleared_links && note.is_none_or(is_entry_stand_in) {
         b.note_once(ENTRY_STAND_IN_NOTE);
+    } else if !m.cleared_links && note.is_some_and(is_stand_in_dive) {
+        b.note_once(STAND_IN_DIVE_NOTE);
     }
 }
 

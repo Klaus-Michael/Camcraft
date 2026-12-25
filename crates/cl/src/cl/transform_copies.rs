@@ -81,6 +81,7 @@ fn append(mut joined: Toolpath, next: Toolpath, link_z: f64) -> Toolpath {
     }));
     joined.breaks.extend(next.breaks);
     joined.skipped = joined.skipped.saturating_add(next.skipped);
+    joined.take_lost(next.lost);
     for note in next.notes {
         if !joined.notes.contains(&note) {
             joined.notes.push(note);

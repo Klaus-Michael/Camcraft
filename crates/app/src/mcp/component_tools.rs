@@ -126,7 +126,7 @@ fn list_tool_components(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     let scope = word(a, "scope", SCOPES)?.unwrap_or("all");
     let wants = |s: &str| scope == "all" || scope == s;
     let target_id = opt_str(a, "compatible_with")?.map(str::trim);
-    let table = ta::components(&env.world);
+    let table = ta::components(env.session.world());
     // The user library is read when its rows are listed, or when a
     // compatibility query names a component the document does not hold.
     let in_doc = target_id.is_some_and(|id| table.iter().any(|r| r.component.id() == id));
@@ -189,7 +189,7 @@ fn list_tool_components(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
 
 /// The document row `id` as a listed row, with its sync status.
 pub(super) fn document_row(env: &Env, a: &Map<String, Value>, id: &str) -> Value {
-    match ta::component(&env.world, id) {
+    match ta::component(env.session.world(), id) {
         Some(r) => {
             let mut json = row_json("document", &component_to_dto(&r), &r.component);
             let library = if r.library_ref.is_some() { full_library(a) } else { Ok(Vec::new()) };
@@ -203,7 +203,7 @@ pub(super) fn document_row(env: &Env, a: &Map<String, Value>, id: &str) -> Value
 fn upsert_tool_component(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let row = parse_component(a, "component")?;
     let id = row.component.id().to_owned();
-    let held = ta::component(&env.world, &id);
+    let held = ta::component(env.session.world(), &id);
     let added = held.is_none();
     // #3646 / #3643: the stated cutter facts, running data and lathe body
     // land with the row; a key the call does not state keeps the held
@@ -230,24 +230,24 @@ fn upsert_tool_component(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
             }
         }
     };
-    let cmd = UpsertDocumentComponent::with_row(&env.world, row).map_err(cmd_err)?;
+    let cmd = UpsertDocumentComponent::with_row(env.session.world(), row).map_err(cmd_err)?;
     let updated = cmd.updated_tools();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "component": document_row(env, a, &id), "added": added, "updated_tools": updated }))
 }
 
 fn delete_tool_component(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let id = req_str(a, "id")?.trim();
-    let cmd = DeleteDocumentComponent::new(&env.world, id).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = DeleteDocumentComponent::new(env.session.world(), id).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({ "deleted": id }))
 }
 
 fn sync_tool_component(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let id = req_str(a, "id")?.trim();
     let library = full_library(a)?;
-    let cmd = SyncDocumentComponent::new(&env.world, id, &library).map_err(cmd_err)?;
+    let cmd = SyncDocumentComponent::new(env.session.world(), id, &library).map_err(cmd_err)?;
     let updated = cmd.updated_tools();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "component": document_row(env, a, id), "updated_tools": updated }))
 }

@@ -343,6 +343,11 @@ pub struct Tool {
     /// changer-capacity check does not count it. False on every tool
     /// that does not state it.
     pub manual_load: bool,
+    /// #6137: the tool maker's stated maximum chip load, mm per tooth.
+    /// `None` = not stated, and it checks nothing. A stated one is finite
+    /// and over zero (`why_not_sane`); a feed edit whose chip load is
+    /// over it is refused by name, never clamped (`cutting_limits`).
+    pub max_chip_load: Option<f64>,
 }
 
 impl Tool {

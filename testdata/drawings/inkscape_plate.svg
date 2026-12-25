@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="100mm" height="80mm" viewBox="0 0 100 80">
+  <defs>
+    <circle id="hole" cx="0" cy="0" r="5"/>
+  </defs>
+  <g inkscape:groupmode="layer" inkscape:label="outline">
+    <rect x="0" y="0" width="100" height="80"/>
+  </g>
+  <g inkscape:groupmode="layer" inkscape:label="features" transform="translate(10, 10)">
+    <path d="M 10 10 C 20 10, 20 30, 30 30 A 10 10 0 0 1 40 40"/>
+    <use xlink:href="#hole" x="60" y="30"/>
+  </g>
+</svg>

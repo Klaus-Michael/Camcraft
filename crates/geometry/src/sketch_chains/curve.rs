@@ -3,7 +3,7 @@
 //! Original implementation; no vendor material consulted.
 
 use super::ChainError;
-use crate::dxf::Primitive;
+use crate::drawing::Entity2D as Primitive;
 use crate::geo2d::Point2;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 

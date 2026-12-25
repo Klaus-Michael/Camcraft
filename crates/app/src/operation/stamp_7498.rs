@@ -19,7 +19,7 @@ pub(super) fn applies(params: &OpParams) -> bool {
 }
 
 /// Write the #7498 salt into `h` where [`applies`] holds.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if applies(params) && !skip_salt() {
         h.write(b"ladder-entry-descent-plunge-feed-7498");
     }

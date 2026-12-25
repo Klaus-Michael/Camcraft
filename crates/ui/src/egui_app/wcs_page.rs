@@ -14,13 +14,14 @@
 
 use egui::{Button, ComboBox, RichText, Ui, Vec2};
 
-use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
+use camcraft_app::commands::from_euler_degrees;
+use camcraft_app::geometry::{quat_from_axis_angle, quat_mul, quat_to_euler};
 use camcraft_app::machine::{Kind, kind_of};
 use camcraft_app::units::{self, Unit};
 use camcraft_app::{model, setup, setup_wcs_tilt};
 
 use crate::interact;
-use crate::state::{CommandKind, State, quat_yaw_deg};
+use crate::state::{CommandKind, ErrorScope, State, quat_yaw_deg};
 
 use super::fields::{num, num_plain};
 use super::layout::{Look, Seg, choice_line, grid_row, group, kit_segments, name_by_row, prop_grid};
@@ -254,9 +255,17 @@ fn anchor_section(ui: &mut Ui, state: &mut State) {
     }
 }
 
+fn missing_anchor_text(state: &State) -> String {
+    let active = setup::active(&state.world);
+    match crate::stock_corner_cache::read(state, active.as_deref()) {
+        camcraft_app::stock_corner::Read::Unknown(why) => why,
+        _ => "Import a model or set stock to anchor the origin on a point.".to_owned(),
+    }
+}
+
 fn box_anchor(ui: &mut Ui, state: &mut State) {
     let Some((_, what)) = interact::anchor_reference(state) else {
-        ui.label("Import a model or set stock to anchor the origin on a point.");
+        ui.label(missing_anchor_text(state));
         return;
     };
     let chosen = SOURCES[state.wcs_ui.anchor_source.min(1)];
@@ -265,11 +274,16 @@ fn box_anchor(ui: &mut Ui, state: &mut State) {
     }
     // One plain row, not the label column: three radios beside a 120 px
     // label would widen the section past a narrow pane.
+    let before = state.wcs_ui.anchor_z;
     choice_line(ui, false, |ui| {
         ui.label("Z level");
         let opts = [Seg::new(0_usize, "Bottom"), Seg::new(1, "Middle"), Seg::new(2, "Top")];
         kit_segments(ui, "Z level", &mut state.wcs_ui.anchor_z, &opts, Look::Inline);
     });
+    // #7665: a placed cell follows the level; else say a click applies it.
+    if let Some(note) = crate::wcs_anchor_z::z_level_note(state, state.wcs_ui.anchor_z != before) {
+        ui.label(note);
+    }
     if ui.checkbox(&mut state.wcs_ui.pick_anchor, "Pick markers in viewport").changed() && state.wcs_ui.pick_anchor {
         crate::wcs_circle_pick::arm_anchor(state);
     }
@@ -304,11 +318,7 @@ fn compass(ui: &mut Ui, state: &mut State) {
         if let Some(col) = hit {
             let k = row * 3 + col;
             if let Some((pos, _)) = pts.get(k) {
-                state.wcs_ui.anchor_xy = k;
-                state.wcs_ui.x = pos[0];
-                state.wcs_ui.y = pos[1];
-                state.wcs_ui.z = pos[2];
-                apply_wcs_drafts(state);
+                crate::wcs_anchor_z::place_cell(state, k, *pos);
             }
         }
     }
@@ -381,11 +391,13 @@ pub(super) fn apply_wcs_drafts(state: &mut State) {
 }
 
 pub(super) fn turn_wcs(state: &mut State, axis: usize, sign: f64) {
-    let q = quat_from_euler(
-        state.wcs_ui.roll_deg.to_radians(),
-        state.wcs_ui.pitch_deg.to_radians(),
-        state.wcs_ui.yaw_deg.to_radians(),
-    );
+    // #6884: the app's finite-angle law first. The builder alone turns a
+    // non-finite draft into the identity, so a turn would quietly rewrite
+    // the draft and queue a `SetWcs` the user never asked for.
+    let q = match from_euler_degrees([state.wcs_ui.roll_deg, state.wcs_ui.pitch_deg, state.wcs_ui.yaw_deg]) {
+        Ok(q) => q,
+        Err(err) => return state.refuse(ErrorScope::Setup, format!("WCS not set: {err}")),
+    };
     let turn = quat_from_axis_angle(axis, sign * 90.0f64.to_radians());
     // Right composition turns about the current setup axes.
     let (r, p, y) = quat_to_euler(quat_mul(q, turn));

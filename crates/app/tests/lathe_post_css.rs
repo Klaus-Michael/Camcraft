@@ -183,7 +183,7 @@ fn post(cps: &str, world: &World) -> engine::PostOutput {
     let warns: Vec<String> = records
         .iter()
         .filter_map(|r| match r {
-            cnc::Record::Warn { text } => Some(text.clone()),
+            cnc::Record::Warn { text, .. } => Some(text.clone()),
             _ => None,
         })
         .collect();
@@ -284,6 +284,7 @@ fn a_tool_without_turning_data_posts_g97_and_threading_never_runs_css() {
         plunge_feed: 50.0,
         infeed_plan: Default::default(),
         hand: Default::default(),
+        thread_spec: None,
         picks: Default::default(),
     };
     assert!(!cutting_turn::css_op(&thread), "a synchronized pass needs a constant rpm");

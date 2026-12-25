@@ -320,7 +320,7 @@ mod tests {
             side: WireSide::Die,
             picks: crate::path_picks::PathPicks {
                 start: vec![crate::path_picks::PathPick::xy(Point2::new(0.0, 0.0))],
-                exit: Vec::new(),
+                exit: Vec::new(), tabs: Vec::new(),
             },
             tabs,
             capture,

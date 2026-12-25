@@ -1,7 +1,7 @@
 //! Provenance: shared sketch builders for the sketch-chaining suites (issue 1861).
 #![allow(dead_code)]
 
-use camcraft_geometry::dxf::{LayeredPrimitive, Primitive};
+use camcraft_geometry::drawing::{Entity2D as Primitive, LayeredEntity as LayeredPrimitive};
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::sketch_chains::{ClosedChain, LoopRole};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};

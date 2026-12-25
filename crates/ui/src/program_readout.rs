@@ -62,7 +62,7 @@ mod tests {
             max_at: (off_cells > 0).then(|| Point3::new(-29.5, -29.5, 15.0)),
             bounds: (off_cells > 0).then_some([-30.0, -30.0, 30.0, 30.0]),
         };
-        ProgramSim { dev, surface: SimSurface { verts: Vec::new(), vcls: Vec::new(), tris: Vec::new() }, off_part }
+        ProgramSim { dev, surface: SimSurface { verts: Vec::new(), vcls: Vec::new(), tris: Vec::new() }, off_part, stock_floor: None }
     }
 
     #[test]

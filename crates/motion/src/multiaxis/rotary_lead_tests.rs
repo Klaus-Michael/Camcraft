@@ -74,3 +74,37 @@ fn the_door_refuses_a_radius_not_finite_or_not_above_zero_by_name() {
     assert!(RotaryLead::None.validate("Rotary Flow").is_ok());
     assert_eq!(RotaryLead::default(), RotaryLead::None, "the lead is off by default");
 }
+
+/// #6762 part 1b, ported onto #7985's reader (`Body::read`): on a leaned
+/// pose the column reads the tool on up to the hop cylinder. A point at
+/// R 9 under a hop at R 12, the tool leaned 60 degrees off the radial:
+/// the old radial run (3 mm, plus the 1 mm ball) ended at R 11.5, short
+/// of the hop. A face 5.3 mm up the pose, still under the hop, is
+/// refused; the same face moved 3 mm to the side, off the 1 mm tool,
+/// reads clear.
+#[test]
+fn the_column_on_a_leaned_pose_reaches_the_hop_cylinder() {
+    let ax = Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(0.0, 0.0, 1.0) };
+    let basis = super::super::rotary_flow_unwrap::basis(&ax).unwrap();
+    let q = p3(9.0, 0.0, 0.0);
+    let (c, s) = (60f64.to_radians().cos(), 60f64.to_radians().sin());
+    let up = p3(c, s, 0.0);
+    // A small face square to the pose, `l` mm up it and `off` to the side.
+    let side = p3(-s, c, 0.0);
+    let face_at = |l: f64, off: f64| {
+        let at = add(add(q, scale(up, l)), scale(side, off));
+        let corner = |a: f64, b: f64| add(add(at, scale(side, a)), p3(0.0, 0.0, b));
+        [Triangle::new(corner(-0.5, -0.5), corner(0.5, -0.5), corner(0.5, 0.5)), Triangle::new(corner(-0.5, -0.5), corner(0.5, 0.5), corner(-0.5, 0.5))]
+    };
+    // The reader reads steps: one short chord along the axis under the
+    // held pose.
+    let read = |l: f64, off: f64| {
+        let face = face_at(l, off);
+        let boxes = crate::multiaxis::rotary_flow_pass::boxes_of(&face);
+        Body::ball(1.0).read((&ax, &basis), (&face, &boxes), (1.0, 0.01), &[(q, [c, s, 0.0]), (add(q, p3(0.0, 0.0, 0.1)), [c, s, 0.0])], 12.0)
+    };
+    // 5.3 mm up: 1.3 mm past the old radial run's end, inside the hop.
+    let e = read(5.3, 0.0).unwrap_err();
+    assert!(e.contains("a face overhangs the lead"), "{e}");
+    let _ = read(5.3, 3.0).map_err(|e| panic!("a face 3 mm off the 1 mm tool is read as near: {e}"));
+}

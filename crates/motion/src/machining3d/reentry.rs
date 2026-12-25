@@ -6,6 +6,7 @@
 //! G-code manuals and machining handbooks; the cleared-column test is this
 //! crate's own geometry. No vendor material.
 
+use super::coarse_cross;
 use super::descent::{Ask, descend, fallback, feed_down, mat_top, push_zig3, zig_fallback};
 use super::level_ctx::{LevelCtx, feed_leg, rest_top};
 use super::params::Entry3D;
@@ -87,7 +88,7 @@ fn open_side(moves: &[Move], lvl: &LevelCtx, s: Point2, tip: f64) -> Option<Poin
 /// not centre-cutting first takes its [`open_side`]: a plunge over the
 /// cleared disc, then a feed in. `None`: plunge as before; `Some(dive
 /// start)`: posted.
-pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry3D) -> Option<Option<Point2>> {
+pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry3D, coarse: &[Move]) -> Option<Option<Point2>> {
     const WHY: &str = "a pass start inside the level";
     let (top, tip) = (mat_top(lvl, a), lvl.tip(a.entry, 0.0));
     if !disc_into_solid(b.moves(), a.entry, tip, rest_top(lvl, a.entry, tip, top)) {
@@ -96,11 +97,13 @@ pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry
     // Each candidate runs on a copy and is kept only if it is clean: no
     // plunge into solid (a helix that fits only far off the pass start
     // dives again there) and no crossing of a move already posted (the
-    // verifier's Crossing law, which a lifted shell's legs can meet).
+    // verifier's Crossing law, which a lifted shell's legs can meet), of
+    // this leg or of the coarse leg that a rest leg follows (#7122).
     let n0 = b.moves().len();
     let clean = |t: &PathBuilder| {
         let mv = t.moves();
         !crate::machining2d::moves_cross_prior(&mv[n0..], &mv[..n0])
+            && !coarse_cross::crosses(&mv[n0..], coarse)
             && !(n0..mv.len()).any(|i| {
                 let m = &mv[i];
                 let q = Point2::new(m.to.x, m.to.y);
@@ -235,6 +238,8 @@ mod tests {
             kept: false,
             settle: std::cell::Cell::new(0.0),
             arcs: None,
+            feed_scales: &[],
+            active_feed_scale: std::cell::Cell::new(1.0),
         };
         let a = Ask {
             arm: Entry3D::Plunge,
@@ -251,7 +256,7 @@ mod tests {
         b.push(MoveKind::Feed, Point3::new(cut_end, prior_y, -1.0), Some(p.feed));
         b.push(MoveKind::Rapid, Point3::new(cut_end, prior_y, 2.0), None);
         let n0 = b.moves().len();
-        let re = reenter(&mut b, &lvl, &a, p.entry);
+        let re = reenter(&mut b, &lvl, &a, p.entry, &[]);
         (re, b.finish(), n0)
     }
 

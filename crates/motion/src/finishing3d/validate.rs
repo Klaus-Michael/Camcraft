@@ -8,8 +8,12 @@ use crate::machining2d::GenError;
 
 use super::params::Finish3DParams;
 
-/// The stepdown the scallop law prescribes: cusp height
-/// `Δz²/(8 r cos²α) ≤ tol` for `α ≤ 45°` gives `Δz = 2√(r·tol)`.
+/// The stepdown the scallop law prescribes: the small-cusp height
+/// `Δz²/(8 r cos²α) ≈ tol` for `α ≤ 45°` gives `Δz = 2√(r·tol)`. At the
+/// 45° worst case the rings are `√2·Δz = √(8·r·tol)` apart along the
+/// wall, the auto stepover's spacing, so they leave the same cusp a
+/// little ABOVE `tol` by the exact law (#5907, see `scallop_stepover`;
+/// `1.056·tol` at `tol/r = 0.1`); steeper walls leave less.
 /// This is the ladder's CEILING (M13.9): `ladder::levels` reads the
 /// part's own slopes and tightens below it on ground shallower than
 /// 45°, never above it. Non-finite or non-positive inputs collapse to
@@ -25,16 +29,50 @@ pub fn scallop_stepdown(r: f64, tol: f64) -> f64 {
 /// The raster stepover the same scallop law prescribes sideways: two
 /// Z-following ball paths whose tangent centers are `s·sec α` apart in
 /// the plane normal to the pass leave a cusp `≈ (s·sec α)²/(8r)` on a
-/// facet tilted `α` from horizontal, so `s = √(8·r·tol)·cos α` holds
-/// the cusp at `tol`. The caller multiplies by the model's smallest
+/// facet tilted `α` from horizontal, so `s = √(8·r·tol)·cos α` puts
+/// the cusp near `tol`. The caller multiplies by the model's smallest
 /// shallow `m_z` - one law, the tilt's worst case. Non-positive or
 /// non-finite inputs collapse to 0.0 like the stepdown's.
+///
+/// #5907: this is the small-cusp form, and the cusp it leaves is a
+/// little ABOVE `tol`, never below. The exact cusp of two balls `s`
+/// apart on a flat floor is `h = r − √(r² − s²/4)`; with this `s` it is
+/// `1.005·tol` at `tol/r = 0.01`, `1.056·tol` at `0.1` and `1.172·tol`
+/// at `0.25`, and it nears `2·tol` as `tol` nears the `r/2` ceiling of
+/// `scallop_ceiling` (`h/tol = (1 − √(1 − 2·tol/r))·r/tol`). The error
+/// leaves material on a flat floor, it never gouges. The exact stepover
+/// `2·√(tol·(2r − tol))` would change every posted 3D finishing
+/// program, so it waits for the maintainer
+/// (docs/decisions/5907-scallop-cusp-doc.md); the test `scallop_cusp`
+/// pins the numbers above.
 #[must_use]
 pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
     if !(r.is_finite() && tol.is_finite()) || r <= 0.0 || tol <= 0.0 {
         return 0.0;
     }
     (8.0 * r * tol).sqrt()
+}
+
+/// Where a raster line spacing comes from (#6371): the stated stepover
+/// (an override) or the cusp height through the scallop law.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpacingSource {
+    /// The operation states a stepover; the cusp height is not read.
+    Override,
+    /// No stepover is stated; the scallop law reads the cusp height.
+    CuspHeight,
+}
+
+/// The one rule for a raster pass's line spacing: the stated stepover
+/// wins, else `scallop_stepover(r, cusp_tol) * mz_min`. The generator
+/// and the page's source note both call it, so the note cannot name a
+/// source the path does not use.
+#[must_use]
+pub fn line_spacing(stated: Option<f64>, r: f64, cusp_tol: f64, mz_min: f64) -> (SpacingSource, f64) {
+    match stated {
+        Some(s) => (SpacingSource::Override, s),
+        None => (SpacingSource::CuspHeight, scallop_stepover(r, cusp_tol) * mz_min),
+    }
 }
 
 /// The scallop law's reach ceiling (M13.9, #37): the spacing at which
@@ -51,8 +89,13 @@ pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
 /// such a "tolerance" is no finishing promise). Inputs below the
 /// ceiling are untouched: no clamp, no rounding.
 pub(crate) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
-    let d = p.tool_diameter;
-    for (name, s) in [("stepover", p.stepover), ("steep stepover", p.steep_stepover)] {
+    scallop_ceiling_of(p.tool_diameter, p.stepover, p.steep_stepover, p.tolerance)
+}
+
+/// [`scallop_ceiling`] on the bare numbers, so the page's spacing note
+/// asks the same check the generator runs (#6371).
+fn scallop_ceiling_of(d: f64, stepover: Option<f64>, steep_stepover: Option<f64>, tolerance: f64) -> Result<(), GenError> {
+    for (name, s) in [("stepover", stepover), ("steep stepover", steep_stepover)] {
         if let Some(s) = s
             && s >= d
         {
@@ -61,14 +104,31 @@ pub(crate) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
             )));
         }
     }
-    if p.tolerance >= d / 4.0 {
+    if tolerance >= d / 4.0 {
         return Err(GenError::Invalid(format!(
             "3D finish tolerance {} mm reaches the scallop ceiling: at half the ball radius ({} mm) the scallop stepover is a full ball diameter",
-            p.tolerance,
+            tolerance,
             d / 4.0
         )));
     }
     Ok(())
+}
+
+/// The numbers a line spacing needs: a finite positive ball diameter and
+/// cusp height, and a stated stepover that is finite and positive.
+fn spacing_numbers_ok(d: f64, tolerance: f64, stepover: Option<f64>) -> bool {
+    d.is_finite() && d > 0.0 && tolerance.is_finite() && tolerance > 0.0 && stepover.is_none_or(|s| s.is_finite() && s > 0.0)
+}
+
+/// Whether the generator accepts this spacing's numbers (#6371): the
+/// same finite-positive terms and scallop ceiling that [`validate`]
+/// runs, the steep stepover included (it is checked for every pattern).
+/// The page shows a spacing figure only when this holds.
+#[must_use]
+pub fn spacing_accepted(tool_diameter: f64, cusp_height: f64, stepover: Option<f64>, steep_stepover: Option<f64>) -> bool {
+    spacing_numbers_ok(tool_diameter, cusp_height, stepover)
+        && steep_stepover.is_none_or(|s| s.is_finite() && s > 0.0)
+        && scallop_ceiling_of(tool_diameter, stepover, steep_stepover, cusp_height).is_ok()
 }
 
 /// The chord budget the fitted lines and arcs ride, mm (#4627). A
@@ -92,6 +152,26 @@ pub fn chord_budget(p: &Finish3DParams) -> f64 {
         _ => p.tolerance * 0.25,
     };
     stated.min(p.tolerance * 0.25)
+}
+
+/// The most a march may give a chord at its middle, mm: half of the stock
+/// simulation's `DEV_TOL` (0.01 mm).
+///
+/// The march tests a chord at its middle. A convex fold beside the middle
+/// can stand up to twice as deep in the chord, and the program check holds
+/// a cut deeper than `DEV_TOL`. So half of it is the simulator's law, not
+/// the finish promise: it caps a stated #4627 chord tolerance too.
+pub const MARCH_CHORD_CAP: f64 = 0.005;
+
+/// The chord budget of every curve that walks the march (`march.rs`), mm:
+/// [`chord_budget`], never more than [`MARCH_CHORD_CAP`]. Each family
+/// reads it here (#8191): the raster alone had the cap, and the program
+/// check held the radial, spiral, contour and flow curves for chords that
+/// their own budget allowed. At a tolerance of 0.02 mm or finer the
+/// quarter is under the cap, and the two budgets are the same number.
+#[must_use]
+pub fn march_chord_budget(p: &Finish3DParams) -> f64 {
+    chord_budget(p).min(MARCH_CHORD_CAP)
 }
 
 /// The adaptive march's refinement floor, mm: `delta0/4096` by its
@@ -128,10 +208,7 @@ pub(super) fn dirs(r: f64, tol: f64) -> Vec<(f64, f64)> {
 /// geometry. Messages say "3D finish", not one strategy's name - the
 /// check belongs to both.
 pub(super) fn validate(p: &Finish3DParams, facets: &[Triangle]) -> Result<(), GenError> {
-    if !(p.tool_diameter.is_finite()
-        && p.tool_diameter > 0.0
-        && p.tolerance.is_finite()
-        && p.tolerance > 0.0
+    if !(spacing_numbers_ok(p.tool_diameter, p.tolerance, p.stepover)
         && p.feed.is_finite()
         && p.feed > 0.0
         && p.plunge_feed.is_finite()
@@ -139,7 +216,6 @@ pub(super) fn validate(p: &Finish3DParams, facets: &[Triangle]) -> Result<(), Ge
         && p.clearance_z.is_finite()
         && p.top_z.is_finite()
         && p.bottom_z.is_finite()
-        && p.stepover.is_none_or(|s| s.is_finite() && s > 0.0)
         && p.steep_stepover.is_none_or(|s| s.is_finite() && s > 0.0)
         // #4627: the stated chord tolerance is its own number, so it
         // carries its own finite-positive check; absent rides the

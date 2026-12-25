@@ -73,9 +73,9 @@ class GuideImagesTest(unittest.TestCase):
                       if "operation" in entity}
         cases = [
             ("multi-axis/indexed.md", "op-indexed-3plus2.png", "Indexed Face1",
-             {"gouge": 30, "first_traverse_low": 1}, ("tilted plane", "cut depth", "clearance height")),
+             {"gouge": 51}, ("tilted plane", "cut depth", "clearance height")),
             ("multi-axis/operations-multiaxis.md", "op-multiaxis-swarf.png", "Swarf1",
-             {"shank_hit": 884, "rapid_in_stock": 9, "sweep_hit": 2},
+             {"shank_hit": 1197, "sweep_hit": 19, "rapid_in_stock": 9, "rapid_in_part": 6},
              ("tool", "clearance", "retract")),
         ]
         for page, image, name, expected, corrections in cases:
@@ -92,9 +92,24 @@ class GuideImagesTest(unittest.TestCase):
                 warnings = Counter(key for warning in operations[name]["cache"]["warnings"]
                                    for key in warning)
                 self.assertEqual(warnings, expected, "Revisit the adjacent warning explanation when the demo changes")
+                if name == "Indexed Face1":
+                    # The screenshot describes an earlier toolpath. Use the saved operation's note.
+                    note = note.split("the saved operation now sets", 1)[1]
                 for kind, count in warnings.items():
                     self.assertIn(f"{count} {kind.replace('_', '-')}", note,
                                   f"{page}: explain every cached warning beside the image")
+
+    def test_indexed_face_guide_matches_saved_stepdown_setup(self) -> None:
+        project = json.loads((EXAMPLES_DIR / "guide-multiaxis.camproj").read_text())
+        operation = next(entity["operation"] for entity in project["entities"]
+                         if entity["name"] == "Indexed Face1")
+        face = operation["params"]["face"]
+        self.assertEqual(face["clearance_z"], {"reference": "fixed", "offset": 34.0})
+        self.assertEqual(face["top_z"], {"reference": "fixed", "offset": 30.0})
+        self.assertEqual(face["stepdown"], 1.5)
+        note = (GUIDE / "multi-axis/indexed.md").read_text().split("The saved operation now sets", 1)[1]
+        note = " ".join(note.split("\n\n", 1)[0].split())
+        self.assertIn("clearance height to 34 mm and Top Z to 30 mm, with a 1.5 mm stepdown", note)
 
     def test_committed_demo_projects_exist(self) -> None:
         missing = [name for name in REQUIRED_DEMOS if not (EXAMPLES_DIR / name).is_file()]

@@ -127,10 +127,15 @@ ENDSECTION
 }
 
 /// The block that states the clearance height after tool `tool`'s change.
-/// #6320: Fanuc states it in its G43 block (`G00 G43 H01 Z25.4`), the
-/// length offset and its Z word together; the others in a Z-only rapid.
+/// #6320, #7647: Fanuc and Doosan DNM state it in their G43 block
+/// (`G00 G43 H01 Z25.4`), the length offset and its Z word together; the
+/// others in a Z-only rapid.
+fn g43_states_height(stem: &str) -> bool {
+    matches!(stem, "fanuc" | "doosan-dnm")
+}
+
 fn height(stem: &str, tool: usize, want_z: &str) -> String {
-    if stem == "fanuc" {
+    if g43_states_height(stem) {
         format!("G00 G43 H{tool:02} {}", want_z.trim_start_matches("G00 "))
     } else {
         want_z.to_string()
@@ -209,8 +214,8 @@ ENDSECTION
     for stem in POSTS {
         let out = post(stem, s);
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
-        // #6320: Fanuc's G43 block goes to the clearance first.
-        let lead: Vec<String> = if *stem == "fanuc" { vec![height(stem, 2, "G00 Z25.4")] } else { vec![] };
+        // #6320, #7647: the G43 block goes to the clearance first.
+        let lead: Vec<String> = if g43_states_height(stem) { vec![height(stem, 2, "G00 Z25.4")] } else { vec![] };
         let m = &motions_after_changes(&out.program, lead.len() + 2)[0];
         assert_eq!(m[lead.len()..], ["G00 Z50.8", "G00 X0 Y0 Z50.8"], "{stem}\n{}", out.program);
         assert_eq!(m[..lead.len()], lead[..], "{stem}\n{}", out.program);
@@ -380,5 +385,6 @@ ENDSECTION
     let ls = lines(&out.program);
     let seq: Vec<&str> =
         ls.iter().filter(|l| is_motion(l) || *l == "M10" || *l == "M11").take(5).map(String::as_str).collect();
-    assert_eq!(seq, ["G00 Z25", "G00 X10 Y0", "M11", "G00 X10 Y0 Z5 A90", "M10"], "{}", out.program);
+    // #7647: the G43 block states the height; the traverse does not repeat it.
+    assert_eq!(seq, ["G00 G43 H01 Z25", "G00 X10 Y0", "M11", "G00 X10 Y0 Z5 A90", "M10"], "{}", out.program);
 }

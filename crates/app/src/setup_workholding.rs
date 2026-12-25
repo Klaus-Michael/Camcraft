@@ -231,7 +231,7 @@ pub fn program_problems_by(world: &World, voice: &dyn Fn(Option<&str>) -> WorkVo
                 if !crate::posting::is_g97(&op, &tool) {
                     continue; // G96: clamped by css_of above
                 }
-                let rpm = crate::posting::posted_rpm_for(&op, &tool);
+                let rpm = crate::posting::posted_rpm_in(world, &op, &tool);
                 if rpm > hold {
                     let label = model::operation_label(world, &name, &e);
                     let (r, h) = shown(rpm, hold);

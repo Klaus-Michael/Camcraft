@@ -1,7 +1,7 @@
 //! #7382: the Tools and import page's "DEBUGGING V2 PATHS" row. Its label,
 //! role and state; Cancel puts it back; OK keeps it in `prefs.json` (never
 //! in the project), a restart reads it back, Restore page defaults turns it
-//! off; and a generate with it on refuses a phase-1 kind by name - no
+//! off; and a generate with it on refuses by name what V2 does not plan - no
 //! silent v1 - while off generates as before, with no restart between.
 //! Provenance: our own tests over our own row; no vendor material.
 
@@ -66,7 +66,10 @@ fn a_generate_with_v2_on_refuses_by_name_and_off_generates_again() {
     planner::set_debug_v2_paths(st, true);
     st.generate_now_or_queue("Contour1".into());
     let (_, why) = st.feedback.clone().expect("the refusal shows in the diagnostics");
-    assert!(why.contains("the new path planner does not plan") && why.contains(DEBUG_V2_PATHS), "{why}");
+    // #7785: V2 plans 2D Contour, outside too (#7775) and with the Linear
+    // lead of the seeded op (#8182). No operation ahead of it roughs the
+    // wall, so V2 refuses it by name and with the switch to turn off.
+    assert!(why.contains("V2 contour needs the wall roughed first") && why.contains(DEBUG_V2_PATHS), "{why}");
     assert_eq!(status(st), OpStatus::Failed, "no path from v1 in silence");
     planner::set_debug_v2_paths(st, false);
     st.generate_now_or_queue("Contour1".into());
@@ -76,4 +79,25 @@ fn a_generate_with_v2_on_refuses_by_name_and_off_generates_again() {
 fn status(st: &crate::state::State) -> OpStatus {
     let e = camcraft_app::model::find_by_name(&st.world, "Contour1").expect("seed operation");
     camcraft_app::operation::status_of(&st.world, &e)
+}
+
+#[test]
+fn the_op_graph_row_is_off_by_default_cancel_restores_it_and_ok_keeps_it() {
+    use crate::egui_app::settings_planner::DEBUG_OP_GRAPH;
+    let dir = temp_dir("op-graph-row");
+    let file = dir.join(prefs::FILE_NAME);
+    let mut h = open_on(&dir, Section::Tools);
+    let node = super::row_check(&h, DEBUG_OP_GRAPH);
+    assert_eq!(node.accesskit_node().role(), Role::CheckBox);
+    assert_eq!(node.accesskit_node().toggled(), Some(Toggled::False), "off by default");
+    super::row_check(&h, DEBUG_OP_GRAPH).click_accesskit();
+    h.run_steps(3);
+    assert!(h.state().state.debug_op_graph);
+    super::press(&mut h, settings::CANCEL);
+    assert!(!h.state().state.debug_op_graph, "Cancel puts it back");
+    let mut h = open_on(&dir, Section::Tools);
+    super::row_check(&h, DEBUG_OP_GRAPH).click_accesskit();
+    h.run_steps(3);
+    super::press(&mut h, settings::OK);
+    assert!(prefs::load(&file).0.debug_op_graph, "OK keeps it in prefs.json");
 }

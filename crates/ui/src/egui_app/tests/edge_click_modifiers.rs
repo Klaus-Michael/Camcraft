@@ -2,9 +2,9 @@
 //! in every edge-picking operation. A prism whose top rim has two edges
 //! bending 20 degrees (one tangent chain, two edges) beside the seed's
 //! block: a plain click takes exactly the edge under the cursor (never the
-//! tangent chain it lies on), Ctrl+click adds one more or takes one back
-//! out, Shift+click takes the whole loop, and a plain click afterwards
-//! replaces it all. Run on Contour1 and on a 2D Pocket.
+//! tangent chain it lies on), Ctrl+click or Shift+click adds one more or
+//! takes one back out, a double-click takes the whole loop (#7559, as in
+//! SolidCraft), and a plain click afterwards replaces it all. Run on Contour1 and on a 2D Pocket.
 //! Provenance: our own pick law test over our own shell; no vendor
 //! material consulted.
 
@@ -69,6 +69,19 @@ fn click(h: &mut Harness<'static, ShellUi>, p: egui::Pos2, m: Modifiers) {
     h.run_steps(2);
 }
 
+/// A double-click on `p`: a real first click, then the second click as the
+/// shell hands it to the pick (`interact::pick_at` with `Mods::double`, from
+/// egui's `button_double_clicked`). The harness does not time two clicks as
+/// egui's double-click, so the second goes straight in, as in
+/// `double_click_pick`.
+fn double_click(h: &mut Harness<'static, ShellUi>, p: egui::Pos2) {
+    click(h, p, Modifiers::NONE);
+    let st = &mut h.state_mut().state;
+    crate::interact::pick_at(st, [p.x, p.y], crate::interact::Mods { double: true, ..Default::default() });
+    st.drain_actions();
+    h.run_steps(2);
+}
+
 /// The prism beside the block, `op` open in Edge mode, the Top view in
 /// orthographic framing it.
 fn harness_for(kind: Option<OpType>) -> (Harness<'static, ShellUi>, String) {
@@ -130,10 +143,15 @@ fn law(kind: Option<OpType>) {
     // Ctrl+click on it again takes it back out.
     click(&mut h, bc, Modifiers::COMMAND);
     assert_eq!(picks(&h, &name), vec![first.clone()], "Ctrl+click toggles");
-    // Shift+click on a rim edge takes the whole loop of the top face.
+    // #7559: Shift+click adds and removes the same edge, as in SolidCraft.
+    click(&mut h, bc, Modifiers::SHIFT);
+    assert_eq!(picks(&h, &name).len(), 2, "Shift+click adds one edge: {:?} / {}", picks(&h, &name), h.state().state.status);
+    click(&mut h, bc, Modifiers::SHIFT);
+    assert_eq!(picks(&h, &name), vec![first.clone()], "Shift+click toggles");
+    // #7559: a double-click on a rim edge takes the whole loop of the top face.
     let ed = side(h.state(), 3);
-    click(&mut h, ed, Modifiers::SHIFT);
-    assert_eq!(count_on(&h, &name), 5, "Shift takes the loop's five runs: {:?}", picks(&h, &name));
+    double_click(&mut h, ed);
+    assert_eq!(count_on(&h, &name), 5, "a double-click takes the loop's five runs: {:?}", picks(&h, &name));
     // A plain click replaces everything with that one edge.
     click(&mut h, ab, Modifiers::NONE);
     assert_eq!(picks(&h, &name), vec![first], "a plain click replaces the selection");

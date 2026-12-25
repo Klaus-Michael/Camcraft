@@ -29,6 +29,11 @@ impl RegenerateProgram {
         self.paths.len()
     }
 
+    /// #6837: the operations that got a new path, in program order.
+    pub fn regenerated_names(&self) -> impl Iterator<Item = &str> {
+        self.paths.iter().map(GenerateOperation::name)
+    }
+
     pub fn refusals(&self) -> &[(String, String)] {
         &self.refusals
     }
@@ -131,6 +136,22 @@ impl ProgramRound {
             seen: self.seen,
             result: self.staged.and_then(StagedGeneration::finish),
         }
+    }
+
+    /// #6837: [`finish`](Self::finish) that stops at the generator's next
+    /// cancel point once `stop` is set (the MCP background lane).
+    #[must_use]
+    pub fn finish_cancellable(self, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> FinishedProgramRound {
+        FinishedProgramRound {
+            name: self.name,
+            seen: self.seen,
+            result: self.staged.and_then(|job| job.finish_cancellable(stop)),
+        }
+    }
+
+    /// The name of the operation this round generates.
+    pub fn name(&self) -> &str {
+        &self.name
     }
 }
 

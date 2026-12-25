@@ -56,6 +56,10 @@ pub(crate) fn paint(
     let (start_marks, exit_marks) = crate::start_exit_pick::marks(state, aspect);
     stroke(start_marks, SELECTED_PX, overlay(Overlay::Pick));
     stroke(exit_marks, SELECTED_PX, overlay(Overlay::Region));
+    // #5319: the open sheet profile's tabs - manual and automatic.
+    let (manual_tabs, auto_tabs) = crate::sheet_tab_pick::marks(state, aspect);
+    stroke(manual_tabs, SELECTED_PX, overlay(Overlay::Pick));
+    stroke(auto_tabs, SELECTED_PX, overlay(Overlay::Region));
     crate::pick_highlight_mesh::paint_hover(
         painter,
         state,

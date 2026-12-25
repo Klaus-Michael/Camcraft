@@ -42,13 +42,13 @@ fn set_tool_number(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
             Some(u32::try_from(n).map_err(|_| format!("tool number {n} is out of range - tool numbers run {}", tool_numbers::RANGE_TEXT))?)
         }
     };
-    let cmd = SetToolNumber::new(&env.world, tool, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetToolNumber::new(env.session.world(), tool, next).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(number_view(env, tool))
 }
 
 /// The tool's own number and the number it posts as.
 pub(super) fn number_view(env: &Env, tool: &str) -> Value {
-    let own = model::find_by_name(&env.world, tool).and_then(|e| model::tool_number_of(&env.world, &e));
-    json!({ "tool": tool, "number": own, "posts_as": tool_numbers::number_of(&env.world, tool) })
+    let own = model::find_by_name(env.session.world(), tool).and_then(|e| model::tool_number_of(env.session.world(), &e));
+    json!({ "tool": tool, "number": own, "posts_as": tool_numbers::number_of(env.session.world(), tool) })
 }

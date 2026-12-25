@@ -1,0 +1,107 @@
+{
+  "control": "emco-winnc-sinumerik-operate-tc",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-sinumerik-operate-tc p.301): G41 conflicts_with: direct switch to G42; G42 conflicts_with: direct switch to G41.",
+      "groups": [
+        [
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "EMCO-WINNC-SINUMERIK-OPERATE-TC-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO-EN-1849",
+        "page": 301
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other code must stand in another block if you need it."
+        }
+      ],
+      "why": "The control cannot switch directly between G41 and G42; G40 must stand between them."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-sinumerik-operate-tc p.301): G41 same_block: G00 or G01 approach movement; G42 is_a: tool radius correction RIGHT; G2 is_a: clockwise circular interpolation; G3 is_a: counterclockwise circular interpolation.",
+      "groups": [
+        [
+          "G41",
+          "G2"
+        ],
+        [
+          "G41",
+          "G3"
+        ],
+        [
+          "G42",
+          "G2"
+        ],
+        [
+          "G42",
+          "G3"
+        ]
+      ],
+      "id": "EMCO-WINNC-SINUMERIK-OPERATE-TC-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO-EN-1849",
+        "page": 301
+      },
+      "suggest": [
+        {
+          "fix": "Switch compensation in a G00 or G01 block.",
+          "trade_off": "The path needs a straight lead-in or lead-out move."
+        }
+      ],
+      "why": "Tool radius compensation is turned on in a G0 or G1 approach move, not in an arc."
+    },
+    {
+      "codes": [
+        "G25",
+        "G26"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-sinumerik-operate-tc p.297): G25 is_a: lower spindle speed limitation; G26 is_a: upper spindle speed limitation.",
+      "id": "EMCO-WINNC-SINUMERIK-OPERATE-TC-03",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO-EN-1849",
+        "page": 297
+      },
+      "suggest": [
+        {
+          "fix": "Give the code a block of its own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The spindle speed limits G25 and G26 stand in a separate block."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-sinumerik-operate-tc p.297): G25 takes_word: S; G26 takes_word: S.",
+      "id": "EMCO-WINNC-SINUMERIK-OPERATE-TC-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the S word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO-EN-1849",
+        "page": 297
+      },
+      "triggers": [
+        "G25",
+        "G26"
+      ],
+      "why": "These codes need the word S: the speed limit. The manual's word list marks it as required."
+    }
+  ],
+  "title": "EMCO WinNC for SINUMERIK Operate Turn (generated from ncfacts)"
+}

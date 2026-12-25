@@ -18,7 +18,7 @@ use egui::{Id, RichText, ScrollArea, TextEdit};
 use camcraft_app::fixture_library::DatumChoice;
 use camcraft_app::units::Unit;
 
-use crate::state::{CommandKind, FixtureLibDialog, InsertFixtureDraft, State};
+use crate::state::{CommandKind, ErrorScope, FixtureLibDialog, InsertFixtureDraft, State};
 
 use super::fields::{num_plain_row, num_row};
 use super::layout::{Look, Seg, kit_segments, prop_row};
@@ -74,7 +74,15 @@ fn footer_act(dialog: &mut FixtureLibDialog, answer: Action, ctx: &egui::Context
         (Action::Ok, FixtureLibDialog::Insert(d)) => insert_command(d).map(|c| Act::Insert(Box::new(c))),
         (Action::Ok, FixtureLibDialog::Plate(d)) => Some(Act::Insert(Box::new(super::fixture_plate_dialog::place_command(d)))),
         (Action::Ok, FixtureLibDialog::Vise(d)) => Some(Act::Insert(Box::new(super::fixture_vise_dialog::place_command(d)))),
-        (Action::Ok, FixtureLibDialog::Accessory(d)) => Some(Act::Insert(Box::new(super::fixture_accessory_dialog::place_command(d)))),
+        (Action::Ok, FixtureLibDialog::Accessory(d)) => match super::fixture_accessory_dialog::place_command(d) {
+            Ok(c) => Some(Act::Insert(Box::new(c))),
+            // #6884: a non-finite yaw is refused by name in the dialog,
+            // which stays open; no unrotated accessory is placed.
+            Err(why) => {
+                d.error = Some(why);
+                None
+            }
+        },
         (Action::Ok, FixtureLibDialog::Profile(d)) => super::fixture_profile_dialog::settled_insert(ctx, u, d).map(|c| Act::Insert(Box::new(c))),
         (Action::Apply, FixtureLibDialog::Insert(d)) => d.selected.is_some().then_some(Act::AskDelete),
         (Action::Apply, FixtureLibDialog::Vise(d)) => Some(Act::OpenStock(d.setup.clone())),
@@ -83,16 +91,20 @@ fn footer_act(dialog: &mut FixtureLibDialog, answer: Action, ctx: &egui::Context
 }
 
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
+    window_with_kinds(ctx, state, &camcraft_app::accessory::KINDS);
+}
+
+/// `window`, with the kind buttons the accessory body offers (#7002): the
+/// app passes `accessory::KINDS`, so the pick refusal below has one honest
+/// test that clicks a kind with no default through the real window.
+pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &[&str]) {
     let u = state.units();
     let browser_why = state.in_browser(crate::browser_files::NEEDS_PICKER);
     let path = state.fixture_library_path().map(|p| p.display().to_string()).unwrap_or_else(|e| e);
+    state.read_vise_fit();
     let Some(dialog) = state.fixture_lib.as_mut() else {
         return;
     };
-    if let FixtureLibDialog::Vise(d) = dialog {
-        let setup = (!d.setup.is_empty()).then_some(d.setup.as_str());
-        d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup, d.yaw_deg));
-    }
     let mut act: Option<Act> = None;
     let title = match &*dialog {
         FixtureLibDialog::Save(_) => "Save fixture to library",
@@ -103,6 +115,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         FixtureLibDialog::Profile(_) => "Add profile fixture",
     };
     let (ok, cancel, third, valid) = footer(dialog);
+    let mut refused: Option<String> = None;
     let (closed, answer) =
         super::kit_window::dialog(ctx, Id::unique("fixture-library"), ("folder", title), 420.0, (ok, cancel, third), valid, |ui| {
         ui.set_max_width(420.0);
@@ -127,7 +140,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             }
             FixtureLibDialog::Plate(d) => super::fixture_plate_dialog::body(ui, u, d),
             FixtureLibDialog::Vise(d) => super::fixture_vise_dialog::body(ui, u, d),
-            FixtureLibDialog::Accessory(d) => super::fixture_accessory_dialog::body(ui, u, d),
+            FixtureLibDialog::Accessory(d) => {
+                refused = super::fixture_accessory_dialog::body(ui, u, d, kinds);
+            }
             FixtureLibDialog::Profile(d) => {
                 if let Some(ProfileDialogAct::LoadDxf) = super::fixture_profile_dialog::body(ui, u, d, browser_why) {
                     act = Some(Act::LoadProfileDxf);
@@ -164,6 +179,11 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             }
         }
     });
+    if let Some(msg) = refused {
+        // A picked kind with no default (#7002): said in the status and
+        // the setup feedback, never a made-up size in the draft.
+        state.refuse(ErrorScope::Setup, msg);
+    }
     if act.is_none() {
         act = if closed { Some(Act::Close) } else { state.fixture_lib.as_mut().and_then(|d| footer_act(d, answer, ctx, u)) };
     }

@@ -20,7 +20,7 @@ use super::ring::dist;
 use super::rules::PathRules;
 
 /// A boundary closer than this to a piece's end (mm) does not split it.
-const SPLIT_EPS: f64 = 1e-3;
+pub(super) const SPLIT_EPS: f64 = 1e-3;
 
 /// One contour's lit stretch, as the rules read it: where it starts,
 /// its pieces, the arc-length range of the contour proper (after the
@@ -58,6 +58,9 @@ pub struct Marked {
     pub feed: f64,
     pub thc: bool,
     pub signals: Vec<String>,
+    /// #5053: the torch stands still for this many seconds at the
+    /// piece's end (a ruled corner).
+    pub dwell: Option<f64>,
 }
 
 fn sweep(from: Point2, to: Point2, c: Point2, ccw: bool) -> f64 {
@@ -153,7 +156,7 @@ impl Stretch<'_> {
 }
 
 /// The included angle (degrees) at each corner of the part contour.
-fn corners(nominal: &[Point2], closed: bool) -> Vec<(Point2, f64)> {
+pub(super) fn corners(nominal: &[Point2], closed: bool) -> Vec<(Point2, f64)> {
     let n = nominal.len();
     let range = if closed { 0..n } else { 1..n.saturating_sub(1) };
     let mut out = Vec::new();
@@ -257,8 +260,17 @@ fn looped_corner(st: &Stretch, v: Point2) -> Option<Vec<(f64, f64)>> {
 /// hold over its middle.
 #[must_use]
 pub fn split(st: &Stretch, ivs: &[Interval]) -> Vec<Marked> {
-    let mut cuts: Vec<f64> = ivs.iter().flat_map(|i| [i.from, i.to]).collect();
+    split_dwelling(st, ivs, &[])
+}
+
+/// [`split`], and split at each dwell's arc length too (#5053): the
+/// piece that ends there carries the dwell. A dwell no piece ends at
+/// (the stretch's start) is left out; the caller counts them.
+#[must_use]
+pub fn split_dwelling(st: &Stretch, ivs: &[Interval], dwells: &[(f64, f64)]) -> Vec<Marked> {
+    let mut cuts: Vec<f64> = ivs.iter().flat_map(|i| [i.from, i.to]).chain(dwells.iter().map(|d| d.0)).collect();
     cuts.sort_by(f64::total_cmp);
+    let mut placed = vec![false; dwells.len()];
     let mut out = Vec::new();
     for ((from, a, b), q) in st.spans().into_iter().zip(st.pieces) {
         let mut ts: Vec<f64> =
@@ -272,6 +284,11 @@ pub fn split(st: &Stretch, ivs: &[Interval]) -> Vec<Marked> {
                 Piece::Arc { center, ccw, .. } => Piece::Arc { to, center, ccw },
             };
             let mid = a + (t0 + t) * 0.5 * (b - a);
+            let end = a + t * (b - a);
+            let dwell = dwells.iter().zip(placed.iter_mut()).find(|(d, p)| !**p && (d.0 - end).abs() <= SPLIT_EPS).map(|(d, p)| {
+                *p = true;
+                d.1
+            });
             let on: Vec<&Interval> = ivs.iter().filter(|i| i.from <= mid && mid <= i.to).collect();
             let mut signals: Vec<String> = on.iter().filter_map(|i| i.signal.clone()).collect();
             signals.sort();
@@ -281,6 +298,7 @@ pub fn split(st: &Stretch, ivs: &[Interval]) -> Vec<Marked> {
                 feed: on.iter().map(|i| i.feed).fold(1.0, f64::min),
                 thc: on.iter().any(|i| i.thc),
                 signals,
+                dwell,
             });
             t0 = t;
         }

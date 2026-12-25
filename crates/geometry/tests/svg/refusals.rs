@@ -3,7 +3,7 @@
 //! Provenance: hand-built malformed SVG text and deterministic byte mutations.
 //! Gate map (M4.4): covers camcraft_geometry::svg.
 
-use camcraft_geometry::dxf::{Limits, Primitive};
+use camcraft_geometry::drawing::{Entity2D as Primitive, ImportLimits as Limits};
 use camcraft_geometry::svg;
 
 fn page(body: &str) -> String {
@@ -342,6 +342,6 @@ fn svg_deterministic_smoke_fuzz_never_panics() {
             bytes[index] = (state >> 32) as u8;
         }
         let _ = svg::parse(&bytes, None);
-        let _ = svg::parse(&bytes, Some(camcraft_geometry::dxf::Unit::Inches));
+        let _ = svg::parse(&bytes, Some(camcraft_geometry::drawing::Unit::Inches));
     }
 }

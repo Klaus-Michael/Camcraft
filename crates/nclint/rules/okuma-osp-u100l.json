@@ -1,0 +1,584 @@
+{
+  "continuation": "$",
+  "control": "okuma-osp-u100l",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G04 needs the word F (verified ncfacts claim, okuma-osp-u100l p.60).",
+      "id": "OKUMA-OSP-U100L-01",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 60
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 needs its time in an F word."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "G102/G103/G132/G133 needs the word L (verified ncfacts claim, okuma-osp-u100l p.130).",
+      "id": "OKUMA-OSP-U100L-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 130
+      },
+      "triggers": [
+        "G102",
+        "G103",
+        "G132",
+        "G133"
+      ],
+      "why": "The contour arcs G102, G103, G132 and G133 need the arc radius in an L word."
+    },
+    {
+      "any_of": [
+        "I",
+        "K",
+        "L"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.67): G112 requires_word: I or K (when center-defined); G113 requires_word: I or K (when center-defined); G112 takes_word: L; G113 takes_word: L.",
+      "id": "OKUMA-OSP-U100L-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EEL1-102-R1",
+        "page": 67
+      },
+      "triggers": [
+        "G112",
+        "G113"
+      ],
+      "why": "The arc threads G112 and G113 need the centre (I or K) or the radius L of the arc."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.130): L conflicts_with: I or K in G02/G03; G02 takes_word: X, Z, I, K, L, F; G03 takes_word: X, Z, I, K, L, F.",
+      "first": [
+        "L"
+      ],
+      "id": "OKUMA-OSP-U100L-04",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "K"
+      ],
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 130
+      },
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "why": "An arc is given by its radius L or by its centre I and K, not by both."
+    },
+    {
+      "any_of": [
+        "J"
+      ],
+      "fact": "G36/G37 needs the word J (verified ncfacts claim, okuma-osp-u100l p.125).",
+      "id": "OKUMA-OSP-U100L-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 125
+      },
+      "triggers": [
+        "G36",
+        "G37"
+      ],
+      "why": "The synchronized feeds G36 and G37 need a J word."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "G75 needs the word L (verified ncfacts claim, okuma-osp-u100l p.159).",
+      "id": "OKUMA-OSP-U100L-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 159
+      },
+      "triggers": [
+        "G75"
+      ],
+      "why": "The automatic chamfer G75 needs its size in an L word."
+    },
+    {
+      "any_of": [
+        "X",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.159): G75 requires_word: X or Z (exclusive).",
+      "id": "OKUMA-OSP-U100L-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 159
+      },
+      "triggers": [
+        "G75"
+      ],
+      "why": "The automatic chamfer G75 needs one end point word: X or Z."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.159): G75 requires_word: X or Z (exclusive).",
+      "first": [
+        "X"
+      ],
+      "id": "OKUMA-OSP-U100L-08",
+      "kind": "words_together",
+      "second": [
+        "Z"
+      ],
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 159
+      },
+      "triggers": [
+        "G75"
+      ],
+      "why": "The automatic chamfer G75 takes X or Z, not both."
+    },
+    {
+      "codes": [
+        "G75"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.158): G75 same_block: requires G01 mode for chamfering.",
+      "id": "OKUMA-OSP-U100L-09",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 158
+      },
+      "state": "arc_motion",
+      "why": "The automatic chamfer G75 runs only in G01 mode. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "G88 needs the word H (verified ncfacts claim, okuma-osp-u100l p.166).",
+      "id": "OKUMA-OSP-U100L-10",
+      "kind": "requires_word",
+      "positive": true,
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 166
+      },
+      "triggers": [
+        "G88"
+      ],
+      "why": "The continuous thread cycle G88 needs the thread height in a positive H word."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "G96/G97 needs the word S (verified ncfacts claim, okuma-osp-u100l p.127).",
+      "id": "OKUMA-OSP-U100L-11",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 127
+      },
+      "triggers": [
+        "G96",
+        "G97"
+      ],
+      "why": "G96 needs the surface speed and G97 the spindle speed, in an S word of the same block."
+    },
+    {
+      "codes": [
+        "G31",
+        "G32",
+        "G33",
+        "G34",
+        "G35"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.120): G31 conflicts_with: G96; G32 conflicts_with: G96; G33 conflicts_with: G96; G34 conflicts_with: G96; G35 conflicts_with: G96.",
+      "id": "OKUMA-OSP-U100L-12",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "severity": "warning",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 120
+      },
+      "state": "constant_surface_speed",
+      "why": "A thread needs a constant spindle speed: G31 to G35 raise an alarm while G96 is active. Change to G97 first. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.172): G71 conflicts_with: K word or combining A with I.",
+      "first": [
+        "K"
+      ],
+      "id": "OKUMA-OSP-U100L-13",
+      "kind": "words_together",
+      "second": [
+        "X",
+        "Z"
+      ],
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 172
+      },
+      "triggers": [
+        "G71"
+      ],
+      "why": "The longitudinal thread cycle G71 takes no K word: its taper is I or A."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.172): G72 conflicts_with: I word or combining A with K.",
+      "first": [
+        "I"
+      ],
+      "id": "OKUMA-OSP-U100L-14",
+      "kind": "words_together",
+      "second": [
+        "X",
+        "Z"
+      ],
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 172
+      },
+      "triggers": [
+        "G72"
+      ],
+      "why": "The end face thread cycle G72 takes no I word: its taper is K or A."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.172): G71 conflicts_with: K word or combining A with I.",
+      "first": [
+        "A"
+      ],
+      "id": "OKUMA-OSP-U100L-15",
+      "kind": "words_together",
+      "second": [
+        "I"
+      ],
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 172
+      },
+      "triggers": [
+        "G71"
+      ],
+      "why": "The taper of the thread cycle G71 is the angle A or the distance I, not both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.172): G72 conflicts_with: I word or combining A with K.",
+      "first": [
+        "A"
+      ],
+      "id": "OKUMA-OSP-U100L-16",
+      "kind": "words_together",
+      "second": [
+        "K"
+      ],
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 172
+      },
+      "triggers": [
+        "G72"
+      ],
+      "why": "The taper of the thread cycle G72 is the angle A or the distance K, not both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.116): G50 conflicts_with: axis command when designating spindle max rpm S.",
+      "first": [
+        "S"
+      ],
+      "id": "OKUMA-OSP-U100L-17",
+      "kind": "words_together",
+      "second": [
+        "X",
+        "Z"
+      ],
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 116
+      },
+      "triggers": [
+        "G50"
+      ],
+      "why": "A G50 block that limits the spindle speed (S) must have no axis word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.31): G90 conflicts_with: G91 in the same block.",
+      "groups": [
+        [
+          "G90",
+          "G91"
+        ]
+      ],
+      "id": "OKUMA-OSP-U100L-18",
+      "kind": "same_group",
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 31
+      },
+      "why": "Absolute G90 and incremental G91 must not be in one block."
+    },
+    {
+      "fact": "G codes of one modal group (groups 01, 05, 06, 08, 12, 30) must not share a block (verified ncfacts claims, okuma-osp-u100l p.329).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G20",
+          "G30",
+          "G132",
+          "G133"
+        ],
+        [
+          "G75",
+          "G76"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G80",
+          "G81",
+          "G82",
+          "G83"
+        ],
+        [
+          "G136",
+          "G137"
+        ]
+      ],
+      "id": "OKUMA-OSP-U100L-19",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 329
+      },
+      "why": "Two G codes of one group contradict each other: only one of them can act in a block. Only a warning: no claim says that the control raises an alarm."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.161): G40 same_block: must execute in G00 or G01 mode; G41 conflicts_with: startup outside G00/G01 or G40 in next block; G42 conflicts_with: startup outside G00/G01 or G40 in next block.",
+      "id": "OKUMA-OSP-U100L-20",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 161
+      },
+      "state": "arc_motion",
+      "why": "Tool nose radius compensation starts and ends only in G00 or G01 mode. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G119"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.99): G41 conflicts_with: G17, G18, G119 plane change while active; G41 conflicts_with: G17/G18 plane switch while active; G17 is_a: X-Y face contour cutter radius compensation plane; G18 is_a: X-Z tool nose radius compensation plane; G119 is_a: C-X-Z side contour cutter radius compensation plane.",
+      "id": "OKUMA-OSP-U100L-21",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 99
+      },
+      "state": "cutter_comp",
+      "why": "Cancel compensation with G40 before a change of the compensation plane (G17, G18, G119). Only a warning: a code that states the active plane again is no change."
+    },
+    {
+      "codes": [
+        "M100"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.185): M100 conflicts_with: tool nose radius compensation (G41/G42).",
+      "id": "OKUMA-OSP-U100L-22",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 185
+      },
+      "state": "cutter_comp",
+      "why": "The wait code M100 stops the look-ahead that tool nose radius compensation needs. Cancel with G40 first. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "codes": [
+        "G180"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.149): G180 same_block: must be commanded alone in its block.",
+      "id": "OKUMA-OSP-U100L-23",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 149
+      },
+      "why": "The cycle cancel G180 must be alone in its block. This check finds only another G code."
+    },
+    {
+      "codes": [
+        "M110"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.107): M110 same_block: must be commanded alone in its block.",
+      "id": "OKUMA-OSP-U100L-24",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 107
+      },
+      "why": "The C axis connection M110 must be alone in its block. This check finds only a G code."
+    },
+    {
+      "codes": [
+        "M193",
+        "M195",
+        "M196",
+        "M197"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.74): M193 same_block: must be commanded alone in a block; M195 same_block: must be commanded alone in a block; M196 same_block: must be alone in block preceding M00; M197 same_block: must be commanded alone in a block.",
+      "id": "OKUMA-OSP-U100L-25",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "EEL1-102-R1",
+        "page": 74
+      },
+      "why": "The thread phase codes M193, M195, M196 and M197 must be alone in their block. This check finds only a G code."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.104): block-format limit: 1 S code, 1 T code, and 8 M codes per block.",
+      "id": "OKUMA-OSP-U100L-26",
+      "kind": "max_per_block",
+      "letter": "S",
+      "max": 1,
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 104
+      },
+      "why": "A block takes at most one S word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.104): block-format limit: 1 S code, 1 T code, and 8 M codes per block.",
+      "id": "OKUMA-OSP-U100L-27",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 104
+      },
+      "why": "A block takes at most one T word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.104): block-format limit: 1 S code, 1 T code, and 8 M codes per block.",
+      "id": "OKUMA-OSP-U100L-28",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 8,
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 104
+      },
+      "why": "A block takes at most eight M codes."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.17): O limit: up to 4 characters (A-Z or 0-9); O limit: 1 to 4 alphanumeric characters.",
+      "id": "OKUMA-OSP-U100L-29",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "EEL3-101-R1",
+        "page": 17
+      },
+      "why": "A program name has at most four characters after the O. A name with letters is not read.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.115): N limit: 1 to 4 alphanumeric characters; N limit: up to 4 characters (A-Z or 0-9).",
+      "id": "OKUMA-OSP-U100L-30",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 115
+      },
+      "why": "A sequence name has at most four characters after the N. A name with letters is not read.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.126): P limit: -9999 <= P <= 9999.",
+      "id": "OKUMA-OSP-U100L-31",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": -9999,
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 126
+      },
+      "why": "A P word (synchronization) is a whole number from -9999 to 9999.",
+      "word": "P"
+    },
+    {
+      "any_of": [
+        "W"
+      ],
+      "fact": "G152 needs the word W (verified ncfacts claim, okuma-osp-u100l p.163).",
+      "id": "OKUMA-OSP-U100L-32",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 163
+      },
+      "triggers": [
+        "G152"
+      ],
+      "why": "The tailstock positioning G152 needs its W word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100l p.128): G30 conflicts_with: both X and Z in same block.",
+      "first": [
+        "X"
+      ],
+      "id": "OKUMA-OSP-U100L-33",
+      "kind": "words_together",
+      "second": [
+        "Z"
+      ],
+      "source": {
+        "doc": "EEL7-101-R1",
+        "page": 128
+      },
+      "triggers": [
+        "G30"
+      ],
+      "why": "The gauging cycle G30 takes X or Z, not both."
+    }
+  ],
+  "title": "Okuma OSP-U100L (lathe, generated from ncfacts)"
+}

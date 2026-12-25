@@ -169,6 +169,35 @@ pub(crate) fn grbl_control(v: &Value) -> Result<Option<GrblControl>, String> {
         .map_err(|e| format!("machine file: controller.grbl_control: {e}"))
 }
 
+/// NC language mode for a SINUMERIK 840D machine (#7076). Unstated is `None`:
+/// the 840D post keeps ISO dialect M (#4313). `siemens` emits native
+/// `CYCLE81`-`CYCLE85` hole cycles without `G73`/`G80`-`G89` ISO words for
+/// controls without the ISO dialect M (`G291`) option.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SinumerikLanguage {
+    Siemens,
+    IsoDialectM,
+}
+
+pub(crate) fn sinumerik_language(v: &Value) -> Result<Option<SinumerikLanguage>, String> {
+    v.pointer("/controller/sinumerik_language")
+        .filter(|value| !value.is_null())
+        .map(|value| serde_json::from_value(value.clone()))
+        .transpose()
+        .map_err(|e| format!("machine file: controller.sinumerik_language: {e}"))
+}
+
+/// Optional `controller.sinumerik_cycle832` switch (#7076) allowing a machine
+/// file to enable or disable `CYCLE832` high-speed smoothing on 840D controls.
+pub(crate) fn sinumerik_cycle832(v: &Value) -> Result<Option<bool>, String> {
+    v.pointer("/controller/sinumerik_cycle832")
+        .filter(|value| !value.is_null())
+        .map(|value| serde_json::from_value(value.clone()))
+        .transpose()
+        .map_err(|e| format!("machine file: controller.sinumerik_cycle832: {e}"))
+}
+
 /// Fanuc lathe G code system stated by a machine file (#6321).
 /// The letters stay `A`, `B` and `C`. Unstated is `None`. The Fanuc
 /// lathe post reads unstated as system A and refuses B and C by name.
@@ -283,6 +312,24 @@ pub(crate) fn max_tool_number(v: &Value) -> Result<Option<u32>, String> {
         Some(Ok(n)) if n >= 1 => Ok(Some(n)),
         _ => Err(format!(
             "machine file: tooling.max_tool_number must be a whole number of 1 or more, not {value}"
+        )),
+    }
+}
+
+/// #5556: `general.pallet_changer`, true or false. Absent is false (no
+/// shuttle). A top-level `pallet_changer` is not a second key. A value
+/// that is not true or false is refused by name.
+pub(crate) fn pallet_changer(v: &Value) -> Result<bool, String> {
+    if let Some(top) = v.get("pallet_changer").filter(|x| !x.is_null()) {
+        return Err(format!(
+            "machine file: pallet_changer is not a machine key (state general.pallet_changer); found {top}"
+        ));
+    }
+    match v.pointer("/general/pallet_changer") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(x) => Err(format!(
+            "machine file: general.pallet_changer must be true or false, not {x}"
         )),
     }
 }

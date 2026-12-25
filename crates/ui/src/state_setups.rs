@@ -72,6 +72,33 @@ impl State {
         }
     }
 
+    /// Keep the arrangement the window closes with (#7841), so the next
+    /// start shows the panes where the user left them. Only `at_close`
+    /// changes in the file; every other value stays as the file has it at
+    /// that moment (a second window may have changed them). The file is written
+    /// only when it now reads back clean (or is not there): a file that is
+    /// refused (another format, broken JSON, unreadable) or that drops an
+    /// entry with a note is left as it is, so a close never loses what this
+    /// build could not read. A failed write is logged by
+    /// `prefs::save_setups`; the window is closing, so no line would read it.
+    pub(crate) fn remember_at_close(&mut self, dock: serde_json::Value) {
+        self.panel_setups.at_close = Some(dock);
+        let Some(path) = &self.panel_setups_store else { return };
+        let (mut on_disk, note) = prefs::load_setups(path);
+        if let Some(why) = note {
+            diag_warn!("panels at close not written - the file is kept as it is: {why}");
+            return;
+        }
+        // A second window may have saved a setup or turned auto-load off
+        // since this one started: the close changes only `at_close` and
+        // keeps every other value the file has now. No file: write ours.
+        if !path.exists() {
+            on_disk = self.panel_setups.clone();
+        }
+        on_disk.at_close = self.panel_setups.at_close.clone();
+        let _ = prefs::save_setups(path, &on_disk);
+    }
+
     /// Forget one saved arrangement.
     pub(crate) fn delete_panel_setup(&mut self, name: &str) -> bool {
         let removed = self.panel_setups.remove(name);
@@ -90,7 +117,7 @@ impl State {
         self.panel_setups.auto_load = on;
         self.clear_reason("Panel setup");
         *self.status = if on {
-            String::from("panel setups: the last one loads at the next start")
+            String::from("panel setups: the panels open as they were at the last close")
         } else {
             String::from("panel setups: the default layout loads at the next start")
         };

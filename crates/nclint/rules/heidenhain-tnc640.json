@@ -1,0 +1,135 @@
+{
+  "control": "heidenhain-tnc640",
+  "dialect": "heidenhain_iso",
+  "rule": [
+    {
+      "codes": [
+        "M02",
+        "M30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc640 p.229): M2 is_a: program end with rewind to block 0; M30 is_a: program end equivalent to M2.",
+      "id": "HEIDENHAIN-ISO-01",
+      "kind": "program_end",
+      "source": {
+        "doc": "HEIDENHAIN TNC 640 User's Manual, ISO Programming (ID 892909-2C)",
+        "page": 229
+      },
+      "why": "A program ends with M2 or M30: both stop spindle and coolant and rewind to block 0."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc640 p.93): % is_a: ISO program header delimiter; N99999999 is_a: ISO program end block identifier; G71 note: unit of measure word in % header and N99999999 footer.",
+      "id": "HEIDENHAIN-ISO-02",
+      "kind": "program_frame",
+      "source": {
+        "doc": "HEIDENHAIN TNC 640 User's Manual, ISO Programming (ID 892909-2C)",
+        "page": 93
+      },
+      "why": "An ISO program opens with a % header line (program name and unit of measure) and closes with the N99999999 % end block."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc640 p.78): G200 requires_word: Q; G206 requires_word: Q; G207 requires_word: Q.",
+      "id": "HEIDENHAIN-ISO-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "HEIDENHAIN TNC 640 User's Manual, Programming of Machining Cycles (ID 1303406-23)",
+        "page": 78
+      },
+      "triggers": [
+        "G200",
+        "G206",
+        "G207"
+      ],
+      "why": "A drilling, floating-tapping or rigid-tapping cycle block carries its cycle parameters as Q words (Q200 set-up clearance, Q201 depth, ...). Inferred: the rows only say the cycles take Q parameters."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc640 p.80): Cycle 200 DRILLING Q201 limit: -99999.9999 to +99999.9999.",
+      "id": "HEIDENHAIN-ISO-04",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.9999,
+      "min": -99999.9999,
+      "param": 201,
+      "source": {
+        "doc": "HEIDENHAIN TNC 640 User's Manual, Programming of Machining Cycles (ID 1303406-23)",
+        "page": 80
+      },
+      "why": "The hole depth Q201 lies in -99999.9999 to +99999.9999 mm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc640 p.80): Cycle 200 DRILLING Q206 limit: 0 to 99999.999 or FAUTO, FU.",
+      "id": "HEIDENHAIN-ISO-05",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99999.999,
+      "min": 0,
+      "param": 206,
+      "source": {
+        "doc": "HEIDENHAIN TNC 640 User's Manual, Programming of Machining Cycles (ID 1303406-23)",
+        "page": 80
+      },
+      "why": "The plunging feed Q206 lies in 0 to 99999.999 mm/min."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc640 p.137): Cycle 207 RIGID TAPPING Q239 limit: -99.9999 to +99.9999.",
+      "id": "HEIDENHAIN-ISO-06",
+      "kind": "param_range",
+      "letter": "Q",
+      "max": 99.9999,
+      "min": -99.9999,
+      "param": 239,
+      "source": {
+        "doc": "HEIDENHAIN TNC 640 User's Manual, Programming of Machining Cycles (ID 1303406-23)",
+        "page": 137
+      },
+      "why": "The rigid-tapping thread pitch Q239 lies in -99.9999 to +99.9999 mm; its sign selects the thread hand."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc640 p.52): M99 same_block: positioning block.",
+      "id": "HEIDENHAIN-ISO-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "HEIDENHAIN TNC 640 User's Manual, Programming of Machining Cycles (ID 1303406-23)",
+        "page": 52
+      },
+      "triggers": [
+        "M99"
+      ],
+      "why": "M99 calls the defined cycle once at the end of a positioning block, so the block reaches a position: it needs an axis word. Inferred: the row says M99 stands at the end of a positioning block."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc640 p.256): G247 requires_word: Q; Cycle 247 PRESETTING Q339 limit: 0 to 65535.",
+      "id": "HEIDENHAIN-ISO-08",
+      "kind": "requires_word",
+      "source": {
+        "doc": "HEIDENHAIN TNC 640 User's Manual, Programming of Machining Cycles (ID 1303406-23)",
+        "page": 256
+      },
+      "triggers": [
+        "G247"
+      ],
+      "why": "A presetting block G247 names the preset table row to activate in a Q word (Q339). Inferred: the row says Cycle 247 (ISO G247) takes the preset number as Q339."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (heidenhain-tnc640 p.634): * word_meaning: end-of-block delimiter in ISO programs.",
+      "id": "HEIDENHAIN-ISO-09",
+      "kind": "word_format",
+      "source": {
+        "doc": "HEIDENHAIN TNC 640 User's Manual, ISO Programming (ID 892909-2C)",
+        "page": 634
+      },
+      "why": "Each ISO block is one numbered line of words ending in `*`, and every word is an address letter with a well-formed number."
+    }
+  ],
+  "title": "Heidenhain TNC 640 (ISO programming, mill, generated from ncfacts)"
+}

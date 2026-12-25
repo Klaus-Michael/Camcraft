@@ -1,0 +1,363 @@
+{
+  "control": "fanuc-15b-mc",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.199): O limit: 1 to 9999 (O0 prohibited).",
+      "id": "FANUC-15B-MC-01",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 199
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole program number from 1 to 9999.",
+          "trade_off": "It must not clash with a program number that is already on the control."
+        }
+      ],
+      "why": "The control takes program numbers from 1 to 9999 as whole numbers, and O0 is not allowed. Another number gives an alarm and the program does not load.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.199): N limit: 1 to 99999 (up to 5 digits; N0 forbidden).",
+      "id": "FANUC-15B-MC-02",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 1,
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 199
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole sequence number from 1 to 99999, or leave the N words out.",
+          "trade_off": "Sequence numbers only help to find a block; none are needed to run."
+        }
+      ],
+      "why": "A sequence number has up to five digits and is from 1 to 99999; N0 is not allowed.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.169): S same_block: one S code per block.",
+      "id": "FANUC-15B-MC-03",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "S",
+      "max": 1,
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 169
+      },
+      "suggest": [
+        {
+          "fix": "Keep one S word in the block and write the other speed in its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block takes one S code only. A second S word in the same block is not read as a second speed."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.180): T same_block: one T code per block.",
+      "id": "FANUC-15B-MC-04",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 180
+      },
+      "suggest": [
+        {
+          "fix": "Keep one T word in the block and write the other tool in its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block takes one T code only. A second T word in the same block is not read as a second tool."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.194): M limit: up to 5 M codes per block.",
+      "id": "FANUC-15B-MC-05",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 5,
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 194
+      },
+      "suggest": [
+        {
+          "fix": "Split the M codes over two blocks.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block takes up to five M codes. A block with more is not run as written."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G65/G66 needs the word P (verified ncfacts claim, fanuc-15b-mc p.369).",
+      "id": "FANUC-15B-MC-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which macro should run, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 369
+      },
+      "triggers": [
+        "G65",
+        "G66"
+      ],
+      "why": "The macro call G65 and the modal macro call G66 name the macro by the word P (its program number). Without P the control cannot find the macro and raises an alarm."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G54.2 needs the word P (verified ncfacts claim, fanuc-15b-mc p.327).",
+      "id": "FANUC-15B-MC-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the setup says which fixture offset is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 327
+      },
+      "triggers": [
+        "G54.2"
+      ],
+      "why": "G54.2 selects a work offset of the fixture offset set with the word P. Without P the control does not know which offset to select."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M96 needs the word P (verified ncfacts claim, fanuc-15b-mc p.414).",
+      "id": "FANUC-15B-MC-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which interrupt program should run, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 414
+      },
+      "triggers": [
+        "M96"
+      ],
+      "why": "M96 enables a custom macro interrupt and names the interrupt program with the word P. Without P the control does not know which program to run."
+    },
+    {
+      "any_of": [
+        "P",
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.134): G04 requires_word: P or X.",
+      "id": "FANUC-15B-MC-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "The dwell time depends on the process, so no fix can be suggested safely; add the P or X word.",
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 134
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 needs its time in the word P or X. Without either the control has no time to wait."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.362): G37 requires_word: X, Y, or Z.",
+      "id": "FANUC-15B-MC-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the setup says where the measuring position is, so no fix can be suggested safely; add the axis word.",
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 362
+      },
+      "triggers": [
+        "G37"
+      ],
+      "why": "The automatic tool length measurement G37 needs the axis word of its measuring position (X, Y or Z). Without it the control has no position to measure against."
+    },
+    {
+      "codes": [
+        "G07.1",
+        "G10.9",
+        "G12.1",
+        "G25",
+        "G26",
+        "G51"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.68): G07.1 same_block: must be commanded alone in a single block; G10.9 same_block: do not specify any other codes in G10.9 block; G12.1 same_block: must be commanded alone in a single block; G25 same_block: command alone in block; G26 same_block: G26 must be first; command alone with optional P/Q/R/I; G51 same_block: must be commanded in an independent block.",
+      "id": "FANUC-15B-MC-11",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 68
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G code to its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "These codes must be commanded in a block of their own. A second G code in the block is not run as the program means it, and the control may alarm."
+    },
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03, 05, 06, 07, 09, 11, 12, 15, 17) must not share a block (verified ncfacts claims, fanuc-15b-mc p.43).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G02.1",
+          "G02.2",
+          "G02.3",
+          "G02.4",
+          "G03",
+          "G03.1",
+          "G03.2",
+          "G03.3",
+          "G03.4",
+          "G06.1",
+          "G33"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41.3",
+          "G42"
+        ],
+        [
+          "G73",
+          "G74",
+          "G76",
+          "G83",
+          "G84",
+          "G84.2",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G66",
+          "G66.1",
+          "G67"
+        ],
+        [
+          "G61",
+          "G63",
+          "G64"
+        ],
+        [
+          "G15",
+          "G16"
+        ]
+      ],
+      "id": "FANUC-15B-MC-12",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 43
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode has to be set in a block of its own if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91). The control does not take both, so the program may run in a mode you did not mean."
+    },
+    {
+      "codes": [
+        "G28",
+        "G30",
+        "G30.1",
+        "G31",
+        "G53"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.136): G28 conflicts_with: active cutter compensation or tool length compensation; G30 conflicts_with: active cutter compensation or tool length offset; G30.1 conflicts_with: active cutter compensation or tool length compensation; G53 conflicts_with: active cutter comp, tool length offset, or tool offset; G31 conflicts_with: G41/G42 cutter compensation C.",
+      "id": "FANUC-15B-MC-13",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 136
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the command.",
+          "trade_off": "Two more blocks and a new lead-in move."
+        }
+      ],
+      "why": "The reference return commands G28, G30 and G30.1, the machine coordinate move G53 and the skip move G31 must not be commanded while cutter compensation is on. The control raises an alarm."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "comp_change": true,
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-15b-mc p.276): G40 conflicts_with: G02, G03 circular interpolation in cancel block; G41 conflicts_with: G02, G03 circular interpolation in start-up block; G42 conflicts_with: G02, G03 circular interpolation in start-up block.",
+      "id": "FANUC-15B-MC-15",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "GFZ-62564E/02",
+        "page": 276
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Make the block with G40, G41 or G42 a G01 or G00 move.",
+          "trade_off": "The lead-in or lead-out must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Cutter compensation must start and end in a straight move. Starting or ending it in an arc mode raises an alarm."
+    }
+  ],
+  "title": "FANUC Series 15-B (machining centre) (generated from ncfacts)"
+}

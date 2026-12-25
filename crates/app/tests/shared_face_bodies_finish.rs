@@ -238,7 +238,7 @@ fn milling_test_finish_band(
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     let imp = ImportModel::new(std::path::Path::new(&model("Milling-test.step"))).expect("Milling-test.step imports");
-    let part_name = imp.name.clone();
+    let part_name = imp.name().to_string();
     h.execute(&world, imp);
     let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc).expect("stock"));

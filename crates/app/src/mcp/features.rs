@@ -307,7 +307,7 @@ fn limit_of(a: &Map<String, Value>) -> Result<usize, String> {
 
 pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "model")?;
-    let w = &env.world;
+    let w = env.session.world();
     if let Some((e, sketch)) = crate::sketch::find(w, name) {
         return features_sketch::list_features(env, name, e, sketch, a);
     }

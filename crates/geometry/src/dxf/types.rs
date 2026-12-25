@@ -1,5 +1,8 @@
 //! Provenance: DXF reader state for Autodesk's published DXF entity definitions.
-pub(super) use super::{Document, LayeredPrimitive, Limits, Primitive, TextAnnotation};
+pub(super) use crate::drawing::{
+    Drawing as Document, Entity2D as Primitive, ImportLimits as Limits,
+    LayeredEntity as LayeredPrimitive, TextAnnotation,
+};
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("DXF {0}")]

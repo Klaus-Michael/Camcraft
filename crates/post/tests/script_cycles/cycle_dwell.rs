@@ -61,7 +61,8 @@ fn stream(kind: CycleKind, dwells: &[f64]) -> String {
             r_z: 2.0,
             bottom_z: -12.0,
             entry_z: 0.0,
-            peck: 3.0,
+            // #3482: a tap states no peck; a peck on a tap is the chip-break tap.
+            peck: if kind == CycleKind::Tap { 0.0 } else { 3.0 },
             dwell,
             first_move: 1,
             feed: Some(120.0),

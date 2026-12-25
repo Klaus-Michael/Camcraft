@@ -15,8 +15,9 @@ use crate::geometry::Triangle;
 use crate::stock_sim::{Columns, Dexel};
 
 /// Written into the digest of a 3D Finish operation only: its links,
-/// plunges and under-plane retracts read the simulated prior stock now.
-pub(super) const SALT: &[u8] = b"finish3d-links-retract-5837";
+/// plunges and under-plane retracts read the simulated prior stock (#5837),
+/// and a link's steep descents take the plunge feed (#8068).
+pub(super) const SALT: &[u8] = b"finish3d-links-retract-5837-descent-feed-8068";
 
 /// The salt, for a 3D Finish operation only.
 pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
@@ -94,6 +95,16 @@ mod tests {
         assert_eq!(digest(super::super::OpType::Finish3D), salted.finish());
         assert_eq!(digest(super::super::OpType::Contour), empty);
         assert_eq!(digest(super::super::OpType::Drill), empty);
+    }
+
+    /// #8068 changed the feed of a link's steep descents, so a cache stamped
+    /// with the salt of #5837 alone must read Stale.
+    #[test]
+    fn a_finish_cache_from_before_the_link_descent_feed_reads_stale() {
+        let (mut now, mut before) = (std::hash::DefaultHasher::new(), std::hash::DefaultHasher::new());
+        write(&super::super::seed_params(super::super::OpType::Finish3D.ordinal()), &mut now);
+        before.write(b"finish3d-links-retract-5837");
+        assert_ne!(now.finish(), before.finish());
     }
 
     #[test]

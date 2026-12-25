@@ -375,6 +375,7 @@ fn wall(entry: Entry3D, links: Links) -> ContourParams {
         links,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

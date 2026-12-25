@@ -7,7 +7,7 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::geometry::dxf::Primitive;
+use crate::geometry::drawing::Entity2D as Primitive;
 use crate::geometry::geo2d::Point2;
 use crate::geometry::sketch_chains::{ChainId, nearest_point_on_primitive};
 use crate::geometry::{Point3, quat_conjugate, quat_rotate_point, transform_inverse_point, transform_point};

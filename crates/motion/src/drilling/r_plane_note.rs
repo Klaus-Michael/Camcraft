@@ -80,7 +80,7 @@ mod tests {
             entry_z,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 0,
+            first_move: 0, deep: None,
         }
     }
 

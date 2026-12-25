@@ -3,7 +3,7 @@
 //! circular arc (classical plane geometry).
 use super::{FIT, PREVIEW_SAG, distance};
 use crate::{
-    dxf::Primitive,
+    drawing::Entity2D as Primitive,
     geo2d::{Loop, Point2},
     sketch_chains::ClosedChain,
 };

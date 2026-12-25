@@ -4,7 +4,7 @@
 use crate::json::{self, Json};
 use crate::reviewed_heads::{ReadyPr, ReviewRecord};
 
-pub(crate) const PR_QUERY: &str = "query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner, name:$name) { pullRequest(number:$number) { number isDraft state createdAt headRefOid body author { login } closingIssuesReferences(first:50) { nodes { number } } commits(last:100) { nodes { commit { message } } } files(first:100) { pageInfo { hasNextPage endCursor } nodes { path } } reviews(first:100) { pageInfo { hasNextPage endCursor } nodes { author { login } editor { login } lastEditedAt submittedAt body } } comments(first:100) { pageInfo { hasNextPage endCursor } nodes { author { login } editor { login } lastEditedAt createdAt body } } } } }";
+pub(crate) const PR_QUERY: &str = "query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner, name:$name) { pullRequest(number:$number) { number isDraft state createdAt headRefOid body author { login } closingIssuesReferences(first:50) { nodes { number } } commits(last:100) { nodes { commit { message oid committedDate } } } files(first:100) { pageInfo { hasNextPage endCursor } nodes { path } } reviews(first:100) { pageInfo { hasNextPage endCursor } nodes { author { login } editor { login } lastEditedAt submittedAt body } } comments(first:100) { pageInfo { hasNextPage endCursor } nodes { author { login } editor { login } lastEditedAt createdAt body } } } } }";
 
 fn parse_record(node: &Json, ts_key: &str) -> Option<ReviewRecord> {
     let author = node.get("author")?.text("login")?.to_string();
@@ -98,10 +98,20 @@ pub fn parse_pr_json(
         }
     }
     let mut commit_messages = Vec::new();
+    // #8139: the commit date of the head commit (`oid` == `headRefOid`) is
+    // the proxy for the head push time. When the head commit is not in the
+    // fetched commits, it stays `None` and the edit check is skipped.
+    let mut head_committed_date = None;
     if let Some(nodes) = pr.get("commits").and_then(|c| c.get("nodes")) {
         for n in nodes.items() {
-            if let Some(msg) = n.get("commit").and_then(|c| c.text("message")) {
+            let Some(commit) = n.get("commit") else { continue };
+            if let Some(msg) = commit.text("message") {
                 commit_messages.push(msg.to_string());
+            }
+            if head_committed_date.is_none()
+                && commit.text("oid") == Some(head.as_str())
+            {
+                head_committed_date = commit.text("committedDate").map(str::to_string);
             }
         }
     }
@@ -147,5 +157,5 @@ pub fn parse_pr_json(
         })?;
     }
 
-    Ok(Some(ReadyPr { number: num, author, head, created_at, body, files, closing_issues, commit_messages, records }))
+    Ok(Some(ReadyPr { number: num, author, head, head_committed_date, created_at, body, files, closing_issues, commit_messages, records }))
 }

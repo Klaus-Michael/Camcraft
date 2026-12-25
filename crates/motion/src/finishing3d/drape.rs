@@ -40,7 +40,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::crease::{chain, vkey, vkey_scale, Seg};
 use super::march::emit_runs;
-use super::params::{Finish3DParams, chord_budget, refinement_floor, scallop_stepdown};
+use super::params::{Finish3DParams, march_chord_budget, refinement_floor, scallop_stepdown};
 use super::shadow::march_loop;
 use super::grid::SupSet;
 use super::support::plunge_support;
@@ -142,7 +142,7 @@ pub(super) fn drape_pass(
 ) -> bool {
     let (loops, cracks) = boundary_loops(facets);
     if cracks > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "project: {cracks} boundary run(s) stand open (a crack, a T-junction) - not closed curves, not draped"
         ));
     }
@@ -170,12 +170,12 @@ pub(super) fn drape_pass(
             &sup,
             delta0,
             p.tolerance,
-            chord_budget(p),
+            march_chord_budget(p),
             refinement_floor(delta0, p.min_step),
         ));
     }
     if trimmed.get() > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "project: {} drape samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
             trimmed.get()
         ));

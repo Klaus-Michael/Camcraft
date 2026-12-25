@@ -23,7 +23,7 @@ fn back_bore_params<'a>(tool: &'a crate::tools::Tool, holes: &'a [Hole], dwell: 
         feed: 500.0,
         plunge_feed: 100.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 

@@ -25,14 +25,9 @@ pub(super) fn cutter_section(ui: &mut Ui, state: &mut State, exists: bool, u: Un
         return;
     }
     state.sync_tool_cutter_ui();
-    // #2397: two columns - the parameters and Apply on the left, the
-    // points and the side view on the right.
-    ui.horizontal_top(|ui| {
-        ui.set_width(240.0);
-        ui.vertical(|ui| cutter_controls(ui, state, u));
-        ui.separator();
-        ui.vertical(|ui| cutter_view(ui, state, u));
-    });
+    // #2397, #7413: the parameters and Apply, then the points and the
+    // cutter line - side by side when the window has the room.
+    super::tool_profile_page::columns(ui, state, u, cutter_controls, cutter_view);
 }
 
 /// The cutter's outline controls: what landed, Parametric / Custom, the

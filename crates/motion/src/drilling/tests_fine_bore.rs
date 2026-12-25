@@ -37,7 +37,7 @@ fn params<'a>(tool: &'a crate::tools::Tool, holes: &'a [Hole], cycle: CycleChoic
         feed: 500.0,
         plunge_feed: 80.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 

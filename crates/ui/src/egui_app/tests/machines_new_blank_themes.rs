@@ -19,7 +19,7 @@ use crate::egui_app::theme_files;
 fn the_next_step_label_reads_at_the_body_tier_on_every_kit_theme() {
     theme_files::install();
     let mut h = harness_with_user_dir(None);
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     assert!(theme_files::kit_themes().len() >= 24, "the kit themes are installed");
     let lathe = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().position(|e| e.name == "Lathe")).expect("listed");
@@ -79,7 +79,7 @@ fn a_kit_theme_with_no_correction_keeps_its_tokens() {
 fn the_library_never_highlights_two_buttons() {
     use crate::egui_app::machines_window::library::EDIT;
     let mut h = harness_with_user_dir(None);
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     let lathe = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().position(|e| e.name == "Lathe")).expect("listed");
     let others = ["New...", "Duplicate", EDIT, "Load other..."];

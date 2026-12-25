@@ -21,10 +21,10 @@ both sit between CAD and the machine, see
 |---|---|---|---|
 | Mill | Milling 2D, Milling 3D, Drilling, Multi-axis | every milling post | VMC 3-axis, Tilt-head 5-axis, Tormach, Carvera |
 | Router | the same operations as Mill, with router options | every milling post | Tormach 24R, xsTECH, Sienci AltMill |
-| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Haas Lathe, Tormach PathPilot Lathe, Centroid CNC12 Lathe (drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
+| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Haas Lathe, Tormach PathPilot Lathe, Siemens Sinumerik Lathe (808D and 801T, drafted), Centroid CNC12 Lathe (drafted), Doosan Puma Lathe (drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
 | Mill-turn (live tooling) | milling and turning | every milling and lathe post, except Heidenhain Klartext | Multitasking 5-axis |
 | Plasma | Plasma Profile only | Tormach PathPilot Plasma | Tormach 1300PL |
-| Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions); supply a sinker machine file |
+| Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM, Brother HS Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions), Brother HS-70A (enter its travels; replace the example conditions); supply a sinker machine file |
 
 A **waterjet** machine file needs linear X and Y axes; Z is optional. It
 is refused by name if it states a spindle, live tooling, a rotary axis or
@@ -75,14 +75,12 @@ set-up, not only each position: a move from X-300 to X+300 is refused on a
 500 mm slide. Rapids and arc bulges count. A program that fits still gets a
 note, because the file does not say where the preset stands on the slide:
 check at the control that the preset leaves the whole span on the slide.
-The shipped files that name a public source for their travel state their
-strokes: the Picomax 55, the Doosan DNM 5700 (both files), the EMCO
-VMC-200, the MAXICAM S0609, the Mikron WF3 DCM, and the Tormach mills,
-24R router and xsTECH routers. Where two Tormach documents give different
-lengths, the file keeps the smaller one (the PCNC 1100 Z is 16.25 in). The
-Tormach lathes and the 1300PL plasma table state no stroke, because no span
-check reads one on their kind. The other shipped files state none, so no
-span is judged on them.
+A shipped file states a stroke only where a public source gives the length
+of the slide. Where two sources give different lengths, the file keeps the
+smaller one (the Tormach PCNC 1100 Z is 16.25 in). A lathe or a plasma
+table states no stroke, because no span check reads one on its kind. The
+machine editor shows the stroke in the list of axes, for example
+`stroke 500 mm`. No span is judged on an axis that states no stroke.
 
 The Z slide carries the spindle, so its span is measured at the gauge line:
 the tip Z plus the length of the tool. Two tools of different lengths in one
@@ -117,7 +115,9 @@ the data sheet of one maker: X ±300 mm, Y ±400 mm and Z ±70 mm of travel, an 
 6000 to 24000 rpm, a manual collet change, no coolant and no safe retract.
 X and Y cut at 2000 mm/min with a 2500 mm/min rapid; Z cuts at 800 mm/min
 with a 1000 mm/min rapid. Confirm each value for your own machine in the
-Machines file editor before you post.
+Machines file editor before you post. **FluidNC 4-axis**
+(`fluidnc-4axis.mch`) is an example for a FluidNC mill with an A table about
++X; see "FluidNC A axis" in [Posting](@/guide/check-and-post/posting.md).
 **Doosan DNM 5700** is the 3-axis machine; **Doosan DNM 5700 + rotary
 table** is the separate rotary configuration. Pick the one that matches
 your installed hardware.
@@ -147,6 +147,12 @@ The post reads these control and tooling settings from the machine file.
   uses NGC.
 - `controller.work_offset_max` is the last preset row of the control. The
   post refuses a higher work offset and names the setup.
+- `general.pallet_changer` is true or false. True means the machine has a
+  two-pallet shuttle. The LinuxCNC post then writes M60 between two sections
+  that name different pallets, after the retract, and only for those two
+  names. A value that is not true or false is refused by name. A program
+  that names a third pallet, or that names a pallet on only some sections,
+  is refused by name. The post reads the pallet from the program stream.
 - `tooling.marking_head` states the marking head of a plasma, waterjet or
   laser machine: `{ "dx": 2.0, "dy": -1.0, "on_code": 110, "off_code": 111 }`.
   `dx` and `dy` are the position of the marking head from the cutting head,
@@ -317,7 +323,10 @@ tapping (from their operator manuals), so the Machines window shows **yes**
 for them. In the viewport, a lathe's spindle axis lies from left to right
 and its work envelope is a cylinder about that axis.
 
-Posts: Fanuc Lathe (the default for a lathe) and Tormach PathPilot Lathe.
+Posts: Fanuc Lathe (the default for a lathe), Tormach PathPilot Lathe,
+and Siemens Sinumerik Lathe (808D and 801T, drafted — a user with the
+machine must run an air cut and submit a **Machine support report** before
+the row says **supported**).
 
 Common refusals: `a Drill operation would be posted on the work spindle
 with a hole off the spindle axis (X.. Y.. from the work offset)`, `turns

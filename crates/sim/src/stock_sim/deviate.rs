@@ -309,6 +309,10 @@ pub struct ProgramSim {
     pub surface: SimSurface,
     /// #7052: the material the per-column verdict cannot see.
     pub off_part: OffPart,
+    /// #7379: the bottom of the stock the verdict reads, in its frame - a
+    /// carried body's lowest floor, a plain stock's bottom; `None` when
+    /// neither is known. The viewer draws the stock's walls down to it.
+    pub stock_floor: Option<f64>,
 }
 
 impl ProgramSim {

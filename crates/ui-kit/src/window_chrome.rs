@@ -12,9 +12,12 @@
 //! CamCraft keeps only the platform-independent contract and adds checked
 //! size conversion helpers; it ports no native frame, glyphs, or app UI.
 
-use egui::{Rect, pos2};
+use egui::{Id, Rect, pos2};
 
 pub mod caption;
+mod native;
+
+pub use native::{drag_area, maximized, systems_window};
 
 /// The application bar's height in logical points.
 pub const HEIGHT: f32 = 34.0;
@@ -55,6 +58,10 @@ impl egui::Plugin for SystemCaption {
         if let Some(reported) = caption::take_reported(window) {
             give_reported(ctx, input, &reported);
         }
+    }
+
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        native::publish_caption(ui.ctx());
     }
 }
 
@@ -119,6 +126,16 @@ pub enum Caption {
 
 /// Left-to-right caption order.
 pub const CAPTIONS: [Caption; 3] = [Caption::Minimize, Caption::Maximize, Caption::Close];
+
+#[must_use]
+pub fn caption_id(caption: Caption) -> Id {
+    let name = match caption {
+        Caption::Minimize => "minimize",
+        Caption::Maximize => "maximize",
+        Caption::Close => "close",
+    };
+    Id::unique("camcraft-titlebar-caption").with(name)
+}
 
 /// A command for the window host. The UI kit returns one; it does not send
 /// viewport commands or close application state itself.

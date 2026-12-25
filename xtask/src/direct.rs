@@ -90,6 +90,7 @@ pub fn of(s: &Step, args: &[String], built: &Built, cargo: &str) -> Option<Direc
     }
     let mut env: Vec<(String, OsString)> = vec![("CARGO".into(), cargo.into())];
     env.extend(p.env.iter().map(|(k, v)| (k.clone(), OsString::from(v))));
+    env.extend(s.env.iter().map(|(k, v)| ((*k).to_string(), OsString::from(v))));
     if let Some(v) = lib_path(&p.lib_paths, std::env::var_os(LIB_PATH_VAR), std::env::var_os("HOME")) {
         env.push((LIB_PATH_VAR.into(), v));
     }
@@ -187,18 +188,21 @@ pub fn run(d: &Direct, root: &Path, mut log: File, limit: Duration) -> Result<(i
 /// so nothing is recorded and the suite steps start cargo.
 ///
 /// The result is `Watched`: the step code, the JSON of a capture, and whether the watchdog killed it.
-pub fn cargo(cargo: &str, env: Vec<(&'static str, String)>, args: &[String], dir: &Path, log: File, capture: Option<&Path>, limit: Duration) -> Result<crate::direct::Watched, String> {
+pub fn cargo(cargo: &str, env: Vec<(&'static str, String)>, args: &[String], dir: &Path, mut log: File, capture: Option<&Path>, limit: Duration) -> Result<crate::direct::Watched, String> {
     let fail = |e: std::io::Error| format!("cargo {}: {e}", args.join(" "));
     let mut cmd = Command::new(cargo);
     crate::unit_env::apply(&mut cmd);
     // The step log is read as plain text (`select::log_failed`, #6702): a caller's
     // `CARGO_TERM_COLOR=always` (CI) put ANSI codes before `error:` and the status words.
+    // `CARGO_TERM_PROGRESS_WHEN=always` writes the progress bar with `\r`, so `Finished`,
+    // `test <name> ...` and a rustc `error:` are not at the start of a line (#7295).
     cmd.env("CARGO_TERM_COLOR", "never");
+    cmd.env("CARGO_TERM_PROGRESS_WHEN", "never");
     cmd.envs(env).args(args).current_dir(dir).stdin(Stdio::null());
     let err = log.try_clone().map_err(fail)?;
     let Some(path) = capture else {
         let mut child = cmd.stdout(log.try_clone().map_err(fail)?).stderr(err).spawn().map_err(fail)?;
-        let (code, stalled) = code_of(watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?);
+        let (code, stalled) = code_of(watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?, &mut log)?;
         return Ok((code, None, stalled));
     };
     let json = match JsonFile::create(path) {
@@ -206,7 +210,7 @@ pub fn cargo(cargo: &str, env: Vec<(&'static str, String)>, args: &[String], dir
         Err(why) => {
             // The JSON has no other use than the record: drop it, the readable output goes to the log.
             let mut child = cmd.stdout(Stdio::null()).stderr(err).spawn().map_err(fail)?;
-            let (code, stalled) = code_of(watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?);
+            let (code, stalled) = code_of(watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?, &mut log)?;
             return Ok((code, Some(Err(why)), stalled));
         }
     };
@@ -215,15 +219,20 @@ pub fn cargo(cargo: &str, env: Vec<(&'static str, String)>, args: &[String], dir
         Ok(out) => {
             let mut child = cmd.stdout(out).stderr(err).spawn().map_err(fail)?;
             // The size from the open handle: a directory entry of a file in work can show an old size on Windows.
-            code_of(watchdog::wait(&mut child, &log, &|| json.out.metadata().map(|m| m.len()).unwrap_or(0), limit).map_err(fail)?)
+            code_of(watchdog::wait(&mut child, &log, &|| json.out.metadata().map(|m| m.len()).unwrap_or(0), limit).map_err(fail)?, &mut log)?
         }
         Err(why) => {
             let mut child = cmd.stdout(Stdio::null()).stderr(err).spawn().map_err(fail)?;
-            let end = code_of(watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?);
+            let end = code_of(watchdog::wait(&mut child, &log, &|| 0, limit).map_err(fail)?, &mut log)?;
             return Ok((end.0, Some(Err(why)), end.1));
         }
     };
     let text = std::fs::read(&json.path).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| json.error("read", &e));
+    // stderr of `--message-format=json-render-diagnostics` can be only `error: could not compile`.
+    // The rustc text then lives in the JSON, which this function deletes (#7295).
+    if end.0 != 0 && !end.1 && let Ok(messages) = &text {
+        copy_rendered_error(&mut log, messages)?;
+    }
     Ok((end.0, Some(text), end.1))
 }
 
@@ -262,11 +271,27 @@ pub fn json_path(log: &Path) -> PathBuf {
 }
 
 /// The step code of a watched cargo process (its exit code, -1 for a signal or a stall) and whether it stalled.
-fn code_of(end: End) -> (i32, bool) {
+/// A signal or a crash status is written into `log`, the same line a direct test executable gets (#7295).
+fn code_of(end: End, log: &mut File) -> Result<(i32, bool), String> {
     match end {
-        End::Exited(st) => (st.code().unwrap_or(-1), false),
-        End::Stalled => (-1, true),
+        End::Exited(st) => {
+            let (code, how) = crate::exit_status::read(st);
+            if let Some(how) = how {
+                writeln!(log, "{} {how}", crate::exit_status::STOPPED).map_err(|e| format!("gate log: {e}"))?;
+            }
+            Ok((code, false))
+        }
+        End::Stalled => Ok((-1, true)),
     }
+}
+
+/// Copies the first rustc error out of cargo's JSON into `log` (#7295). The step log is opened
+/// write-only, so this does not read it back. A build whose stderr already has the line keeps both.
+fn copy_rendered_error(log: &mut File, messages: &str) -> Result<(), String> {
+    let Some(rendered) = crate::exit_status::first_rendered_error(messages) else {
+        return Ok(());
+    };
+    writeln!(log, "gate: rustc error from the build JSON:\n{rendered}").map_err(|e| format!("gate log: {e}"))
 }
 
 /// The package of a green recording build, from its JSON `messages` and one `cargo metadata --no-deps`

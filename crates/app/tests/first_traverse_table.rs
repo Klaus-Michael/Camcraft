@@ -17,6 +17,8 @@
 //! Gate map (#2987): covers app::operation (first_traverse, generate),
 //! app::posting, sim::verify (first_traverse).
 
+#[path = "common/moved_fixture.rs"]
+mod moved_fixture;
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, LoadMachine, MoveFixture, SetStock, SetWcsOrigin, TagFixture};
 use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
 use camcraft_app::machine::parse_mch;
@@ -419,6 +421,7 @@ fn a_tilted_far_clamp_moved_after_generation_rechecks_without_regeneration() {
 
     let lowered = Location { pos: Point3::new(0.0, 0.0, -60.0), rot: IDENTITY_Q };
     h.execute(&world, MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"));
+    moved_fixture::confirm(&world, &mut h, "Face1");
     assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
     let after = posting::post_setup_unwritten(&world).expect("lowered tilted clamp posts again").program;
     assert_eq!(after, bare);

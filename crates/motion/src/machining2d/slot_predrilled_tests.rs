@@ -175,10 +175,15 @@ fn with_the_flag_off_the_holes_are_never_read() {
 }
 
 #[test]
-fn a_tool_that_is_not_centre_cutting_keeps_the_asked_entry() {
+fn a_tool_that_is_not_centre_cutting_goes_down_the_hole_too() {
+    // #1449: the proof opens the tool's whole disc to the hole's floor.
     let mut p = params(12.0, Entry3D::Helix, true);
     p.links.approach.center_cutting = false;
     let t = run(&p, &hole(0.0, 0.0, -10.0));
-    assert!(!plunged_at(&t, -2.0, 0.0, 0.0));
-    assert!(noted(&t, "not centre-cutting"), "{:?}", t.notes);
+    for z in [-2.0, -4.0, -6.0] {
+        assert!(plunged_at(&t, z, 0.0, 0.0), "level {z}: {:?}", t.notes);
+    }
+    assert_eq!(helix_moves(&t), 0, "{:?}", t.notes);
+    assert!(!noted(&t, "not centre-cutting"), "{:?}", t.notes);
+    assert!(inside_band(&t, 3.0));
 }

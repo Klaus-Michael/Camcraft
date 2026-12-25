@@ -46,6 +46,7 @@ pub fn probe_tool(ball_d: f64, stylus_len: f64) -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 
@@ -88,5 +89,6 @@ pub fn torch_tool(kerf: f64) -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }

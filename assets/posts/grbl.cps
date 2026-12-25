@@ -10,7 +10,11 @@
 // used; original work. The goldens lock this file's decisions.
 // #7321: the Carbide Motion refusals cite Carbide 3D's public guide
 // "Supported G-codes" (behaviour only).
-description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing)";
+// #8076: the indexed A is the design of our own linuxcnc.cps (#6743) and
+// grblhal.cps (#714), for Grbl builds that have an A axis. The turning A
+// (G93) is the design of linuxcnc.cps, with the stricter readings that
+// docs/decisions/8076-grbl-a-turning.md names.
+description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing; indexes and turns (G93) the A of a Grbl 4-axis machine, not verified on a machine)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -22,6 +26,7 @@ workOffsetIndex = true; // reads the 1-based WorkOffset number (#1385)
 workOffsetMax = 6;      // G54..G59, per the Grbl 1.1 command list
 coolantModes = true; // reads PARAM Coolant (#112/#150)
 millSpindleReverse = true; // #4292: reads PARAM MillSpindle (#988): M4 only for a machine that states a spindle direction output
+uprightReturn = true; // #8076: on a Grbl 4-axis machine, every section starts with a machine-Z retract and an absolute index
 afterModes = true;   // reads PARAM AfterOperation (#110)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
@@ -174,7 +179,9 @@ function writeHeaderExtras() {
     }
   }
 }
-function xyz(p) { return [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ)]; }
+function xyz(p) {  // #8076: in the frame of the indexed A, when it is off 0
+  return ax.xyz(p) || [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ)];
+}
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }  // axis word, origin-relative
 function arcWord(k, v) { return wo(k, v, k === "X" ? orgX : (k === "Y" ? orgY : orgZ)); }  // #3442: a position word as written, for arcFate
 function msg(s) {  // counted warning where the host offers message()
@@ -237,9 +244,38 @@ var tapRefused = false;   // the tapping refusal, once per program
 var tiltRefused = false;  // one named refusal per program, not per line
 function tiltOk(p) {  // this post is 3-axis: a tilted record is refused
   if (!has(p.A)) return true;
-  if (!tiltRefused) { tiltRefused = true; msg("tilted move - the Grbl 1.1 post is 3-axis and has no rotary or RTCP output"); }
+  if (!tiltRefused) { tiltRefused = true; msg(ax.why() ? "tilted move - the Grbl 1.1 post indexes one A about +X that turns the part; the A of this machine cannot be used: " + ax.why() : "tilted move - the Grbl 1.1 post is 3-axis and has no rotary or RTCP output"); }
   return false;
 }
+
+// ------------------------------------------------------ the 4th axis
+// #8076: on the machine model "Grbl 4-axis" (as grblhal.cps reads
+// "grblHAL 4-axis", #714) its one work-turning A about +X is written, and
+// turned in a cut in G93. The law and its refusals are the shared prelude
+// helper crates/post/src/post/rotary_a.rs, which fluidnc.cps calls too. Stock
+// Grbl 1.1 has three axes; the machine needs a build with an A. What turns
+// the A on is open, and the model name is the narrow reading of it. Sources:
+// docs/decisions/8076-grbl-indexed-a.md and 8076-grbl-a-turning.md.
+// On any other machine, a stated A included, tiltOk judges a tilt as before.
+var ax = rotaryANew({
+  model: "Grbl 4-axis", post: "Grbl 1.1",
+  notes: [
+    "4TH AXIS OUTPUT NOT VERIFIED ON A MACHINE - AIR CUT FIRST",
+    "NEEDS A GRBL BUILD WITH AN A AXIS - STOCK GRBL 1.1 HAS THREE",
+    "HOME FIRST - A0 = PART UPRIGHT, +A TURNS ITS -Y FACE UP",
+    "WORK ZERO: Y0 Z0 ON THE A CENTERLINE",
+  ],
+  cutNotes: [  // for a program that turns A in a cut
+    "A TURNS DURING A CUT: G93 INVERSE TIME, F ON EACH G1, THEN G94",
+    "THE BUILD MUST SUPPORT G93 AND READ A IN DEGREES",
+  ],
+  block: block, note: note, len: fu, feed: ff,
+  refuse: function (s) { msg(coolantWho() + s); },
+  tiltOk: tiltOk, safeZ: machineSafeZ,
+  inch: function () { return inch; },
+  origin: function () { return [orgX, orgY, orgZ]; },
+  lostXY: function () { xyUnknown = true; },  // the turned frame has its own X Y
+});
 
 // ------------------------------------------------------------ coolant
 // The .mch tool-station coolant list carries names + M-codes. A flood
@@ -347,7 +383,7 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // Grbl 1.1 shows a (MSG,..) comment as a message, and grbl-family
 // senders and forks read more comment words as commands. A comment whose
 // text would open with one is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { s = rtFree(s); block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(rtFree(s))); }
@@ -395,6 +431,7 @@ function onOpen() {
   inch = typeof postOptions !== "undefined" && postOptions && postOptions.Units === "inch"; // #902: the document's unit, never the machine file's
   var nm = (typeof machine !== "undefined" && machine.name) || "CAMCRAFT";
   note(clean(nm) || "CAMCRAFT");
+  ax.notes();
   writeHeaderExtras();
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G80", optBool("clearG92", false) ? "G92.1" : ""]);  // #4292
 }
@@ -455,6 +492,7 @@ function onParameter(name, value) {
   if (name === "AfterOperation") { afterAsk = String(value || ""); return; }
   if (name === "SetupChange") { setupNext = clean(value); return; }
   if (name === "Smoothing") { smoothTol = Number(value) || 0; return; }
+  if (ax.param(name, value)) return;  // #8076
   if (name === "SmoothingMode") { smoothMode = String(value || ""); return; }
   if (name === "WorkOffset" && value) wcsWord = workOffsetName(Number(value));
   else if (name === "OriginX" && has(value)) orgX = Number(value);
@@ -576,6 +614,7 @@ function endPreamble() {
   if (!sectionOpen) return;
   restorePlane();            // the plane never leaks past its section
   sectionOpen = false;
+  ax.sectionEnd();           // #8076: G94 again; the next section states its own pose
   smoothOff();
   owedDwell();
   if (coolant) block(["M9"]);
@@ -627,6 +666,7 @@ function traverseZ(z) {
 function xyFirst(x, y, z) {
   if (!xyUnknown || !has(x) || !has(y)) return true;
   traversedAt = null;
+  if (ax.traverse(x, y, z)) { xyUnknown = false; return true; }  // #8076: at the machine Z where A was turned
   var tz = traverseZ(z);
   if (tz === null) {
     if (!traverseRefused) {
@@ -649,6 +689,8 @@ function xyFirst(x, y, z) {
 // the feed runs only the stretch it planned.
 function startXY(p) {  // false: refused (#1682), the caller writes nothing
   if (!xyUnknown) return true;
+  var began = ax.start(p);   // #8076: null when this section indexes no A
+  if (began !== null) { if (began) xyUnknown = false; return began; }
   var ok = (has(p.StartX) && has(p.StartY)) ? xyFirst(p.StartX, p.StartY, p.StartZ) : xyFirst(p.X, p.Y, p.Z);
   if (!ok) return false;
   // #1616: not when the stated traverse height already is it.
@@ -663,15 +705,17 @@ function startXY(p) {  // false: refused (#1682), the caller writes nothing
 function onRapid() {
   startPreamble();
   seeZ(properties.Z);
-  if (!tiltOk(properties)) return;
+  if (!ax.before(properties, "")) return;
+  if (ax.rapid(properties)) return;
   if (!xyFirst(properties.X, properties.Y, properties.Z)) return;  // #1682: refused - the move is not written
   block(["G0"].concat(xyz(properties)));
 }
 function onLinear() {
   startPreamble();
   seeZ(properties.Z); seeZ(properties.StartZ);
-  if (!tiltOk(properties)) return;
+  if (!ax.before(properties, "")) return;
   if (spindleStopped("feed move G1")) return;
+  if (!ax.feed(properties)) return;
   if (!startXY(properties)) return;  // #1682: refused - the move is not written
   block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
   dwellAtBottom(properties.Z);
@@ -679,11 +723,14 @@ function onLinear() {
 function onCircular() {
   startPreamble();
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
+  // #8076: an arc that turns A is refused, also one too short to be written.
+  if (ax.turning() && !ax.before(properties, "arc")) return;
   var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
-  if (!tiltOk(properties)) return;
+  if (!ax.before(properties, "arc")) return;
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G2" : "G3"))) return;
   var p = properties;
+  if (!ax.feed(p)) return;
   seeZ(p.Z); seeZ(p.StartZ);
   if (!startXY(p)) return;  // #1682: refused - the move is not written
   var g = p.CircularDirection === "CW" ? "G2" : "G3";
@@ -782,6 +829,7 @@ var pendingDwell = null; // {z, s}: the open hole's dwell, owed at its bottom
 function onCycle() {
   startPreamble();
   owedDwell();
+  if (ax.cycleRefused()) return;
   var p = properties;
   seeZ(p.R);
   if (p.CycleType === "BORE") {

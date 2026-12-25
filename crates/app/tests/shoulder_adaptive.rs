@@ -146,7 +146,7 @@ fn containment_outside_without_stock_clears_with_extension_never_the_recess() {
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
     let imp = ImportModel::new(&path).expect("the user's STEP imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     // #5448: the one level is 25 mm deep; a 22 mm flute leaves the shank in the band's wall above it.
@@ -188,7 +188,8 @@ fn the_open_run_refusal_says_how_to_close_it() {
     let err = run(&world, &op(sel("part", rim), p, AreaControls::default())).expect_err("an open run refuses");
     assert!(
         err.contains("cannot end mid-edge")
-            && err.ends_with("- Ctrl+click the remaining edges, or Shift+click to take the whole loop"),
+            // #7559: the loop is a double-click now (Shift+click before).
+            && err.ends_with("- Ctrl+click the remaining edges, or double-click an edge to take the whole loop"),
         "{err}"
     );
 }
@@ -216,7 +217,7 @@ fn fig8_world(stock_margin: Option<f64>, tool_name: &str) -> (World, History, St
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/fig8.step");
     let imp = ImportModel::new(&path).expect("fig8.step imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let e = model::find_by_name(&world, &name).expect("part");
     let b = model::entity_world_aabb(&world, &e).expect("part aabb");

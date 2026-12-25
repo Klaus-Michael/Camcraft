@@ -17,6 +17,9 @@
 
 use crate::geometry::Triangle;
 use crate::machine::AxisLimits;
+// #7479: the rotary pass lead at generation, after this gate's letter.
+#[path = "rotary_pass_lead.rs"]
+pub(super) mod pass_lead;
 use crate::machining2d::GenError;
 
 /// A cosine this close to one reads two unit directions as the same

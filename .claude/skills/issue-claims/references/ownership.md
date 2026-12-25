@@ -28,16 +28,23 @@ Before a PR exists, use the issue only. If a PR has no issue, put its writer
 record on the PR. Search other PRs with the same head repository and branch;
 the writer scope is the branch, not a PR number. Read their records too.
 
-Only collaborator-authored reviewer records count, as in AGENTS.md
-"Only collaborators' reviews count". Verify both the record author and the
-reviewer's GitHub login against the base repository's collaborators with
-`permissions.push` (use the paginated collaborator API from AGENTS.md).
-The dispatcher must use a collaborator account to post a counted review
-record. A fork owner is not a base collaborator by owning the fork.
-A contributor pre-check uses no reviewer record, no counted review marker
-and no review labels. A known non-collaborator record does not block a
-collaborator review, whatever its stated role or age. Failed authority
-reads mean STOP; do not infer collaborator status from a marker or label.
+Reviewer records of each account count, as docs/process/review.md
+"Only collaborators' reviews count" condition 1 says (the maintainer's
+order of 2026-12-10): a review of a contributor counts as a review of a
+collaborator. The collaborator list decides the labels only: only a
+collaborator sets a review label, and only an agent of a collaborator
+account sets `clean-head` for a contributor's review (AGENTS.md
+**Label for a contributor's review**). Verify a label setter against the
+base repository's collaborators with `permissions.push` (use the
+paginated collaborator API from AGENTS.md).
+A dispatcher of any account can post a counted review record when it names
+the worker and its identity. A fork owner is not a base collaborator by
+owning the fork, so it cannot set a review label.
+A plain pre-check without the marker uses no reviewer record, no counted
+review marker and no review labels. A known non-collaborator pre-check
+record does not block a collaborator review, whatever its stated role or
+age. Failed authority reads mean STOP; do not infer collaborator status
+from a marker or label.
 
 Read the complete threads, not only the latest comment or search snippets:
 
@@ -200,7 +207,7 @@ published procedure, not execution by an agent or distributed exclusion.
 | Live issue claimant, no owner block yet | Stand down; name the claimant |
 | Live writer in another session | Stand down; name the writer |
 | Live counted PR reviewer, same or different head | Stand down; name the reviewer |
-| Known non-collaborator reviewer record | Does not block; contributor pre-checks claim no reviewer ownership |
+| Known non-collaborator record | A plain pre-check does not block and claims no reviewer ownership; a counted review of each account does (name the reviewer) |
 | Withdrawn or stale issue claim | Follow issue-claims; only a new claim can start ownership |
 | Writer released, issue claim still live | Same claimant can name its next worker; others stand down |
 | Two active records after readback | Both stop; require explicit release |

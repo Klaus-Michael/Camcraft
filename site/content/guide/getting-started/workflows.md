@@ -29,10 +29,10 @@ describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work 
    the extra material you want faced off.
 2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
    pass width you want.
-3. Add **Face** on the **2D** tab. On **Heights**, set **Cut Z** at the depth
-   to remove. To face in several cuts, tick **Stage down to Cut Z** under
-   **Levels**, then set **Top Z (first cut level)** and **Stepdown**. On
-   **Passes**, set **Stepover (Y spacing)**.
+3. Add **Face** on the **2D** tab. It cuts from the stock top down to the
+   top of the part, in steps of 0.5 mm. To change this, use **Cut Z** and,
+   under **Levels**, **Stepdown** on **Heights**. On **Passes**, set
+   **Stepover (Y spacing)**.
 4. Click **Generate**, then **Simulate**: the tool must clear the whole top
    of the stock. **Deviate** shows any material left.
 
@@ -158,10 +158,18 @@ arrangement to restore it, or **Delete** to remove it. **Reset layout** returns 
 default arrangement.
 
 The saved arrangement keeps open panels, split sizes, tab order, active
-tabs, collapsed panels and floating-window positions. **Auto-load** is on
-by default and restores the arrangement on the next start. Turn it off
-to start with the default layout. A corrupt or older settings file falls
-back to the default layout and reports why.
+tabs, collapsed panels and floating-window positions.
+
+You do not need a saved setup to keep the panels where you put them. When
+CamCraft closes, it keeps the arrangement of that moment, and the next
+start opens with it: a Properties pane that you moved to the left, under
+the Browser, is still there. **Open with the panels as they were at the
+last close** is on by default. Turn it off to start with the default
+layout. A reset (**Reset layout**, or **Reset to default** in this
+window) before you close gives the default layout at the next start. If
+the arrangement of the last close cannot be read, the last setup you
+saved or loaded is used, else the default layout, and the status line
+says why.
 
 Panel setups are application settings in `panel-setups.json`, separate
 from the project. Loading an arrangement changes view state and does not

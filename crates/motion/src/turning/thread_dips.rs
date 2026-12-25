@@ -313,6 +313,10 @@ pub(super) fn dip_warnings(f: &Frame, path: &Toolpath) -> Vec<Warning> {
         }
         let (sa, ra) = f.sr(m.from);
         let (sb, rb) = f.sr(m.to);
+        // #5565: on a tapered thread the laws read the radius about the
+        // taper line (straight: the radius itself).
+        let k = super::thread_taper::slope_at(f, path, i);
+        let (ra, rb) = if k == 0.0 { (ra, rb) } else { (ra - k * sa, rb - k * sb) };
         if m.arc.is_some() {
             if let Some(c) = open.as_mut() {
                 c.turns.push((i, sa, ra, sb, rb));

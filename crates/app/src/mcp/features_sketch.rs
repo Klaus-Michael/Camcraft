@@ -96,7 +96,7 @@ pub(super) fn list_features(
     sketch: crate::schema::Sketch,
     a: &Map<String, Value>,
 ) -> Result<Value, String> {
-    let w = &env.world;
+    let w = env.session.world();
     let pose = crate::sketch::world_pose(w, &e)
         .ok_or_else(|| format!("DXF profile '{name}' has no stock to lie on - set up stock first"))?;
     let kinds = wanted_kinds(a, &SKETCH_KINDS)?;

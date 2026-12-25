@@ -53,7 +53,7 @@ fn cycle_to(bottom: f64) -> Toolpath {
         entry_z: -30.0,
         peck: 0.0,
         dwell: 0.0,
-        first_move: 0,
+        first_move: 0, deep: None,
     };
     Toolpath { cycles: vec![c], ..Toolpath::default() }
 }

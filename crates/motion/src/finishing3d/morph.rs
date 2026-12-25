@@ -53,7 +53,7 @@ use crate::machining2d::GenError;
 use super::ladder::levels;
 use super::march::emit_runs;
 use super::params::{
-    Finish3DParams, chord_budget, dirs, refinement_floor, scallop_stepdown, validate,
+    Finish3DParams, dirs, march_chord_budget, refinement_floor, scallop_stepdown, validate,
 };
 use super::rings::emit_rings;
 use super::scan::level_region;
@@ -230,7 +230,7 @@ pub fn morph(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenErr
                     &sup,
                     delta0,
                     p.tolerance,
-                    chord_budget(p),
+                    march_chord_budget(p),
                     refinement_floor(delta0, p.min_step),
                 ));
             }
@@ -238,7 +238,7 @@ pub fn morph(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenErr
         prev = loops;
     }
     if trimmed.get() > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "morph: {} loft samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
             trimmed.get()
         ));

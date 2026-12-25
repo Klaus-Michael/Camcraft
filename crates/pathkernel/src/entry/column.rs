@@ -43,7 +43,8 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
         let Some(lead) = ctx.checked(EntryKind::ClearedColumn, made) else { continue };
         let (approach, descent) = (vec![ctx.above(at)?], vec![ctx.at_depth(at)?]);
         let proof = Proof::InColumn(area.clone());
-        let made = Entry::led(EntryKind::ClearedColumn, approach, descent, lead, proof, ctx.choice, ctx.tool());
+        let made = Entry::led(EntryKind::ClearedColumn, approach, descent, lead, proof, ctx.choice, ctx.tool())
+            .and_then(|e| ctx.feeds_in_level(e));
         if let Some(e) = ctx.checked(EntryKind::ClearedColumn, made) {
             return Ok(Some(e));
         }

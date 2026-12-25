@@ -19,6 +19,8 @@ use camcraft_app::mcp::Server;
 // #6123: the exact status word of a current operation row.
 #[path = "common/status_word.rs"]
 mod status_word;
+#[path = "shared_face_bodies/near_contact.rs"]
+mod near_contact; // #8062
 use serde_json::{Value, json};
 
 struct Client {

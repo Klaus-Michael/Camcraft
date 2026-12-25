@@ -51,7 +51,7 @@ struct Entry {
 /// Toggle projection, ...), with its menu path. A section door is a
 /// place, not a command, so it is not listed.
 fn entries(state: &State) -> Vec<Entry> {
-    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
+    let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
     let pins = camcraft_app::ribbon::pinned_of(&state.world);
     let mut out: Vec<Entry> = Vec::new();
     for tab in tabs_for(machine) {

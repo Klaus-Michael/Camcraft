@@ -15,6 +15,8 @@
 mod area;
 mod avoid;
 mod dwell;
+// #4095: the Deep cycle's deep-hole pecking group door.
+mod deep_peck;
 // #6509: the Trace's edge-follow record.
 mod edge_follow;
 pub use edge_follow::{EDGE_FOLLOW_MAX_MM, EdgeFollow, EdgeFollowSide};
@@ -29,10 +31,14 @@ mod params;
 mod plasma;
 mod sinker;
 mod sane;
+mod sane_microlift;
 // #6462: the Rotary Guided door, dispatched from `sane`.
 mod sane_rotary_guided;
 pub use sane_rotary_guided::window_sane as rotary_guided_window_sane;
 pub use sane::POCKET_ADAPTIVE_RETIRED;
+// #4719 / #7479: the doors of the link choices one kind reads, dispatched from `sane`.
+mod sane_one_kind;
+pub use sane_one_kind::LEVEL_EXIT_ROTARY_OFFSET_ONLY;
 mod sel;
 mod start_side_entry;
 // #4855: the swarf kinds' tolerance bound.
@@ -49,17 +55,20 @@ mod laser;
 // #4587: the center punch's stored parameters.
 mod punch;
 mod wire_edm;
+// A wire thread insert (STI) declared on a Thread operation.
+mod thread_insert;
+pub use thread_insert::{ThreadInsert, STI_MINOR_RISE_PER_PITCH};
 
 pub use area::{
     AREA_DISTANCE_MAX, AreaControls, BoundaryMode, BoundaryShape, ChainSide, Containment, CornerStyle,
-    ExtraBoundary, OpenBoundary, area_applies, area_unsupported,
+    ExtraBoundary, OpenBoundary, area_applies, area_unsupported, limit_unsupported,
 };
 pub use crate::machining2d::{
     CornerRelief, CornerReliefChoice, CornerReliefKind, CornerReliefOverride, TBoneDirection,
 };
 pub use avoid::{
     DoNotTouch, describe_sel, do_not_touch_applies, do_not_touch_overlap_issue,
-    do_not_touch_unsupported,
+    do_not_touch_unsupported, judged_after_kernel, posed_links,
 };
 /// The coolant choice is the stream's own type (#112): one enum from the
 /// op field to the post's `PARAM Coolant`, no mapping to drift.

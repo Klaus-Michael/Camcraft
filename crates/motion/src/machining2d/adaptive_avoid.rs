@@ -18,7 +18,8 @@ use camcraft_sim::verify::{AVOID_PAD, AvoidSpec, elevate_rapid_links};
 use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
-use super::adaptive_troch::{AdaptiveTrochParams, adaptive_trochoidal_with, trochoidal_inside};
+use super::adaptive_troch::{AdaptiveTrochParams, REST_NOTE, adaptive_trochoidal_with, trochoidal_inside};
+use super::adaptive_troch_lanes::rest_share;
 use super::corner_relief::{CornerRelief, capsule_region, plan_corner_reliefs};
 use super::gen_error::GenError;
 use super::pass_start::StartSide;
@@ -114,7 +115,8 @@ pub fn adaptive_spiral_avoid_picked_on(
             )));
         }
     }
-    let center = center.difference(&ko)?;
+    let full = center;
+    let center = full.difference(&ko)?;
     if center.is_empty() {
         return Err(GenError::Invalid(format!(
             "cannot cut clear of protected 'Do not touch' {names}: no safe cutting room remains"
@@ -122,7 +124,20 @@ pub fn adaptive_spiral_avoid_picked_on(
     }
     let path = pocket_over_with_relief(region, &center, p, super::pocket_plan::narrow_piece_notes(region, off)?, false, &[], &plan.reliefs, side, &crate::machining3d::LevelSeam::default(), start_pick)
         .map_err(|e| e.map_msg(|m| format!("{m} - the 'Do not touch' keep-out of {names} takes part of the region")))?;
-    finish(path, avoid, "the passes")
+    let mut path = finish(path, avoid, "the passes")?;
+    // #3705: say what the keep-out leaves uncut, as the Trochoidal method
+    // says what its lanes cannot reach.
+    let r = 0.5 * p.tool_diameter;
+    let reach = full.offset(r)?;
+    let lost = rest_share(&reach, &center.offset(r)?);
+    if lost > REST_NOTE {
+        path.notes.push(format!(
+            "Do not touch ({names}): about {:.1} mm2 ({:.0} %) of the region next to the items stays uncut - a following operation must clear it",
+            lost * reach.area(),
+            lost * 100.0
+        ));
+    }
+    Ok(path)
 }
 
 /// [`adaptive_trochoidal_with`] whose full tool stays clear of each item

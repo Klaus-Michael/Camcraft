@@ -70,7 +70,7 @@ fn parse_live_tool(v: Option<&serde_json::Value>) -> Option<LiveToolCodes> {
 /// takes: bare name strings (a named option, no code - posts
 /// nothing), or `{name, mCode}` objects. The code may itself be a
 /// string ("M8") or a bare number (8), normalized to the word form.
-fn parse_coolants(v: Option<&serde_json::Value>) -> Vec<Coolant> {
+pub(super) fn parse_coolants(v: Option<&serde_json::Value>) -> Vec<Coolant> {
     let Some(arr) = v.and_then(|a| a.as_array()) else {
         return Vec::new();
     };
@@ -145,7 +145,7 @@ fn changer_length(ts: Option<&serde_json::Value>, key: &str, f: f64) -> Result<O
 }
 
 /// First part anywhere in the tree with the given `type`, depth-first.
-fn find_type<'a>(parts: &'a serde_json::Value, ty: &str) -> Option<&'a serde_json::Value> {
+pub(super) fn find_type<'a>(parts: &'a serde_json::Value, ty: &str) -> Option<&'a serde_json::Value> {
     let arr = parts.as_array()?;
     for p in arr {
         if p.get("type").and_then(|t| t.as_str()) == Some(ty) {
@@ -187,12 +187,22 @@ pub(super) fn read(
             }
         };
         m.spindle_orientation = super::judge::stated_orientation(sp)?; // #1445
+        m.fine_bore_shift = super::judge::stated_fine_bore_shift(sp)?; // #2886
         m.spindle_direction_output = super::judge::stated_direction_output(sp)?; // #4292
         let ts = head.get("tool_station");
         m.max_tool_length = scale(rate(ts.and_then(|t| t.get("max_tool_length"))), f);
         m.max_tool_diameter = scale(rate(ts.and_then(|t| t.get("max_tool_diameter"))), f);
         m.spindle_d = scale(rate(sp.and_then(|s| s.get("body_diameter"))), f);
         m.spindle_len = scale(rate(sp.and_then(|s| s.get("body_length"))), f);
+        // #7251: a word the reader cannot read refuses the file - never a
+        // silent "the whole body is stated".
+        m.spindle_nose_only = match sp.and_then(|s| s.get("body_nose_only")) {
+            None | Some(serde_json::Value::Null) => false,
+            Some(serde_json::Value::Bool(b)) => *b,
+            Some(x) => {
+                return Err(format!("machine file: spindle.body_nose_only must be true or false, not {x}"));
+            }
+        };
         m.coolants = parse_coolants(ts.and_then(|t| t.get("coolants")));
         m.live_tool = parse_live_tool(ts.and_then(|t| t.get("live_tool")));
         m.change_drop = changer_length(ts, "change_drop", f)?;
@@ -203,6 +213,10 @@ pub(super) fn read(
         // rather than on the station; either home reads.
         m.coolants = parse_coolants(v.pointer("/tooling/coolants"));
     }
+    // #3124: the coolant new operations start on, beside the list (on
+    // the first head's station, else at the tooling root).
+    m.default_coolant = super::default_coolant::stated_default_coolant(v, parts, &m.coolants)
+        .map_err(|(key, rule)| format!("machine file: {key}: {rule}"))?;
     // The spindle inventory (M5.3 C): heads that state a spindle,
     // counted whole-tree; no head states one, no count is stated.
     let nsp = count_spindles(Some(parts));

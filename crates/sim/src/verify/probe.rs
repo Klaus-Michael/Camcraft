@@ -221,7 +221,7 @@ impl Cutter {
         // (the ball whole, over the neck's start: the atoms are a
         // union, and the neck leaves the ball inside it).
         let head = self.undercut.and_then(|u| match u.head {
-            Head::Disc => None,
+            Head::Disc { .. } => None,
             Head::Dove { cot, corner_r } => Some(dove_atoms(r, fl, cot, corner_r)),
             Head::Ball => Some(vec![Atom { z0: 0.0, z1: 2.0 * r, prof: Prof::Ball(r), cap: false, seat: false }]),
         });

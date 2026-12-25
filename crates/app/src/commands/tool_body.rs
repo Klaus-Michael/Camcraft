@@ -39,7 +39,8 @@ impl ToolBodySpec {
     /// coordinate systems (#370). Refuses by name if the file is unreadable,
     /// holds no facets, or if coordinate systems are absent or ambiguous.
     pub fn from_step_auto(path: &Path) -> Result<Self, String> {
-        let data = std::fs::read(path).map_err(|e| format!("I/O error: {e}"))?;
+        let data = crate::data_dir::read_bounded_bytes(path, crate::geometry::import::MAX_FILE_BYTES)
+            .map_err(|e| format!("I/O error: {e}"))?;
         // #361: the one body-file door (a reduced-fidelity mesh is refused).
         let file = crate::tool_body_file::read(path)?;
         let report = crate::geometry::import::step_csys::read_tool_csys(&data)

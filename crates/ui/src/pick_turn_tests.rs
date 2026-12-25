@@ -160,6 +160,7 @@ fn an_open_ops_geometry_highlight_rides_the_work_turn_too() {
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
+        pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis: None,
         stock_to_leave: 0.0,
         stepdown: None,

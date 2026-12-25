@@ -1,6 +1,6 @@
 [package]
 name = "camcraft-simview"
-description = "The stand-alone camcraft-sim program: replays a CLFile or a posted 3-axis G-code file against stock, tools, a machine file and a post manifest, headless. No world, no entities, no UI. Clean-room implementation, public sources only."
+description = "The stand-alone camcraft-sim program: replays a CLFile or a posted 3-axis G-code file against stock, tools, a machine file and a post manifest, headless. No world, no entities; UI only in the window binary behind the feature `window`. Clean-room implementation, public sources only."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,9 +11,24 @@ rust-version.workspace = true
 name = "camcraft-sim"
 path = "src/main.rs"
 
+# #2587: `check` in a window. Not built or shipped by default.
+[[bin]]
+name = "camcraft-sim-window"
+path = "src/bin/camcraft-sim-window.rs"
+required-features = ["window"]
+
 [dependencies]
 # Edges and their imported items: docs/decisions/2574-standalone-camcraft-sim.md.
 camcraft-gcode = { workspace = true }
 camcraft-post = { workspace = true }
 camcraft-sim = { workspace = true }
 tracing-subscriber = { workspace = true }
+# The window only (feature `window`, #2587): the default build links no UI.
+# winit is named for its default features (x11, wayland), as in
+# camcraft-ui-kit. See docs/decisions/2587-simview-window.md.
+egui = { workspace = true, optional = true }
+eframe = { workspace = true, optional = true }
+winit = { workspace = true, optional = true }
+
+[features]
+window = ["dep:egui", "dep:eframe", "dep:winit"]

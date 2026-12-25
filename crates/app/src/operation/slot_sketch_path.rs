@@ -11,7 +11,7 @@ use flecs_ecs::prelude::World;
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
-use crate::geometry::dxf::Primitive;
+use crate::geometry::drawing::Entity2D as Primitive;
 use crate::geometry::sketch_chains::SketchChainRef;
 use crate::geometry::{Point3, transform_point};
 use crate::machining2d::{CenterPath, CenterPiece, GenError, SLOT_PATH_JOIN_TOL as JOIN_TOL, SLOT_PATH_SAG, SlotParams};

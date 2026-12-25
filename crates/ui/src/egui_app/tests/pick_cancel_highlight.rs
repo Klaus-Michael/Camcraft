@@ -41,13 +41,13 @@ fn hole_pick_cancel_and_close_clear_highlight_while_unarmed_keeps_hover() {
     crate::hole_pick::arm(&mut st);
     light_hover(&mut st);
     crate::hole_pick::toggle(&mut st);
-    assert!(!st.op_ui.hole_pick, "toggle disarms the hole picker");
+    assert!(!st.op_ui.picks.holes, "toggle disarms the hole picker");
     assert!(no_hover(&st), "cancelling hole pick clears hover and hover_mesh");
 
     crate::hole_pick::arm(&mut st);
     light_hover(&mut st);
     st.close_property_editor();
-    assert!(!st.op_ui.hole_pick, "closing the property editor disarms hole pick");
+    assert!(!st.op_ui.picks.holes, "closing the property editor disarms hole pick");
     assert!(no_hover(&st), "closing the property editor while hole pick is armed clears highlight");
 
     light_hover(&mut st);

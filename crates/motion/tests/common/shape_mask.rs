@@ -2,15 +2,22 @@
 //! Provenance: compares the expected 2D Region mask against the toolpath's swept disc
 //! footprint on a fixed planar grid, checking overcut, leftover, progressive rim engagement,
 //! symmetry and stock-extension laws, and writing a pure-Rust RGB difference PNG on failure.
+//! The rim engagement of a planar feed is one number; that of a ramp, a helix or a plunge
+//! is a second one with its angle (#3581, `mask_sweep.rs`).
 
 use std::path::{Path, PathBuf};
 
-use camcraft_motion::cl::{ArcMove, MoveKind, Toolpath};
+use camcraft_motion::cl::Toolpath;
 use camcraft_motion::geo2d::{Point2, Region};
 use camcraft_motion::geometry::Point3;
 
-use super::mask_grid::{CHORD_TOL, Grid, Z_EPS};
+use super::mask_grid::{Grid, Z_EPS};
+pub use super::mask_sweep::InclinedCut;
+use super::mask_sweep::{Swept, sweep_path};
 use super::png;
+
+/// Slack of the angle allowance of the inclined law (deg): float noise only.
+const ANGLE_TOL_DEG: f64 = 1e-6;
 
 #[derive(Clone, Copy, Debug)]
 pub enum CutDepth {
@@ -20,7 +27,7 @@ pub enum CutDepth {
 }
 
 impl CutDepth {
-    fn clip(self, a: Point3, b: Point3) -> Option<(Point3, Point3)> {
+    pub(super) fn clip(self, a: Point3, b: Point3) -> Option<(Point3, Point3)> {
         let (lo, hi) = match self {
             CutDepth::AllCut => return Some((a, b)),
             CutDepth::AtOrBelow(z) => (f64::NEG_INFINITY, z + Z_EPS),
@@ -69,6 +76,16 @@ pub struct MaskSpec<'a> {
     pub diff_dir: Option<&'a Path>,
 }
 
+/// The stock before the path under test. `top_z`: the stock stands only below this
+/// height, so a feed above it cuts nothing; `None` is stock at every height, where
+/// each feed down to the start height reads as a plunge in solid stock (#3581).
+/// `precleared`: a region already open down to a depth (a drilled start hole).
+#[derive(Clone, Copy, Default)]
+pub struct StartStock<'a> {
+    pub top_z: Option<f64>,
+    pub precleared: Option<(&'a Region, f64)>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct MaskMetrics {
     pub expected_cells: usize,
@@ -80,6 +97,9 @@ pub struct MaskMetrics {
     pub out_of_grid_moves: usize,
     pub max_cut_width: f64,
     pub worst_cut_point: Option<Point2>,
+    /// The widest non-planar cut (a ramp, a helix, a plunge), `None` when no such
+    /// move meets standing stock; of equal widths, the steepest (#3581).
+    pub worst_inclined: Option<InclinedCut>,
 }
 
 pub struct ShapeMask {
@@ -94,11 +114,12 @@ pub struct ShapeMask {
     first_out_point: Option<Point2>,
     max_cut_width: f64,
     worst_cut_point: Option<Point2>,
+    inclined: Vec<InclinedCut>,
 }
 
 impl ShapeMask {
     pub fn evaluate(spec: &MaskSpec<'_>) -> Result<Self, String> {
-        Self::evaluate_stock(spec, None)
+        Self::evaluate_on(spec, StartStock::default())
     }
 
     /// Start with a separately drilled region cleared only down to `cleared_z`.
@@ -109,16 +130,17 @@ impl ShapeMask {
         precleared: &Region,
         cleared_z: f64,
     ) -> Result<Self, String> {
-        if !cleared_z.is_finite() {
-            return Err("precleared depth must be finite".into());
-        }
-        Self::evaluate_stock(spec, Some((precleared, cleared_z)))
+        Self::evaluate_on(spec, StartStock { top_z: None, precleared: Some((precleared, cleared_z)) })
     }
 
-    fn evaluate_stock(
-        spec: &MaskSpec<'_>,
-        precleared: Option<(&Region, f64)>,
-    ) -> Result<Self, String> {
+    /// Evaluate the path on the stated stock (#3581).
+    pub fn evaluate_on(spec: &MaskSpec<'_>, stock: StartStock<'_>) -> Result<Self, String> {
+        if stock.precleared.is_some_and(|(_, z)| !z.is_finite()) {
+            return Err("precleared depth must be finite".into());
+        }
+        if stock.top_z.is_some_and(f64::is_nan) {
+            return Err("stock top must be a number".into());
+        }
         if !spec.tool_diameter.is_finite() || spec.tool_diameter <= 0.0 {
             return Err("tool_diameter must be finite and positive".into());
         }
@@ -129,84 +151,16 @@ impl ShapeMask {
         let expected_d1 = grid.dilate1(&expected);
         let expected_interior = grid.erode1(&expected);
 
-        let mut swept = vec![false; grid.len()];
-        let mut swept_z = vec![f64::INFINITY; grid.len()];
-        if let Some((region, z)) = precleared {
+        let mut swept_z = vec![stock.top_z.unwrap_or(f64::INFINITY); grid.len()];
+        if let Some((region, z)) = stock.precleared {
             for (depth, cleared) in swept_z.iter_mut().zip(grid.rasterize_region(region)) {
                 if cleared {
-                    *depth = z;
+                    *depth = depth.min(z);
                 }
             }
         }
-        let mut out_of_grid_moves = 0usize;
-        let mut first_out_point = None;
-        let mut max_cut_width = 0.0f64;
-        let mut worst_cut_point = None;
-        for mv in &spec.path.moves {
-            if mv.kind == MoveKind::Rapid {
-                continue;
-            }
-            let is_planar_feed =
-                mv.kind == MoveKind::Feed && (mv.from.z - mv.to.z).abs() <= f64::EPSILON;
-            for (pa, pb) in mv.segments3(CHORD_TOL) {
-                let p2a = Point2::new(pa.x, pa.y);
-                let p2b = Point2::new(pb.x, pb.y);
-                if !grid.segment_in_bounds(p2a, p2b, r) {
-                    out_of_grid_moves += 1;
-                    if first_out_point.is_none() {
-                        first_out_point = Some(if grid.cell_of(p2a).is_none() { p2a } else { p2b });
-                    }
-                }
-                let clipped = spec.depth.clip(pa, pb);
-                let len = (p2b.x - p2a.x).hypot(p2b.y - p2a.y);
-                if is_planar_feed && len > 1e-9 {
-                    let steps = (len / grid.cell).ceil().max(1.0) as usize;
-                    let dir = (p2b.x - p2a.x, p2b.y - p2a.y);
-                    let z = 0.5 * (pa.z + pb.z);
-                    let mut prev = p2a;
-                    for s in 1..=steps {
-                        let t = s as f64 / steps as f64;
-                        let cur = Point2::new(p2a.x + dir.0 * t, p2a.y + dir.1 * t);
-                        let tan = move_tangent(mv.arc, cur, dir);
-                        let w = grid.contact_width(cur, tan, z, r, &expected, &swept_z);
-                        if w > max_cut_width {
-                            max_cut_width = w;
-                            worst_cut_point = Some(cur);
-                        }
-                        grid.sweep_capsule(
-                            (prev, cur),
-                            r,
-                            (z, z),
-                            clipped.is_some(),
-                            &mut swept,
-                            &mut swept_z,
-                        );
-                        prev = cur;
-                    }
-                } else {
-                    // Record the lowest actual cutter depth at each covered cell, not
-                    // the segment endpoint depth across its entire XY footprint.
-                    grid.sweep_capsule(
-                        (p2a, p2b),
-                        r,
-                        (pa.z, pb.z),
-                        false,
-                        &mut swept,
-                        &mut swept_z,
-                    );
-                    if let Some((a, b)) = clipped {
-                        grid.sweep_capsule(
-                            (Point2::new(a.x, a.y), Point2::new(b.x, b.y)),
-                            r,
-                            (a.z, b.z),
-                            true,
-                            &mut swept,
-                            &mut swept_z,
-                        );
-                    }
-                }
-            }
-        }
+        let Swept { swept, out_of_grid_moves, first_out_point, max_cut_width, worst_cut_point, inclined } =
+            sweep_path(&grid, &expected, swept_z, spec.path, r, spec.depth);
 
         let diff_dir = spec.diff_dir.map_or_else(png::default_diff_dir, Path::to_path_buf);
         Ok(Self {
@@ -221,6 +175,7 @@ impl ShapeMask {
             first_out_point,
             max_cut_width,
             worst_cut_point,
+            inclined,
         })
     }
 
@@ -256,7 +211,27 @@ impl ShapeMask {
             out_of_grid_moves: self.out_of_grid_moves,
             max_cut_width: self.max_cut_width,
             worst_cut_point: self.worst_cut_point,
+            worst_inclined: self.worst_inclined(None),
         }
+    }
+
+    /// Each chord of each non-planar cutting move, in path order (#3581).
+    pub fn inclined_cuts(&self) -> &[InclinedCut] {
+        &self.inclined
+    }
+
+    /// The widest non-planar cut that the allowance `full_width_deg` does not cover; of
+    /// equal widths, the steepest. A level chord (0 deg) is never covered.
+    fn worst_inclined(&self, full_width_deg: Option<f64>) -> Option<InclinedCut> {
+        let covered = |c: &InclinedCut| {
+            full_width_deg.is_some_and(|deg| c.angle_deg > 0.0 && c.angle_deg <= deg + ANGLE_TOL_DEG)
+        };
+        let key = |c: &InclinedCut| (c.width, c.angle_deg);
+        self.inclined
+            .iter()
+            .filter(|c| c.width > 0.0 && !covered(c))
+            .max_by(|a, b| key(a).partial_cmp(&key(b)).unwrap_or(std::cmp::Ordering::Equal))
+            .copied()
     }
 
     pub fn assert_no_overcut(&self) {
@@ -310,6 +285,26 @@ impl ShapeMask {
                 &format!(
                     "engagement exceeded: max cut width {:.3} mm > limit {:.3} mm (stepover {max_stepover:.3} + 1.5*cell) at {:?}",
                     self.max_cut_width, limit, self.worst_cut_point
+                ),
+            );
+        }
+    }
+
+    /// The law of the second number (#3581): no ramp, helix, plunge or climbing feed
+    /// takes a lateral width over `max_width` (plus 1.5 cells) in standing stock.
+    /// The one allowance is named by the caller: a move that changes Z and is no
+    /// steeper than `full_width_deg` may take the full tool width (a slotting ramp
+    /// or a helix at the entry angle of the operation). `None` allows no move.
+    pub fn assert_inclined_engagement(&self, max_width: f64, full_width_deg: Option<f64>) {
+        let limit = max_width + 1.5 * self.grid.cell;
+        if let Some(worst) = self.worst_inclined(full_width_deg)
+            && worst.width > limit
+        {
+            self.fail_with_png(
+                Some(worst.at),
+                &format!(
+                    "inclined engagement exceeded: move {} cuts {:.3} mm wide at {:.3} deg > limit {limit:.3} mm (width {max_width:.3} + 1.5*cell; full width allowed up to {full_width_deg:?} deg) at {:?} z {:.3}",
+                    worst.move_index, worst.width, worst.angle_deg, worst.at, worst.z
                 ),
             );
         }
@@ -393,17 +388,4 @@ fn count_symmetry_mismatch(grid: &Grid, src: &[bool], target_d1: &[bool], sym: S
         }
     }
     miss
-}
-
-fn move_tangent(arc: Option<ArcMove>, cur: Point2, chord: (f64, f64)) -> (f64, f64) {
-    if let Some(a) = arc
-        && a.plane.is_xy()
-    {
-        let rx = cur.x - a.center.x;
-        let ry = cur.y - a.center.y;
-        if rx * rx + ry * ry > 1e-12 {
-            return if a.ccw { (-ry, rx) } else { (ry, -rx) };
-        }
-    }
-    chord
 }

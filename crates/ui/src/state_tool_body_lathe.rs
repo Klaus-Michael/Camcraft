@@ -205,17 +205,6 @@ impl State {
         };
     }
 
-    /// "Apply body" on a lathe draft: queue the one `SetToolBody::lathe`.
-    pub(crate) fn queue_apply_lathe_tool_body(&mut self) {
-        let d = &self.tool_body_ui;
-        let Some(l) = d.lathe.as_ref() else { return };
-        if d.facets.is_empty() {
-            return;
-        }
-        let body = LatheBodyDraft { source: d.source.clone(), facets: Arc::clone(&d.facets), place: l.place, zone: l.zone(), csys: d.csys.clone(), pieces: d.pieces.clone() };
-        self.pending.push_back(CommandKind::SetLatheToolBody { name: self.tool_ui.name.clone(), body });
-    }
-
     /// The command handler: place, band and fit now; a refusal lands on
     /// the Tool pane by name and the draft stays for correction.
     pub(crate) fn run_set_lathe_tool_body(&mut self, name: &str, body: LatheBodyDraft) {
@@ -236,4 +225,16 @@ impl State {
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool body not set: {err}")),
         }
     }
+}
+
+/// "Apply body" on a lathe draft (#8275: also the footer's Apply): the
+/// one `SetLatheToolBody` of the lathe draft `d` of the tool
+/// `name`, or none while `d` holds no lathe body.
+pub(crate) fn lathe_body_step(d: &super::ToolBodyUi, name: &str) -> Option<CommandKind> {
+    let l = d.lathe.as_ref()?;
+    if d.facets.is_empty() {
+        return None;
+    }
+    let body = LatheBodyDraft { source: d.source.clone(), facets: Arc::clone(&d.facets), place: l.place, zone: l.zone(), csys: d.csys.clone(), pieces: d.pieces.clone() };
+    Some(CommandKind::SetLatheToolBody { name: name.to_owned(), body })
 }

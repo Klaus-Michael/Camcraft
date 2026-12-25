@@ -1,7 +1,6 @@
 //! #6570: the Library page of the Machines window: search and source filter,
 //! the machines in a kit table grouped by kind, and the selected machine's
-//! detail card (or the machine file editor). The dock's Machines tab draws
-//! the same page until it retires. Every document change is a command that
+//! detail card (or the machine file editor). Every document change is a command that
 //! the old catalogue queued: "Use for <setup>" and a double click queue
 //! `UseCatalogueMachine`, the setup list `ActivateSetup`, "Load other..."
 //! `LoadMachineDialog`. New, Duplicate and Edit open a machine FILE draft.
@@ -11,21 +10,21 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use egui::{Align, Rect, RichText, ScrollArea, Ui};
+use egui::{Align, Rect, ScrollArea, Ui};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{CardSurface, Column, StatusTone, Table, Text, catalog_footer, icon_label_button, scope, status_line, text};
 
-use camcraft_app::machine::draft::MachineDraft;
 use camcraft_app::machine::library::{self, MachineEntry, MachineSource};
 use camcraft_app::setup;
 
 use super::detail;
-use super::rows::{self, AXES, GROUPS, NAME, POST, Row, SOURCES, STATE, UNITS, View};
+use super::marks;
+use super::rows::{self, AXES, GROUPS, NAME, POST, Row, SOURCES, STAR, STATE, UNITS, View};
 use crate::egui_app::colorvision::text_inks;
-use crate::egui_app::layout::{button, button_enabled, kit_menu};
+use crate::egui_app::layout::kit_menu;
 use crate::egui_app::library_view::{self, Head};
-use crate::egui_app::machine_file_editor::{self as file_editor, MachineFileEditor};
-use crate::egui_app::machines_pane::{CANNOT_ASSIGN, KINDS, MachinesPane, OPEN_FAILED, USE_FOR_SETUP};
+use crate::egui_app::machine_file_editor::{self as file_editor};
+use crate::egui_app::machines_pane::{CANNOT_ASSIGN, MachinesPane, OPEN_FAILED, USE_FOR_SETUP};
 use crate::shortcut_keys::chord;
 use crate::state::{CommandKind, State};
 
@@ -41,7 +40,7 @@ pub(crate) const EDIT: &str = "Edit machine";
 const REFUSED_OPACITY: f32 = 0.55;
 
 /// The selected catalogue entry.
-fn selected(p: &MachinesPane) -> Option<&MachineEntry> {
+pub(super) fn selected(p: &MachinesPane) -> Option<&MachineEntry> {
     p.selected.and_then(|i| p.list.as_ref()?.get(i))
 }
 
@@ -93,10 +92,13 @@ pub(crate) fn assign(state: &mut State) {
     }
 }
 
-/// The page comes to the front: it shows the selected machine's row, and the
-/// machine in use is the selection when there is none.
-pub(super) fn show(state: &mut State) {
+/// The page comes to the front: its source filter starts on the machines of
+/// the user (#7699), it shows the selected machine's row, and the machine in
+/// use is the selection when there is none.
+pub(crate) fn show(state: &mut State) {
     crate::egui_app::machines_pane::refresh(state);
+    let start = rows::start_source(state);
+    state.machines_pane.browse.source = start;
     let p = &mut state.machines_pane;
     if p.selected.is_none() {
         p.selected = p.list.as_ref().and_then(|l| l.iter().position(|e| e.source.mount_path() == p.used.mounted));
@@ -195,6 +197,8 @@ fn setup_and_refresh(ui: &mut Ui, state: &mut State, host: &str) -> bool {
 struct Hit {
     chose: Option<usize>,
     assign: Option<usize>,
+    /// A star that was clicked: it is not a pick of its row.
+    star: Option<String>,
 }
 
 fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library_view::Split) {
@@ -202,15 +206,16 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
     let name = head(NAME, "Name", Column::new("Name", 1.5).flex().min_content_width(130.0));
     let axes = head(AXES, "Axes", Column::new("Axes", 0.0).min_content_width(58.0));
     let status = head(STATE, "State", Column::new("State", 0.0).min_content_width(78.0));
+    let star = head(STAR, "Fav", Column::new("Fav", 0.0).min_content_width(40.0));
     // A narrow dock pane has room for the name and the state. The detail
     // card below states the axes.
     let heads = if parts.wide {
         let units = head(UNITS, "Units", Column::new("Units", 0.0).min_content_width(56.0));
-        vec![name, axes, units, head(POST, "Post", Column::new("Post", 1.0).flex().min_content_width(110.0)), status]
+        vec![star, name, axes, units, head(POST, "Post", Column::new("Post", 1.0).flex().min_content_width(110.0)), status]
     } else {
-        vec![name, status]
+        vec![star, name, status]
     };
-    let shown: &[usize] = if parts.wide { &[NAME, AXES, UNITS, POST, STATE] } else { &[NAME, STATE] };
+    let shown: &[usize] = if parts.wide { &[STAR, NAME, AXES, UNITS, POST, STATE] } else { &[STAR, NAME, STATE] };
     let p = &mut state.machines_pane;
     let (selected, reveal) = (p.selected, p.reveal.take());
     let mut order = p.browse.order;
@@ -237,6 +242,10 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
         }
     });
     p.browse.order = order;
+    if let Some(id) = hit.star.take() {
+        marks::toggle(state, &id);
+    }
+    let p = &mut state.machines_pane;
     if let Some(i) = hit.chose {
         p.selected = Some(i);
         p.open_error = None;
@@ -257,6 +266,12 @@ fn row(ui: &mut Ui, table: &mut Table<'_>, r: &Row, shown: &[usize], selected: b
     let response = table.row(ui, &r.key, selected, |row| {
         for &column in shown {
             let words = r.cells.get(column).map_or("", String::as_str);
+            if column == STAR {
+                if row.cell(|ui| marks::star_cell(ui, r)) {
+                    hit.star = Some(r.id.clone());
+                }
+                continue;
+            }
             row.cell(|ui| {
                 ui.style_mut().interaction.selectable_labels = false;
                 if r.refused && column != STATE {
@@ -279,15 +294,21 @@ fn row(ui: &mut Ui, table: &mut Table<'_>, r: &Row, shown: &[usize], selected: b
 }
 
 /// The detail card: the selected machine, read after the list took its click.
-fn card(ui: &mut Ui, state: &State, view: &View) {
+fn card(ui: &mut Ui, state: &mut State, view: &View) {
     let t = Tokens::get();
     let room = ui.available_size();
     let pad = t.space_16;
+    let id = selected(&state.machines_pane).map(|e| e.source.mount_path());
+    let mut starred = None;
     CardSurface(t).frame().inner_margin(pad).show(ui, |ui| {
         let inner = (room - egui::Vec2::splat(2.0 * pad + 2.0)).max(egui::Vec2::ZERO);
         ui.set_min_size(inner);
         ui.set_max_size(inner);
-        ScrollArea::vertical().id_salt("machines-detail").max_height(inner.y).auto_shrink([false, false]).show(ui, |ui| {
+        let spare = if id.is_some() { t.control_height + t.space_8 } else { 0.0 };
+        if let Some(id) = &id {
+            starred = marks::card_button(ui, state, id);
+        }
+        ScrollArea::vertical().id_salt("machines-detail").max_height((inner.y - spare).max(0.0)).auto_shrink([false, false]).show(ui, |ui| {
             let p = &state.machines_pane;
             match selected(p).zip(p.selected.and_then(|i| view.row(i))) {
                 Some((e, (_, row))) => {
@@ -299,6 +320,9 @@ fn card(ui: &mut Ui, state: &State, view: &View) {
             }
         });
     });
+    if let Some(id) = starred {
+        marks::toggle(state, &id);
+    }
 }
 
 /// The machine file editor (#383), in the detail's place.
@@ -324,6 +348,12 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
         p.editor = None;
     }
     if let Some(saved) = out.saved {
+        // A file that the catalogue did not hold is an added one (new,
+        // duplicate, save as): it gets its star. A save of a listed file does not.
+        let added = !state.machines_pane.list.as_ref().is_some_and(|l| l.iter().any(|e| matches!(&e.source, MachineSource::File(f) if *f == saved)));
+        if added {
+            super::super::machines_pane::star_added(state, &saved.display().to_string());
+        }
         // Re-read the catalogue, then select and show the file just written.
         let list = Arc::new(library::enumerate_with(&state.world, dir.as_deref()));
         let at = list.iter().position(|e| matches!(&e.source, MachineSource::File(f) if *f == saved));
@@ -338,58 +368,5 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
         if let Some((slot, _)) = at.and_then(|i| view.row(i)) {
             state.machines_pane.browse.set_open(slot, true);
         }
-    }
-}
-
-/// The library's file actions, at the left of the footer: New..., Duplicate,
-/// Edit and Load other.... The three that open a draft wait while a machine
-/// file is open in the editor.
-pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
-    let free = state.machines_pane.editor.is_none();
-    let mut open: Option<Result<MachineDraft, String>> = None;
-    ui.add_enabled_ui(free, |ui| {
-        let r = kit_menu(ui, (host, "new"), "New...", 0.0, |ui| {
-            for kind in KINDS {
-                let label = GROUPS.iter().find(|(k, _)| *k == Some(kind)).map_or("", |(_, l)| *l);
-                if ui.selectable_label(false, label).clicked() {
-                    open = Some(Ok(MachineDraft::blank(kind)));
-                }
-            }
-        });
-        r.on_hover_text("A new machine file with the keys its kind requires");
-    });
-    let source = selected(&state.machines_pane).map(|e| e.source.clone());
-    let ready = free && source.is_some();
-    if button_enabled(ui, ready, "Duplicate")
-        .on_hover_text("A new machine file copied from the selected machine")
-        .on_disabled_hover_text("Select a machine to copy")
-        .clicked()
-        && let Some(src) = &source
-    {
-        open = Some(MachineDraft::from_template(src).map_err(|r| r.to_string()));
-    }
-    if button_enabled(ui, ready, EDIT)
-        .on_hover_text("Edit the selected machine file (a shipped one saves as a copy)")
-        .on_disabled_hover_text("Select a machine to edit")
-        .clicked()
-        && let Some(src) = &source
-    {
-        open = Some(MachineDraft::open(src).map_err(|r| r.to_string()));
-    }
-    let load = match state.browser_refusal_of(&CommandKind::LoadMachineDialog) {
-        None => button(ui, "Load other...").on_hover_text("Load a machine file (.mch) for the active setup").clicked(),
-        Some(why) => button_enabled(ui, false, RichText::new("Load other...")).on_disabled_hover_text(why).clicked(),
-    };
-    if load {
-        state.pending.push_back(CommandKind::LoadMachineDialog);
-    }
-    let p = &mut state.machines_pane;
-    match open {
-        Some(Ok(draft)) => {
-            p.open_error = None;
-            p.editor = Some(MachineFileEditor::new(draft));
-        }
-        Some(Err(why)) => p.open_error = Some((source.map_or_else(String::new, |s| s.label()), why)),
-        None => {}
     }
 }

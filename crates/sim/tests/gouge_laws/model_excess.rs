@@ -73,7 +73,7 @@ fn feeds(pts: &[Point2], z: f64) -> Toolpath {
         .take(pts.len())
         .map(|(a, b)| Move::new(MoveKind::Feed, at(*a), at(*b), Some(600.0)))
         .collect();
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// The gouge verdicts of `path` round `wall` with a model `excess`.
@@ -129,7 +129,7 @@ fn an_exactly_finished_flat_face_is_never_a_gouge_on_a_coarse_model() {
     let wall = region(vec![Point2::new(-20.0, -20.0), Point2::new(20.0, -20.0), Point2::new(20.0, 20.0), Point2::new(-20.0, 20.0)]);
     let x = 20.0 + TOOL_R;
     let m = Move::new(MoveKind::Feed, Point3::new(x, -20.0, 5.0), Point3::new(x, 20.0, 5.0), Some(600.0));
-    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
+    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
     for excess in [0.0, 0.004, 0.007, 0.009_999, 0.01, 0.02, 0.5] {
         assert_eq!(gouges(&path, &wall, excess), 0, "excess {excess}");
     }
@@ -184,7 +184,7 @@ fn sunk_raster(d: f64) -> Toolpath {
         y += 0.5;
         right = !right;
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 fn plate() -> Vec<Triangle> {

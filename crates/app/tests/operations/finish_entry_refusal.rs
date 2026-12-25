@@ -97,10 +97,9 @@ fn refused_requested_finish_ramp_cannot_become_a_cached_toolpath() {
 fn the_stage_c_patterns_generate_through_the_operation_layer() {
     // M2.5 C doors. At the kernel Ramp IS Parallel and the twin FORCES
     // the two sloped words (generate.rs), so an operation asked as Ramp
-    // and one asked as Parallel-with-the-words set have the same entry
-    // requirements. The box's vertical walls cannot certify that entry,
-    // so both refuse before caching a postable path (#5618). Plain
-    // Parallel keeps its ordinary centre-cutting entry. MorphSpiral
+    // and one asked as Parallel-with-the-words set produce the same
+    // toolpath on the box's vertical walls (#8417: certified ring ramp).
+    // Plain Parallel keeps its ordinary centre-cutting entry. MorphSpiral
     // rides the march over tilted terrain and the envelope verdict
     // comes back clean; Geodesic must first name a closed shell
     // refused, before any field is walked.
@@ -211,44 +210,6 @@ fn the_stage_c_patterns_generate_through_the_operation_layer() {
         *entry_ramp = er;
         a
     };
-    let mut refusals = Vec::new();
-    for (name, pattern, ramp, entry_ramp) in [
-        ("FR", FinishPattern::Ramp, false, false),
-        ("FQ", FinishPattern::Parallel, true, true),
-    ] {
-        history.execute(
-            &world,
-            CreateOperation::new(
-                &world,
-                name,
-                "BN-0600",
-                SrcRef::Entity("plateau".into()),
-                ask(pattern, ramp, entry_ramp, 5.0, 0.0),
-            )
-            .expect("create requested-ramp finish"),
-        );
-        let error = match GenerateOperation::new(&world, name) {
-            Err(error) => error,
-            Ok(_) => panic!("{name}: an unproved requested entry must not be postable"),
-        };
-        let message = error.to_string();
-        let start = message.find("ramp entry").expect("named ramp refusal");
-        assert!(message[start..].contains("refused"), "{name}: {message}");
-        refusals.push(message[start..].to_owned());
-        assert!(
-            cache(&world, name).is_none(),
-            "{name}: a refusal must not cache a toolpath"
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Never,
-            "{name}: a refusal cuts nothing"
-        );
-    }
-    assert_eq!(
-        refusals[0], refusals[1],
-        "Ramp and explicit ramp flags use the same entry guard"
-    );
     let mut op = |name: &str, src: &str, a: OpParams| {
         history.execute(
             &world,
@@ -265,6 +226,8 @@ fn the_stage_c_patterns_generate_through_the_operation_layer() {
             "{name} must seat and cut"
         );
     };
+    op("FR", "plateau", ask(FinishPattern::Ramp, false, false, 5.0, 0.0));
+    op("FQ", "plateau", ask(FinishPattern::Parallel, true, true, 5.0, 0.0));
     op(
         "FP",
         "plateau",
@@ -276,6 +239,22 @@ fn the_stage_c_patterns_generate_through_the_operation_layer() {
         ask(FinishPattern::MorphSpiral, false, false, 10.0, 4.0),
     );
     let moves = |n: &str| cache(&world, n).expect("cached").path.moves;
+    let feeds = |n: &str| {
+        moves(n)
+            .into_iter()
+            .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        feeds("FR"),
+        feeds("FQ"),
+        "Ramp and explicit ramp flags cut the same certified moves (FQ only sees FR's prior stock for rapids)"
+    );
+    assert_ne!(
+        feeds("FP"),
+        feeds("FR"),
+        "Ramp adds sloped ramp moves that plain Parallel omits"
+    );
     assert!(
         !moves("FP").is_empty(),
         "ordinary Parallel still cuts the plateau"

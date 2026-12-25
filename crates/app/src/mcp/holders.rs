@@ -88,15 +88,15 @@ pub(super) fn set_tool_holder(env: &mut Env, a: &Map<String, Value>) -> Result<V
         return Err("\"gauge_len\" and \"projection\" go with \"library\"".into());
     }
     let cmd = if let Some(entry) = library {
-        SetToolBody::library(&env.world, tool, entry, gauge, projection)
+        SetToolBody::library(env.session.world(), tool, entry, gauge, projection)
     } else if let Some(p) = points {
-        SetToolBody::spun(&env.world, tool, Some(points_of(p)?))
+        SetToolBody::spun(env.session.world(), tool, Some(points_of(p)?))
     } else {
-        SetToolBody::spun(&env.world, tool, None)
+        SetToolBody::spun(env.session.world(), tool, None)
     }
     .map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
-    Ok(json!({ "tool": tool, "holder": holder_view(&env.world, tool) }))
+    env.session.execute(cmd);
+    Ok(json!({ "tool": tool, "holder": holder_view(env.session.world(), tool) }))
 }
 
 pub(super) fn list_holder_library(_env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
@@ -104,6 +104,10 @@ pub(super) fn list_holder_library(_env: &mut Env, _a: &Map<String, Value>) -> Re
         .iter()
         .map(|e| {
             let takes = match e.clamp {
+                Clamp::DrillChuck { min_shank, max_shank, nose_d, body_d } => json!({
+                    "kind": holder_library::DRILL_CHUCK, "min_shank": min_shank, "max_shank": max_shank,
+                    "nose_d": nose_d, "body_d": body_d,
+                }),
                 Clamp::Er(er) => json!({ "kind": "ER", "min_shank": er.min_bore, "max_shank": er.max_bore, "nut_d": er.nut_d, "nut_len": er.nut_len }),
                 Clamp::Weldon { bore, body_d } => json!({ "kind": "Weldon", "shank": bore, "body_d": body_d }),
                 Clamp::Shrink { bore, nose_d, body_d } => {

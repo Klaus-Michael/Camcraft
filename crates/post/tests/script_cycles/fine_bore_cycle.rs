@@ -26,27 +26,28 @@ use camcraft_post::machine::{fine_bore_gate, parse_mch, MachineCheck};
 use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::{Path, PathBuf};
 
-/// The posts that write the fine-bore cycle.
-const VOICED: [&str; 2] = ["haas", "centroid-mill"];
+/// The posts that write the fine-bore cycle (Fanuc only along the stated
+/// shift direction: `fine_bore_fanuc.rs`, #2886).
+const VOICED: [&str; 3] = ["haas", "centroid-mill", "fanuc"];
 
-const R: f64 = 2.0;
-const HOP: f64 = 10.0;
-const BOTTOM: f64 = -12.0;
-const FEED: f64 = 60.0;
-const HOLES: [(f64, f64); 2] = [(10.0, 10.0), (30.0, 10.0)];
+pub(crate) const R: f64 = 2.0;
+pub(crate) const HOP: f64 = 10.0;
+pub(crate) const BOTTOM: f64 = -12.0;
+pub(crate) const FEED: f64 = 60.0;
+pub(crate) const HOLES: [(f64, f64); 2] = [(10.0, 10.0), (30.0, 10.0)];
 /// The shift: 0.3 along X, -0.4 along Y.
-const SHIFT: (f64, f64) = (0.3, -0.4);
+pub(crate) const SHIFT: (f64, f64) = (0.3, -0.4);
 
-fn repo(rel: &str) -> PathBuf {
+pub(crate) fn repo(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
-fn read(rel: &str) -> String {
+pub(crate) fn read(rel: &str) -> String {
     std::fs::read_to_string(repo(rel)).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
 }
 
 /// Every shipped post script, by stem.
-fn all_posts() -> Vec<String> {
+pub(crate) fn all_posts() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(repo("assets/posts"))
         .expect("assets/posts")
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -62,7 +63,7 @@ fn all_posts() -> Vec<String> {
 /// R, feed to the bottom, shift, rapid out at the shifted XY, shift back
 /// at R, hop. `shift: None` leaves the shift out (a plain bore chain under
 /// a fine-bore record), which must be refused.
-fn program(shift: Option<(f64, f64)>, dwell: f64) -> Toolpath {
+pub(crate) fn program(shift: Option<(f64, f64)>, dwell: f64) -> Toolpath {
     let mut b = PathBuilder::new(Point3::new(HOLES[0].0, HOLES[0].1, HOP));
     for (i, (x, y)) in HOLES.into_iter().enumerate() {
         if i > 0 {
@@ -84,14 +85,14 @@ fn program(shift: Option<(f64, f64)>, dwell: f64) -> Toolpath {
             entry_z: 0.0,
             peck: 0.0,
             dwell,
-            first_move: fm,
+            first_move: fm, deep: None,
         });
         b.push(MoveKind::Rapid, Point3::new(x, y, HOP), None);
     }
     b.finish()
 }
 
-fn stream_of(t: &Toolpath) -> String {
+pub(crate) fn stream_of(t: &Toolpath) -> String {
     let d = Dump {
         op_name: "Fine bore",
         tool_number: 4,
@@ -136,7 +137,7 @@ fn post(stem: &str, stream: &str) -> String {
 }
 
 /// The program's code lines (comments dropped), each split into words.
-fn blocks(program: &str) -> Vec<Vec<String>> {
+pub(crate) fn blocks(program: &str) -> Vec<Vec<String>> {
     program
         .lines()
         .filter(|l| !l.trim_start().starts_with(['(', ';']))

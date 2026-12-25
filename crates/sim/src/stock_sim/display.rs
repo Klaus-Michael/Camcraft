@@ -47,6 +47,7 @@ impl Stock {
             }
         };
         check_ops(ops)?;
+        super::taper_tip::field_refusal(ops)?;
         let ceiling = f.bounds().max.z;
         let lowest = ops
             .iter()

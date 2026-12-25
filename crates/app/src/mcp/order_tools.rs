@@ -33,10 +33,10 @@ fn rename_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     // #3012: a pattern folder takes a display name too.
     let key = find_row(env, req_str(a, "name")?)?;
     let label = req_str(a, "new_name")?;
-    let cmd = RenameOperation::new(&env.world, &key, label).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    Ok(json!({ "operation": key, "name": model::operation_label(&env.world, &key, &e) }))
+    let cmd = RenameOperation::new(env.session.world(), &key, label).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    Ok(json!({ "operation": key, "name": model::operation_label(env.session.world(), &key, &e) }))
 }
 
 fn reorder_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -48,9 +48,9 @@ fn reorder_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         Some("before") | None => false,
         Some(other) => return Err(format!("\"place\" must be \"before\" or \"after\", got \"{other}\"")),
     };
-    let cmd = ReorderOperation::new(&env.world, &key, &target, after).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
-    let w = &env.world;
+    let cmd = ReorderOperation::new(env.session.world(), &key, &target, after).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
+    let w = env.session.world();
     let e = model::find_by_name(w, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let setup = program_entry::effective_setup(w, &e);
     // The setup's operations in program order (Pause / Home entries are
@@ -71,9 +71,9 @@ fn reorder_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String>
     }
     .ok_or("\"position\" must be a whole number from 1 (the first setup)")?;
     let index = usize::try_from(position.saturating_sub(1)).map_err(|_| format!("\"position\" {position} is past the last setup"))?;
-    let cmd = ReorderSetup::new(&env.world, name, index).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
-    Ok(json!({ "setup": name, "position": position, "setups": crate::setup::names(&env.world) }))
+    let cmd = ReorderSetup::new(env.session.world(), name, index).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
+    Ok(json!({ "setup": name, "position": position, "setups": crate::setup::names(env.session.world()) }))
 }
 
 fn s_reorder_setup() -> Value {
@@ -113,8 +113,8 @@ fn s_reorder() -> Value {
 
 fn mark_operation_reviewed(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;
-    let cmd = MarkOperationReviewed::new(&env.world, &key).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    let cmd = MarkOperationReviewed::new(env.session.world(), &key).map_err(|e| e.to_string())?;
+    env.session.execute(cmd);
     Ok(json!({ "operation": key, "needs_review": [] }))
 }
 

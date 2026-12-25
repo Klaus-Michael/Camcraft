@@ -40,7 +40,7 @@ pub(super) fn rotate_params(r: &Rot2, params: &mut OpParams) {
         }
         _ => {}
     }
-    // #3326 review: each start and exit pick is stated in Setup `S` and
+    // #3326 review: each start and exit pick (#7882: and tab position) is stated in Setup `S` and
     // enters `W_gen` with the geometry that it names, for every kind. This is
     // the one place that turns a pick (the Slot of #3325 included): a second
     // loop in a kind's arm turns its picks two times. The stored picks stay in
@@ -48,7 +48,7 @@ pub(super) fn rotate_params(r: &Rot2, params: &mut OpParams) {
     // #5781: the typed pre-drilled entry point is not turned here: it stays
     // in `S` and enters `W_gen` at its one reader, `predrilled_typed::with_typed`.
     if let Some(picks) = params.path_picks_mut() {
-        for k in picks.start.iter_mut().chain(&mut picks.exit) {
+        for k in picks.start.iter_mut().chain(&mut picks.exit).chain(&mut picks.tabs) {
             k.xy = r.p2(k.xy);
         }
     }

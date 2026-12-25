@@ -12,6 +12,11 @@
 use super::nav_presets::{self, NavButton, NavPreset};
 use crate::state::{DragMode, State};
 
+/// #7558: the mouse wheel and zoom law of the 3D view.
+pub(crate) mod wheel;
+/// #7558: the arrow and page keys of the 3D view.
+pub(crate) mod keys;
+
 /// The mapping in force.
 pub(crate) fn preset_of(state: &State) -> &'static NavPreset {
     nav_presets::preset(state.mouse_mapping.as_deref())
@@ -51,6 +56,39 @@ pub(crate) fn press(ctx: &egui::Context, state: &mut State, mid_press: bool, rig
 pub(crate) fn left_binding(ctx: &egui::Context, state: &State) -> Option<DragMode> {
     let mods = ctx.input(|i| i.modifiers);
     preset_of(state).mode(NavButton::Left, mods)
+}
+
+/// What a left drag past the click travel starts, when no tool owns it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LeftDrag {
+    /// The pick box (#979).
+    Box,
+    /// This camera move.
+    Camera(DragMode),
+    /// Nothing: the left button moves no camera in this mapping (#7559).
+    Nothing,
+}
+
+/// #7559: the left-drag law. The mapping's left binding wins. Then a
+/// Ctrl/Shift drag draws the pick box where a box can add operation
+/// geometry (#979). In CamCraft's own mapping (and OpenSCAD's) any other
+/// left drag orbits, as before. In each other mapping shared with SolidCraft
+/// a plain left drag draws the box where a box can add geometry and moves no
+/// camera elsewhere, as in SolidCraft.
+pub(crate) fn left_drag(ctx: &egui::Context, state: &State, mods: crate::interact::Mods) -> LeftDrag {
+    if let Some(mode) = left_binding(ctx, state) {
+        return LeftDrag::Camera(mode);
+    }
+    if crate::box_pick::armed(state, mods) {
+        return LeftDrag::Box;
+    }
+    if preset_of(state).orbits_unbound_left() {
+        LeftDrag::Camera(DragMode::Orbit)
+    } else if crate::box_pick::armed_plain(state) {
+        LeftDrag::Box
+    } else {
+        LeftDrag::Nothing
+    }
 }
 
 /// Whether a left press now belongs to a middle drag's chord, so it must
@@ -104,7 +142,9 @@ pub(crate) fn drag(state: &mut State, mode: DragMode, motion: egui::Vec2) {
         DragMode::Orbit => state.cam.orbit(motion.x, motion.y),
         DragMode::Pan => state.cam.pan(motion.x, motion.y),
         DragMode::Zoom => {
-            let reverse = state.nav_tool.is_none() && preset_of(state).reverse_drag_zoom;
+            // #7558: the wheel's reverse setting flips the drag too, so with
+            // Creo's own flip the two cancel.
+            let reverse = (state.nav_tool.is_none() && preset_of(state).reverse_drag_zoom) != state.wheel.zoom_reverse;
             let sign = if reverse { 1.0 } else { -1.0 };
             state.cam.zoom(sign * motion.y * 0.05);
         }

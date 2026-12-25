@@ -8,7 +8,7 @@ use std::hash::Hasher;
 use super::*;
 
 /// Write the #6168 salt into `h` for a Rotary Offset.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if matches!(params, OpParams::RotaryOffset { .. }) && !skip_salt() {
         h.write(b"rotary-uncut-6168");
     }

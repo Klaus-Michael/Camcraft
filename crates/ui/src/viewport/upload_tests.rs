@@ -51,7 +51,7 @@ fn a_step_model_draws_the_tangent_seams_its_pick_graph_adds() {
 
 #[test]
 fn the_same_mesh_with_no_record_draws_todays_wire() {
-    let mesh = step().mesh;
+    let mesh = step().mesh().clone();
     let state = imported(ImportModel::from_mesh("part", mesh));
     let (with, bare, sourced) = wire(&state);
     assert!(!sourced, "a mesh handed in has no source faces");

@@ -9,8 +9,9 @@
 
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
-use crate::laser::{laser_profile_on_plate, LaserParams, LeadShape, OpenSide};
+use crate::laser::{laser_profile_on_plate_ruled, LaserParams, LeadShape, OpenSide};
 use crate::machining2d::GenError;
+use crate::sheet::rules::PathRules;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
@@ -43,6 +44,7 @@ pub(super) fn seed_laser_profile(c: &Carried) -> OpParams {
         picks: crate::path_picks::PathPicks::default(),
         finish: crate::sheet::ContourFinish::default(),
         leads: Default::default(),
+        rules: crate::sheet::rules::PathRules::default(),
     })
 }
 
@@ -110,12 +112,18 @@ where
 {
     let p = laser_params(op, tool, hs, source.model_excess)?;
     let profile = source.prepare("laser profile", op.leads.edge_start)?;
-    cut_laser(&p, &profile)
+    // #5052: the path rules slow the beam where they hold.
+    cut_laser_ruled(&p, &profile, &op.rules)
 }
 
 /// The cut over a prepared profile (#5858): the kerf may never reach
 /// `profile.part`, judged with the model's excess `p` carries.
 pub fn cut_laser(p: &LaserParams, profile: &SheetProfile) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let path = laser_profile_on_plate(&profile.loops, &profile.chains, &profile.part, p, profile.plate.as_ref())?;
+    cut_laser_ruled(p, profile, &PathRules::default())
+}
+
+/// [`cut_laser`] under the op's path rules and action points (#5052).
+pub fn cut_laser_ruled(p: &LaserParams, profile: &SheetProfile, rules: &PathRules) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let path = laser_profile_on_plate_ruled(&profile.loops, &profile.chains, &profile.part, p, profile.plate.as_ref(), rules)?;
     Ok((path, Vec::new()))
 }

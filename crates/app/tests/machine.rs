@@ -37,8 +37,8 @@ mod axis_chain;
 #[path = "machine/axis_rows.rs"]
 mod axis_rows;
 // #3071: the hobby router frames on the Grbl 1.1 post.
-#[path = "machine/hobby_routers.rs"]
-mod hobby_routers;
+// #3124: the coolant a machine file states for new operations.
+#[path = "machine/hobby_routers.rs"] mod hobby_routers; #[path = "machine/default_coolant.rs"] mod default_coolant;
 // The SainSmart Genmitsu 3030-PROVer Ultra on the Grbl 1.1 post.
 #[path = "machine/genmitsu_3030_ultra.rs"]
 mod genmitsu_3030_ultra;
@@ -72,9 +72,27 @@ mod tool_change_clearance;
 // #7127: a tool loaded by hand takes no pocket and posts no M6.
 #[path = "machine/manual_load_tool.rs"]
 mod manual_load_tool;
+// #6137: a tool's stated maximum chip load: the command, undo, MCP and the file.
+#[path = "machine/max_chip_load_tool.rs"]
+mod max_chip_load_tool;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;
+// #1973: the index-swing clauses on an AC table-table trunnion.
+#[path = "machine/ac_trunnion_swing.rs"]
+mod ac_trunnion_swing;
+#[path = "machine/ac_trunnion_ops.rs"]
+mod ac_trunnion_ops;
+// #7223: the clearance report never passes an op on the turning chain.
+#[path = "machine/ac_trunnion_clearance.rs"]
+mod ac_trunnion_clearance;
+#[path = "machine/ac_trunnion_track.rs"]
+mod ac_trunnion_track;
+#[path = "machine/ac_trunnion_entry.rs"]
+mod ac_trunnion_entry;
+// #1973 with a setup's trunnion mount (#5007).
+#[path = "machine/ac_trunnion_mount.rs"]
+mod ac_trunnion_mount;
 // #1970: the editor's trunnion fields and sheet rows.
 #[path = "machine/trunnion_fields.rs"]
 mod trunnion_fields;
@@ -1091,3 +1109,6 @@ fn rows_state_each_fact_and_never_a_bare_question_mark() {
 }
 #[path = "machine/shipped_tool_limits.rs"]
 mod shipped_tool_limits;
+// #7251: the Tormach PCNC 770 / 1100 spindle nose and the head line.
+#[path = "machine/tormach_spindle_nose.rs"]
+mod tormach_spindle_nose;

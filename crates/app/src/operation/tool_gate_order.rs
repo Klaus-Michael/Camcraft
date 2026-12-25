@@ -17,6 +17,9 @@ pub(super) fn order(ty: OpType, fit: &mut [(String, ToolKind)]) {
         // tool) is listed before the flat tools, so that pick is a flat
         // tool when the library has one.
         OpType::Slot => fit.sort_by_key(|(_, k)| *k != ToolKind::BallNose),
+        // #5566: a new Threading op prefers a threading insert over a grooving
+        // blade; quick-add mounts the last name here, so list Groove first.
+        OpType::Threading => fit.sort_by_key(|(_, k)| *k != ToolKind::Groove),
         // #1531: a new 3D Finish seeds the Parallel pattern, which cuts
         // with a ball, so a ball is listed last and the quick-add mounts
         // one when the library has one.

@@ -50,10 +50,12 @@ pub(super) fn edit_button(ui: &mut Ui, state: &mut State, name: &str) {
 
 /// #7414: open `name` in the tool library window on its Tool tab, where
 /// its numbers are, whatever tab the window showed last; with `field`, the
-/// Tool tab focuses the row of that label when it draws it.
+/// Tool tab focuses the row of that label when it draws it. #8275: while
+/// the editor holds unapplied drafts of another tool it asks first
+/// (`leave_prompt::open_tool`); the tab and the focus are then not moved.
 pub(crate) fn open_numbers(state: &mut State, name: &str, field: Option<&'static str>) {
-    state.open_tool_in_library(name);
-    if let Some(editor) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
+    super::tool_library_dialog::leave_prompt::open_tool(state, name);
+    if let Some(editor) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()).filter(|e| e.draft.name == name) {
         editor.face.tab = ToolEditorTab::Tool;
         editor.focus = field;
     }

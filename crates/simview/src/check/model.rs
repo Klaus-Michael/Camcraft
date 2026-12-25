@@ -15,6 +15,8 @@
 //! `camcraft_sim::machine_model`; the body test is the separating axis
 //! theorem (`sat`).
 
+use std::borrow::Cow;
+
 use camcraft_post::machine::{MovingSide, PartKind, TreePart};
 use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::Point3;
@@ -26,7 +28,7 @@ use camcraft_sim::machine_model::{
 use super::frames::span;
 use super::inputs::MachineFile;
 use super::program::Program;
-use super::report::Report;
+use super::report::{Frame, Position, Report};
 use super::sat::{boxes_overlap, is_convex, overlap, Hull};
 use super::urdf;
 
@@ -76,39 +78,72 @@ fn row(p: &TreePart) -> TreeRow<'_> {
 /// program axis and the sign of its value; `None` poses it at zero.
 type Keys = Vec<(String, Option<(usize, f64)>)>;
 
-/// Judge each section whose origin is given on the model of `m`: the
-/// URDF model where the file states one, else the generated model.
-pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
-    let Some(m) = m else {
-        return report.not_judged(CHECK, "no machine file is given (--machine)");
-    };
+/// The model that `check` judges on, ready to pose: the URDF model where
+/// the machine file states one, else the generated model.
+#[derive(Clone, Debug)]
+pub struct Posable<'a> {
+    pub model: Cow<'a, MachineModel>,
+    /// Whether each part is on the spindle side.
+    pub head: Vec<bool>,
+    keys: Keys,
+    pub source: BodySource,
+}
+
+impl Posable<'_> {
+    /// The bodies with the tool tip at machine position `at`.
+    ///
+    /// # Errors
+    /// The refusal of [`MachineModel::pose`].
+    pub fn pose(&self, at: [f64; 3]) -> Result<Vec<Body>, String> {
+        self.model.pose(&self.values(at))
+    }
+
+    /// The value of each joint of the model at machine position `at`.
+    #[must_use]
+    pub fn values(&self, at: [f64; 3]) -> Vec<(&str, f64)> {
+        self.keys.iter().map(|(k, d)| (k.as_str(), d.map_or(0.0, |(i, sign)| at.get(i).copied().unwrap_or(0.0) * sign))).collect()
+    }
+
+    /// Whether a program axis moves its part against the program (`"direction": -1`
+    /// in the machine file). The playback draws the tool where the program
+    /// puts it, so such a machine is not drawn until the picture says which
+    /// frame it shows.
+    #[must_use]
+    pub fn inverted(&self) -> bool {
+        self.keys.iter().any(|(_, d)| d.is_some_and(|(_, sign)| sign < 0.0))
+    }
+
+    /// This model, owning its bodies.
+    #[must_use]
+    pub fn into_owned(self) -> Posable<'static> {
+        Posable { model: Cow::Owned(self.model.into_owned()), head: self.head, keys: self.keys, source: self.source }
+    }
+}
+
+/// The model of `m` that `check` judges on, or why there is none (the
+/// words of its NOT JUDGED line).
+///
+/// # Errors
+/// A URDF model with no known spindle side; a part tree that maps to no
+/// generated model.
+pub fn posable(m: &MachineFile) -> Result<Posable<'_>, String> {
     if let Some(u) = &m.urdf {
-        // The notes of a URDF model are in the header (`super::header`).
         if !u.tool_link {
             let why = "the urdf block states no tool_link: the spindle side of the URDF model is not known";
-            return report.not_judged(CHECK, &format!("{}: {why}", m.name));
+            return Err(format!("{}: {why}", m.name));
         }
         let Some(head) = urdf::head_side(&u.model) else {
             let why = "the tool_link carries the table_link: the spindle side of the URDF model is not known";
-            return report.not_judged(CHECK, &format!("{}: {why}", m.name));
+            return Err(format!("{}: {why}", m.name));
         };
         let keys: Keys = u.letters.iter().map(|l| (l.clone(), urdf::program_axis(l).map(|k| (k, 1.0)))).collect();
-        return sweep(program, m, &u.model, &head, &keys, BodySource::Urdf, report);
+        return Ok(Posable { model: Cow::Borrowed(&u.model), head, keys, source: BodySource::Urdf });
     }
     if m.tree.parts.is_empty() {
-        return report.not_judged(CHECK, &format!("{} states no part tree (kinematics.default.parts): no model is generated", m.name));
+        return Err(format!("{} states no part tree (kinematics.default.parts): no model is generated", m.name));
     }
-    let TreeSpec { spec, drives, head_side } = match spec_of_tree(&rows(m)) {
-        Ok(s) => s,
-        Err(e) => return report.not_judged(CHECK, &format!("{}: {e}", m.name)),
-    };
-    let model = match generate(&spec) {
-        Ok(model) => model,
-        Err(e) => return report.not_judged(CHECK, &e),
-    };
-    for n in &model.notes {
-        report.note(n);
-    }
+    let TreeSpec { spec, drives, head_side } = spec_of_tree(&rows(m)).map_err(|e| format!("{}: {e}", m.name))?;
+    let model = generate(&spec)?;
     let keys: Keys = spec
         .parts
         .iter()
@@ -116,7 +151,25 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
         .filter(|(part, _)| part.joint != JointKind::Fixed)
         .map(|(part, d)| (part.id.clone(), *d))
         .collect();
-    sweep(program, m, &model, &head_side, &keys, BodySource::Generated, report);
+    Ok(Posable { model: Cow::Owned(model), head: head_side, keys, source: BodySource::Generated })
+}
+
+/// Judge each section whose origin is given on the model of `m` ([`posable`]).
+pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
+    let Some(m) = m else {
+        return report.not_judged(CHECK, "no machine file is given (--machine)");
+    };
+    let p = match posable(m) {
+        Ok(p) => p,
+        Err(why) => return report.not_judged(CHECK, &why),
+    };
+    // The notes of a URDF model are in the header (`super::header`).
+    if p.source == BodySource::Generated {
+        for n in &p.model.notes {
+            report.note(n);
+        }
+    }
+    sweep(program, m, &p, report);
 }
 
 /// What a move does to the two sides of the model.
@@ -127,12 +180,11 @@ enum Hit {
     Hull(usize, usize),
 }
 
-/// The pose of `model` with the tool tip at work position `p`, the
-/// origin `o` added.
-fn pose_at(model: &MachineModel, keys: &Keys, o: [f64; 3], p: Point3) -> Result<(Vec<Body>, [f64; 3]), String> {
-    let at = [p.x + o[0], p.y + o[1], p.z + o[2]];
-    let values: Vec<(&str, f64)> = keys.iter().map(|(k, d)| (k.as_str(), d.map_or(0.0, |(i, sign)| at.get(i).copied().unwrap_or(0.0) * sign))).collect();
-    Ok((model.pose(&values)?, at))
+/// The pose of `p` with the tool tip at work position `w`, the origin `o`
+/// added.
+fn pose_at(p: &Posable, o: [f64; 3], w: Point3) -> Result<(Vec<Body>, [f64; 3]), String> {
+    let at = [w.x + o[0], w.y + o[1], w.z + o[2]];
+    Ok((p.pose(at)?, at))
 }
 
 /// The straight translation that takes body `x` to body `y` (the same
@@ -170,8 +222,8 @@ fn bulge(mv: &Move, a: Point3, b: Point3) -> f64 {
 /// Judge `mv` (in the frame of origin `o`): each head-side body swept
 /// along each chord of the move, against each work-side body. The first
 /// proved meeting wins; else the first meeting of convex hulls.
-fn judge_move(model: &MachineModel, keys: &Keys, head: &[bool], convex: &[bool], mv: &Move, o: [f64; 3]) -> Result<Option<Hit>, String> {
-    let steel_of = |b: &Body, side: bool| head.get(b.part).copied().unwrap_or(!side) == side && b.kind != BodyKind::ToolEnvelope;
+fn judge_move(p: &Posable, convex: &[bool], mv: &Move, o: [f64; 3]) -> Result<Option<Hit>, String> {
+    let steel_of = |b: &Body, side: bool| p.head.get(b.part).copied().unwrap_or(!side) == side && b.kind != BodyKind::ToolEnvelope;
     let mut hull_hit = None;
     // The pose at the end of one chord is the pose at the start of the next.
     let mut last: Option<(Point3, Vec<Body>, [f64; 3])> = None;
@@ -179,9 +231,9 @@ fn judge_move(model: &MachineModel, keys: &Keys, head: &[bool], convex: &[bool],
         let tol = TOL - bulge(mv, a, b);
         let (pa, at_a) = match last.take() {
             Some((p, bodies, at)) if p == a => (bodies, at),
-            _ => pose_at(model, keys, o, a)?,
+            _ => pose_at(p, o, a)?,
         };
-        let (pb, at_b) = pose_at(model, keys, o, b)?;
+        let (pb, at_b) = pose_at(p, o, b)?;
         let hulls: Vec<Option<Hull>> = pa.iter().map(|x| Hull::new(&x.triangles)).collect();
         for (i, x) in pa.iter().enumerate() {
             if !steel_of(x, true) {
@@ -227,7 +279,8 @@ fn judge_move(model: &MachineModel, keys: &Keys, head: &[bool], convex: &[bool],
 }
 
 /// Pose `model` along each judged move and report each first hit.
-fn sweep(program: &Program, m: &MachineFile, model: &MachineModel, head: &[bool], keys: &Keys, source: BodySource, report: &mut Report) {
+fn sweep(program: &Program, m: &MachineFile, p: &Posable, report: &mut Report) {
+    let (model, head, source) = (&*p.model, &p.head, p.source);
     let steel = |b: &Body, side: bool| head.get(b.part).copied() == Some(side) && b.kind != BodyKind::ToolEnvelope;
     if !model.bodies.iter().any(|b| steel(b, true)) || !model.bodies.iter().any(|b| steel(b, false)) {
         return report.not_judged(CHECK, &format!("{}: the model has no steel body on the spindle side or on the work side (see the notes)", m.name));
@@ -249,7 +302,7 @@ fn sweep(program: &Program, m: &MachineFile, model: &MachineModel, head: &[bool]
                 continue;
             }
             judged += 1;
-            let hit = match judge_move(model, keys, head, &convex, mv, o) {
+            let hit = match judge_move(p, &convex, mv, o) {
                 Ok(h) => h,
                 Err(e) => return report.not_judged(CHECK, &format!("line {line}: {e}")),
             };
@@ -267,10 +320,8 @@ fn sweep(program: &Program, m: &MachineFile, model: &MachineModel, head: &[bool]
                             b.part_id
                         ),
                     };
-                    report.fail(
-                        CHECK,
-                        &format!("line {line}: {what} at machine X{:.3} Y{:.3} Z{:.3} ({})", at[0], at[1], at[2], source.judged_on()),
-                    );
+                    let what = format!("line {line}: {what} at machine X{:.3} Y{:.3} Z{:.3} ({})", at[0], at[1], at[2], source.judged_on());
+                    report.fail_at(CHECK, &what, Position { x: at[0], y: at[1], z: at[2], frame: Frame::Machine });
                 }
                 Some(Hit::Hull(i, j)) => {
                     unproved += 1;

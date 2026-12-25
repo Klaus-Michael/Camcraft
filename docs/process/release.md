@@ -78,9 +78,12 @@ in time: `main` continues while the cut runs on its own branch. The
 
 - **The cut list.** A cut does not clear all `P1` and `P2` issues. Before a
   cut starts, the maintainer decides which open issues and PRs the cut
-  includes. That list is the cut list. The agent proposes it one time, in
-  the question dialog: each open `P1` and `P2` and each open breaking PR,
-  with "in" or "out" recommended. The maintainer's answer is the list.
+  includes. That list is the cut list. If open issues or PRs carry the
+  label `cut-list` (only a `cut-list` label set by the maintainer counts),
+  those items are the cut list and the cut starts with no dialog. Otherwise,
+  the agent proposes it one time, in the question dialog: each open `P1` and
+  `P2` and each open breaking PR, with "in" or "out" recommended. The
+  maintainer's answer is the list.
 - **The cut line.** When the list is set, it is closed. Nothing is added to
   it: not a new `P1`, not a defect that a review of a listed PR finds in
   other code, not a PR that got `clean-head` or `merge-ready` later. Only the maintainer

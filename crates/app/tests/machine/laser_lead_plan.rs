@@ -138,8 +138,8 @@ fn the_command_door_refuses_a_bad_plan_by_name_and_the_stamp_digests_the_plan() 
 /// adds nothing to the stamp, so a project saved before the plan opens
 /// with its cached path current. Re-record only with a change that is
 /// meant to stale every laser path (a `GENERATOR_OUTPUT_VERSION` bump).
-/// Re-recorded at `GENERATOR_OUTPUT_VERSION` 7 (#6138).
-const LASER_STAMP_BEFORE_5107: u64 = 3_030_728_922_627_717_790;
+/// Re-recorded at `GENERATOR_OUTPUT_VERSION` 8 (#6555).
+const LASER_STAMP_BEFORE_5107: u64 = 10_121_928_431_185_453_895;
 
 #[test]
 fn a_default_plan_keeps_the_stamp_of_each_earlier_laser_op() {

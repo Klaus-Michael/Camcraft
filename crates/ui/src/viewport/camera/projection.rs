@@ -126,6 +126,17 @@ impl Camera {
         Some(self.target)
     }
 
+    /// The perspective near plane in mm: a thousandth of the distance to the target, at least
+    /// 1e-5 (the depth row is the OpenGL span and wgpu clips at z = 0, so the first thing drawn is
+    /// about twice that far from the eye: a 5 m view clips the first 10 mm). It is never more than that
+    /// share of the way to what the view is about, so it cuts nothing that is in front, and it keeps the ratio of far to near at 40,000 whatever the
+    /// zoom. A fixed 0.1 mm from 100 mm on made one step of the depth value grow with the square
+    /// of the distance (about 9 mm at 5 m, #8696); now it grows in proportion to it.
+    #[must_use]
+    pub(crate) fn near_plane(&self) -> f64 {
+        (self.dist * 0.001).max(1e-5)
+    }
+
     /// Column-major model-view-projection (right-handed, camera looks -Z).
     #[must_use]
     pub fn mvp(&self, aspect: f64) -> [[f32; 4]; 4] {
@@ -153,11 +164,7 @@ impl Camera {
         } else {
             1.0
         };
-        // Perspective clips 0.1 mm in front of the eye - enough to kill
-        // the near-plane tunnel problem without a visible crop at sane
-        // distances. `dist` clamps to 0.5 mm, so the 0.1 mm plane still
-        // sits inside the clip volume at every zoom.
-        let near = (self.dist * 0.001).clamp(1e-5, 0.1);
+        let near = self.near_plane();
         let far = (self.dist * 40.0).max(1000.0);
         let proj = if self.projection == ProjectionMode::Orthographic {
             // The eye stays a fixed nominal distance behind the target,

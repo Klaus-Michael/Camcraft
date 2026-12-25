@@ -1,8 +1,9 @@
 //! #1449 (first slice): the 2-D pocket enters down holes the caller has
 //! proved open. A level served by a hole is entered by one straight
 //! plunge at the hole centre - no helix, no ramp; a level below every
-//! proved floor, a hole outside the cutter-centre area, or a tool that
-//! is not centre-cutting keeps the asked entry and says why by name.
+//! proved floor or a hole outside the cutter-centre area keeps the asked
+//! entry and says why by name. A tool that is not centre-cutting goes
+//! down the hole too: the proof opens its whole disc.
 //!
 //! Gate map (#1449): covers camcraft_motion::machining2d (predrilled,
 //! descent, levels, pocket).
@@ -118,11 +119,45 @@ fn a_hole_outside_the_cutter_area_is_never_plunged() {
     assert!(t.notes.iter().any(|n| n.contains("no hole open to Z")), "{:?}", t.notes);
 }
 
+/// Every axial feed descent below the top, other than the plunges down
+/// `hole`, lands on a column that earlier cuts cleared (the centre-cutting
+/// law's reading): a tool that is not centre-cutting never feeds its
+/// centre into material anywhere else.
+fn no_other_plunge_into_solid(t: &Toolpath, hole: Point2, r: f64) {
+    use camcraft_motion::plunge_law::column_cleared;
+    for (i, m) in t.moves.iter().enumerate() {
+        let axial = m.kind != MoveKind::Rapid && m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z;
+        if !axial || m.to.z >= -1e-6 || (m.to.x == hole.x && m.to.y == hole.y) {
+            continue;
+        }
+        let xy = Point2::new(m.to.x, m.to.y);
+        assert!(column_cleared(&t.moves[..i], xy, m.to.z, r), "move {i} feeds its centre down at {xy:?} to Z {} into solid", m.to.z);
+    }
+}
+
 #[test]
-fn a_tool_that_is_not_centre_cutting_keeps_the_asked_entry() {
-    let t = run(&pp(true, false, PocketStrategy::Zigzag), &[PreHole { at: HOLE, floor: -9.0 }]);
-    assert!(plunges_at(&t, HOLE).is_empty());
-    assert!(t.notes.iter().any(|n| n.contains("not centre-cutting")), "{:?}", t.notes);
+fn a_tool_that_is_not_centre_cutting_goes_straight_down_a_proved_hole() {
+    // #1449, the open part read on #6483: the proof opens the tool's whole
+    // disc to the hole's floor, so the plunge cuts nothing - centre or rim.
+    for s in [PocketStrategy::Zigzag, PocketStrategy::Waterline] {
+        let t = run(&pp(true, false, s), &[PreHole { at: HOLE, floor: -8.5 }]);
+        assert_eq!(plunges_at(&t, HOLE), vec![-4.0, -8.0], "{s:?}: one plunge per level down the hole: {:?}", t.notes);
+        assert_eq!(helix_moves(&t), 0, "{s:?}: no helix where the hole serves");
+        assert!(t.notes.iter().any(|n| n.contains("down the pre-drilled hole at (20.000, 15.000)")), "{s:?}: {:?}", t.notes);
+        assert!(!t.notes.iter().any(|n| n.contains("not centre-cutting")), "{s:?}: {:?}", t.notes);
+        no_other_plunge_into_solid(&t, HOLE, 3.0);
+    }
+}
+
+#[test]
+fn a_tool_that_is_not_centre_cutting_keeps_the_helix_below_a_shallow_hole() {
+    // Open only to Z -5: the -4 level goes down the hole; the -8 level is
+    // below it, where the hole proves nothing - the helix, never a plunge.
+    let t = run(&pp(true, false, PocketStrategy::Zigzag), &[PreHole { at: HOLE, floor: -5.0 }]);
+    assert_eq!(plunges_at(&t, HOLE), vec![-4.0], "{:?}", t.notes);
+    assert!(helix_moves(&t) > 0, "the level below the hole helixes");
+    assert!(t.notes.iter().any(|n| n.contains("open only to Z -5.000, above this level at Z -8.000")), "{:?}", t.notes);
+    no_other_plunge_into_solid(&t, HOLE, 3.0);
 }
 
 #[test]
@@ -185,12 +220,22 @@ fn pre_drilled_only_refuses_the_level_under_a_shallow_hole_with_the_numbers() {
 }
 
 #[test]
-fn pre_drilled_only_refuses_a_hole_the_cut_cannot_leave_and_a_tool_that_cannot_use_it() {
+fn pre_drilled_only_refuses_a_hole_the_cut_cannot_leave_for_either_tool() {
     let wall = PreHole { at: Point2::new(1.0, 15.0), floor: -9.0 };
-    let why = refused(&square(), &only(true), &[wall]);
-    assert!(why.contains("no hole open to Z -4.000 lies where the cut can leave it"), "{why}");
-    let why = refused(&square(), &only(false), &[PreHole { at: HOLE, floor: -9.0 }]);
-    assert!(why.contains(camcraft_motion::approach::PREDRILLED_ONLY_REFUSAL) && why.contains("not centre-cutting"), "{why}");
+    for cc in [true, false] {
+        let why = refused(&square(), &only(cc), &[wall]);
+        assert!(why.contains("no hole open to Z -4.000 lies where the cut can leave it"), "centre-cutting {cc}: {why}");
+    }
+}
+
+#[test]
+fn pre_drilled_only_serves_a_tool_that_is_not_centre_cutting_down_the_hole() {
+    // Waterline: each pass start is reached without a descent into stock.
+    let mut p = only(false);
+    p.strategy = PocketStrategy::Waterline;
+    let t = run(&p, &[PreHole { at: HOLE, floor: -8.5 }]);
+    assert_eq!(plunges_at(&t, HOLE), vec![-4.0, -8.0], "{:?}", t.notes);
+    assert_eq!(helix_moves(&t), 0);
 }
 
 #[test]

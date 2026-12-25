@@ -22,6 +22,7 @@
 
 use super::mark::MarkSet;
 use super::moves::{Move, MoveKind};
+use super::torch_dwell::{dwells_sane, TorchDwell};
 use super::torch_signal::{spans_sane, SignalSpan};
 
 /// What a cut contour is: the outer edge of a part (material inside,
@@ -108,6 +109,10 @@ pub struct PlasmaCut {
     /// for every cutting path.
     pub marks: Option<MarkSet>,
     pub signals: Vec<SignalSpan>,
+    /// The torch dwells (#5053: the corner rule's dwell at a sharp
+    /// corner), each after a lit move, in move order. Empty for a cut
+    /// with no dwell.
+    pub dwells: Vec<TorchDwell>,
 }
 
 impl PlasmaCut {
@@ -161,6 +166,7 @@ impl PlasmaCut {
         }
         let lit: Vec<(usize, usize)> = self.torches.iter().map(|t| (t.on, t.off)).collect();
         spans_sane(&self.signals, &lit)
+            && dwells_sane(&self.dwells, &lit)
             && self.marks.as_ref().is_none_or(|m| m.is_sane(moves))
     }
 

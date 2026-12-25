@@ -40,6 +40,8 @@ mod cross;
 // #4798: the radial traverse law, split from `cross.rs`.
 mod cross_travel;
 mod cycle;
+// #4095: the Deep cycle's optional deep-hole pecking chain.
+mod deep_peck;
 mod fine_bore;
 // #7032: a local bore exit is an unresolved floor, not a confirmed one.
 mod floor;
@@ -62,6 +64,8 @@ mod spot_cone;
 mod spot_note;
 // #6853: a stored Z hole with part solid over its mouth is refused.
 mod stored_solid;
+// #3482: the chain of a rigid tap that breaks the chip.
+mod tap_peck;
 // #7012: a hole wall whose fit missed is named, never dropped silently.
 mod unfitted;
 
@@ -89,6 +93,8 @@ mod tests_spot_to;
 #[cfg(test)]
 mod tests_ream;
 #[cfg(test)]
+mod tests_tap_peck;
+#[cfg(test)]
 mod tests_auto_depth;
 #[cfg(test)]
 mod tests_guards;
@@ -100,13 +106,15 @@ mod tests_bore_door;
 mod tests_spot_cone;
 #[cfg(test)]
 mod tests_kind_cycle;
+#[cfg(test)]
+mod tests_deep_peck;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;
 pub use bottom_note::bottom_opening_note;
 pub use counterbore::{recognize_counterbores, Counterbore};
 pub use cross::{cross_drill, cross_drill_with_mesh_entry, CrossParams};
-pub use cycle::drill;
+pub use cycle::{drill, drill_in};
 pub use fine_bore::FINE_BORE_MAX_SHIFT_UM;
 pub use floor::{floor_state, FloorState};
 pub use group::{classify_hole, group_holes, HoleGroup, HoleType, DIAMETER_GROUP_TOL, TAP_MATCH_TOL};

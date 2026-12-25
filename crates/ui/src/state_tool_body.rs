@@ -88,6 +88,13 @@ impl ToolBodyUi {
     pub fn orbit(&self) -> Orbit {
         Orbit { yaw: self.yaw, pitch: self.pitch, zoom: self.zoom, pan: self.pan }
     }
+
+    /// #8275: the draft last mirrored the body `landed` (by identity); a
+    /// draft that did not is mirrored again before its next read.
+    #[must_use]
+    pub fn mirrors(&self, landed: Option<&Arc<[Triangle]>>) -> bool {
+        same(landed, self.seen.as_ref())
+    }
 }
 
 type PreviewKey = (usize, [u64; 4]);
@@ -326,15 +333,7 @@ impl State {
 
     /// "Apply body": queue the one `SetToolBody` for the draft.
     pub(crate) fn queue_apply_tool_body(&mut self) {
-        let d = &self.tool_body_ui;
-        if d.facets.is_empty() {
-            return;
-        }
-        if d.lathe.is_some() {
-            return self.queue_apply_lathe_tool_body();
-        }
-        let body = BodyDraft { source: d.source.clone(), facets: Arc::clone(&d.facets), axis: d.axis, offset: d.offset, csys: d.csys.clone(), pieces: d.pieces.clone() };
-        self.pending.push_back(CommandKind::SetToolBody { name: self.tool_ui.name.clone(), body: Some(body) });
+        self.pending.extend(body_step(&self.tool_body_ui, &self.tool_ui.name));
     }
 
     /// "Clear body": a landed body is cleared by command (undoable); an
@@ -380,4 +379,18 @@ impl State {
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool body not set: {err}")),
         }
     }
+}
+
+/// #8275: the one command of "Apply body" for the draft `d` of the tool
+/// `name` - a lathe body or a spindle body - or none while `d` holds no
+/// body. The footer's Apply queues the same command (`unapplied_draft_steps`).
+pub(crate) fn body_step(d: &ToolBodyUi, name: &str) -> Option<CommandKind> {
+    if d.facets.is_empty() {
+        return None;
+    }
+    if d.lathe.is_some() {
+        return super::tool_body_lathe_ui::lathe_body_step(d, name);
+    }
+    let body = BodyDraft { source: d.source.clone(), facets: Arc::clone(&d.facets), axis: d.axis, offset: d.offset, csys: d.csys.clone(), pieces: d.pieces.clone() };
+    Some(CommandKind::SetToolBody { name: name.to_owned(), body: Some(body) })
 }

@@ -46,7 +46,7 @@ pub(super) fn scale(a: V, s: f64) -> V {
     [a[0] * s, a[1] * s, a[2] * s]
 }
 
-fn neg(a: V) -> V {
+pub(super) fn neg(a: V) -> V {
     [-a[0], -a[1], -a[2]]
 }
 
@@ -191,7 +191,7 @@ pub(super) fn separated(a: &impl Support, b: &impl Support, margin: f64) -> bool
 /// The point of the simplex's hull closest to the origin, reducing the
 /// simplex to the smallest face holding it. None: the origin is inside
 /// a solid tetrahedron (overlap).
-fn closest(s: &mut Vec<V>) -> Option<V> {
+pub(super) fn closest(s: &mut Vec<V>) -> Option<V> {
     match s.len() {
         1 => Some(s[0]),
         2 => {
@@ -223,7 +223,7 @@ fn on_segment(a: V, b: V) -> (V, Vec<V>) {
 
 /// Ericson's ClosestPtPointTriangle (Voronoi regions), with the origin
 /// as the query point, returning the feature that holds the answer.
-fn on_triangle(a: V, b: V, c: V) -> (V, Vec<V>) {
+pub(super) fn on_triangle(a: V, b: V, c: V) -> (V, Vec<V>) {
     let (ab, ac, ap) = (sub(b, a), sub(c, a), neg(a));
     let (d1, d2) = (dot(ab, ap), dot(ac, ap));
     if d1 <= 0.0 && d2 <= 0.0 {

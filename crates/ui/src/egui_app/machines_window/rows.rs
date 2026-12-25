@@ -9,20 +9,29 @@
 
 use std::sync::Arc;
 
-use camcraft_app::machine::library::{MachineEntry, MachineSource};
+use camcraft_app::machine::library::MachineEntry;
 use camcraft_app::machine::Kind;
+use camcraft_app::prefs::LibraryPrefs;
 use camcraft_app::setup_mount::MachineUse;
-use solidcraft_ui_kit::natural_cmp;
 
-use crate::egui_app::library_view::{Browse, matches, sort};
-use crate::egui_app::machines_pane::{row_label, session_suffix, verdict};
+use crate::egui_app::library_view::sort;
 use crate::state::State;
 
-/// The source segments, in the order of [`Browse::source`].
-pub(crate) const SOURCES: [&str; 4] = ["All", "Shipped", "Mine", "In project"];
-const SHIPPED: usize = 1;
-const MINE: usize = 2;
-const IN_PROJECT: usize = 3;
+use super::rows_filter::build;
+
+/// The source segments, in the order of [`Browse::source`](crate::egui_app::library_view::Browse::source).
+pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", "My machines", "In project", "Favourites"];
+/// Every machine, whatever its source: the segment of a page whose user has
+/// no starred machine (#7699).
+pub(crate) const ALL: usize = 0;
+pub(super) const SHIPPED: usize = 1;
+/// The machine files that the user added (main's "Mine" of #7743, renamed).
+/// An ordinary source: no special treatment beyond the star they get.
+pub(crate) const MY_MACHINES: usize = 2;
+pub(crate) const IN_PROJECT: usize = 3;
+/// The starred machines: the segment that the Machines library starts on
+/// when it holds one (#7699, UI owner's decision of 19 Dec).
+pub(crate) const FAVOURITES: usize = 4;
 
 /// The group rows: each machine kind, then the files that state none (a
 /// file that does not read).
@@ -44,6 +53,8 @@ pub(crate) const AXES: usize = 1;
 pub(crate) const UNITS: usize = 2;
 pub(crate) const POST: usize = 3;
 pub(crate) const STATE: usize = 4;
+/// The star column: its cell text is a mark, so a sort puts the favourites first.
+pub(crate) const STAR: usize = 5;
 
 /// One machine of the list.
 #[derive(Clone, Debug)]
@@ -52,7 +63,11 @@ pub struct Row {
     pub index: usize,
     /// Its accessible name (`row_label`).
     pub key: String,
-    pub cells: [String; 5],
+    pub cells: [String; 6],
+    /// Its id in the favourites and defaults (`MachineSource::mount_path`).
+    pub id: String,
+    /// Whether it carries a star.
+    pub favorite: bool,
     /// Whether the file fails validation.
     pub refused: bool,
     /// Whether it is the active setup's machine now.
@@ -61,6 +76,8 @@ pub struct Row {
     pub from: String,
     /// "vendor · kind · units · control", each where the file states it.
     pub about: String,
+    /// The display wording of the Kind property, when recognized.
+    pub kind_label: Option<String>,
     /// The validation line.
     pub verdict: String,
 }
@@ -97,6 +114,7 @@ struct Key {
     list: Arc<Vec<MachineEntry>>,
     /// The machines in use: a new `Arc` when one of them changes.
     used: Arc<MachineUse>,
+    marks: LibraryPrefs,
     query: String,
     source: usize,
     order: sort::Order,
@@ -126,17 +144,19 @@ pub(crate) fn view(state: &mut State) -> Arc<View> {
     let p = &mut state.machines_pane;
     let used = Arc::clone(&p.used);
     let browse = &p.browse;
+    let marks = &state.session_prefs.library;
     let same = p.rows.key.as_ref().is_some_and(|k| {
         Arc::ptr_eq(&k.list, &list)
             && Arc::ptr_eq(&k.used, &used)
+            && k.marks == *marks
             && k.query == browse.query
             && k.source == browse.source
             && k.order == browse.order
     });
     if !same {
-        p.rows.view = Arc::new(build(&list, &used.mounted, &used.paths, browse));
+        p.rows.view = Arc::new(build(&list, (&used.mounted, &used.paths), browse, marks));
         p.rows.builds = p.rows.builds.saturating_add(1);
-        p.rows.key = Some(Key { list, used, query: browse.query.clone(), source: browse.source, order: browse.order });
+        p.rows.key = Some(Key { list, used, marks: marks.clone(), query: browse.query.clone(), source: browse.source, order: browse.order });
     }
     Arc::clone(&p.rows.view)
 }
@@ -146,82 +166,25 @@ pub(crate) fn slot_of(kind: Option<Kind>) -> usize {
     GROUPS.iter().position(|(k, _)| *k == kind).unwrap_or(GROUPS.len() - 1)
 }
 
-fn build(list: &[MachineEntry], mounted: &str, project: &[String], browse: &Browse) -> View {
-    let query = browse.query.to_lowercase();
-    let mut rows: Vec<(usize, Row)> = Vec::new();
-    for (index, e) in list.iter().enumerate() {
-        let shown = match browse.source {
-            SHIPPED => matches!(e.source, MachineSource::Builtin(_)),
-            MINE => matches!(e.source, MachineSource::File(_)),
-            IN_PROJECT => project.contains(&e.source.mount_path()),
-            _ => true,
-        };
-        if !shown {
-            continue;
-        }
-        let slot = slot_of(e.kind);
-        let row = row(index, e, e.source.mount_path() == mounted);
-        let text = [row.cells[NAME].as_str(), GROUPS[slot].1, &row.cells[AXES], &row.cells[POST], &row.about].join("\n");
-        if matches(&text.to_lowercase(), &query) {
-            rows.push((slot, row));
-        }
-    }
-    // The listed order: the name, in natural order.
-    rows.sort_by(|(_, a), (_, b)| natural_cmp(&a.cells[NAME], &b.cells[NAME]).then_with(|| a.key.cmp(&b.key)));
-    sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
-    let mut groups: Vec<Group> = (0..GROUPS.len()).map(|slot| Group { slot, rows: Vec::new() }).collect();
-    let (shown, refused) = (rows.len(), rows.iter().filter(|(_, r)| r.refused).count());
-    for (slot, row) in rows {
-        if let Some(g) = groups.get_mut(slot) {
-            g.rows.push(row);
-        }
-    }
-    groups.retain(|g| !g.rows.is_empty());
-    let all = if browse.filters() { format!("{shown} of {} machines", list.len()) } else { format!("{shown} machines") };
-    let in_use = list.iter().find(|e| e.source.mount_path() == mounted);
-    View {
-        groups,
-        count: if refused == 0 { all } else { format!("{all} - {refused} refused") },
-        first: in_use.map_or(0, |e| slot_of(e.kind)),
-    }
-}
-
-/// A fact of the sheet's first group that the file states.
-fn stated<'a>(e: &'a MachineEntry, label: &str) -> Option<&'a str> {
-    let rows = &e.groups.first()?.rows;
-    rows.iter().find(|(l, _)| l == label).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty() && *v != "not stated")
-}
-
-fn row(index: usize, e: &MachineEntry, in_use: bool) -> Row {
-    let mut axes = e.axes.concat();
-    axes.push_str(&e.rotaries.concat());
-    let state = if !e.is_valid() {
-        "refused"
-    } else if in_use {
-        "in use"
-    } else if session_suffix(&e.source).is_empty() {
-        ""
-    } else {
-        "this session"
-    };
-    let kind = e.kind.map(|k| GROUPS[slot_of(Some(k))].1);
-    let about: Vec<&str> = [stated(e, "Vendor"), kind, Some(e.units), stated(e, "Control")].into_iter().flatten().collect();
-    Row {
-        index,
-        key: row_label(e),
-        cells: [e.name.clone(), axes, e.units.to_owned(), e.named_post.clone().unwrap_or_default(), state.to_owned()],
-        refused: !e.is_valid(),
-        in_use,
-        from: e.source.label(),
-        about: about.join(" · "),
-        verdict: verdict(e),
-    }
+/// #7699: the source that the Machines library starts on. A shop adds a
+/// machine file rarely and uses its starred machines daily, so the page opens
+/// on "Favourites" when the catalogue holds a starred machine, and on "All"
+/// when it holds none - the catalogue decides, so the first is never the
+/// empty page. Only this page starts so: the shared [`Browse`](crate::egui_app::library_view::Browse) keeps "All"
+/// for the library windows that do not ask.
+pub(crate) fn start_source(state: &State) -> usize {
+    let marks = &state.session_prefs.library;
+    let starred = state.machines_pane.list.as_ref().is_some_and(|list| list.iter().any(|e| marks.machine_is_favorite(&e.source.mount_path())));
+    if starred { FAVOURITES } else { ALL }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use camcraft_app::machine::library::builtins;
+    use camcraft_app::machine::library::{MachineSource, builtins};
+    use super::super::rows_filter::row;
+    use crate::egui_app::library_view::Browse;
+    use crate::egui_app::machines_pane::row_label;
     use solidcraft_ui_kit::Sort;
 
     fn names(view: &View) -> Vec<&str> {
@@ -233,10 +196,10 @@ mod tests {
     #[test]
     fn each_row_keeps_the_index_of_its_own_machine_in_every_order() {
         let list = builtins();
-        for column in [NAME, AXES, UNITS, POST, STATE] {
+        for column in [NAME, AXES, UNITS, POST, STATE, STAR] {
             for sort in [Sort::Listed, Sort::Ascending, Sort::Descending] {
                 let browse = Browse { order: sort::Order { column, sort }, ..Default::default() };
-                let view = build(&list, "", &[], &browse);
+                let view = build(&list, ("", &[]), &browse, &LibraryPrefs::default());
                 let mut seen: Vec<usize> = Vec::new();
                 for (g, r) in view.groups.iter().flat_map(|g| g.rows.iter().map(move |r| (g, r))) {
                     let e = &list[r.index];
@@ -255,7 +218,7 @@ mod tests {
         let list = builtins();
         let hits = |query: &str| {
             let browse = Browse { query: query.to_owned(), ..Default::default() };
-            let view = build(&list, "", &[], &browse);
+            let view = build(&list, ("", &[]), &browse, &LibraryPrefs::default());
             (names(&view).into_iter().map(str::to_owned).collect::<Vec<_>>(), view.count)
         };
         let (picomax, count) = hits("PICOMAX");
@@ -274,15 +237,16 @@ mod tests {
         list.push(MachineEntry::from_text("Shop", file.clone(), "{}"));
         let shown = |source: usize, mounted: &str, project: &[String]| {
             let browse = Browse { source, ..Default::default() };
-            let view = build(&list, mounted, project, &browse);
+            let view = build(&list, (mounted, project), &browse, &LibraryPrefs::default());
             names(&view).len()
         };
         assert_eq!(shown(SHIPPED, "", &[]), list.len() - 1);
-        assert_eq!(shown(MINE, "", &[]), 1);
+        assert_eq!(shown(FAVOURITES, "", &[]), 0, "no star yet");
+        assert_eq!(shown(MY_MACHINES, "", &[]), 1);
         assert_eq!(shown(IN_PROJECT, "", &[]), 0);
         assert_eq!(shown(IN_PROJECT, "", &[file.mount_path()]), 1);
         let mounted = list[0].source.mount_path();
-        let view = build(&list, &mounted, &[], &Browse::default());
+        let view = build(&list, (&mounted, &[]), &Browse::default(), &LibraryPrefs::default());
         assert_eq!(view.row(0).map(|(_, r)| r.cells[STATE].as_str()), Some("in use"));
         assert_eq!(view.row(1).map(|(_, r)| r.cells[STATE].as_str()), Some(""));
         assert_eq!(view.row(list.len() - 1).map(|(_, r)| (r.cells[STATE].as_str(), r.refused)), Some(("refused", true)));
@@ -297,11 +261,11 @@ mod tests {
         list.push(MachineEntry::from_text("Broken", MachineSource::File("broken.mch".into()), "{"));
         let last = list.len() - 1;
         assert_eq!(list[last].kind, None);
-        let view = build(&list, "", &[], &Browse::default());
+        let view = build(&list, ("", &[]), &Browse::default(), &LibraryPrefs::default());
         assert_eq!(view.row(last).map(|(slot, _)| GROUPS[slot]), Some((None, "Kind not known")));
         let group = view.groups.last().expect("groups");
         assert_eq!((group.slot, group.rows.len()), (GROUPS.len() - 1, 1), "it stands alone, under the kinds");
-        let found = build(&list, "", &[], &Browse { query: "kind not known".to_owned(), ..Default::default() });
+        let found = build(&list, ("", &[]), &Browse { query: "kind not known".to_owned(), ..Default::default() }, &LibraryPrefs::default());
         assert_eq!(found.groups.iter().flat_map(|g| &g.rows).map(|r| r.index).collect::<Vec<_>>(), [last]);
     }
 
@@ -313,11 +277,38 @@ mod tests {
         let text = camcraft_app::posting::builtin_machine_text("Lathe").expect("shipped");
         camcraft_app::session_files::add_machine(name, text, |t| camcraft_app::machine::parse_mch(t).map_err(|e| e.to_string())).expect("the session keeps it");
         let of = |text: &str| MachineEntry::from_text("Mine", MachineSource::File(name.into()), text);
-        let state = |e: &MachineEntry, in_use: bool| row(0, e, in_use).cells[STATE].clone();
+        let state = |e: &MachineEntry, in_use: bool| row(0, e, in_use, &LibraryPrefs::default()).cells[STATE].clone();
         assert!(of(text).is_valid() && !of("{}").is_valid());
         assert_eq!(state(&of(text), false), "this session");
         assert_eq!(state(&of(text), true), "in use");
         assert_eq!(state(&of("{}"), true), "refused");
         assert_eq!(state(&of("{}"), false), "refused");
+    }
+
+    /// A star puts the machine in the Favourites segment and first under a
+    /// star sort; the default says "default" unless the machine is in use
+    /// or refused; an id that names nothing shows no row.
+    #[test]
+    fn a_star_and_the_default_are_read_from_the_marks() {
+        let list = builtins();
+        let (first, second) = (list[0].source.mount_path(), list[1].source.mount_path());
+        let marks = LibraryPrefs {
+            favorite_machines: vec![second.clone(), "gone.mch".into()],
+            default_machine: Some(first.clone()),
+            ..LibraryPrefs::default()
+        };
+        let favourites = Browse { source: FAVOURITES, ..Default::default() };
+        let view = build(&list, ("", &[]), &favourites, &marks);
+        assert_eq!(view.groups.iter().flat_map(|g| &g.rows).map(|r| r.index).collect::<Vec<_>>(), [1], "only the starred machine that exists");
+        assert!(view.row(1).is_some_and(|(_, r)| r.favorite && r.cells[STAR] == "*" && r.id == second));
+        let all = build(&list, ("", &[]), &Browse::default(), &marks);
+        assert_eq!(all.row(0).map(|(_, r)| r.cells[STATE].as_str()), Some("default"));
+        let used = build(&list, (&first, &[]), &Browse::default(), &marks);
+        assert_eq!(used.row(0).map(|(_, r)| r.cells[STATE].as_str()), Some("in use"), "in use is the stronger word");
+        let by_star = Browse { order: sort::Order { column: STAR, sort: solidcraft_ui_kit::Sort::Ascending }, ..Default::default() };
+        let sorted = build(&list, ("", &[]), &by_star, &marks);
+        let kind = list[1].kind;
+        let top = sorted.groups.iter().find(|g| GROUPS[g.slot].0 == kind).and_then(|g| g.rows.first()).map(|r| r.index);
+        assert_eq!(top, Some(1), "the star first within its kind");
     }
 }

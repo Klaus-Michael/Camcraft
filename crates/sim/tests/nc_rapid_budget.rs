@@ -24,7 +24,8 @@ fn flat(radius: f64) -> Cutter {
 
 fn run(dex: &mut Dexel, moves: &[Move], radius: f64) -> Vec<(usize, Vec<Warning>)> {
     let op = SimOp { moves, radius, ball: false, cone: None, corner: None };
-    match simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter: flat(radius) }], 0.02, 1e-6) {
+    let section = StockRapidSection { op, cutter: flat(radius), plunge: None, watch_spindle: false, continue_plunge: false };
+    match simulate_and_check_rapids(dex, &[section], 0.02, 1e-6) {
         Ok(v) => v,
         Err(e) => panic!("sim: {e}"),
     }

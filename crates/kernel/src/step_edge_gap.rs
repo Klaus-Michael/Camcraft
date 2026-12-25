@@ -8,6 +8,7 @@
 //! by solidcore-step's units module); the rule is our own (decision 2976).
 //! No HSMWorks material was consulted.
 
+pub use crate::step_edge_measure::{MEASURED_EDGES_MAX, measured_edge_gaps, measured_edge_gaps_upto};
 use solidcore_step::p21::Exchange;
 use solidcore_step::units;
 
@@ -241,61 +242,6 @@ pub fn proved_raised_edge_gap(
         widest = widest.max(gap);
     }
     widest
-}
-
-/// The most edges of one record that [`measured_edge_gaps`] measures. A
-/// record with more edges is not measured at all, so the time that the
-/// import spends here has a bound (decision 6594-edge-gap).
-pub const MEASURED_EDGES_MAX: usize = 2048;
-
-/// The measured gap (mm) of each edge of `record` to its faces' surfaces,
-/// in record order, for the budget of an exact ride (#6594, owner decision
-/// O4). The gap of an edge is the kernel's proved bound on its trims (see
-/// [`proved_raised_edge_gap`]), never under `floor`: the widest gap that
-/// the trims pass measured, which holds the gap of each use without a trim
-/// (for such a use the kernel bound is 0). `None` marks an edge that was
-/// not measured: its bound is not proved, its tolerance is not a finite
-/// positive number, the record has more than [`MEASURED_EDGES_MAX`] edges,
-/// `floor` is not a finite length, or `stop` was set. Never a guess.
-#[must_use]
-pub fn measured_edge_gaps(
-    record: &solidcore_record::brep::Brep,
-    floor: f64,
-    stop: &solidcore::kernel::CancelToken,
-) -> Vec<Option<f64>> {
-    measured_edge_gaps_upto(record, floor, stop, MEASURED_EDGES_MAX)
-}
-
-/// [`measured_edge_gaps`] with the edge limit `most`.
-#[doc(hidden)]
-#[must_use]
-pub fn measured_edge_gaps_upto(
-    record: &solidcore_record::brep::Brep,
-    floor: f64,
-    stop: &solidcore::kernel::CancelToken,
-    most: usize,
-) -> Vec<Option<f64>> {
-    let none = vec![None; record.edges.len()];
-    if none.is_empty() || none.len() > most || !(floor.is_finite() && floor >= 0.0) {
-        return none;
-    }
-    let Ok((body, order)) = solidcore_ops::Body::from_record(record, true) else {
-        return none;
-    };
-    let mut gaps = none.clone();
-    for ((edge, slot), e) in gaps.iter_mut().enumerate().zip(&record.edges) {
-        if stop.is_cancelled() {
-            return none;
-        }
-        if !(e.tolerance.is_finite() && e.tolerance > 0.0) {
-            continue;
-        }
-        *slot = match body.edge_trim_gap_bound(&order, edge, e.tolerance) {
-            Ok(Some(bound)) if bound.is_finite() && bound >= 0.0 => Some(bound.max(floor)),
-            _ => None,
-        };
-    }
-    gaps
 }
 
 /// A length in millimetres for a message: plain decimals, the trailing

@@ -1,0 +1,126 @@
+{
+  "control": "g2core",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 1) must not share a block (verified ncfacts claims, g2core p.5).",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G38.2",
+          "G80"
+        ]
+      ],
+      "id": "G2CORE-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "g2core-wiki",
+        "page": 5
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the motion code you mean in this block.",
+          "trade_off": "A move in the other mode needs its own block."
+        }
+      ],
+      "why": "G0, G1, G2, G3, G38.2 and G80 are all motion modes of group 1; one block can hold only one of them. With two the controller rejects the block or keeps one, so a move may run at rapid instead of feed or the reverse."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G4 needs the word P (verified ncfacts claim, g2core p.4).",
+      "id": "G2CORE-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "g2core-wiki",
+        "page": 4
+      },
+      "suggest": [
+        {
+          "fix": "Add the dwell time as P (seconds, for example P0.5).",
+          "trade_off": "A longer dwell costs cycle time."
+        }
+      ],
+      "triggers": [
+        "G4"
+      ],
+      "why": "A dwell G4 takes its time from the P word. Without P the dwell has no length; the controller rejects the block or does not wait."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z",
+        "A",
+        "B",
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (g2core p.2): G28.2 requires_word: at least one axis (X, Y, Z, A, B, C).",
+      "id": "G2CORE-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "g2core-wiki",
+        "page": 2
+      },
+      "suggest": [
+        {
+          "fix": "Name the axes to home, each with the value 0 (for example G28.2 Z0).",
+          "trade_off": "Home Z first so the tool clears the part before X and Y move."
+        }
+      ],
+      "triggers": [
+        "G28.2"
+      ],
+      "why": "Homing G28.2 homes the axes that the block names. A block with no axis word names nothing to home, and the controller rejects it or homes nothing."
+    },
+    {
+      "codes": [
+        "G53"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (g2core p.44): G53 same_block: requires G0 or G1 to be active.",
+      "id": "G2CORE-04",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "g2core-wiki",
+        "page": 44
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Write G0 (or G1 with a feed) in the G53 block.",
+          "trade_off": "The arc mode must be set again for the next arc."
+        }
+      ],
+      "why": "A move in machine coordinates G53 is a straight move: G0 or G1 must be the active motion mode. In an arc mode (G2 or G3) the controller rejects the block."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (g2core p.25): T limit: 1 to 32; tool-table limit: slot 0 reserved, unsettable, always zero.",
+      "id": "G2CORE-05",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 32,
+      "min": 0,
+      "source": {
+        "doc": "g2core-wiki",
+        "page": 25
+      },
+      "suggest": [
+        {
+          "fix": "Use a tool number from 1 to 32 that is set up in the tool table.",
+          "trade_off": "A program for more than 32 tools must be split or renumbered."
+        }
+      ],
+      "why": "The tool table has the slots 1 to 32 (slot 0 is the empty, zero tool). A T word outside 0 to 32, or with a fraction, names a tool the controller does not have.",
+      "word": "T"
+    }
+  ],
+  "title": "g2core (generated from ncfacts)"
+}

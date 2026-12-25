@@ -42,6 +42,21 @@ next Z to A, and the third goes back to the listed order. The heads from
 **T** to **Recipes** sort; the drawing and the mark columns do not. The sort
 changes only the view: it changes no tool and adds nothing to Undo.
 
+In the Document list, the **Holder** column says which holder a tool has:
+
+| Holder | The tool has | Gauge |
+|---|---|---|
+| A name, for example "BT40 ER32 x 115" | a library holder | the gauge length plus the stick-out |
+| **Drawn** | a drawn holder profile | **Unknown** |
+| **Body** and a file name | an imported body | **Unknown**, or a dash for a lathe body |
+| **Assembly** | a component stack | a dash: open the tool to see its stack |
+| **No holder** | no holder | a dash |
+
+A drawn profile and an imported body state no gauge length, and CamCraft does
+not guess one from the outline. Point at the Holder cell to see what the
+collision checks use. For a milling tool with **No holder** they use the holder
+cylinder from the tool's dimensions, and the text gives its size.
+
 To change a document tool in this window, choose **Edit** in the Document
 list. The list becomes a rail of tools; **All tools** returns to the list.
 The **Tool** tab edits the type, geometry and tool number. The **Details** tab edits
@@ -555,6 +570,25 @@ owns. Control state (`UsedTime`, `Flags`, `GeometryFlags`, and probe
 offset indexes) is omitted so importing into WinMax does not reset tool
 life or probe data. Acceptance of exported partial `.TCM` files on a
 WinMax 9.01 control still requires verification on the machine.
+
+What the file states as `AbsoluteGaugeLength` depends on the tool's holder:
+
+| Holder | `AbsoluteGaugeLength` |
+| --- | --- |
+| No holder body | The tool's holder length, as entered on the tool |
+| Library holder (picked, or the machine's default) | The library gauge length |
+| Lathe holder body (a boring bar) | The tool's holder length, as entered on the tool |
+| Drawn holder profile, imported holder body, component stack | No file: the export refuses the tool |
+
+A drawn or imported holder, or a component stack, does not state a gauge
+length, and what a WinMax control does with a tool that lacks the element
+is not known. The export refuses such a tool by name and writes no file.
+Export it to `.camtools`, which keeps the holder whole.
+
+The export also refuses a tool whose holder diameter the file cannot
+carry: the import gives a tool with a gauge length a holder of twice the
+shank diameter, at least 20 mm. A wider holder, such as a library holder,
+is refused by name; use `.camtools` to keep it.
 
 ## Tool numbering
 

@@ -37,6 +37,7 @@ mod post_lattice_tie;
 // #5574: compact JSON + gzip-compressed toolpath cache round trip and error pins.
 #[path = "project_roundtrip/cache_compression.rs"]
 mod cache_compression;
+#[path = "project_roundtrip/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: the Rotary Flow lead key.
 // #6462: the Rotary Guided arm's file grammar.
 #[path = "project_roundtrip/rotary_guided.rs"]
 mod rotary_guided;
@@ -250,12 +251,10 @@ fn corrupt_project_is_a_clean_error() {
     ));
 }
 
-fn at(x: f64, y: f64, z: f64) -> Location {
-    Location {
-        pos: Point3::new(x, y, z),
-        rot: IDENTITY_Q,
-    }
-}
+// The located-at helper lives in its own file (the 400-line law).
+#[path = "project_roundtrip/at_location.rs"]
+mod at_location;
+use at_location::{at};
 
 #[test]
 fn stock_and_wcs_round_trip() {
@@ -594,7 +593,7 @@ fn a_stated_pose_round_trips_verbatim() {
             "EM-0400-2FL",
             SrcRef::Stock,
             OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
-                stepover: 5.0,
+                stepover: 4.0,
                 clearance_z: Height::fixed(15.0),
                 cut_z: Height::fixed(9.0),
                 top_z: None,

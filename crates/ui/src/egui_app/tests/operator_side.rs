@@ -5,6 +5,7 @@
 //! The arrow is built when its input changes, not on each frame.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
+use camcraft_app::testkit;
 use super::*;
 use crate::operator_side::{builds, LABEL, SWITCH};
 use camcraft_app::machine::envelope::EnvelopeShape;
@@ -30,7 +31,7 @@ fn machine_of(kind: Option<Kind>, side: Option<OperatorSide>) -> Machine {
 /// A state with `m` mounted, the envelope shown and the camera on it.
 fn shown(m: &Machine) -> State {
     let mut st = State::new();
-    machine::set(&st.world, "test.mch", Some(m));
+    testkit::machine(&st.world, "test.mch", Some(m));
     st.show_work_envelope = true;
     // The whole envelope is in view: a point behind the camera has no text.
     st.cam = crate::viewport::Camera::frame([50.0, 0.0, 0.0], 400.0);
@@ -159,7 +160,7 @@ fn click(h: &mut Harness<'static, ShellUi>, label: &str) {
 #[test]
 fn the_switch_hides_and_shows_the_arrow_and_the_text_as_view_state() {
     let mut h = shell_harness();
-    machine::set(&h.state().state.world, "test.mch", Some(&machine_of(None, None)));
+    testkit::machine(&h.state().state.world, "test.mch", Some(&machine_of(None, None)));
     let undo_before = h.state().state.history.can_undo();
     open_view_menu(&mut h);
     assert!(h.state().state.show_operator_side, "shown by default");
@@ -207,13 +208,13 @@ fn a_still_frame_builds_no_arrow_and_a_changed_input_builds_one() {
     assert_ne!(uv(&st).expect("still on screen"), at, "the text follows the view");
     assert_eq!(builds(&st), 1, "an orbit builds nothing");
     // A new side is a new input.
-    machine::set(&st.world, "test.mch", Some(&machine_of(None, Some(OperatorSide::PlusX))));
+    testkit::machine(&st.world, "test.mch", Some(&machine_of(None, Some(OperatorSide::PlusX))));
     assert_ne!(arrow(&st), first, "the arrow moved");
     assert_eq!(builds(&st), 2, "one build for the new side");
     // A moved envelope is a new input too.
     let mut wider = machine_of(None, Some(OperatorSide::PlusX));
     wider.axes[0].travel = Some((-100.0, 400.0));
-    machine::set(&st.world, "test.mch", Some(&wider));
+    testkit::machine(&st.world, "test.mch", Some(&wider));
     assert_eq!(arrow(&st)[0][0], 400.0);
     assert_eq!(builds(&st), 3);
     let _ = interact::collect_overlay(&st);

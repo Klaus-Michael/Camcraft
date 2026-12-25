@@ -15,6 +15,8 @@ use super::*;
 mod edit_words;
 // #6387 slice 3: the check-to-rerun message.
 mod rerun_words;
+// #7910: a Face that cuts only air is a row of the card.
+mod face_air;
 use crate::egui_app::op_page;
 use crate::egui_app::workspace::issues_tip;
 use crate::operation_state::{OperationState, Word};

@@ -207,3 +207,159 @@ fn a_pick_keeps_the_external_mcp_servers() {
     let written = std::fs::read_to_string(&store).expect("read back");
     assert!(written.contains(&block), "the stated list is kept byte for byte:\n{written}");
 }
+
+/// #853 Part 2: a language pick is written to `prefs.json`, survives a
+/// restart, and is not on the undo history.
+#[test]
+fn a_language_pick_is_written_and_survives_a_restart() {
+    let store = temp_dir("language").join(FILE_NAME);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    run(&mut state, CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn));
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn);
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the pick is written");
+    assert!(saved.language_pinned);
+    assert!(!state.history.is_dirty(), "a preference is not an unsaved change");
+
+    // Restore the source language before reading the file again: the test
+    // must not pass on a stale thread-local, nor pollute later tests.
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    let mut restarted = State::new();
+    restarted.load_prefs_from(store);
+    assert_eq!(restarted.language, Some(camcraft_i18n::Lang::ZhCn), "the tag survives a restart");
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::ZhCn, "the stored tag is worn on load");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+}
+
+/// #853 Part 2: an unrelated save keeps the stored language.
+#[test]
+fn an_unrelated_save_keeps_the_stored_language() {
+    let store = temp_dir("language-keep").join(FILE_NAME);
+    let stated = prefs::ViewPrefs { language: Some("zh-CN".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
+    prefs::save(&store, &stated).expect("a file with the tag");
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.theme, light(), "the pick is written");
+    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the tag is still there");
+}
+
+/// #853 Part 2: an environment override (`CAMCRAFT_LANG`) is never written
+/// back into `prefs.json`: the stored tag stays for the next run. The seam
+/// `init_from` poses the override the way `init_from_env` reads it, without
+/// mutating the process environment (so the flag is really in force, and the
+/// `env_override() ||` disjunct of the save rule is exercised).
+#[test]
+fn an_environment_override_is_never_written_back() {
+    let store = temp_dir("language-env").join(FILE_NAME);
+    let stated = prefs::ViewPrefs { language: Some("zh-CN".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
+    prefs::save(&store, &stated).expect("a file with the tag");
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    assert_eq!(state.language, Some(camcraft_i18n::Lang::ZhCn), "the stored tag loads");
+    // A real override wins for this run and must not be written back.
+    camcraft_i18n::init_from(Some("en"));
+    assert!(camcraft_i18n::env_override(), "the override is in force");
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::En, "the override wins");
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("zh-CN"), "the stored tag is untouched");
+    assert_eq!(saved.theme, light(), "the unrelated pick lands");
+    camcraft_i18n::init_from(None); // clear the override flag for whatever follows
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En); // and leave the source language
+}
+
+/// #853 Part 2: "follow the system locale" is an un-pin, not English. A pick
+/// is undone by `follow_system_language` (Restore page defaults): the stored
+/// language goes back to absent, the effective language back to the locale.
+#[test]
+fn follow_system_language_unpins_and_returns_to_the_locale() {
+    let store = temp_dir("language-follow").join(FILE_NAME);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    run(&mut state, CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn));
+    assert_eq!(state.language, Some(camcraft_i18n::Lang::ZhCn), "the pick pins");
+    assert!(state.language_pinned);
+    state.follow_system_language();
+    assert_eq!(state.language, None, "follow-system is an un-pin, not English");
+    assert!(!state.language_pinned);
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::system_lang(), "the locale is in force");
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language, None, "the un-pin is written (absent key)");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+}
+
+/// #853 Part 2: an unknown-but-well-formed tag in the file (a language this
+/// build does not ship) is not worn: the interface falls back to English, and
+/// the file keeps its tag for display rather than being rewritten. The save
+/// step (SHOULD-FIX 4 of the review of 75ceae06): the decision rule "an
+/// unrelated save never erases a stored tag" also covers a tag this build
+/// does not speak - the fallback to English is for this run, and an
+/// unrelated pick writes the file again without dropping the user's word.
+#[test]
+fn an_unknown_language_in_the_file_falls_back_to_english() {
+    let store = temp_dir("language-unknown").join(FILE_NAME);
+    let stated = prefs::ViewPrefs { language: Some("de".into()), language_pinned: true, ..prefs::ViewPrefs::default() };
+    prefs::save(&store, &stated).expect("a file with the tag");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    assert_eq!(state.language, None, "an unshipped tag is not worn");
+    assert_eq!(camcraft_i18n::lang(), camcraft_i18n::Lang::En, "the interface stays English");
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("de"), "the file keeps its tag for display");
+    // The save step: an unrelated pick writes the file again.
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.theme, light(), "the unrelated pick is written");
+    assert_eq!(saved.language.as_deref(), Some("de"), "an unrelated save keeps the stated tag");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+}
+
+/// #853 Part 2, review delta SHOULD-FIX: a stored tag without the pin flag
+/// (a file of an older build, or a hand edit) is still the person's stated
+/// word: an unrelated save never erases it, pinned or not.
+#[test]
+fn an_unpinned_stored_tag_survives_an_unrelated_save() {
+    let store = temp_dir("language-unpinned").join(FILE_NAME);
+    let stated = prefs::ViewPrefs { language: Some("de".into()), language_pinned: false, ..prefs::ViewPrefs::default() };
+    prefs::save(&store, &stated).expect("a file with the tag");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language.as_deref(), Some("de"), "an unrelated save keeps the stated tag");
+    assert!(state.language_pinned, "a stated tag loads as pinned");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+}
+
+/// #853 Part 2, review delta SHOULD-FIX: Cancel puts the whole start back,
+/// the pin flag with the language. A Cancel that left the pin behind made
+/// `(None, true)` reachable from a cancelled pick, and the save rule then
+/// kept the cancelled tag in the file.
+#[test]
+fn a_cancelled_language_pick_leaves_no_pin_and_no_tag() {
+    use solidcraft_ui_kit::prefs_window::Host;
+    let store = temp_dir("language-cancel").join(FILE_NAME);
+    let mut state = State::new();
+    state.load_prefs_from(store.clone());
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    // The window opens on the unpinned, tagless start.
+    let snapshot = state.take_snapshot();
+    // A deliberate pick writes the tag and pins.
+    run(&mut state, CommandKind::SelectLanguage(camcraft_i18n::Lang::ZhCn));
+    assert!(state.language_pinned, "the pick pins");
+    // Cancel puts the start back - the pin with the language.
+    state.restore(&snapshot).expect("the settings go back");
+    assert_eq!(state.language, None, "Cancel puts the language back");
+    assert!(!state.language_pinned, "Cancel puts the pin back");
+    // An unrelated save now writes the file the start stated: no tag.
+    run(&mut state, CommandKind::SelectTheme(light()));
+    let (saved, _) = prefs::load(&store);
+    assert_eq!(saved.language, None, "the cancelled pick leaves no tag");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+}

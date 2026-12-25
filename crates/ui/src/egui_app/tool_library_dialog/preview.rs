@@ -26,6 +26,7 @@
 //! the mesh again, a still frame does not.
 //! Provenance: our own pane; no HSMWorks material involved.
 
+use crate::egui_app::layout::checkbox;
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
@@ -66,9 +67,9 @@ pub(super) fn draw(ui: &mut Ui, state: &State, face: &mut EditorFace, size: Vec2
         ui.selectable_value(&mut face.preview, PreviewMode::Model, "3D")
             .on_hover_text("the tool as a model: drag to turn, scroll to zoom, double-click to fit");
         ui.separator();
-        ui.checkbox(&mut face.dims, DIMS).on_hover_text("show the dimension lines of the side view");
-        ui.checkbox(&mut face.holder, HOLDER).on_hover_text("show the holder; off, the cutter and the shank only");
-        ui.checkbox(&mut face.flutes, FLUTES)
+        checkbox(ui, &mut face.dims, DIMS).on_hover_text("show the dimension lines of the side view");
+        checkbox(ui, &mut face.holder, HOLDER).on_hover_text("show the holder; off, the cutter and the shank only");
+        checkbox(ui, &mut face.flutes, FLUTES)
             .on_hover_text("show the flutes on the side view and the 3D model; for display only, the checks use the plain tool");
     });
     if face.preview == PreviewMode::Model {

@@ -47,7 +47,7 @@
 //! valley-run phase law are our own, on the same silhouette the
 //! blade kinds ride. No vendor strategy consulted.
 
-use crate::cl::{MoveKind, PathBuilder, ThreadHand, Toolpath};
+use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
@@ -58,6 +58,7 @@ use super::revolve;
 use super::stock::StockEnv;
 use super::thread_cycle;
 use super::thread_dips;
+use super::thread_taper;
 
 /// The lean an XY-circle helix can live with: the circles must stand
 /// in planes square to the axis, or the pass stops being one turn
@@ -67,68 +68,9 @@ use super::thread_dips;
 /// tilted case.
 const LEAN_MAX: f64 = 1e-6;
 
-/// Thread cutting: a V-form insert, a modeled thread's pitch and
-/// depth, and the infeed ladder that grows one groove from the
-/// blank.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ThreadParams {
-    pub tolerance: f64,
-    pub clearance_z: f64,
-    pub top_z: f64,
-    pub bottom_z: f64,
-    pub pitch: f64,
-    pub depth: f64,
-    pub infeed: f64,
-    pub feed: f64,
-    pub plunge_feed: f64,
-    /// The insert's V opening width at its crest line.
-    pub insert_width: f64,
-    /// The flanks' INCLUDED angle, degrees.
-    pub form_angle: f64,
-    /// The hand the helix winds (issue #629); the passes always run
-    /// toward the chuck (-Z), so this alone sets the arcs' sense.
-    pub hand: ThreadHand,
-}
-
-/// The refusal for a model whose thread is HELICAL (issue #3023), or
-/// `None`. The phase law reads a modelled thread as a revolved V
-/// section; a helical one has no such section (and a STEP helix may
-/// not even slice), so it is refused by name before the axis fit and
-/// the slice can refuse it for a reason that names something else.
-pub fn helical_refusal(facets: &[Triangle]) -> Option<GenError> {
-    let hx = crate::multiaxis::axis_helix::helix(facets)?;
-    let hand = if hx.pitch >= 0.0 { "right" } else { "left" };
-    Some(GenError::Invalid(format!(
-        "the model's thread is HELICAL (about a {:.2} pitch, {hand}-hand helix about the \
-         bar's axis) - Threading does not read a helical thread yet; it reads a \
-         modelled thread as a revolved V section. Model the thread as revolved V \
-         grooves at its pitch (no helix) for this operation",
-        hx.pitch.abs()
-    )))
-}
-
-/// Whether a threading insert `insert_width` wide fits the groove of
-/// a thread of `pitch` (#6383): flanks wider than the turn's own
-/// spacing would stand in the neighbouring groove's steel. The one
-/// predicate that Generate ([`thread_planned_in`]) and the edit-time
-/// advice both ask, so the two cannot disagree. It reads three plain
-/// numbers and needs no model. A NaN anywhere answers `false`
-/// (refused), never a silent fit.
-#[must_use]
-pub fn insert_fits_pitch(insert_width: f64, pitch: f64, tolerance: f64) -> bool {
-    insert_width < pitch - 2.0 * tolerance
-}
-
-/// The refusal text of [`insert_fits_pitch`], shared by Generate and
-/// the edit-time advice (#6383).
-#[must_use]
-pub fn insert_pitch_refusal(insert_width: f64, pitch: f64) -> String {
-    format!(
-        "a {insert_width:.3} wide insert does not fit a {pitch:.3} pitch - the V is wider than the \
-         groove it was asked to cut; its flanks would stand in the neighbouring \
-         turn. Grind narrower steel for a single-point thread"
-    )
-}
+pub use super::thread_form::{
+    helical_refusal, insert_fits_pitch, insert_pitch_refusal, ThreadParams, ThreadToolForm,
+};
 
 /// Threading: ladder the V from a hair under the blank's crest
 /// down to the root, one helical pass per rung, each pass a full
@@ -153,6 +95,24 @@ pub fn thread_planned_in(
     plan: &ThreadInfeed,
     stock: Option<StockEnv>,
 ) -> Result<Toolpath, GenError> {
+    thread_planned_with_form_in(
+        facets,
+        p,
+        ThreadToolForm::VInsert { form_angle: p.form_angle },
+        plan,
+        stock,
+    )
+}
+
+/// [`thread_planned_in`] with an explicit cutter form (#5566): a V-form
+/// threading insert or a grooving blade (for helical oil grooves).
+pub fn thread_planned_with_form_in(
+    facets: &[Triangle],
+    p: &ThreadParams,
+    form: ThreadToolForm,
+    plan: &ThreadInfeed,
+    stock: Option<StockEnv>,
+) -> Result<Toolpath, GenError> {
     if !(p.pitch.is_finite() && p.pitch > 0.0) {
         return Err(GenError::Invalid("threading needs a positive pitch".into()));
     }
@@ -172,14 +132,28 @@ pub fn thread_planned_in(
             p.depth, p.tolerance
         )));
     }
-    if !(0.0 < p.form_angle && p.form_angle < 180.0) {
-        return Err(GenError::Invalid(format!(
-            "a thread form of {:.1} degrees is not a V an insert can carry - threading \
-             wants the flanks' included angle, between 0 and 180",
-            p.form_angle
-        )));
-    }
-    if let Some(why) = plan.refusal(p.depth, p.infeed, p.form_angle) {
+    let (v_cot, plan_angle, tool_label) = match form {
+        ThreadToolForm::VInsert { form_angle } => {
+            if !(0.0 < form_angle && form_angle < 180.0) {
+                return Err(GenError::Invalid(format!(
+                    "a thread form of {:.1} degrees is not a V an insert can carry - threading \
+                     wants the flanks' included angle, between 0 and 180",
+                    form_angle
+                )));
+            }
+            (Some(1.0 / (form_angle * 0.5).to_radians().tan()), form_angle, "threading insert")
+        }
+        ThreadToolForm::GrooveBlade { corner_r } => {
+            if !(corner_r.is_finite() && corner_r >= 0.0 && corner_r <= p.insert_width * 0.5 + revolve::HAIR) {
+                return Err(GenError::Invalid(format!(
+                    "grooving blade corner radius {:.3} does not fit a {:.3} wide blade",
+                    corner_r, p.insert_width
+                )));
+            }
+            (None, 0.0, "grooving blade")
+        }
+    };
+    if let Some(why) = plan.refusal(p.depth, p.infeed, plan_angle) {
         return Err(GenError::Invalid(why));
     }
     if let Some(e) = helical_refusal(facets) {
@@ -193,7 +167,7 @@ pub fn thread_planned_in(
         p.insert_width,
         p.tolerance,
         "thread",
-        "threading insert",
+        tool_label,
         stock,
     )?;
     if f.lean() > LEAN_MAX {
@@ -208,7 +182,6 @@ pub fn thread_planned_in(
     }
     let (s_lo, s_hi) = win;
     let half = p.insert_width * 0.5;
-    let cot = 1.0 / (p.form_angle * 0.5).to_radians().tan();
     let ref_top = revolve::span_max(&sg, s_lo, s_hi);
     let root = ref_top - p.depth;
     if root <= 0.0 {
@@ -219,19 +192,29 @@ pub fn thread_planned_in(
             p.depth, ref_top
         )));
     }
-    // The V must FIT the pitch it cuts (see `insert_fits_pitch`).
+    // The cutter must FIT the pitch it cuts (see `insert_fits_pitch`).
     if !insert_fits_pitch(p.insert_width, p.pitch, p.tolerance) {
-        return Err(GenError::Invalid(insert_pitch_refusal(p.insert_width, p.pitch)));
+        let msg = match form {
+            ThreadToolForm::VInsert { .. } => insert_pitch_refusal(p.insert_width, p.pitch),
+            ThreadToolForm::GrooveBlade { .. } => format!(
+                "a {:.3} wide {tool_label} does not fit a {:.3} pitch - it is wider than the \
+                 groove it was asked to cut; it would stand in the neighbouring \
+                 turn. Grind narrower steel for a single-point thread",
+                p.insert_width, p.pitch
+            ),
+        };
+        return Err(GenError::Invalid(msg));
     }
-    // The full-form door: a wave whose flanks stop short of the
-    // crest leaves crests standing NO pass can touch - the verdict
-    // would spend the whole thread length reporting the same rest.
-    if half * cot + p.tolerance < p.depth {
+    // The full-form door (V-form inserts only; a grooving blade has
+    // vertical flanks and is not limited by a V-angle reach).
+    if let Some(cot) = v_cot
+        && half * cot + p.tolerance < p.depth
+    {
         return Err(GenError::Invalid(format!(
             "a {:.3} wide insert at {:.0} degrees reaches {:.3} of the {:.3} this thread \
              is deep - a full-form insert must stand at or above the crest, or the crests \
              never get cut; single-flank passes are not this kernel's to speak",
-            p.insert_width, p.form_angle, half * cot, p.depth
+            p.insert_width, plan_angle, half * cot, p.depth
         )));
     }
     // The phase the MODEL states - never the requested depth's.
@@ -243,10 +226,14 @@ pub fn thread_planned_in(
     // verdict's to convict, not a reason the phase cannot be read;
     // a bar with no dip at all has no phase to state, and that
     // refusal is this door's namesake.
+    // #5565: a tapered model's grooves are read below its taper line, so
+    // the cone's own fall is no groove (straight: `r` itself, bit for bit).
+    let line = thread_taper::Line::new(plan.taper, &sg, s_lo, s_hi, ref_top);
+    let level = |s: f64, r: f64| r - (line.at(ref_top, s) - ref_top);
     let model_lo = pts
         .iter()
         .filter(|(s, _)| *s >= s_lo && *s <= s_hi)
-        .map(|&(_, r)| r)
+        .map(|&(s, r)| level(s, r))
         .fold(ref_top, f64::min);
     let mut valley: Option<(f64, f64)> = None;
     if model_lo <= ref_top - p.tolerance {
@@ -254,7 +241,7 @@ pub fn thread_planned_in(
             if s < s_lo || s > s_hi {
                 continue;
             }
-            if r <= model_lo + p.tolerance {
+            if level(s, r) <= model_lo + p.tolerance {
                 match valley {
                     None => valley = Some((s, s)),
                     Some(v) => valley = Some((v.0, s)),
@@ -318,6 +305,19 @@ pub fn thread_planned_in(
     // point and falls half a pitch per half-turn to the bottom one;
     // the hand alone picks the turn's sense.
     let ccw = p.hand.ccw_for(true);
+    // #5565: a tapered thread rides the taper line (straight: the tip,
+    // bit for bit). Every tip stays off the axis and under the rapids.
+    let tip_at = |t: f64, s: f64| -> Result<f64, GenError> {
+        let r = line.at(t, s);
+        if plan.taper == 0.0 || (r > 0.0 && r < rho_clear) {
+            return Ok(r);
+        }
+        Err(GenError::Invalid(format!(
+            "a thread taper of {} puts a pass at radius {r:.3} at station {s:.3} - past the axis or \
+             above the clearance radius {rho_clear:.3}; shorten the window or state a smaller taper",
+            plan.taper
+        )))
+    };
     let mut b = PathBuilder::new(f.point(rho_clear, s_out));
     let mut spans: Vec<(usize, usize)> = Vec::new();
     for j in 0..plan.starts.max(1) {
@@ -342,13 +342,13 @@ pub fn thread_planned_in(
             let (t, off) = (pass.tip, -pass.shift);
             let s0 = c_last + off;
             b.push(MoveKind::Rapid, f.point(rho_clear, s0), None);
-            b.push(MoveKind::Feed, f.point(t, s0), Some(p.plunge_feed));
+            b.push(MoveKind::Feed, f.point(tip_at(t, s0)?, s0), Some(p.plunge_feed));
             let row = radii.get(k);
             for i in 1..=halves {
                 let s = s0 - (i as f64) * (lead * 0.5);
                 // Half-turn `i` counts along the travel (-Z, #629), so a
                 // dip's place in the row is measured from the entry end.
-                let t = row.and_then(|r| r.get(i)).copied().unwrap_or(t);
+                let t = tip_at(row.and_then(|r| r.get(i)).copied().unwrap_or(t), s)?;
                 let to = if i % 2 == 0 {
                     f.point(t, s)
                 } else {
@@ -366,5 +366,12 @@ pub fn thread_planned_in(
         thread_cycle::attach_cycle(&mut path, first, last, ref_top, root, p, plan, &passes, &f, &sg, stock);
     }
     thread_dips::require_record(&plan.dips, &path)?;
+    if plan.taper != 0.0 && path.threads.is_empty() {
+        return Err(GenError::Invalid(
+            "a tapered thread needs the thread cycle record that states its taper, and the passes \
+             did not lay as planned - cut it straight, or check the window"
+                .into(),
+        ));
+    }
     Ok(path)
 }

@@ -17,14 +17,15 @@ use crate::state::{AccessoryDraft, CommandKind};
 use super::fields::{num_plain_row, num_row};
 use super::layout::{name_by_row, prop_row};
 
-/// The Place button's command for this draft.
-#[must_use]
-pub(crate) fn place_command(d: &AccessoryDraft) -> CommandKind {
-    CommandKind::InsertAccessory {
+/// The Place button's command for this draft, refused by name when the
+/// draft's yaw is not a finite angle (#6884) - the dialog shows the words
+/// and stays open rather than placing an unrotated accessory.
+pub(crate) fn place_command(d: &AccessoryDraft) -> Result<CommandKind, String> {
+    Ok(CommandKind::InsertAccessory {
         setup: (!d.setup.is_empty()).then(|| d.setup.clone()),
         params: d.params.clone(),
-        placement: d.placement(),
-    }
+        placement: d.placement()?,
+    })
 }
 
 /// What the fit does to the vise, said before Place (#812): the stock
@@ -84,19 +85,25 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
     });
 }
 
-pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) {
+/// The dialog's body. Returns the refusal of a kind that has no built-in
+/// default (#7002): the caller raises it in the status, like Place's.
+/// `kinds` is the list the kind buttons offer - `accessory::KINDS` in the
+/// app - a parameter so the caller's refusal branch has one honest test
+/// (the shape `open_accessory_dialog_on` uses for the opener's).
+pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str]) -> Option<String> {
+    let mut refused = None;
     ui.label(RichText::new("Generic workholding built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
     let mut picked = None;
     ui.horizontal_wrapped(|ui| {
-        for kind in accessory::KINDS {
+        for &kind in kinds {
             if ui.selectable_label(d.params.kind() == kind, accessory::label_of(kind)).clicked() {
                 picked = Some(kind);
             }
         }
     });
     if let Some(k) = picked {
-        d.pick(k);
+        refused = d.pick(k);
     }
     let parallels = matches!(d.params, Accessory::Parallels { .. });
     let fitting = parallels && d.in_vise.is_some();
@@ -143,4 +150,5 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) {
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }
+    refused
 }

@@ -33,9 +33,9 @@ fn set_units(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         "inch" => Unit::Inches,
         other => return Err(format!("\"unit\" must be \"mm\" or \"inch\", not \"{other}\"")),
     };
-    let cmd = SetUnits::new(&env.world, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    Ok(json!({ "unit": word(&env.world) }))
+    let cmd = SetUnits::new(env.session.world(), next).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    Ok(json!({ "unit": word(env.session.world()) }))
 }
 
 fn s_set_units() -> Value {

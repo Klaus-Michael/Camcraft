@@ -219,11 +219,12 @@ pub fn place_setup_origin(world: &World, setup: &str, at: &OriginAt) -> Result<L
             *point,
             "there is no model to read a box from - import one first",
         ),
-        OriginAt::StockBox(point) => box_point(
-            model::stock_world_aabb_for(world, Some(setup)),
-            *point,
-            &format!("setup '{setup}' has no stock placed - place one on the Stock page"),
-        ),
+        OriginAt::StockBox(point) => {
+            // #8438: a carried stock's corner is the material that is left.
+            let empty = format!("setup '{setup}' has no stock placed - place one on the Stock page");
+            let b = crate::stock_corner::measure(world, Some(setup), &empty).map_err(CommandError::Invalid)?;
+            box_point(Some(b), *point, &empty)
+        }
     }?;
     let pos = crate::geometry::Point3::new(pos[0], pos[1], pos[2]);
     if !pos.is_finite() {

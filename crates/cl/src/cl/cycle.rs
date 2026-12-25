@@ -73,4 +73,7 @@ pub struct Cycle {
     /// that carry the cycle - what the agreement law pins, and what the
     /// reach law's warning points a panel at.
     pub first_move: usize,
+    /// The deep-hole pecking numbers that made this hole's chain (#4095);
+    /// `None` for every other cycle. The chain is posted as plain moves.
+    pub deep: Option<super::deep_peck::DeepPeck>,
 }

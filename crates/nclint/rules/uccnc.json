@@ -1,0 +1,254 @@
+{
+  "control": "uccnc",
+  "rule": [
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (uccnc p.66): M98 requires_word: P.",
+      "id": "UCCNC-01",
+      "kind": "requires_word",
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 66
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "A subroutine call M98 names the subroutine in a P word; without it the control gives an error."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z",
+        "A",
+        "B",
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (uccnc p.58): G51 requires_word: at least one of X, Y, Z, A, B, C; G52 requires_word: at least one of X, Y, Z, A, B, C; G92 requires_word: at least one of X, Y, Z, A, B, C.",
+      "id": "UCCNC-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 58
+      },
+      "triggers": [
+        "G51",
+        "G52",
+        "G92"
+      ],
+      "why": "Scaling G51 and the temporary offsets G52 and G92 need at least one axis word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (uccnc p.53): G31 limit: only one axis word allowed per command.",
+      "first": [
+        "X"
+      ],
+      "id": "UCCNC-03",
+      "kind": "words_together",
+      "second": [
+        "Y",
+        "Z",
+        "A",
+        "B",
+        "C"
+      ],
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 53
+      },
+      "triggers": [
+        "G31"
+      ],
+      "why": "A probing move G31 may move one axis only; this one has X and another axis."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (uccnc p.53): G31 limit: only one axis word allowed per command.",
+      "first": [
+        "Y"
+      ],
+      "id": "UCCNC-04",
+      "kind": "words_together",
+      "second": [
+        "Z",
+        "A",
+        "B",
+        "C"
+      ],
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 53
+      },
+      "triggers": [
+        "G31"
+      ],
+      "why": "A probing move G31 may move one axis only; this one has Y and another axis."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (uccnc p.63): G93 same_block: F word must appear on every G1, G2, or G3 block; G1 is_a: linear motion at programmed feedrate; G2 is_a: clockwise circular or helical arc at feedrate; G3 is_a: counterclockwise circular or helical arc at feedrate.",
+      "id": "UCCNC-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 63
+      },
+      "state": "inverse_time",
+      "triggers": [
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "In inverse time mode G93 the F word is the time of one move, so every G1, G2 and G3 block needs its own F."
+    },
+    {
+      "codes": [
+        "G18",
+        "G19",
+        "G33",
+        "G76"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (uccnc p.55): G41 conflicts_with: G18, G19, G33, G76; G42 conflicts_with: G18, G19, G33, G76; G18 is_a: select XZ arc interpolation plane; G19 is_a: select YZ arc interpolation plane; G33 is_a: spindle-synchronized linear motion (threading); G76 is_a: multi-pass spindle-synchronized threading cycle.",
+      "id": "UCCNC-06",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 55
+      },
+      "state": "cutter_comp",
+      "why": "Cutter compensation G41/G42 works in the XY plane G17 only and not with the threading codes G33 and G76; cancel it with G40 first."
+    },
+    {
+      "fact": "G codes of one modal group (groups 1, 2, 3, 5, 7, 8, 10, 12, 13, 16, 17) must not share a block (verified ncfacts claims, uccnc p.50).",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G73",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G89"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G43",
+          "G44",
+          "G49"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G61.1",
+          "G64"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G68",
+          "G69"
+        ]
+      ],
+      "id": "UCCNC-07",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 50
+      },
+      "why": "Only one G code of a modal group is active at a time, so two of them in a block contradict each other (for example G0 and G1)."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (uccnc p.54): G33 takes_word: X, Z, K, Q; G33.1 takes_word: Z, K, Q; G33.2 takes_word: Z, K, Q.",
+      "id": "UCCNC-08",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 54
+      },
+      "triggers": [
+        "G33",
+        "G33.1",
+        "G33.2"
+      ],
+      "why": "Threading G33 and rigid tapping G33.1 and G33.2 take the pitch from the K word. Inferred, so only a warning: the claims say that the codes take K, not that they need it."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (uccnc p.51): G4 is_a: dwell (pause axis motion); G4 P unit_of: milliseconds by default, or seconds per General setup.",
+      "id": "UCCNC-09",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 51
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G4 takes its time from the P word. Inferred, so only a warning: no claim says that a G4 with no P is an error."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (uccnc p.55): G41 conflicts_with: G18, G19, G33, G76; G42 conflicts_with: G18, G19, G33, G76; G18 is_a: select XZ arc interpolation plane; G19 is_a: select YZ arc interpolation plane.",
+      "id": "UCCNC-10",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "UCCNC user's guide 1.0047",
+        "page": 55
+      },
+      "state": "not_xy_plane",
+      "why": "Cutter compensation G41/G42 works in the XY plane G17 only, and an earlier block selected G18 or G19; select G17 first."
+    }
+  ],
+  "title": "UCCNC (generated from ncfacts)"
+}

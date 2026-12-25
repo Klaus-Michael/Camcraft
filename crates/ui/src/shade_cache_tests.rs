@@ -5,6 +5,7 @@
 //! Provenance: our own tests over our own caches.
 //! Gate map: covers ui::shade_cache, ui::egui_app::world.
 
+use camcraft_app::testkit;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
 
@@ -12,8 +13,8 @@ use crate::egui_app::world;
 use crate::state::State;
 
 fn block(st: &State, name: &str, lo: f64) -> flecs_ecs::prelude::Entity {
-    let part = model::spawn(&st.world, name);
-    model::set_facets(&st.world, &part, cube(Point3::new(lo, 0.0, 0.0), Point3::new(lo + 10.0, 10.0, 10.0)).facets);
+    let part = testkit::model(&st.world, name);
+    testkit::land_facets(&st.world, &part, cube(Point3::new(lo, 0.0, 0.0), Point3::new(lo + 10.0, 10.0, 10.0)).facets);
     part
 }
 
@@ -97,7 +98,7 @@ fn a_still_frame_builds_no_occlusion_data_and_new_facets_build_again() {
     let _ = world::collect(&st);
     assert_eq!(builds(&st), (0, 1), "a moved body keeps its occlusion data");
     // New facets are a changed input.
-    model::set_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 10.0, 10.0)).facets);
+    testkit::land_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 10.0, 10.0)).facets);
     let _ = world::collect(&st);
     assert_eq!(builds(&st), (0, 2), "new facets build the occlusion again");
     // A second body builds its own data only.

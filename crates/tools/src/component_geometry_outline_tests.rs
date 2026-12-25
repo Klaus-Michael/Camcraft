@@ -38,6 +38,7 @@ fn each_builtin_holder_outline_keeps_the_steel() {
     let mut n = 0;
     for e in library() {
         let csw = match e.clamp {
+            Clamp::DrillChuck { min_shank, max_shank, .. } => ConnectionCode::DrillChuck { min_shank, max_shank }.to_string(),
             Clamp::Er(er) => er.name.to_owned(),
             Clamp::Weldon { bore, .. } => format!("WELDON {bore}"),
             Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => format!("CYL {bore}"),

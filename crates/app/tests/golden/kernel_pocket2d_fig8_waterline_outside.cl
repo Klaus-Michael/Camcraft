@@ -1,17 +1,25 @@
-; HSMW-CL v2 scale=0.001mm moves=6297
+; HSMW-CL v2 scale=0.001mm moves=6000
 START 46929 -38400 32000
 Rapid 46929 -38400 32000
 Rapid 46929 -38400 24000
 Plunge 46929 -38400 12000 F300000
 Feed 47429 -39000 12000 F1200000
 Feed -47485 -39000 12000 F1200000
-Arc -51500 -34929 12000 F1200000 I-47494 J-34993 S-1
+Arc -50143 -37999 12000 F1200000 I-47464 J-34914 S-1
+Arc -51488 -35282 12000 F1200000 I-47500 J-35000 S-1
+Feed -51500 -34929 12000 F1200000
 Feed -51500 171005 12000 F1200000
-Arc -47429 175020 12000 F1200000 I-47493 J171014 S-1
+Arc -50499 173663 12000 F1200000 I-47414 J170984 S-1
+Arc -47782 175008 12000 F1200000 I-47500 J171020 S-1
+Feed -47429 175020 12000 F1200000
 Feed 47485 175020 12000 F1200000
-Arc 51500 170950 12000 F1200000 I47494 J171013 S-1
+Arc 50143 174020 12000 F1200000 I47464 J170935 S-1
+Arc 51488 171303 12000 F1200000 I47500 J171020 S-1
+Feed 51500 170950 12000 F1200000
 Feed 51500 -34985 12000 F1200000
-Arc 47429 -39000 12000 F1200000 I47493 J-34994 S-1
+Arc 50499 -37643 12000 F1200000 I47414 J-34964 S-1
+Arc 47782 -38988 12000 F1200000 I47500 J-35000 S-1
+Feed 47429 -39000 12000 F1200000
 Feed 47376 -36000 12000 F1200000
 Feed -47426 -36000 12000 F1200000
 Arc -48456 -35278 12000 F1200000 I-47486 J-34989 S-1
@@ -329,17 +337,7 @@ Feed -30310 86340 12000 F1200000
 Feed -30500 86423 12000 F1200000
 Feed -30855 86579 12000 F1200000
 Feed -30992 86642 12000 F1200000
-Feed -31489 86883 12000 F1200000
-Feed -31667 86969 12000 F1200000
-Feed -31800 87037 12000 F1200000
-Feed -31938 87110 12000 F1200000
-Feed -32458 87386 12000 F1200000
-Feed -32588 87458 12000 F1200000
-Feed -32722 87537 12000 F1200000
-Feed -32904 87642 12000 F1200000
-Feed -33059 87732 12000 F1200000
-Feed -33227 87829 12000 F1200000
-Feed -33353 87906 12000 F1200000
+Arc -33353 87906 12000 F1200000 I-20866 J108407 S-1
 Feed -33451 87967 12000 F1200000
 Feed -33451 87967 12000 F1200000
 Feed -33484 87988 12000 F1200000
@@ -442,30 +440,7 @@ Feed -45020 108690 12000 F1200000
 Feed -45500 113437 12000 F1200000
 Feed -46465 122977 12000 F1200000
 Arc -46498 123763 12000 F1200000 I-41168 J123587 S-1
-Feed -46489 124508 12000 F1200000
-Feed -46487 124597 12000 F1200000
-Feed -46481 124797 12000 F1200000
-Feed -46456 125549 12000 F1200000
-Feed -46452 125638 12000 F1200000
-Feed -46440 125840 12000 F1200000
-Feed -46398 126597 12000 F1200000
-Feed -46392 126688 12000 F1200000
-Feed -46376 126891 12000 F1200000
-Feed -46316 127653 12000 F1200000
-Feed -46308 127744 12000 F1200000
-Feed -46287 127949 12000 F1200000
-Feed -46209 128716 12000 F1200000
-Feed -46198 128807 12000 F1200000
-Feed -46172 129013 12000 F1200000
-Feed -46166 129064 12000 F1200000
-Feed -46128 129366 12000 F1200000
-Feed -46096 129623 12000 F1200000
-Feed -46076 129784 12000 F1200000
-Feed -46063 129876 12000 F1200000
-Feed -45956 130599 12000 F1200000
-Feed -45929 130781 12000 F1200000
-Feed -45917 130858 12000 F1200000
-Feed -45902 130950 12000 F1200000
+Arc -45902 130950 12000 F1200000 I-1244 J123633 S-1
 Feed -45875 131106 12000 F1200000
 Feed -45732 131935 12000 F1200000
 Feed -45715 132028 12000 F1200000
@@ -1600,43 +1575,7 @@ Feed 5353 -33576 12000 F1200000
 Feed 5243 -33592 12000 F1200000
 Feed 4660 -33679 12000 F1200000
 Feed 4568 -33692 12000 F1200000
-Feed 4423 -33710 12000 F1200000
-Feed 4422 -33710 12000 F1200000
-Feed 4365 -33717 12000 F1200000
-Feed 4248 -33732 12000 F1200000
-Feed 4060 -33755 12000 F1200000
-Feed 3878 -33778 12000 F1200000
-Feed 3787 -33788 12000 F1200000
-Feed 3642 -33803 12000 F1200000
-Feed 3101 -33858 12000 F1200000
-Feed 3010 -33866 12000 F1200000
-Feed 2866 -33878 12000 F1200000
-Feed 2866 -33878 12000 F1200000
-Feed 2815 -33882 12000 F1200000
-Feed 2680 -33892 12000 F1200000
-Feed 2508 -33906 12000 F1200000
-Feed 2328 -33920 12000 F1200000
-Feed 2238 -33926 12000 F1200000
-Feed 2095 -33934 12000 F1200000
-Feed 1561 -33964 12000 F1200000
-Feed 1471 -33968 12000 F1200000
-Feed 1365 -33971 12000 F1200000
-Feed 799 -33990 12000 F1200000
-Feed 710 -33992 12000 F1200000
-Feed 605 -33994 12000 F1200000
-Feed 44 -34000 12000 F1200000
-Feed -44 -34000 12000 F1200000
-Feed -150 -33999 12000 F1200000
-Feed -710 -33992 12000 F1200000
-Feed -799 -33990 12000 F1200000
-Feed -905 -33987 12000 F1200000
-Feed -1471 -33968 12000 F1200000
-Feed -1561 -33964 12000 F1200000
-Feed -1668 -33958 12000 F1200000
-Feed -1850 -33948 12000 F1200000
-Feed -2059 -33936 12000 F1200000
-Feed -2238 -33926 12000 F1200000
-Feed -2328 -33920 12000 F1200000
+Arc -2328 -33920 12000 F1200000 I0 J-2 S-1
 Feed -2472 -33909 12000 F1200000
 Feed -2614 -33897 12000 F1200000
 Feed -2826 -33881 12000 F1200000
@@ -2038,22 +1977,7 @@ Feed -15563 47523 12000 F1200000
 Feed -15500 47617 12000 F1200000
 Feed -15345 47846 12000 F1200000
 Feed -15302 47910 12000 F1200000
-Feed -15091 48236 12000 F1200000
-Feed -15059 48285 12000 F1200000
-Feed -14646 48963 12000 F1200000
-Feed -14567 49093 12000 F1200000
-Feed -14190 49766 12000 F1200000
-Feed -14116 49899 12000 F1200000
-Feed -13766 50582 12000 F1200000
-Feed -13697 50717 12000 F1200000
-Feed -13610 50903 12000 F1200000
-Feed -13430 51287 12000 F1200000
-Feed -13350 51458 12000 F1200000
-Feed -13310 51544 12000 F1200000
-Feed -13278 51619 12000 F1200000
-Feed -13230 51732 12000 F1200000
-Feed -12956 52379 12000 F1200000
-Feed -12884 52568 12000 F1200000
+Arc -12884 52568 12000 F1200000 I-36738 J61996 S1
 Feed -12635 53220 12000 F1200000
 Feed -12540 53497 12000 F1200000
 Feed -12500 53614 12000 F1200000
@@ -2072,30 +1996,7 @@ Feed -11378 58293 12000 F1200000
 Feed -11355 58481 12000 F1200000
 Feed -11276 59129 12000 F1200000
 Feed -11260 59315 12000 F1200000
-Feed -11203 59957 12000 F1200000
-Feed -11192 60141 12000 F1200000
-Feed -11157 60777 12000 F1200000
-Feed -11153 60959 12000 F1200000
-Feed -11138 61588 12000 F1200000
-Feed -11140 61769 12000 F1200000
-Feed -11146 62394 12000 F1200000
-Feed -11173 63042 12000 F1200000
-Feed -11180 63210 12000 F1200000
-Feed -11194 63396 12000 F1200000
-Feed -11241 64035 12000 F1200000
-Feed -11316 64731 12000 F1200000
-Feed -11331 64867 12000 F1200000
-Feed -11430 65568 12000 F1200000
-Feed -11450 65706 12000 F1200000
-Feed -11574 66411 12000 F1200000
-Feed -11599 66549 12000 F1200000
-Feed -11749 67257 12000 F1200000
-Feed -11778 67395 12000 F1200000
-Feed -11955 68104 12000 F1200000
-Feed -11989 68244 12000 F1200000
-Feed -12207 69004 12000 F1200000
-Feed -12232 69092 12000 F1200000
-Feed -12407 69630 12000 F1200000
+Arc -12407 69630 12000 F1200000 I-36223 J61760 S1
 Feed -12439 69729 12000 F1200000
 Feed -12500 69917 12000 F1200000
 Rapid -12500 69917 32000
@@ -2104,13 +2005,21 @@ Rapid 46929 -38400 14000
 Plunge 46929 -38400 2000 F300000
 Feed 47429 -39000 2000 F1200000
 Feed -47485 -39000 2000 F1200000
-Arc -51500 -34929 2000 F1200000 I-47494 J-34993 S-1
+Arc -50143 -37999 2000 F1200000 I-47464 J-34914 S-1
+Arc -51488 -35282 2000 F1200000 I-47500 J-35000 S-1
+Feed -51500 -34929 2000 F1200000
 Feed -51500 171005 2000 F1200000
-Arc -47429 175020 2000 F1200000 I-47493 J171014 S-1
+Arc -50499 173663 2000 F1200000 I-47414 J170984 S-1
+Arc -47782 175008 2000 F1200000 I-47500 J171020 S-1
+Feed -47429 175020 2000 F1200000
 Feed 47485 175020 2000 F1200000
-Arc 51500 170950 2000 F1200000 I47494 J171013 S-1
+Arc 50143 174020 2000 F1200000 I47464 J170935 S-1
+Arc 51488 171303 2000 F1200000 I47500 J171020 S-1
+Feed 51500 170950 2000 F1200000
 Feed 51500 -34985 2000 F1200000
-Arc 47429 -39000 2000 F1200000 I47493 J-34994 S-1
+Arc 50499 -37643 2000 F1200000 I47414 J-34964 S-1
+Arc 47782 -38988 2000 F1200000 I47500 J-35000 S-1
+Feed 47429 -39000 2000 F1200000
 Feed 47376 -36000 2000 F1200000
 Feed -47426 -36000 2000 F1200000
 Arc -48456 -35278 2000 F1200000 I-47486 J-34989 S-1
@@ -2428,17 +2337,7 @@ Feed -30310 86340 2000 F1200000
 Feed -30500 86423 2000 F1200000
 Feed -30855 86579 2000 F1200000
 Feed -30992 86642 2000 F1200000
-Feed -31489 86883 2000 F1200000
-Feed -31667 86969 2000 F1200000
-Feed -31800 87037 2000 F1200000
-Feed -31938 87110 2000 F1200000
-Feed -32458 87386 2000 F1200000
-Feed -32588 87458 2000 F1200000
-Feed -32722 87537 2000 F1200000
-Feed -32904 87642 2000 F1200000
-Feed -33059 87732 2000 F1200000
-Feed -33227 87829 2000 F1200000
-Feed -33353 87906 2000 F1200000
+Arc -33353 87906 2000 F1200000 I-20866 J108407 S-1
 Feed -33451 87967 2000 F1200000
 Feed -33451 87967 2000 F1200000
 Feed -33484 87988 2000 F1200000
@@ -2541,30 +2440,7 @@ Feed -45020 108690 2000 F1200000
 Feed -45500 113437 2000 F1200000
 Feed -46465 122977 2000 F1200000
 Arc -46498 123763 2000 F1200000 I-41168 J123587 S-1
-Feed -46489 124508 2000 F1200000
-Feed -46487 124597 2000 F1200000
-Feed -46481 124797 2000 F1200000
-Feed -46456 125549 2000 F1200000
-Feed -46452 125638 2000 F1200000
-Feed -46440 125840 2000 F1200000
-Feed -46398 126597 2000 F1200000
-Feed -46392 126688 2000 F1200000
-Feed -46376 126891 2000 F1200000
-Feed -46316 127653 2000 F1200000
-Feed -46308 127744 2000 F1200000
-Feed -46287 127949 2000 F1200000
-Feed -46209 128716 2000 F1200000
-Feed -46198 128807 2000 F1200000
-Feed -46172 129013 2000 F1200000
-Feed -46166 129064 2000 F1200000
-Feed -46128 129366 2000 F1200000
-Feed -46096 129623 2000 F1200000
-Feed -46076 129784 2000 F1200000
-Feed -46063 129876 2000 F1200000
-Feed -45956 130599 2000 F1200000
-Feed -45929 130781 2000 F1200000
-Feed -45917 130858 2000 F1200000
-Feed -45902 130950 2000 F1200000
+Arc -45902 130950 2000 F1200000 I-1244 J123633 S-1
 Feed -45875 131106 2000 F1200000
 Feed -45732 131935 2000 F1200000
 Feed -45715 132028 2000 F1200000
@@ -3699,43 +3575,7 @@ Feed 5353 -33576 2000 F1200000
 Feed 5243 -33592 2000 F1200000
 Feed 4660 -33679 2000 F1200000
 Feed 4568 -33692 2000 F1200000
-Feed 4423 -33710 2000 F1200000
-Feed 4422 -33710 2000 F1200000
-Feed 4365 -33717 2000 F1200000
-Feed 4248 -33732 2000 F1200000
-Feed 4060 -33755 2000 F1200000
-Feed 3878 -33778 2000 F1200000
-Feed 3787 -33788 2000 F1200000
-Feed 3642 -33803 2000 F1200000
-Feed 3101 -33858 2000 F1200000
-Feed 3010 -33866 2000 F1200000
-Feed 2866 -33878 2000 F1200000
-Feed 2866 -33878 2000 F1200000
-Feed 2815 -33882 2000 F1200000
-Feed 2680 -33892 2000 F1200000
-Feed 2508 -33906 2000 F1200000
-Feed 2328 -33920 2000 F1200000
-Feed 2238 -33926 2000 F1200000
-Feed 2095 -33934 2000 F1200000
-Feed 1561 -33964 2000 F1200000
-Feed 1471 -33968 2000 F1200000
-Feed 1365 -33971 2000 F1200000
-Feed 799 -33990 2000 F1200000
-Feed 710 -33992 2000 F1200000
-Feed 605 -33994 2000 F1200000
-Feed 44 -34000 2000 F1200000
-Feed -44 -34000 2000 F1200000
-Feed -150 -33999 2000 F1200000
-Feed -710 -33992 2000 F1200000
-Feed -799 -33990 2000 F1200000
-Feed -905 -33987 2000 F1200000
-Feed -1471 -33968 2000 F1200000
-Feed -1561 -33964 2000 F1200000
-Feed -1668 -33958 2000 F1200000
-Feed -1850 -33948 2000 F1200000
-Feed -2059 -33936 2000 F1200000
-Feed -2238 -33926 2000 F1200000
-Feed -2328 -33920 2000 F1200000
+Arc -2328 -33920 2000 F1200000 I0 J-2 S-1
 Feed -2472 -33909 2000 F1200000
 Feed -2614 -33897 2000 F1200000
 Feed -2826 -33881 2000 F1200000
@@ -4137,22 +3977,7 @@ Feed -15563 47523 2000 F1200000
 Feed -15500 47617 2000 F1200000
 Feed -15345 47846 2000 F1200000
 Feed -15302 47910 2000 F1200000
-Feed -15091 48236 2000 F1200000
-Feed -15059 48285 2000 F1200000
-Feed -14646 48963 2000 F1200000
-Feed -14567 49093 2000 F1200000
-Feed -14190 49766 2000 F1200000
-Feed -14116 49899 2000 F1200000
-Feed -13766 50582 2000 F1200000
-Feed -13697 50717 2000 F1200000
-Feed -13610 50903 2000 F1200000
-Feed -13430 51287 2000 F1200000
-Feed -13350 51458 2000 F1200000
-Feed -13310 51544 2000 F1200000
-Feed -13278 51619 2000 F1200000
-Feed -13230 51732 2000 F1200000
-Feed -12956 52379 2000 F1200000
-Feed -12884 52568 2000 F1200000
+Arc -12884 52568 2000 F1200000 I-36738 J61996 S1
 Feed -12635 53220 2000 F1200000
 Feed -12540 53497 2000 F1200000
 Feed -12500 53614 2000 F1200000
@@ -4171,30 +3996,7 @@ Feed -11378 58293 2000 F1200000
 Feed -11355 58481 2000 F1200000
 Feed -11276 59129 2000 F1200000
 Feed -11260 59315 2000 F1200000
-Feed -11203 59957 2000 F1200000
-Feed -11192 60141 2000 F1200000
-Feed -11157 60777 2000 F1200000
-Feed -11153 60959 2000 F1200000
-Feed -11138 61588 2000 F1200000
-Feed -11140 61769 2000 F1200000
-Feed -11146 62394 2000 F1200000
-Feed -11173 63042 2000 F1200000
-Feed -11180 63210 2000 F1200000
-Feed -11194 63396 2000 F1200000
-Feed -11241 64035 2000 F1200000
-Feed -11316 64731 2000 F1200000
-Feed -11331 64867 2000 F1200000
-Feed -11430 65568 2000 F1200000
-Feed -11450 65706 2000 F1200000
-Feed -11574 66411 2000 F1200000
-Feed -11599 66549 2000 F1200000
-Feed -11749 67257 2000 F1200000
-Feed -11778 67395 2000 F1200000
-Feed -11955 68104 2000 F1200000
-Feed -11989 68244 2000 F1200000
-Feed -12207 69004 2000 F1200000
-Feed -12232 69092 2000 F1200000
-Feed -12407 69630 2000 F1200000
+Arc -12407 69630 2000 F1200000 I-36223 J61760 S1
 Feed -12439 69729 2000 F1200000
 Feed -12500 69917 2000 F1200000
 Rapid -12500 69917 32000
@@ -4203,13 +4005,21 @@ Rapid 46929 -38400 4000
 Plunge 46929 -38400 1500 F300000
 Feed 47429 -39000 1500 F1200000
 Feed -47485 -39000 1500 F1200000
-Arc -51500 -34929 1500 F1200000 I-47494 J-34993 S-1
+Arc -50143 -37999 1500 F1200000 I-47464 J-34914 S-1
+Arc -51488 -35282 1500 F1200000 I-47500 J-35000 S-1
+Feed -51500 -34929 1500 F1200000
 Feed -51500 171005 1500 F1200000
-Arc -47429 175020 1500 F1200000 I-47493 J171014 S-1
+Arc -50499 173663 1500 F1200000 I-47414 J170984 S-1
+Arc -47782 175008 1500 F1200000 I-47500 J171020 S-1
+Feed -47429 175020 1500 F1200000
 Feed 47485 175020 1500 F1200000
-Arc 51500 170950 1500 F1200000 I47494 J171013 S-1
+Arc 50143 174020 1500 F1200000 I47464 J170935 S-1
+Arc 51488 171303 1500 F1200000 I47500 J171020 S-1
+Feed 51500 170950 1500 F1200000
 Feed 51500 -34985 1500 F1200000
-Arc 47429 -39000 1500 F1200000 I47493 J-34994 S-1
+Arc 50499 -37643 1500 F1200000 I47414 J-34964 S-1
+Arc 47782 -38988 1500 F1200000 I47500 J-35000 S-1
+Feed 47429 -39000 1500 F1200000
 Feed 47376 -36000 1500 F1200000
 Feed -47426 -36000 1500 F1200000
 Arc -48456 -35278 1500 F1200000 I-47486 J-34989 S-1
@@ -4527,17 +4337,7 @@ Feed -30310 86340 1500 F1200000
 Feed -30500 86423 1500 F1200000
 Feed -30855 86579 1500 F1200000
 Feed -30992 86642 1500 F1200000
-Feed -31489 86883 1500 F1200000
-Feed -31667 86969 1500 F1200000
-Feed -31800 87037 1500 F1200000
-Feed -31938 87110 1500 F1200000
-Feed -32458 87386 1500 F1200000
-Feed -32588 87458 1500 F1200000
-Feed -32722 87537 1500 F1200000
-Feed -32904 87642 1500 F1200000
-Feed -33059 87732 1500 F1200000
-Feed -33227 87829 1500 F1200000
-Feed -33353 87906 1500 F1200000
+Arc -33353 87906 1500 F1200000 I-20866 J108407 S-1
 Feed -33451 87967 1500 F1200000
 Feed -33451 87967 1500 F1200000
 Feed -33484 87988 1500 F1200000
@@ -4640,30 +4440,7 @@ Feed -45020 108690 1500 F1200000
 Feed -45500 113437 1500 F1200000
 Feed -46465 122977 1500 F1200000
 Arc -46498 123763 1500 F1200000 I-41168 J123587 S-1
-Feed -46489 124508 1500 F1200000
-Feed -46487 124597 1500 F1200000
-Feed -46481 124797 1500 F1200000
-Feed -46456 125549 1500 F1200000
-Feed -46452 125638 1500 F1200000
-Feed -46440 125840 1500 F1200000
-Feed -46398 126597 1500 F1200000
-Feed -46392 126688 1500 F1200000
-Feed -46376 126891 1500 F1200000
-Feed -46316 127653 1500 F1200000
-Feed -46308 127744 1500 F1200000
-Feed -46287 127949 1500 F1200000
-Feed -46209 128716 1500 F1200000
-Feed -46198 128807 1500 F1200000
-Feed -46172 129013 1500 F1200000
-Feed -46166 129064 1500 F1200000
-Feed -46128 129366 1500 F1200000
-Feed -46096 129623 1500 F1200000
-Feed -46076 129784 1500 F1200000
-Feed -46063 129876 1500 F1200000
-Feed -45956 130599 1500 F1200000
-Feed -45929 130781 1500 F1200000
-Feed -45917 130858 1500 F1200000
-Feed -45902 130950 1500 F1200000
+Arc -45902 130950 1500 F1200000 I-1244 J123633 S-1
 Feed -45875 131106 1500 F1200000
 Feed -45732 131935 1500 F1200000
 Feed -45715 132028 1500 F1200000
@@ -5798,43 +5575,7 @@ Feed 5353 -33576 1500 F1200000
 Feed 5243 -33592 1500 F1200000
 Feed 4660 -33679 1500 F1200000
 Feed 4568 -33692 1500 F1200000
-Feed 4423 -33710 1500 F1200000
-Feed 4422 -33710 1500 F1200000
-Feed 4365 -33717 1500 F1200000
-Feed 4248 -33732 1500 F1200000
-Feed 4060 -33755 1500 F1200000
-Feed 3878 -33778 1500 F1200000
-Feed 3787 -33788 1500 F1200000
-Feed 3642 -33803 1500 F1200000
-Feed 3101 -33858 1500 F1200000
-Feed 3010 -33866 1500 F1200000
-Feed 2866 -33878 1500 F1200000
-Feed 2866 -33878 1500 F1200000
-Feed 2815 -33882 1500 F1200000
-Feed 2680 -33892 1500 F1200000
-Feed 2508 -33906 1500 F1200000
-Feed 2328 -33920 1500 F1200000
-Feed 2238 -33926 1500 F1200000
-Feed 2095 -33934 1500 F1200000
-Feed 1561 -33964 1500 F1200000
-Feed 1471 -33968 1500 F1200000
-Feed 1365 -33971 1500 F1200000
-Feed 799 -33990 1500 F1200000
-Feed 710 -33992 1500 F1200000
-Feed 605 -33994 1500 F1200000
-Feed 44 -34000 1500 F1200000
-Feed -44 -34000 1500 F1200000
-Feed -150 -33999 1500 F1200000
-Feed -710 -33992 1500 F1200000
-Feed -799 -33990 1500 F1200000
-Feed -905 -33987 1500 F1200000
-Feed -1471 -33968 1500 F1200000
-Feed -1561 -33964 1500 F1200000
-Feed -1668 -33958 1500 F1200000
-Feed -1850 -33948 1500 F1200000
-Feed -2059 -33936 1500 F1200000
-Feed -2238 -33926 1500 F1200000
-Feed -2328 -33920 1500 F1200000
+Arc -2328 -33920 1500 F1200000 I0 J-2 S-1
 Feed -2472 -33909 1500 F1200000
 Feed -2614 -33897 1500 F1200000
 Feed -2826 -33881 1500 F1200000
@@ -6236,22 +5977,7 @@ Feed -15563 47523 1500 F1200000
 Feed -15500 47617 1500 F1200000
 Feed -15345 47846 1500 F1200000
 Feed -15302 47910 1500 F1200000
-Feed -15091 48236 1500 F1200000
-Feed -15059 48285 1500 F1200000
-Feed -14646 48963 1500 F1200000
-Feed -14567 49093 1500 F1200000
-Feed -14190 49766 1500 F1200000
-Feed -14116 49899 1500 F1200000
-Feed -13766 50582 1500 F1200000
-Feed -13697 50717 1500 F1200000
-Feed -13610 50903 1500 F1200000
-Feed -13430 51287 1500 F1200000
-Feed -13350 51458 1500 F1200000
-Feed -13310 51544 1500 F1200000
-Feed -13278 51619 1500 F1200000
-Feed -13230 51732 1500 F1200000
-Feed -12956 52379 1500 F1200000
-Feed -12884 52568 1500 F1200000
+Arc -12884 52568 1500 F1200000 I-36738 J61996 S1
 Feed -12635 53220 1500 F1200000
 Feed -12540 53497 1500 F1200000
 Feed -12500 53614 1500 F1200000
@@ -6270,119 +5996,217 @@ Feed -11378 58293 1500 F1200000
 Feed -11355 58481 1500 F1200000
 Feed -11276 59129 1500 F1200000
 Feed -11260 59315 1500 F1200000
-Feed -11203 59957 1500 F1200000
-Feed -11192 60141 1500 F1200000
-Feed -11157 60777 1500 F1200000
-Feed -11153 60959 1500 F1200000
-Feed -11138 61588 1500 F1200000
-Feed -11140 61769 1500 F1200000
-Feed -11146 62394 1500 F1200000
-Feed -11173 63042 1500 F1200000
-Feed -11180 63210 1500 F1200000
-Feed -11194 63396 1500 F1200000
-Feed -11241 64035 1500 F1200000
-Feed -11316 64731 1500 F1200000
-Feed -11331 64867 1500 F1200000
-Feed -11430 65568 1500 F1200000
-Feed -11450 65706 1500 F1200000
-Feed -11574 66411 1500 F1200000
-Feed -11599 66549 1500 F1200000
-Feed -11749 67257 1500 F1200000
-Feed -11778 67395 1500 F1200000
-Feed -11955 68104 1500 F1200000
-Feed -11989 68244 1500 F1200000
-Feed -12207 69004 1500 F1200000
-Feed -12232 69092 1500 F1200000
-Feed -12407 69630 1500 F1200000
+Arc -12407 69630 1500 F1200000 I-36223 J61760 S1
 Feed -12439 69729 1500 F1200000
 Feed -12500 69917 1500 F1200000
 Rapid -12500 69917 32000
 ; note: EM-0800-4FL has a flute length of 20.000 mm; this operation cuts 20.500 mm below the stock top; above the flutes, the shank or the holder goes into the cut and can rub or collide - use a tool with a flute length of at least 20.500 mm, or cut less deep
 ; note: entry: Pass starts at Outside: the Plunge entry is used as selected, but Arc is recommended, because an Arc entry starts in the air outside the stock where it fits and never plunges into the material
 ; note: entry: Pass starts at - the selected Plunge entry plunges into uncut stock at a pass start that no earlier cut cleared
-; note: arc output: of 25 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 11 would cross another feed - those stay chords
-; warning: FluteShort { at: 4200, flute_mm: 20.0, depth_mm: 20.5 }
+; note: arc output: of 46 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 23 would cross another feed - those stay chords
+; warning: FluteShort { at: 4002, flute_mm: 20.0, depth_mm: 20.5 }
+; warning: ShankHit { at: 4036, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4037, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4038, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4042, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4043, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4044, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4048, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4049, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4050, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4054, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4055, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4056, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4060, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4061, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4062, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4066, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4067, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4068, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4072, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4073, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4074, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4078, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4079, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4080, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4084, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4085, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4086, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4090, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4091, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4092, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4096, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4097, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4098, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4102, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4103, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4104, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4108, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4109, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4110, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4114, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4115, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4116, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4120, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4121, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4122, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4126, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4127, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4128, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4132, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4133, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4134, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4138, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4139, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4140, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4144, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4145, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4150, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4154, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4155, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4156, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4160, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4161, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4162, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4167, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4171, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4172, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4173, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4177, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4178, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4179, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4183, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4184, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4207, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4208, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4213, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4214, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4215, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4219, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4220, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4221, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4222, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4226, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4227, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4228, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4229, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4230, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4231, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4232, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4233, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4234, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4235, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4236, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4237, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4238, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4239, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4240, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4241, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4242, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4243, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4244, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4245, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4246, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4247, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4248, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4249, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4250, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4251, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4252, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4253, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4254, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4255, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4256, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4257, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4258, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4259, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4260, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4261, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4262, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4263, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4264, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4265, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4266, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4267, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4268, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4269, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4270, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4271, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4272, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4273, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4274, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4275, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4276, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4280, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4281, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4282, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4286, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4287, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4288, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4292, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4293, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4294, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4298, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4299, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4300, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4304, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4305, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4306, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4310, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4311, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4312, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4316, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4317, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4318, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4322, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4323, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4324, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4328, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4329, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4330, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4334, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4335, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4340, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4344, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4345, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4346, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4277, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4347, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4348, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4349, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4350, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4351, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4352, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4353, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4354, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4355, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4356, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4357, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4358, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4359, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4360, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4361, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4362, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4363, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4364, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4365, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4366, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4367, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4368, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4369, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4370, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4371, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4372, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4373, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4374, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4375, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4376, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4377, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4378, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4379, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4380, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4381, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4382, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4383, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4384, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4385, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4386, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4387, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4388, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4389, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4390, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4391, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4392, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4393, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4394, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4395, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4396, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4397, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4398, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4399, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4400, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4401, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4402, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4403, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4404, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4405, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4406, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4407, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4408, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4409, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4410, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4411, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4412, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4413, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4414, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4415, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4416, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4417, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4418, part: true, point: None, short_mm: 0.0 }
@@ -6435,6 +6259,85 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 4465, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4466, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4467, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4468, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4469, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4470, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4471, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4472, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4473, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4474, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4475, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4476, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4477, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4478, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4479, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4480, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4481, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4482, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4483, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4484, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4485, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4486, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4487, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4488, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4489, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4490, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4491, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4492, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4493, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4494, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4495, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4496, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4497, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4498, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4499, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4500, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4501, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4502, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4503, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4504, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4505, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4506, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4507, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4508, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4509, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4510, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4511, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4512, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4513, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4514, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4515, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4516, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4517, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4518, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4519, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4520, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4521, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4522, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4523, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4524, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4525, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4526, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4527, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4528, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4529, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4530, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4531, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4532, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4533, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4534, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4535, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4536, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4537, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4538, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4539, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4540, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4541, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4542, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4543, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4544, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4545, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4546, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4547, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4548, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4549, part: true, point: None, short_mm: 0.0 }
@@ -6857,86 +6760,6 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 4966, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4967, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 4968, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4969, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4970, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4971, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4972, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4973, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4974, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4975, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4976, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4977, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4978, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4979, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4980, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4981, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4982, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4983, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4984, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4985, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4986, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4987, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4988, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4989, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4990, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4991, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4992, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4993, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4994, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4995, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4996, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4997, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4998, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 4999, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5000, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5001, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5002, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5003, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5004, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5005, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5006, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5007, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5008, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5009, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5010, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5011, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5012, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5013, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5014, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5015, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5016, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5017, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5018, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5019, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5020, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5021, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5022, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5023, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5024, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5025, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5026, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5027, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5028, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5029, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5030, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5031, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5032, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5033, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5034, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5035, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5036, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5037, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5038, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5039, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5040, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5041, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5042, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5043, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5044, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5045, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5046, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5047, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5048, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5049, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5050, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5051, part: true, point: None, short_mm: 0.0 }
@@ -7080,12 +6903,12 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 5189, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5190, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5191, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5272, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5273, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5274, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5275, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5276, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5277, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5192, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5193, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5194, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5195, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5196, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5197, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5278, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5279, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5280, part: true, point: None, short_mm: 0.0 }
@@ -7229,6 +7052,86 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 5418, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5419, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5420, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5421, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5422, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5423, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5424, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5425, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5426, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5427, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5428, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5429, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5430, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5431, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5432, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5433, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5434, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5435, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5436, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5437, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5438, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5439, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5440, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5441, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5442, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5443, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5444, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5445, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5446, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5447, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5448, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5449, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5450, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5451, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5452, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5453, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5454, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5455, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5456, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5457, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5458, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5459, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5460, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5461, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5462, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5463, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5464, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5465, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5466, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5467, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5468, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5469, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5470, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5471, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5472, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5473, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5474, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5475, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5476, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5477, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5478, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5479, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5480, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5481, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5482, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5483, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5484, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5485, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5486, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5487, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5488, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5489, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5490, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5491, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5492, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5493, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5494, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5495, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5496, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5497, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5498, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5499, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5500, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5501, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5502, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5503, part: true, point: None, short_mm: 0.0 }
@@ -7632,64 +7535,6 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 5901, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5902, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5903, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5904, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5905, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5906, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5907, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5908, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5909, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5910, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5911, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5912, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5913, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5914, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5915, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5916, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5917, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5918, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5919, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5920, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5921, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5922, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5923, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5924, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5925, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5926, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5927, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5928, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5929, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5930, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5931, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5932, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5933, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5934, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5935, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5936, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5937, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5938, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5939, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5940, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5941, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5942, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5943, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5944, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5945, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5946, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5947, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5948, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5949, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5950, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5951, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5952, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5953, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5954, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5955, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5956, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5957, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5958, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5959, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5960, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5961, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5962, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5963, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5964, part: true, point: None, short_mm: 0.0 }
@@ -7727,243 +7572,4 @@ Rapid -12500 69917 32000
 ; warning: ShankHit { at: 5996, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5997, part: true, point: None, short_mm: 0.0 }
 ; warning: ShankHit { at: 5998, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 5999, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6000, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6001, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6002, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6003, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6004, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6005, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6006, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6007, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6008, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6009, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6010, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6011, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6012, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6013, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6014, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6015, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6016, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6017, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6018, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6019, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6020, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6021, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6022, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6023, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6024, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6025, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6026, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6027, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6028, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6029, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6030, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6031, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6032, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6033, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6034, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6035, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6036, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6037, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6038, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6039, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6040, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6041, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6042, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6043, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6044, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6045, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6046, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6047, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6048, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6049, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6050, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6051, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6052, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6053, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6054, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6055, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6056, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6057, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6058, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6059, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6060, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6061, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6062, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6063, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6064, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6065, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6066, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6067, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6068, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6069, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6070, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6071, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6072, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6073, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6074, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6075, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6076, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6077, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6078, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6079, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6080, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6081, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6082, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6083, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6084, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6085, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6086, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6087, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6088, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6089, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6090, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6091, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6092, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6093, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6094, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6095, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6096, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6097, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6098, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6099, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6100, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6101, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6102, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6103, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6104, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6105, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6106, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6107, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6108, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6109, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6110, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6111, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6112, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6113, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6114, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6115, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6116, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6117, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6118, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6119, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6120, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6121, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6122, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6123, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6124, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6125, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6126, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6127, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6128, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6129, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6130, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6131, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6132, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6133, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6134, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6135, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6136, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6137, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6138, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6139, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6140, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6141, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6142, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6143, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6144, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6145, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6146, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6147, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6148, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6149, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6150, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6151, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6152, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6153, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6154, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6155, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6156, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6157, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6158, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6159, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6160, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6161, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6162, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6221, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6222, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6223, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6224, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6225, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6226, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6227, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6228, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6229, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6230, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6231, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6232, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6233, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6234, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6235, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6236, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6237, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6238, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6239, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6240, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6241, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6242, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6243, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6244, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6245, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6246, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6247, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6248, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6249, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6250, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6251, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6252, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6253, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6254, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6255, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6256, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6257, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6258, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6259, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6260, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6261, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6262, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6263, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6264, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6265, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6266, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6267, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6268, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6269, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6270, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6271, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6272, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6273, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6274, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6275, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6276, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6277, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6278, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6279, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6280, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6281, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6282, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6283, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6284, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6285, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6286, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6287, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6288, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6289, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6290, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6291, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6292, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6293, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6294, part: true, point: None, short_mm: 0.0 }
-; warning: ShankHit { at: 6295, part: true, point: None, short_mm: 0.0 }
 ; warning: EntryNotRecommended { at: 2, entry: Plunge, inside: false }

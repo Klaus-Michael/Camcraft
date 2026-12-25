@@ -74,7 +74,8 @@ pub(super) fn only_b(b: &Toolpath, local: &[Triangle], r: f64, d: f64, bottom: f
 }
 
 /// The reach notes: each arc no pass reaches, or - when the path cuts
-/// under the axis and leaves no such arc - the full-turn note.
+/// under the axis and leaves no such arc - the full-turn note. An arc
+/// that stays uncut is lost coverage (#7072).
 fn finish_notes(path: &mut Toolpath, local: &[Triangle], r: f64, d: f64, bottom: f64, tol: f64, under: bool) {
     let gaps = gaps::unreached(local, &Cover::of(path, r, d + tol), r, bottom, tol);
     if gaps.is_empty() {
@@ -82,7 +83,8 @@ fn finish_notes(path: &mut Toolpath, local: &[Triangle], r: f64, d: f64, bottom:
             path.notes.push(UNDER.into());
         }
     } else {
-        path.notes.extend(gaps);
+        path.notes.extend(gaps.iter().cloned());
+        path.take_lost(gaps);
     }
 }
 
@@ -199,7 +201,7 @@ fn kept(base: &Toolpath, keeps: &dyn Fn(Point3) -> bool, step: f64, clear: Clear
         }
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     path
 }
 
@@ -352,14 +354,14 @@ fn turned(base: &Toolpath, r: f64) -> Toolpath {
         }
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     path
 }
 
 /// Half A, then half B, as one base path. The step between them is a
 /// rapid: the radial relink turns it into a link over the retract
 /// cylinder like every other lift. A note both halves raise is
-/// stated once.
+/// stated once, and each note keeps its kind (#7072).
 fn joined(a: Toolpath, b: Toolpath) -> Toolpath {
     let mut moves = a.moves;
     if let (Some(last), Some(first)) = (moves.last().copied(), b.moves.first())
@@ -376,9 +378,15 @@ fn joined(a: Toolpath, b: Toolpath) -> Toolpath {
     }
     let mut path = Toolpath::new(moves);
     path.notes = notes;
+    path.take_lost(a.lost);
+    path.take_lost(b.lost);
     path
 }
 
 #[cfg(test)]
 #[path = "halves_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "halves_lost_tests.rs"]
+mod lost_tests;

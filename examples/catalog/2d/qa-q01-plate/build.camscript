@@ -1,0 +1,131 @@
+// Example catalog case: 2d/qa-q01-plate (#3433, #2582).
+// The QA part q01 on a Tormach 770MX: face, pocket around an island,
+// outside contour with tabs, spot / drill / peck / tap M6, chamfer.
+// Builds qa-q01-plate.camproj and posts qa-q01-plate.nc headlessly.
+// Run with CWD = this case directory:
+//   camcraft-cli script build.camscript
+
+cam.call("load_machine", { builtin: "Tormach 770MX" });
+cam.import("model/qa-q01-plate.obj", "qa-q01-plate");
+cam.call("set_model_link", { model: "qa-q01-plate", path: null });
+
+// The part bounding box plus 3 mm on each side and 1 mm on top.
+cam.call("set_stock", { box: { dx: 126.0, dy: 86.0, dz: 13.0 } });
+// G54 at the stock top, front-left corner.
+cam.call("set_wcs", { stock_point: { x: "min", y: "min", z: "max" } });
+
+cam.call("add_tool", { catalog: "EM-1000-4FL", holder: "none" });
+cam.call("add_tool", { catalog: "EM-0600-4FL", holder: "none" });
+cam.call("add_tool", { catalog: "DR-0600", name: "SPOT-0600", holder: "none" });
+cam.call("edit_tool", { name: "SPOT-0600", patch: { kind: "spot_drill", tip_angle: 90.0 } });
+cam.call("add_tool", { catalog: "DR-0660", holder: "none" });
+cam.call("add_tool", { catalog: "DR-0500", holder: "none" });
+cam.call("add_tool", { catalog: "TAP-M6", holder: "none" });
+cam.call("add_tool", { catalog: "CM-0600-90", holder: "none" });
+
+cam.call("add_operation", {
+  kind: "Face", name: "Face", tool: "EM-1000-4FL", source: "stock",
+  params: { stepover: 6.0, clearance_z: { reference: "top_of_stock", offset: 15.0 },
+    cut_z: { reference: "top_of_model", offset: 0.0 },
+    stepdown: null, // one level, as the saved project (a new Face steps down)
+    feed: 1200.0, plunge_feed: 300.0, climb: true }
+});
+// The pocket floor (Z6, the island stands in it) and the outline of the plate.
+var pockets = cam.call("detect_pockets", { model: "qa-q01-plate" }).features
+  .filter(function (p) { return p.floor_z === 6.0; });
+if (pockets.length !== 1) {
+  throw new Error("q01 needs one pocket floor at Z6: " + JSON.stringify(pockets.length));
+}
+var outline = cam.call("list_features", { model: "qa-q01-plate", kinds: ["chains"], limit: 500 })
+  .chains.filter(function (c) {
+    return c.closed && c.bounds.min[0] === -60.0 && c.bounds.max[0] === 60.0 && c.bounds.min[2] === 0.0;
+  });
+if (outline.length !== 1) {
+  throw new Error("q01 needs one outline chain at Z0: " + JSON.stringify(outline.length));
+}
+// The outside top edge: the ring where the chamfer meets the wall.
+var edge = cam.call("list_features", { model: "qa-q01-plate", kinds: ["chains"], limit: 500 })
+  .chains.filter(function (c) {
+    return c.closed && c.bounds.min[0] === -60.0 && c.bounds.max[0] === 60.0 && c.bounds.min[2] === 11.5;
+  });
+if (edge.length !== 1) {
+  throw new Error("q01 needs one top edge chain at Z11.5: " + JSON.stringify(edge.length));
+}
+
+cam.call("add_operation", {
+  kind: "2D Pocket", name: "Pocket", tool: "EM-0600-4FL", source: "qa-q01-plate",
+  params: { stepover: 3.0, stock_to_leave: 0.0,
+    clearance_z: { reference: "top_of_stock", offset: 15.0 },
+    top_z: { reference: "top_of_model", offset: 0.0 },
+    bottom_z: { reference: "top_of_model", offset: -6.0 },
+    stepdown: 3.0, feed: 1200.0, plunge_feed: 300.0, climb: true,
+    strategy: "auto", entry: "helix", helix_radius: 1.2 }
+});
+cam.call("set_operation_geometry", {
+  operation: "Pocket", picks: [{ model: "qa-q01-plate", id: pockets[0].floor }]
+});
+cam.call("add_operation", {
+  kind: "2D Contour", name: "Outside", tool: "EM-1000-4FL", source: "qa-q01-plate",
+  params: { side: "outside", stock_to_leave: 0.0,
+    clearance_z: { reference: "top_of_stock", offset: 15.0 },
+    retract_z: { reference: "top_of_stock", offset: 5.0 },
+    top_z: { reference: "top_of_model", offset: 0.0 },
+    bottom_z: { reference: "bottom_of_stock", offset: 0.0 },
+    stepdown: 3.0, feed: 1200.0, plunge_feed: 300.0, climb: true,
+    tab_count: 4, tab_width: 3.0, tab_height: 1.0 }
+});
+cam.call("set_operation_geometry", {
+  operation: "Outside", picks: [{ model: "qa-q01-plate", id: outline[0].id }]
+});
+
+// The holes, in model coordinates (the plate is centred on X0 Y0, Z0 to Z12).
+function hole(x, y, radius, floor, through) {
+  return { xy: [x, y], radius: radius, entry_z: 12.0, floor_z: floor,
+    through: through, stepped: false };
+}
+var corners = [hole(50, 30, 3.3, 0, true), hole(-50, 30, 3.3, 0, true),
+  hole(-50, -30, 3.3, 0, true), hole(50, -30, 3.3, 0, true)];
+var pilot = hole(0, 0, 2.5, 2, false);
+var height = function (offset) { return { reference: "top_of_stock", offset: offset }; };
+
+// One 90 degree spot on all five holes. The 6 mm cone is wider than the
+// 5 mm pilot (#3020) and is cut shallow, to a 2 mm dimple.
+cam.call("add_operation", {
+  kind: "Drill", name: "Spot", tool: "SPOT-0600", source: "qa-q01-plate",
+  params: { clearance_z: height(15.0), top_z: height(0.0), cycle: "spot",
+    peck: 0.0, dwell: 0.0, feed: 300.0, plunge_feed: 300.0,
+    holes: corners.concat([pilot]) }
+});
+cam.call("add_operation", {
+  kind: "Drill", name: "Peck drill", tool: "DR-0660", source: "qa-q01-plate",
+  params: { clearance_z: height(15.0), top_z: height(0.0), cycle: "deep",
+    peck: 4.0, dwell: 0.0, feed: 400.0, plunge_feed: 400.0, holes: corners }
+});
+cam.call("add_operation", {
+  kind: "Drill", name: "Tap drill", tool: "DR-0500", source: "qa-q01-plate",
+  params: { clearance_z: height(15.0), top_z: height(0.0), cycle: "drill",
+    peck: 0.0, dwell: 0.0, feed: 400.0, plunge_feed: 400.0, holes: [pilot] }
+});
+cam.call("add_operation", {
+  kind: "Drill", name: "Tap M6", tool: "TAP-M6", source: "qa-q01-plate",
+  params: { clearance_z: height(15.0), top_z: height(0.0), cycle: "tap",
+    peck: 0.0, dwell: 0.0, feed: 400.0, plunge_feed: 400.0,
+    holes: [hole(0, 0, 2.5, 4, false)] }
+});
+cam.call("add_operation", {
+  kind: "2D Chamfer", name: "Chamfer", tool: "CM-0600-90", source: "qa-q01-plate",
+  params: { width: 0.5, angle_deg: 45.0, clearance_z: height(15.0),
+    top_z: 12.0, feed: 800.0, plunge_feed: 200.0, climb: true, side: "auto" }
+});
+cam.call("set_operation_geometry", {
+  operation: "Chamfer", picks: [{ model: "qa-q01-plate", id: edge[0].id }]
+});
+
+cam.generate();
+var verdict = cam.verify();
+if (!verdict.ok) {
+  throw new Error("catalog verify failed: " + JSON.stringify(verdict));
+}
+cam.save("qa-q01-plate.camproj");
+cam.post({ to: "qa-q01-plate.nc" });
+cam.report();

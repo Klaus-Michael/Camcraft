@@ -111,7 +111,7 @@ fn punch_setup(
         side: WireSide::Punch,
         picks: camcraft_app::path_picks::PathPicks {
             start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(start[0], start[1]))],
-            exit: Vec::new(),
+            exit: Vec::new(), tabs: Vec::new(),
         },
         capture: true,
         both_pieces_restrained: false,

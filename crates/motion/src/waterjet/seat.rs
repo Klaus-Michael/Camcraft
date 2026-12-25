@@ -16,7 +16,7 @@ use crate::cl::{CompSide, ContourRole};
 use crate::geo2d::{Point2, Region};
 use crate::machining2d::GenError;
 use crate::path_picks::PickRole;
-use crate::sheet::corner::{overcut_tail, ride_looped, Seat as LoopSeat};
+use crate::sheet::corner::{overcut_tail, ride_looped_spans, Seat as LoopSeat};
 use crate::sheet::lead::{cross, lead, ride, LeadAsk, LeadStyle, Piece, LEAD_TRIES};
 use crate::sheet::lead_plan::ContourLeads;
 use crate::sheet::nest::Contour;
@@ -24,7 +24,7 @@ use crate::sheet::picks::{length, run_on, Ask};
 use crate::sheet::ring::{dist, longest_mid, nearest, unit, walk_from};
 use crate::sheet::start::{corner_seats, edge_lead, edge_seat, CORNER_MIN_TURN};
 
-use super::plan::{ccw_of, tight_hole, waste, Plan};
+use super::plan::{ccw_of, lap, tight_hole, waste, Plan};
 use super::{LeadShape, WaterjetParams};
 
 /// What a lead must stay clear of, and the plate that an edge start
@@ -279,9 +279,13 @@ impl Seat<'_> {
         }
         let (pierce, lead_in, lead_out) =
             leads((s, t_in), (e, t_out), (inner, ccw), &l, edge, p, forbidden, (notes, label)).map_err(Miss::Room)?;
+        // #5052: the path rules read the lead counts, the lap and the
+        // corner loops of the plan.
+        let n_in = lead_in.len();
         let mut lit = lead_in;
         let seat = LoopSeat { c, r: p.kerf * 0.5, ccw, forbidden, voice: p.voice, label };
-        lit.extend(ride_looped(&walk, p.finish.corner_loops.as_ref(), seat, notes).map_err(Miss::Law)?);
+        let (ridden, detours) = ride_looped_spans(&walk, p.finish.corner_loops.as_ref(), seat, notes).map_err(Miss::Law)?;
+        lit.extend(ridden);
         lit.extend(ext.iter().copied().map(Piece::Line));
         if ask.exit.is_none() && !ext.is_empty() {
             notes.push(format!("{}: {label} is cut on {:.3} mm past its start (overcut)", p.voice.short, p.finish.overcut));
@@ -313,7 +317,7 @@ impl Seat<'_> {
         } else {
             None
         };
-        Ok(Plan { pierce, lit, comp })
+        Ok(Plan { pierce, lit, comp, n_in, n_out: lead_out.len(), lap: lap(ring), detours, under: None })
     }
 }
 

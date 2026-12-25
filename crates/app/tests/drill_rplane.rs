@@ -130,7 +130,7 @@ fn params_at(cycle: CycleChoice, radius: f64, top: Height) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -208,14 +208,20 @@ fn every_axial_cycle_kind_refuses_an_r_plane_below_the_stock_top() {
         let e = operation::generate(&world, &op, "").err().map(|e| e.to_string());
         let e = e.unwrap_or_else(|| panic!("{cycle:?}: a rapid down through 5 mm of stock generated"));
         assert_r_refusal(&e, "20.000", "stock", "25.000", &format!("{cycle:?}"));
-        // The same cycle with R on the stock top generates. #5180 (by
-        // design): the tap passes the R law there, and is then refused
-        // only because nothing ahead drilled its hole in the box stock.
+        // The same cycle with R on the stock top generates. #5180, #7547
+        // (by design): the tap and the boring bar pass the R law there,
+        // and are then refused only because nothing ahead drilled their
+        // hole in the box stock.
         let op = op_with(tool, params_at(cycle, radius, Height::fixed(TOP + 5.0)));
         let r = operation::generate(&world, &op, "").map_err(|e| e.to_string());
-        if cycle == CycleChoice::Tap {
-            let e = r.expect_err("a tap into undrilled stock");
-            assert!(e.contains("is not drilled yet") && !e.contains("R plane"), "{cycle:?}: R on the stock top passes the R law: {e}");
+        let undrilled = match cycle {
+            CycleChoice::Tap => Some("is not drilled yet"),
+            CycleChoice::Bore => Some("no hole ahead of the boring bar"),
+            _ => None,
+        };
+        if let Some(words) = undrilled {
+            let e = r.expect_err("a tap or a boring bar into undrilled stock");
+            assert!(e.contains(words) && !e.contains("R plane"), "{cycle:?}: R on the stock top passes the R law: {e}");
         } else {
             assert!(r.is_ok(), "{cycle:?}: R on the stock top generates: {:?}", r.err());
         }

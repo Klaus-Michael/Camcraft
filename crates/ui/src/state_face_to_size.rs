@@ -18,7 +18,7 @@ impl State {
                 self.doc_version += 1;
                 self.pending.push_back(CommandKind::Select(Some(name.clone())));
                 self.ui_target = UiTarget::Operation(name.clone());
-                *self.status = format!("{name}: faces Z{} down to Z{} in {} mm passes", spec.top_z, spec.final_z, spec.stepdown);
+                *self.status = format!("{name}: faces Z{} down to Z{} in {} mm passes", spec.top_z(), spec.final_z(), spec.stepdown());
             }
             Err(why) => self.refuse(ErrorScope::Setup, format!("face to size not added: {why}")),
         }

@@ -26,7 +26,7 @@ fn sample() -> Vec<Record> {
     vec![
         Record::Param { name: "SpindleSpeed".into(), value: json!(8000.0) },
         Record::Param { name: "OperationName".into(), value: json!("Face Mill 40") },
-        Record::Warn { text: "shank band grazes stock".into() },
+        Record::warn("shank band grazes stock"),
         Record::Tool { number: 3, name: "1/4 INCH 4FL".into() },
         Record::Section { begin: true },
         Record::Move(MoveRec {
@@ -231,11 +231,10 @@ fn on_command_false_swallows_but_chains() {
     let out = engine::run(cps, &json!(null), &text).expect("post");
     assert!(!out.program.contains("SHOULD NOT APPEAR"));
     assert_eq!(out.swallowed, 1);
-    // The feed after the swallowed rapid still starts from its end
-    // point: onCommand's currentPosition proves it.
+    // #7820: the feed after a swallowed rapid starts at the last written point.
     let cps2 = "function onCommand(c) { if (c === \"Linear\") writeln(\"AT \" + formatUnit(currentPosition.X) + \" \" + formatUnit(currentPosition.Y)); return false; }";
     let out2 = engine::run(cps2, &json!(null), &text).expect("post");
-    assert!(out2.program.contains("AT 1.5 -2\n"), "{}", out2.program);
+    assert!(out2.program.contains("AT 0 0\n") && !out2.program.contains("AT 1.5 -2"), "{}", out2.program);
 }
 
 #[test]
@@ -389,7 +388,7 @@ fn dump_interleaves_cycles_at_their_anchor_moves() {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 0,
+            first_move: 0, deep: None,
         },
         camcraft_post::cl::Cycle {
             kind: CycleKind::Tap,
@@ -399,7 +398,7 @@ fn dump_interleaves_cycles_at_their_anchor_moves() {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 2,
+            first_move: 2, deep: None,
         },
     ];
     let d = Dump {

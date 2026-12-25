@@ -140,7 +140,7 @@ pub(super) fn stream(
             .warnings
             .iter()
             .filter(|w| w.blocks_post())
-            .map(|w| format!("{name}: {w}"))
+            .map(|w| operation::post_warning(name, format!("{name}: {w}"), w))
             .collect(),
         ..Dump::default()
     };
@@ -175,7 +175,7 @@ pub(super) fn stream(
         if !p.skims.is_empty() {
             announce_skims(&mut records, cache, p, name)?;
         }
-        return Ok(records);
+        return Ok(threaded_outside(world, op, p, &cache.path, records));
     };
     // #538 x #539: skims are cut on an untabbed profile only (the
     // generator refuses the pair); a path that carries both is refused
@@ -187,9 +187,46 @@ pub(super) fn stream(
     let main = crate::cl::Toolpath { moves: head.to_vec(), ..crate::cl::Toolpath::default() };
     let cut = crate::cl::Toolpath { moves: tail.to_vec(), ..crate::cl::Toolpath::default() };
     let off_name = format!("{display_name} tab cut-off");
-    let mut records = section(&main, &Dump { after: AfterOperation::ProgramStop, ..d.clone() }, name, &p.condition, p.side.word(), taper, four)?;
-    records.extend(section(&cut, &Dump { op_name: &off_name, warnings: Vec::new(), ..d }, name, &t.cutoff_condition, p.side.word(), taper, four)?);
+    let main_records = section(&main, &Dump { after: AfterOperation::ProgramStop, ..d.clone() }, name, &p.condition, p.side.word(), taper, four)?;
+    let mut records = threaded_outside(world, op, p, &main, main_records);
+    let cut_records = section(&cut, &Dump { op_name: &off_name, warnings: Vec::new(), ..d }, name, &t.cutoff_condition, p.side.word(), taper, four)?;
+    records.extend(threaded_outside(world, op, p, &cut, cut_records));
     Ok(records)
+}
+
+/// The clearance past the wire's own radius that a start must have from
+/// the stock to be threaded in the air outside it (mm).
+const THREAD_CLEARANCE: f64 = 0.020;
+
+/// Whether a closed cut starting at `at` is threaded in the air outside the
+/// stock: the whole wire (its radius plus [`THREAD_CLEARANCE`]) stands clear
+/// of the stock's box. Without a stock, or without a known wire, it is not
+/// said to be outside.
+fn threads_outside(world: &World, op: &Operation, p: &WireContourOp, at: [f64; 2]) -> bool {
+    let Some(s) = crate::setup_stock::effective_stock_aabb(world, op.setup.as_deref()) else { return false };
+    let Ok(cond) = operation::wire_op::condition_of(world, op.setup.as_deref(), &op.tool, p) else { return false };
+    let dx = (s.min.x - at[0]).max(at[0] - s.max.x).max(0.0);
+    let dy = (s.min.y - at[1]).max(at[1] - s.max.y).max(0.0);
+    dx.hypot(dy) >= cond.wire_diameter * 0.5 + THREAD_CLEARANCE
+}
+
+/// A closed cut section that starts outside the stock says so before it
+/// opens (`PARAM WireThreadOutside`), so the manual stop names the real
+/// place and not a start hole. Only the operator text changes: no move
+/// and no code of the program.
+fn threaded_outside(world: &World, op: &Operation, p: &WireContourOp, path: &crate::cl::Toolpath, records: Vec<cnc::Record>) -> Vec<cnc::Record> {
+    let out = !p.side.is_open_side() && path.moves.first().is_some_and(|m| threads_outside(world, op, p, [m.from.x, m.from.y]));
+    if !out {
+        return records;
+    }
+    let mut all = Vec::with_capacity(records.len() + 1);
+    for r in records {
+        if matches!(r, cnc::Record::Section { begin: true }) {
+            all.push(cnc::Record::Param { name: "WireThreadOutside".into(), value: json!(true) });
+        }
+        all.push(r);
+    }
+    all
 }
 
 /// How a leaning section's moves reach the control: as U/V offsets over

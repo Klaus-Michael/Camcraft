@@ -89,6 +89,7 @@ fn op() -> Operation {
         spindle_rpm: None,
         src: SrcRef::Entity("bar".into()),
         params: OpParams::RotaryParallel {
+            pass_lead: Default::default(),
             tolerance: 0.1,
             chord_tolerance: None,
             stepover: Some(2.0),
@@ -109,6 +110,8 @@ fn op() -> Operation {
             stated_axis: None,
             picks: Default::default(),
             stock_to_leave: 0.0,
+            stepdown: None,
+            max_passes: None,
         },
         stamp: None,
         setup: None,
@@ -142,7 +145,7 @@ fn the_mill_turn_spindle_as_c_axis_answers_c_and_stamps_it() {
     let w = world(2, Some(machine("mill-turn", vec![rotary("C", [0.0, 0.0, 1.0])])));
     let mut o = op();
     if let OpParams::RotaryParallel { tolerance, chord_tolerance: None, clearance_z, retract_z, top_z, bottom_z, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis, .. } = o.params.clone() {
-        o.params = OpParams::RotaryContour { tolerance, chord_tolerance: None, clearance_z, retract_z, top_z, bottom_z, clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis, picks: Default::default() };
+        o.params = OpParams::RotaryContour { pass_lead: Default::default(), tolerance, chord_tolerance: None, clearance_z, retract_z, top_z, bottom_z, clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis, picks: Default::default() };
     }
     let (path, _) = operation::generate(&w, &o, "").expect("the spindle's C holds the standing bar");
     assert!(path.moves.iter().all(|m| m.rotary.is_some()), "every move states its C");

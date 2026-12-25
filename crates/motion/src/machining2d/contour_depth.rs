@@ -24,6 +24,8 @@ mod exterior;
 mod law;
 #[path = "contour_depth_planes.rs"]
 mod planes;
+#[path = "contour_depth_spans.rs"]
+mod spans;
 #[path = "contour_section_index.rs"]
 mod section_index;
 #[path = "contour_shadow.rs"]
@@ -31,6 +33,12 @@ mod shadow;
 #[cfg(test)]
 #[path = "contour_depth_budget_tests.rs"]
 mod budget_tests;
+#[cfg(test)]
+#[path = "contour_depth_identity_tests.rs"]
+mod identity_tests;
+#[cfg(test)]
+#[path = "contour_depth_touching_tests.rs"]
+mod touching_tests;
 pub(super) use exterior::ladder_picked;
 pub(super) use law::{check_band_unread, picked_law, unread_error};
 pub(in crate::machining2d) use planes::Scope as PlaneScope;

@@ -2,8 +2,12 @@
 //! (lead or lag) together with a lateral shift is refused at generate
 //! now, where the kernel used to stack the two. A cache made before is
 //! that stacked program, so it reads Stale once and regenerate refuses
-//! it by name. Every other stamp - a lean alone, a shift alone, any
-//! other kind - stays the same.
+//! it by name. And the kernel poses a lean anew (#7342's second part):
+//! the tool turns to the first cut pose in the air, plunges and retracts
+//! under the cut pose, and a one-rotary machine's lead turns about the
+//! rotary - so a Rotary Flow with any lead or lag carries a second salt,
+//! and its old cache reads Stale too. Every other stamp - a shift alone,
+//! no lean, any other kind - stays the same.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the
 //! #6168 / #7117 pattern); no vendor material.
 
@@ -17,10 +21,22 @@ pub(super) fn applies(params: &OpParams) -> bool {
         if (*lead_deg != 0.0 || *lag_deg != 0.0) && *lateral_shift != 0.0)
 }
 
-/// Write the #7342 salt into `h` where [`applies`] holds.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
-    if applies(params) && !skip_salt() {
+/// Whether this op is a Rotary Flow with a lead or lag (the new poses).
+pub(super) fn applies_pose(params: &OpParams) -> bool {
+    matches!(params, OpParams::RotaryFlow { lead_deg, lag_deg, .. } if *lead_deg != 0.0 || *lag_deg != 0.0)
+}
+
+/// Write the #7342 salts into `h` where [`applies`] and
+/// [`applies_pose`] hold.
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+    if skip_salt() {
+        return;
+    }
+    if applies(params) {
         h.write(b"rotary-flow-lean-or-shift-7342");
+    }
+    if applies_pose(params) {
+        h.write(b"rotary-flow-lean-pose-7342");
     }
 }
 
@@ -65,7 +81,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cache_saved_before_7342_with_a_lean_and_a_shift_reads_stale() {
+    fn a_cache_saved_before_7342_with_a_lean_reads_stale() {
         let world = world();
         let part = SrcRef::Entity("part".into());
         let stamp = |p: &OpParams, before: bool| {
@@ -77,7 +93,11 @@ mod tests {
         for p in [flow(0.0, 5.0, 1.0), flow(4.0, 0.0, -0.5)] {
             assert_ne!(stamp(&p, true), stamp(&p, false), "the stacked cache reads stale: {p:?}");
         }
-        for p in [flow(5.0, 0.0, 0.0), flow(0.0, 0.0, 1.0), flow(0.0, 0.0, 0.0), seed_params(OpType::Pocket.ordinal())] {
+        // The new poses: a lean alone reads stale too (the old moves).
+        for p in [flow(5.0, 0.0, 0.0), flow(0.0, -3.0, 0.0)] {
+            assert_ne!(stamp(&p, true), stamp(&p, false), "a lean's old poses read stale: {p:?}");
+        }
+        for p in [flow(0.0, 0.0, 1.0), flow(0.0, 0.0, 0.0), seed_params(OpType::Pocket.ordinal())] {
             assert_eq!(stamp(&p, true), stamp(&p, false), "keeps its stamp: {p:?}");
         }
     }

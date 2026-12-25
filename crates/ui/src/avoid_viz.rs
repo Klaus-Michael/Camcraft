@@ -214,7 +214,7 @@ fn build_world_geom(state: &State, items: &[GeoSel]) -> WorldGeom {
                 }
             }
             FeatureSel::Chain(cid) => {
-                if let Some(chain) = model::resolve_chain(&features, cid) {
+                if let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &e, &features, cid) {
                     let pts = feature::chain_points(&features, &chain);
                     push_world_poly(&loc, &pts, chain.closed, &mut out.edges);
                 }

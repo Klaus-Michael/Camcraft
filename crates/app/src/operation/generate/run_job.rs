@@ -1,5 +1,7 @@
 //! Generation job orchestration and the 3D Pocket reach preflight.
-//! Provenance: standard axial tool-stack clearance; issue #1844.
+//! Provenance: standard axial tool-stack clearance; issue #1844. Where the
+//! depth rule cannot prove a plain tool's reach, its path is judged
+//! against the part instead (the 3D Finish holder tilt's stations).
 
 use super::*;
 
@@ -46,11 +48,10 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let _span = tracing::info_span!("generate", op = %job.op_name).entered();
     let started = crate::clock::Instant::now();
     tracing::debug!(kind = %kind, "generation started");
-    // #4055: the one planner switch - the old planners unless
-    // CAMCRAFT_PLANNER=new, which refuses a phase-1 kind by name.
-    let (mut path, warns) = crate::operation::check_engine(kind, crate::operation::planner_engine())
-        .and_then(|()| pocket_reach(&job))
-        .and_then(|()| run_job_arms(job))
+    // #4055 / #7754: the one planner dispatch - the old planners unless
+    // the job's effective engine is v2 and the kind is a phase-1 kind.
+    // It also runs the 3D Pocket reach check (#5628).
+    let (mut path, warns) = v2::dispatch(job)
         .map_err(|e| match stock_band { Some(band) => band.name(e), None => e })
         .map_err(|e| name_outside_entry_refusal(e, outside_clearing))
         .map_err(|e| crate::operation::body_judged::name_enclosure(e, &judged_tool, body.as_ref()))
@@ -187,62 +188,113 @@ fn rectangular_band_width(region: &Region) -> Option<f64> {
     (width.is_finite() && width > 0.0).then_some(width)
 }
 
+/// How far inside the cutter's radius a shank no wider than it is
+/// judged by the path judge, mm: it rides the plan's own cut.
+const REACH_INSET: f64 = 0.02;
+
+/// A 3D Pocket the depth rule could not prove, judged along its path once
+/// the path exists: the shank and holder of a plain tool record against
+/// the part, so lateral clearance is credited (a deep floor beside tall
+/// material the holder never reaches). The stock stays verify's.
+pub(super) struct ReachJudge {
+    facets: Vec<Triangle>,
+    r: f64,
+    shank: crate::multiaxis::Shank,
+    tool: String,
+    depth: f64,
+    above: f64,
+    top: f64,
+}
+
+impl ReachJudge {
+    pub(super) fn judge(self, mut path: Toolpath) -> Result<Toolpath, GenError> {
+        let touch = crate::multiaxis::upright_touch(&path, &self.facets, self.r, &self.shank, REACH_INSET)
+            .map_err(|why| GenError::Invalid(format!("3D Pocket: tool '{}': {why}", self.tool)))?;
+        if let Some((mv, band)) = touch {
+            return Err(GenError::Invalid(format!(
+                "3D Pocket: the {band} of tool '{}' touches the part at move {mv}. Bottom of Part Z is {:.3} mm below the material top, and the tool's first wider band starts {:.3} mm above the tip. Raise Bottom of Part Z above {:.3} mm or use a longer-reaching tool.",
+                self.tool, self.depth, self.above, self.top - self.above,
+            ))
+            .with_ghost_moves(path.moves.get(..mv).unwrap_or_default()));
+        }
+        path.notes.push(format!(
+            "the reach check judged the shank and holder clear of the part along the path: {:.3} mm below the material top, the first wider band {:.3} mm above the tip (verify judges them against the stock)",
+            self.depth, self.above,
+        ));
+        Ok(path)
+    }
+}
+
 /// The ladder proves only cutter-radius clearance. Until it can widen
 /// each level for the assembly, require every wider band to stay above
 /// the material at Bottom Z. When raw analytic stock stands above the
 /// part, credit previously removed stock only when the sure prior grid
 /// (#6224, including proved full-box facing slabs) proves every point
 /// of the stock footprint is lower; partial, gapped, or unknown removal
-/// keeps the raw stock height, and no lateral clearance is credited.
-fn pocket_reach(job: &GenJob) -> Result<(), GenError> {
+/// keeps the raw stock height.
+///
+/// This depth rule credits no lateral clearance. Where it still fails
+/// and no stock stands above the part, a plain tool record (no body, no
+/// neck) is judged along its path against the part ([`ReachJudge`],
+/// #5628). That judge reads the part only, so stock above the part that
+/// is not proved away keeps the refusal, for each tool.
+pub(super) fn pocket_reach(job: &GenJob) -> Result<Option<ReachJudge>, GenError> {
     if !matches!(job.params, OpParams::Pocket3D { .. }) || job.frame.is_some() {
         // Tilted whole-model pockets already refuse in open_footprint;
         // their existing diagnostic keeps precedence.
-        return Ok(());
+        return Ok(None);
     }
     let bottom = req_z(job.hs.bottom, "Bottom of Part Z")?;
-    let raw_stock = job.stock_aabb.map_or(job.material.top, |(_, hi)| hi.z);
-    let raw_top = job.material.top.max(raw_stock);
+    let part_top = job.material.top;
+    let raw_stock = job.stock_aabb.map_or(part_top, |(_, hi)| hi.z);
+    let raw_top = part_top.max(raw_stock);
     let geom = job.tool.geom();
     let stack = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
     // Read exactly the bands used by verification, including its
     // enclosing-cylinder fallback for a body that does not fit.
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &stack);
-    let check = |top: f64, credited_prior: bool| -> Result<(), GenError> {
-        let depth = top - bottom;
-        let tail = if credited_prior {
-            "This conservative reach check does not credit lateral clearance."
-        } else {
-            "This conservative reach check does not credit lateral clearance or unproved/partial prior stock removal."
-        };
-        for (name, bands) in [("shank", cutter.shank_bands()), ("holder", cutter.holder_bands())] {
-            for (above, radius, len) in bands {
-                if len > 0.0 && radius > cutter.radius && depth >= above {
-                    return Err(GenError::Invalid(format!(
-                        "3D Pocket cannot prove {name} clearance for tool '{}': Bottom of Part Z is {:.3} mm below the material top, but its wider {name} starts {:.3} mm above the tip. Raise Bottom of Part Z above {:.3} mm or use a longer-reaching tool. {tail}",
-                        job.tool_name, depth, above, top - above,
-                    )));
-                }
-            }
-        }
-        Ok(())
+    // The first wider band that does not stay above `top` at Bottom Z.
+    let short = |top: f64| {
+        [("shank", cutter.shank_bands()), ("holder", cutter.holder_bands())]
+            .into_iter()
+            .flat_map(|(name, bands)| bands.into_iter().map(move |band| (name, band)))
+            .find(|&(_, (above, radius, len))| len > 0.0 && radius > cutter.radius && top - bottom >= above)
+            .map(|(name, (above, ..))| (name, above))
     };
-    let Err(raw_err) = check(raw_top, false) else {
-        return Ok(());
-    };
-    if !job.analytic_stock || raw_stock <= job.material.top {
-        return Err(raw_err);
+    if short(raw_top).is_none() {
+        return Ok(None);
     }
-    let stock_xy = job.stock_aabb.map(|(lo, hi)| (lo.x, hi.x, lo.y, hi.y));
-    let Some(sure_dex) = job.verify_prior.as_ref().and_then(|plan| plan.simulate_sure().ok()) else {
-        return Err(raw_err);
+    let proved_top = || {
+        let stock_xy = job.stock_aabb.map(|(lo, hi)| (lo.x, hi.x, lo.y, hi.y));
+        let sure_dex = job.verify_prior.as_ref().and_then(|plan| plan.simulate_sure().ok())?;
+        crate::stock_sim::sure_top(&sure_dex, stock_xy)
     };
-    let Some(sure_stock_top) = crate::stock_sim::sure_top(&sure_dex, stock_xy) else {
-        return Err(raw_err);
+    let credited = if job.analytic_stock && raw_stock > part_top { proved_top() } else { None };
+    let top = credited.map_or(raw_top, |sure| part_top.max(sure.min(raw_stock)));
+    let Some((name, above)) = short(top) else {
+        return Ok(None);
     };
-    let remaining = sure_stock_top.min(raw_stock);
-    let effective_top = job.material.top.max(remaining);
-    check(effective_top, effective_top < raw_top)
+    let depth = top - bottom;
+    if top <= part_top && job.body.is_none() && job.neck.is_empty() {
+        return Ok(Some(ReachJudge {
+            facets: job.material.facets.clone(),
+            r: job.tool.diameter * 0.5,
+            shank: shank_of(&job.tool),
+            tool: job.tool_name.clone(),
+            depth,
+            above,
+            top,
+        }));
+    }
+    let tail = if top < raw_top {
+        "This conservative reach check does not credit lateral clearance."
+    } else {
+        "This conservative reach check does not credit lateral clearance or unproved/partial prior stock removal."
+    };
+    Err(GenError::Invalid(format!(
+        "3D Pocket cannot prove {name} clearance for tool '{}': Bottom of Part Z is {depth:.3} mm below the material top, but its wider {name} starts {above:.3} mm above the tip. Raise Bottom of Part Z above {:.3} mm or use a longer-reaching tool. {tail}",
+        job.tool_name, top - above,
+    )))
 }
 
 /// Annotate a narrow-area or missing-entry refusal when a clearing kind

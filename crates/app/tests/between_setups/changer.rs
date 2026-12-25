@@ -54,7 +54,7 @@ fn file_per_setup_judges_the_changer_capacity_per_output_file() {
                 holes: Default::default(),
                 blend_turns: false, blend_radius: None,
                 tilt: None,
-                stepover: 3.0,
+                stepover: 2.0, // #8127: the 2 mm mill clears no more in one row
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(19.5 - 0.1 * i as f64),
                 top_z: None,

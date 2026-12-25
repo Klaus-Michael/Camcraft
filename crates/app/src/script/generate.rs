@@ -24,19 +24,20 @@ pub(crate) fn v_generate(env: &mut Env, args: Vec<Value>) -> Result<Value, Strin
     let mut names = Vec::with_capacity(targets.len());
     let mut refused = Vec::new();
     for (name, entity) in targets {
-        if args.is_empty() && crate::operation::status_of(&env.world, &entity) == OpStatus::Ok {
+        if args.is_empty() && crate::operation::status_of(env.session.world(), &entity) == OpStatus::Ok {
             continue;
         }
-        match GenerateOperation::new(&env.world, &name) {
+        match GenerateOperation::new(env.session.world(), &name) {
             Ok(cmd) => {
-                env.history.execute(&env.world, cmd);
+                env.session.execute(cmd);
                 done.push(op_view(env, &name, &entity, false));
                 names.push(name);
             }
             Err(e) => {
                 // #6876: the refusal goes on the operation, as in the app,
                 // so its old cache reads Failed and never posts.
-                record_refusal(&env.world, &mut env.history, &name, &e, GenRead::Now);
+                let (world, history) = env.session.parts();
+                record_refusal(world, history, &name, &e, GenRead::Now);
                 refused.push(refusal_text(&name, &e));
             }
         }

@@ -13,14 +13,14 @@ use camcraft_app::world::new_world;
 fn duplicate_rows_keep_pose_links_fidelity_and_group_membership() {
     let world = new_world();
     let mut history = History::default();
-    let mut source = ImportModel::from_mesh("Part", cube(Point3::ZERO, Point3::new(2.0, 3.0, 4.0)))
+    let source = ImportModel::from_mesh("Part", cube(Point3::ZERO, Point3::new(2.0, 3.0, 4.0)))
         .with_fidelity(Some(0.03))
-        .with_file_tolerance(true);
-    source.source = Some(ModelSource {
-        path: "models/part.stl".to_string(),
-        sha256: "b".repeat(64),
-        base: None,
-    });
+        .with_file_tolerance(true)
+        .with_source(Some(ModelSource {
+            path: "models/part.stl".to_string(),
+            sha256: "b".repeat(64),
+            base: None,
+        }));
     history.execute(&world, source);
     history.execute(
         &world,

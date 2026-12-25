@@ -20,10 +20,11 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use flecs_ecs::prelude::World;
 
+use crate::clock::Instant;
 use crate::post::work_offset::{self, WorkOffsets};
 use crate::schema::PostRef;
 

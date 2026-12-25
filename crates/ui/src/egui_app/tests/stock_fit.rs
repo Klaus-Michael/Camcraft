@@ -29,14 +29,14 @@ fn stock_fit_controls_follow_the_selected_shape() {
     h.state_mut().state.ui_target = UiTarget::Stock;
     h.run_steps(2);
     assert!(!disabled(&h, "Fit to Models"), "box stock can fit");
-    assert!(h.query_by_label("Fit margin").is_some());
+    assert!(h.query_by_label("Extra material").is_some());
     h.pick_choice("Stock shape", "Cylinder");
     h.run_steps(2);
     assert!(!disabled(&h, "Fit to Models"), "cylinder stock can fit");
-    assert!(h.query_by_label("Fit margin").is_some());
+    assert!(h.query_by_label("Extra material").is_some());
     h.pick_choice("Stock shape", "From model");
     h.run_steps(2);
-    assert!(h.query_by_label("Fit margin").is_none(), "source stock has no fit margin");
+    assert!(h.query_by_label("Extra material").is_none(), "source stock has no extra material");
     assert!(h.query_by_label("Fit to Models").is_none(), "source stock offers no fit action");
     assert!(!disabled(&h, "Apply"), "source stock can still be applied");
     let active = camcraft_app::setup::active(&h.state().state.world);
@@ -50,7 +50,7 @@ fn stock_fit_controls_follow_the_selected_shape() {
     h.pick_choice("Stock shape", "Box");
     h.run_steps(2);
     assert!(!disabled(&h, "Fit to Models"), "returning to box restores fit");
-    assert!(h.query_by_label("Fit margin").is_some());
+    assert!(h.query_by_label("Extra material").is_some());
 }
 
 /// #1683: changing the draft shape retires an actual fit refusal.

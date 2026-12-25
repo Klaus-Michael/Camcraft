@@ -1,0 +1,270 @@
+{
+  "control": "brother-tc-s2d",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.36): G02 same_block: R and I/J/K cannot be commanded together.",
+      "first": [
+        "R"
+      ],
+      "id": "BROTHER-TC-S2D-01",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "source": {
+        "doc": "693205001",
+        "page": 36
+      },
+      "triggers": [
+        "G02"
+      ],
+      "when": "arc",
+      "why": "An arc is given either by its radius R or by its centre offsets I, J, K; a G02 block with both is refused."
+    },
+    {
+      "any_of": [
+        "P",
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.46): G04 requires_word: P or X.",
+      "id": "BROTHER-TC-S2D-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 46
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 needs its time in a P or an X word."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "G12 needs the word D (verified ncfacts claim, brother-tc-s2d p.46).",
+      "id": "BROTHER-TC-S2D-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 46
+      },
+      "triggers": [
+        "G12"
+      ],
+      "why": "Circle cutting G12 needs the offset number of the tool diameter in a D word; without it the control raises an alarm."
+    },
+    {
+      "any_of": [
+        "I"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.150): G36 requires_word: I, J, K, P; G38 requires_word: I, J; G39 requires_word: I, J, K, P, Q.",
+      "id": "BROTHER-TC-S2D-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 150
+      },
+      "triggers": [
+        "G36",
+        "G38",
+        "G39"
+      ],
+      "why": "The coordinate calculation patterns G36, G38 and G39 need an I word; the control raises an alarm when it is missing."
+    },
+    {
+      "any_of": [
+        "J"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.150): G36 requires_word: I, J, K, P; G38 requires_word: I, J; G39 requires_word: I, J, K, P, Q.",
+      "id": "BROTHER-TC-S2D-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 150
+      },
+      "triggers": [
+        "G36",
+        "G38",
+        "G39"
+      ],
+      "why": "The coordinate calculation patterns G36, G38 and G39 need a J word; the control raises an alarm when it is missing."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.150): G36 requires_word: I, J, K, P; G39 requires_word: I, J, K, P, Q.",
+      "id": "BROTHER-TC-S2D-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 150
+      },
+      "triggers": [
+        "G36",
+        "G39"
+      ],
+      "why": "The bolt hole circle G36 and the grid G39 need a K word; the control raises an alarm when it is missing."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.150): G36 requires_word: I, J, K, P; G39 requires_word: I, J, K, P, Q.",
+      "id": "BROTHER-TC-S2D-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 150
+      },
+      "triggers": [
+        "G36",
+        "G39"
+      ],
+      "why": "The bolt hole circle G36 and the grid G39 need a P word; the control raises an alarm when it is missing."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.150): G39 requires_word: I, J, K, P, Q.",
+      "id": "BROTHER-TC-S2D-08",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 150
+      },
+      "triggers": [
+        "G39"
+      ],
+      "why": "The grid pattern G39 needs a Q word; the control raises an alarm when it is missing."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G54.1 needs the word P (verified ncfacts claim, brother-tc-s2d p.53).",
+      "id": "BROTHER-TC-S2D-09",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 53
+      },
+      "triggers": [
+        "G54.1"
+      ],
+      "why": "The extended work offsets G54.1 are selected by their P word (P1 to P48)."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G68 needs the word R (verified ncfacts claim, brother-tc-s2d p.61).",
+      "id": "BROTHER-TC-S2D-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 61
+      },
+      "triggers": [
+        "G68"
+      ],
+      "why": "Coordinate rotation G68 needs its angle in an R word; the control raises an alarm when it is missing."
+    },
+    {
+      "any_of": [
+        "I",
+        "J"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.117): G77 requires_word: I or J.",
+      "id": "BROTHER-TC-S2D-11",
+      "kind": "requires_word",
+      "source": {
+        "doc": "693205001",
+        "page": 117
+      },
+      "triggers": [
+        "G77"
+      ],
+      "why": "Synchronized tapping G77 needs the thread pitch (I) or the number of threads (J)."
+    },
+    {
+      "codes": [
+        "G65",
+        "G66"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.74): G65 same_block: cannot share block with any other G code; G66 same_block: cannot share block with other G codes.",
+      "id": "BROTHER-TC-S2D-12",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "693205001",
+        "page": 74
+      },
+      "why": "A macro call G65 or G66 must have no other G code in its block."
+    },
+    {
+      "codes": [
+        "G51"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.54): G51 same_block: no other G or M codes allowed.",
+      "id": "BROTHER-TC-S2D-13",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "693205001",
+        "page": 54
+      },
+      "why": "Scaling on G51 must have no other G code in its block; the control raises an alarm otherwise."
+    },
+    {
+      "codes": [
+        "M02",
+        "M98",
+        "M99"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.215): M02 same_block: no other G or M codes allowed; axis moves ignored; M98 same_block: no other G or M codes allowed; axis moves ignored; M99 same_block: no other G or M codes allowed; axis moves ignored.",
+      "id": "BROTHER-TC-S2D-14",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "693205001",
+        "page": 215
+      },
+      "why": "Program end M02, subprogram call M98 and return M99 must have no G code in their block; the control raises an alarm, and axis words there are ignored."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc-s2d p.232): M06 same_block: cannot be commanded with M03-group spindle commands.",
+      "groups": [
+        [
+          "M06",
+          "M03"
+        ],
+        [
+          "M06",
+          "M04"
+        ],
+        [
+          "M06",
+          "M05"
+        ],
+        [
+          "M06",
+          "M19"
+        ],
+        [
+          "M06",
+          "M111"
+        ]
+      ],
+      "id": "BROTHER-TC-S2D-15",
+      "kind": "same_group",
+      "source": {
+        "doc": "693205001",
+        "page": 232
+      },
+      "why": "The tool change M06 cannot share a block with a spindle command of the M03 group (M03, M04, M05, M19, M111); start the spindle in a block of its own."
+    }
+  ],
+  "title": "Brother TC-S2D / TC-32B series (generated from ncfacts)"
+}

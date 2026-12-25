@@ -213,6 +213,7 @@ impl Def {
             form: self.form,
             indexable: None,
             manual_load: false,
+            max_chip_load: None,
         }
     }
 }

@@ -11,12 +11,17 @@ fn donate_link_matches_the_published_project_funding_link() {
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md"))
             .contains(donate::DONATION_URL)
     );
+    // `FUNDING.yml` holds the Ko-fi page name; GitHub builds the address.
+    let page = donate::DONATION_URL
+        .strip_prefix("https://ko-fi.com/")
+        .expect("the donation link is a Ko-fi page");
     assert!(
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../.github/FUNDING.yml"
         ))
-        .contains(donate::DONATION_URL)
+        .lines()
+        .any(|line| line.trim() == format!("ko_fi: {page}"))
     );
 }
 
@@ -92,10 +97,7 @@ fn donate_in_browser_opens_stripe_in_a_new_tab_without_a_document_edit() {
         })
         .collect();
     assert_eq!(urls.len(), 1, "one click opens one browser tab");
-    assert_eq!(
-        urls[0].url,
-        "https://buy.stripe.com/8x2dR93Up10S6eP0FO4c800"
-    );
+    assert_eq!(urls[0].url, "https://ko-fi.com/camcraft");
     assert!(urls[0].new_tab);
     harness.run();
     assert_eq!(harness.state().state.history.done_entry_ids(), before);

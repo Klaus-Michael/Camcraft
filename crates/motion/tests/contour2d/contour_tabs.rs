@@ -49,6 +49,7 @@ fn params(tab_count: u32, tab_width: f64) -> ContourParams {
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

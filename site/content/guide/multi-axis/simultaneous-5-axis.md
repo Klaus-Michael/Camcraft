@@ -1,6 +1,6 @@
 +++
 title = "5-axis simultaneous"
-description = "Swarf, flow, contour and roughing with the tool axis moving: lead, lag and the tilt limit."
+description = "Swarf, flow, contour and roughing with the tool axis moving: lead, side tilt and the tilt limit."
 weight = 4
 +++
 
@@ -9,7 +9,7 @@ while the linear axes follow. The machine can turn the head, the work, or both.
 CamCraft has eight operations for it: 5-Axis Contour, 5-Axis Parallel,
 5-Axis Flow, Swarf, Advanced Swarf, Multi-Axis Rough, Multi-Axis Contour
 and Multi-Axis Deburr, all in the **Multi-axis** group.
-Each operation's settings, defaults, lead, lag, max tilt, shank avoidance
+Each operation's settings, defaults, lead, side tilt, max tilt, shank avoidance
 and refusals are in the
 [Multi-axis operations](@/guide/multi-axis/operations-multiaxis.md) reference. This page
 covers what that reference leaves out: what the machine and post must offer,
@@ -42,7 +42,7 @@ does not judge posed programs.
 
 1. Mount `tilthead.mch` with `fanuc.cps` or `doosan-dnm.cps`.
 2. Import a part with a ruled wall (a bladed or tapered side wall).
-3. Add **Swarf** with a ball-nose tool. Leave lead and lag at
+3. Add **Swarf** with a ball-nose tool. Leave lead and side tilt at
    zero, set Max tilt to 90, and leave **Stepover** empty so Cusp height
    sets it.
 4. Run it. If the model is doubly curved, the refusal names it; use

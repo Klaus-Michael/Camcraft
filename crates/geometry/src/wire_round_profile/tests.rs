@@ -1,5 +1,5 @@
 use super::*;
-use crate::dxf::LayeredPrimitive;
+use crate::drawing::LayeredEntity as LayeredPrimitive;
 use crate::sketch_chains::{ChainOptions, chain};
 
 fn closed(primitives: Vec<Primitive>) -> ClosedChain {

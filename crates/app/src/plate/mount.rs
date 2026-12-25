@@ -170,15 +170,6 @@ pub fn delta(prev: Location, next: Location) -> Location {
     compose(next, inverse(prev))
 }
 
-/// Write the carried poses: `after` forward, `before` on undo.
-pub fn write(world: &World, moves: &[RiderMove], forward: bool) {
-    for m in moves {
-        if let Some(e) = model::find_by_name(world, &m.name) {
-            model::set_transform(world, &e, if forward { m.after } else { m.before });
-        }
-    }
-}
-
 /// `local` lifted so `fixture` (its own mesh) stands on the plate top:
 /// its lowest point at `local`'s z. A yaw about Z keeps heights, so the
 /// mesh's own lowest z is the one that lands.

@@ -42,7 +42,7 @@ spindle direction, and how it handles a tool change. Then proceed to
   mode, the work offset, cutter compensation off, length offset
   cancelled and canned cycles cancelled, then the tool change and length
   offset. Both the Fanuc and Haas posts state the XY plane.
-- **Units.** The document's **Units** setting chooses millimetres or inches
+- **Units.** The document's **Program units** setting chooses millimetres or inches
   for the display and posted program. The machine file does not choose it.
   The Fanuc and Haas posts write G21 (millimetres) or G20 (inches) in a block
   of its own before any motion. The Carvera post refuses an inch document

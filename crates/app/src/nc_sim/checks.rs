@@ -61,15 +61,18 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         Warning::FixtureHit { at, .. } | Warning::FirstTraverseUnderTable { at, .. } => (K::Fixture, *at),
         Warning::RapidInStock { at } => (K::RapidInStock, *at),
         Warning::RapidNotJudged { at } => (K::RapidNotJudged, *at),
-        Warning::CenterCutPlunge { at }
-        | Warning::FirstTraverseLow { at, .. }
+        Warning::PlungeNotJudged { at } => (K::PlungeNotJudged, *at),
+        Warning::CenterCutPlunge { at } | Warning::PlungeTooDeep { at, .. } => (K::Plunge, *at),
+        Warning::FirstTraverseLow { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
         | Warning::RestUnjudged { at, .. }
         | Warning::EnvelopeUnjudged { at, .. }
+        | Warning::SectionUnjudged { at, .. }
         | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
+        | Warning::BeyondReach { at, .. }
         | Warning::ProbeSearch { at, .. }
         | Warning::ProbeReach { at, .. }
         | Warning::SinkerFinishOrder { at, .. }
@@ -77,12 +80,13 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::UndercutLift { at }
         | Warning::StrategyFallback { at, .. }
         | Warning::FluteShort { at, .. }
-        | Warning::PlungeTooDeep { at, .. }
+        | Warning::RampTooSteep { at, .. }
         | Warning::EntryNotRecommended { at, .. }
         | Warning::EntryStandIn { at, .. }
         | Warning::PlungeIntoStock { at }
         | Warning::StandInDive { at, .. }
         | Warning::EngagementExceeded { at, .. }
+        | Warning::GrooveThreadPattern { at } => (K::Path, *at),
         | Warning::RestMaterialLeft { at, .. } => (K::Path, *at),
     }
 }
@@ -96,7 +100,7 @@ fn line_of(s: &Resolved<'_>, at: usize) -> usize {
 pub(super) fn push_warnings(s: &Resolved<'_>, warns: Vec<Warning>, out: &mut Vec<NcFinding>) {
     for w in warns {
         let (kind, at) = kind_at(&w);
-        out.push(NcFinding { line: line_of(s, at), section: s.index, kind, message: w.to_string() });
+        out.push(NcFinding { line: line_of(s, at), section: s.index, kind, message: super::entry::text(&w).unwrap_or_else(|| w.to_string()) });
     }
 }
 
@@ -127,8 +131,8 @@ pub(super) fn verify_sections(
             // #4824: an electrode reaches its farthest corner, a lollipop its pole.
             let steel = crate::undercut::fixture_geom(&installed.judged);
             // #7191: the post gate's law - a closed mesh can clear a box hit.
-            // No NC move is posed or rotary, so no axis and no fixed steel.
-            let wh = verify::Workholding { turning: fixtures, fixed: &[], axis: None };
+            // No NC move is posed or rotary, so no axis, no fixed steel and no chain.
+            let wh = verify::Workholding { a_turn_short: false, turning: fixtures, fixed: &[], axis: None, chain: None };
             warns.extend(crate::fixture_struck::path_hits_at(&s.path, (&steel, &holder), &wh, spindle, meshes, tol));
         }
         push_warnings(s, warns, &mut out);

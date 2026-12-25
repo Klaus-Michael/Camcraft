@@ -231,7 +231,7 @@ pub(super) fn straight_edge(
     let FeatureSel::Chain(cid) = g.feature else { return Err(gone(world, g)) };
     let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
     let features = model::features_of(world, &e).ok_or_else(|| gone(world, g))?;
-    let c = crate::model::resolve_chain(&features, cid).ok_or_else(|| gone(world, g))?;
+    let c = super::resolve_chain_of(world, &e, &features, cid).ok_or_else(|| gone(world, g))?;
     if c.closed {
         return Err(format!("{} is a closed loop - pick one straight edge {role}", super::geo_label(world, g)));
     }

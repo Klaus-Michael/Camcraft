@@ -189,3 +189,134 @@ fn a_directory_suite_gets_a_heavy_step_only_when_a_module_holds_an_ignore() {
     let planned = heavy().iter().any(|s| s.name == "motion heavy: rest_adaptive");
     assert_eq!(planned, ignored, "rest_adaptive heavy step follows its ignored tests");
 }
+
+#[test]
+fn every_crate_and_target_with_ignored_tests_is_selected_by_an_automatic_lane() {
+    // #7823 and #7749: every workspace crate and test target holding an `#[ignore]` test must be
+    // selected by at least one automatic lane in the release plan. `ui` is the one crate kept out
+    // of `HEAVY_CRATES` because its ignored pixel goldens run in debug snapshot lanes and its other
+    // ignored tests are opt-in manual evidence generators or live-AI network tests.
+    const SEPARATE_IGNORED_CRATES: &[&str] = &["ui"];
+
+    let root = root();
+    let release = plan::release(&root);
+    assert!(!plan::HEAVY_CRATES.contains(&"ui"), "ui uses dedicated debug snapshot lanes, not release heavy");
+    assert!(
+        release.steps.iter().any(|s| s.name == "ui snapshot lane (debug --ignored, cwd crates/ui)"
+            && s.args.windows(2).any(|w| w == ["-p", "camcraft-ui"])
+            && s.args.contains(&"--lib".to_string())
+            && s.args.contains(&"--ignored".to_string())),
+        "ui lib snapshot lane missing from release plan"
+    );
+    assert!(
+        release.steps.iter().any(|s| s.name == "ui gpu_render snapshot lane (debug --ignored)"
+            && s.args.windows(2).any(|w| w == ["-p", "camcraft-ui"])
+            && s.args.windows(2).any(|w| w == ["--test", "gpu_render"])
+            && s.args.contains(&"--ignored".to_string())),
+        "ui gpu_render snapshot lane missing from release plan"
+    );
+
+    let build = release
+        .steps
+        .iter()
+        .find(|s| s.name == "heavy build (release --no-run)")
+        .expect("heavy prebuild");
+    let mut rooted_checked = 0usize;
+
+    for &d in plan::ALL_CRATES {
+        if SEPARATE_IGNORED_CRATES.contains(&d) {
+            continue;
+        }
+        let pkg = plan::pkg(d);
+        let src_dir = root.join("crates").join(d).join("src");
+        let has_src_ignored = scan::rs_files_recursive(&src_dir).into_iter().any(|file| {
+            scan::test_fns(&scan::read(&file))
+                .expect("scan src tests")
+                .into_iter()
+                .any(|t| t.ignored)
+        });
+        if has_src_ignored {
+            assert!(plan::HEAVY_CRATES.contains(&d), "crate `{d}` has ignored tests in src/ but is not in HEAVY_CRATES");
+            assert!(build.args.windows(2).any(|w| w == ["-p", pkg.as_str()]), "{pkg} missing from heavy prebuild");
+            for label in ["lib", "bins"] {
+                let flag = format!("--{label}");
+                assert!(
+                    release.steps.iter().any(|s| s.name == format!("{d} heavy: {label}")
+                        && s.args.contains(&"--release".to_string())
+                        && s.args.contains(&"--ignored".to_string())
+                        && s.args.contains(&flag)),
+                    "missing release heavy step `{d} heavy: {label}`"
+                );
+            }
+        }
+
+        let tests_dir = root.join("crates").join(d).join("tests");
+        let roots_dir = tests_dir.join("roots");
+        let bins = scan::binaries(&root, d);
+        let root_map = crate::roots::map(&root, d).expect("test roots map");
+        let mut ignored_bins = BTreeSet::new();
+        for file in scan::rs_files_recursive(&tests_dir) {
+            if file.starts_with(&roots_dir) {
+                continue;
+            }
+            let has_ignored = scan::test_fns(&scan::read(&file))
+                .expect("scan integration tests")
+                .into_iter()
+                .any(|t| t.ignored);
+            if !has_ignored {
+                continue;
+            }
+            let rel = file.strip_prefix(&tests_dir).expect("relative test path");
+            let first = rel.components().next().expect("test entry component");
+            let bin = first.as_os_str().to_string_lossy().trim_end_matches(".rs").to_string();
+            assert!(
+                bins.contains(&bin),
+                "crates/{d}/tests/{} holds an #[ignore] test but `{bin}` is not a scanned test binary",
+                rel.display()
+            );
+            ignored_bins.insert(bin);
+        }
+        if !ignored_bins.is_empty() {
+            assert!(
+                plan::HEAVY_CRATES.contains(&d),
+                "crate `{d}` has ignored integration tests ({ignored_bins:?}) but is not in HEAVY_CRATES"
+            );
+            assert!(build.args.windows(2).any(|w| w == ["-p", pkg.as_str()]), "{pkg} missing from heavy prebuild");
+        }
+        for bin in ignored_bins {
+            let name = format!("{d} heavy: {bin}");
+            let step = release
+                .steps
+                .iter()
+                .find(|s| s.name == name)
+                .unwrap_or_else(|| panic!("missing release heavy step `{name}`"));
+            assert!(step.args.contains(&"--release".to_string()), "{name}: missing --release");
+            assert!(step.args.contains(&"--ignored".to_string()), "{name}: missing --ignored");
+            assert!(step.args.windows(2).any(|w| w == ["-p", pkg.as_str()]), "{name}: wrong package");
+            assert!(step.args.windows(2).any(|w| w == ["--test", bin.as_str()]), "{name}: wrong target");
+            if let Some(root_target) = root_map.get(&bin) {
+                let rewritten = crate::roots::rewrite(&root, &step.args).expect("rewrite rooted heavy step");
+                assert!(
+                    rewritten.windows(2).any(|w| w == ["--test", root_target.as_str()]),
+                    "{name}: rewrite did not select root `{root_target}`: {rewritten:?}"
+                );
+                assert!(rewritten.contains(&"--ignored".to_string()), "{name}: rewrite lost --ignored: {rewritten:?}");
+                let filter = format!("{}{bin}::", crate::roots::PREFIX);
+                assert!(rewritten.contains(&filter), "{name}: rewrite missing filter `{filter}`: {rewritten:?}");
+                rooted_checked += 1;
+            }
+        }
+    }
+
+    assert!(rooted_checked > 0, "expected rooted camcraft-app files_* heavy steps to be verified (#7749)");
+    for want in [
+        "pathkernel heavy: lib",
+        "post heavy: script_probe",
+        "sim heavy: fixture_laws",
+        "sim heavy: gouge_laws",
+        "sim heavy: rest_credit",
+        "sim heavy: stock_field",
+    ] {
+        assert!(release.steps.iter().any(|s| s.name == want), "expected `{want}` in release heavy plan (#7823)");
+    }
+}

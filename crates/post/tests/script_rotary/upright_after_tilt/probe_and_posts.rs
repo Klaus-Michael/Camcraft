@@ -53,6 +53,8 @@ pub(super) fn assert_each_shipped_rotary_post_declares_upright_after_tilt() {
         ("tormach-4axis", parse_machine("assets/machines/tormach-770mx-microarc4.mch"), &a_stream, &empty),
         ("haas-4axis", parse_machine("assets/machines/haas-vf2-hrt210.mch"), &a_stream, &empty),
         ("grblhal-4axis", parse_machine("assets/machines/grblhal-4axis.mch"), &a_stream, &empty),
+        ("grbl-4axis", parse_machine("assets/machines/grbl-4axis.mch"), &a_stream, &empty),
+        ("fluidnc-4axis", parse_machine("assets/machines/fluidnc-4axis.mch"), &a_stream, &empty),
         ("doosan-4axis", parse_machine("assets/machines/doosan-dnm.mch"), &a_stream, &brake),
     ];
 
@@ -69,7 +71,7 @@ pub(super) fn assert_each_shipped_rotary_post_declares_upright_after_tilt() {
             assert!(accepted, "{file}: declares uprightReturn = true, so at least one rotary fixture must post cleanly");
         }
     }
-    assert!(rotary_count >= 6, "expected at least 6 shipped rotary posts, found {rotary_count}");
+    assert!(rotary_count >= 8, "expected at least 8 shipped rotary posts, found {rotary_count}");
 }
 
 #[test]
@@ -94,6 +96,28 @@ fn linuxcnc_states_upright_after_an_indexed_section() {
     r.extend(flat);
     let out = engine::run(&read("assets/posts/linuxcnc.cps"), &m, &cnc::serialize(&r)).expect("linuxcnc posts");
     assert_returns("linuxcnc", &out, 'A', "tool 1");
+}
+
+/// #8076: the Grbl 1.1 and the FluidNC post, each on its 4-axis machine file, return A to 0 at
+/// the safe Z before an upright section's first X/Y traverse.
+#[test]
+fn grbl_states_upright_after_an_indexed_section() {
+    states_upright("grbl");
+}
+
+#[test]
+fn fluidnc_states_upright_after_an_indexed_section() {
+    states_upright("fluidnc");
+}
+
+fn states_upright(stem: &str) {
+    let m = parse_machine(&format!("assets/machines/{stem}-4axis.mch"));
+    let mut r = dump_of(&tilted_a_path(), "Lean1", 1);
+    let mut flat = dump_of(&upright_path(), "Flat2", 1);
+    post::set_section_mode(&mut flat, post::SectionMode::ThreeAxis);
+    r.extend(flat);
+    let out = engine::run(&read(&format!("assets/posts/{stem}.cps")), &m, &cnc::serialize(&r)).expect("it posts");
+    assert_returns(stem, &out, 'A', "tool 1");
 }
 
 /// The upright section of `dump_of(&upright_path(), ..)` with its moves

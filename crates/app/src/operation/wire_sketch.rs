@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use camcraft_geometry::dxf::Primitive;
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use flecs_ecs::prelude::World;
 
 use camcraft_geometry::wire_round_profile::WireProfile;
@@ -172,17 +172,18 @@ pub(super) fn single_pass(w: &WireContourOp) -> Result<(), String> {
     Ok(())
 }
 
+/// Does an earlier operation cut the stock of this setup - in the setup, or
+/// in an earlier setup whose cuts still stand in it (#8360)?
 fn has_predecessor(world: &World, name: &str, declared: Option<&str>) -> bool {
+    let here = setup::effective(world, declared);
+    let standing = super::wire_verify::standing_setups(world, declared);
     setup::operation_order(world)
         .into_iter()
         .take_while(|(n, _)| n != name)
-        .any(|(_, entity)| {
-            model::operation_of(world, &entity).is_some_and(|other| {
-                !other.suppressed
-                    && setup::effective(world, other.setup.as_deref())
-                        == setup::effective(world, declared)
-            })
-        })
+        .filter_map(|(_, entity)| model::operation_of(world, &entity))
+        .filter(|other| !other.suppressed)
+        .map(|other| setup::effective(world, other.setup.as_deref()))
+        .any(|s| s == here || s.is_some_and(|s| standing.contains(&s)))
 }
 
 /// Stable chain IDs quantize coordinates. A sub-quantum edit still changes the

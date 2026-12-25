@@ -75,6 +75,8 @@ fn refused(rest: Option<&Columns>, whole: bool, at: Point2) -> bool {
         kept: false,
         settle: Cell::new(0.0),
         arcs: None,
+        feed_scales: &[],
+        active_feed_scale: Cell::new(1.0),
     };
     let mut b = PathBuilder::new(Point3::new(at.x, at.y, 25.0));
     plunge_from_top(&mut b, &lvl, at, 300.0);

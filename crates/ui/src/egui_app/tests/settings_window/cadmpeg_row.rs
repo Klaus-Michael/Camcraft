@@ -104,6 +104,35 @@ fn a_page_change_keeps_the_typed_path_and_lets_the_keys_go() {
     assert_eq!(prefs::load(&dir.join(prefs::FILE_NAME)).0.cadmpeg_path.as_deref(), Some(program.as_str()), "kept on OK");
 }
 
+/// #8224: Escape in the field drops the typed text: the kept path stays,
+/// nothing is refused or held, and the window stays open (the field had
+/// the keys, so Escape was not the window's Cancel).
+#[test]
+fn escape_drops_the_typed_path() {
+    let dir = temp_dir("cadmpeg-escape");
+    let program = stand_in(&dir);
+    let mut h = open_on(&dir, Section::Tools);
+    enter(&mut h, &program);
+    let said = h.state().state.status.clone();
+    // A path the row would accept, so a commit on Escape would show.
+    let other = stand_in(&temp_dir("cadmpeg-escape-other"));
+    // Select the kept path and type over it, without leaving the field.
+    h.get_by_role_and_label(Role::TextInput, ROW).click();
+    h.run();
+    h.input_mut().events.push(Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, ROW).type_text(&other);
+    h.run_steps(2);
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, ROW).accesskit_node().value().as_deref(), Some(other.as_str()), "typed over");
+    h.input_mut().events.push(Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+    assert!(super::window_open(&h), "the window stays open");
+    assert_eq!(h.state().state.cadmpeg_path().as_deref(), Some(program.as_str()), "the kept path stays: {}", h.state().state.status);
+    assert_eq!(h.state().state.status, said, "nothing is refused or held");
+    let shown = h.get_by_role_and_label(Role::TextInput, ROW).accesskit_node().value();
+    assert_eq!(shown.as_deref().unwrap_or_default(), program, "the field shows the kept path again");
+}
+
 /// #5957 review: a held path is not in the file, which an import reads,
 /// until Apply; the status says so.
 #[test]

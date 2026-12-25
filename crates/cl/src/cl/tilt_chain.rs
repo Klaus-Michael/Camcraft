@@ -59,6 +59,10 @@ pub struct Rotary {
     pub turns_part: Option<bool>,
     /// The control reads the word negated (`table_rh`).
     pub table_rh: bool,
+    /// The rotary turns without end and the control keeps a multi-turn
+    /// position (#7522): no stated travel and an explicit `rollover:
+    /// false`. Only such a B is unwound to the nearest turn.
+    pub multi_turn: bool,
 }
 
 /// The tilt pair of a machine: an A rotary about X and a B rotary about
@@ -97,6 +101,7 @@ fn tilting(rotaries: &[Value], letter: &str, k: usize) -> Option<Rotary> {
         .and_then(Value::as_array)
         .filter(|t| t.len() == 2)
         .and_then(|t| Some((num(t.first())?, num(t.get(1))?)));
+    let multi_turn = travel.is_none() && r.get("rollover").and_then(Value::as_bool) == Some(false);
     Some(Rotary {
         name: letter.to_owned(),
         direction,
@@ -104,6 +109,7 @@ fn tilting(rotaries: &[Value], letter: &str, k: usize) -> Option<Rotary> {
         parent: r.get("parent").and_then(Value::as_str).map(str::to_ascii_uppercase),
         turns_part: r.get("turnsPart").and_then(Value::as_bool),
         table_rh: r.get("signConvention").and_then(Value::as_str) == Some("table_rh"),
+        multi_turn,
     })
 }
 
@@ -204,6 +210,72 @@ fn axis_change(from: [f64; 2], to: [f64; 2]) -> f64 {
     dot.clamp(-1.0, 1.0).acos().to_degrees()
 }
 
+/// #8085: does a machine with these rotaries post a turn of the part
+/// about X as an angle about X, the short way round? The verify walk
+/// may then cross the B seam of the pose law (B -180 and B 180, one
+/// pose) the short way.
+///
+/// True only for a lone A along X (or -X), the machine's only rotary,
+/// that does not state it turns the tool: the 4-axis posts write the
+/// tool angle about X and take the turn the short way.
+///
+/// Every other machine is false, the long way (the conservative side):
+/// - Any A/B pair. Nested B outer or unstated, the letters are posted
+///   as they come, so B -180 then B 180 turns the long way. Nested A
+///   outer, [`Chain::solve`] takes the principal A in (-180, 180] and
+///   picks a branch with no wrap: at the bottom pole the joints go from
+///   A -179.95 to A 179.95, a full turn that a rapid posts (#8225
+///   pre-review B1).
+/// - A lone B, a lone A that turns the tool, a machine with a C or any
+///   second rotary, and no rotary.
+#[must_use]
+pub fn posts_a_turn_short(rotaries: &Value) -> bool {
+    let rs = rotaries.as_array().map(Vec::as_slice).unwrap_or(&[]);
+    rs.len() == 1 && tilting(rs, "A", 0).is_some_and(|a| a.turns_part != Some(false))
+}
+
+/// The tool axis of the pose-law letters [A, B]: Ry(B)·Rx(A)·Z.
+fn letters_axis(j: [f64; 2]) -> [f64; 3] {
+    let (sa, ca) = j[0].to_radians().sin_cos();
+    let (sb, cb) = j[1].to_radians().sin_cos();
+    [sb * ca, -sa, cb * ca]
+}
+
+/// The joints of a table chain whose B rides on A and turns without end
+/// (#7522). The letters are the joints, but B is the stream's angle
+/// plus the whole turns that bring it nearest to the held B, so a cut
+/// across B +-180 turns B by the small step, never by a turn back. At
+/// A = +-90 every B gives the same tool axis, so the held B is kept.
+/// A cut that turns A or B more than [`CUT_TURN_MAX`] past the change
+/// of its tool axis is `broken`, as on the other nests.
+fn unwound(letters: [f64; 2], held: Option<[f64; 2]>, cut: bool) -> Step {
+    let [a, b] = letters;
+    let pole = (a.abs() - 90.0).abs() < 5e-4;
+    let bj = match held {
+        Some(h) if pole => h[1],
+        Some(h) => lattice_angle(b + 360.0 * ((h[1] - b) / 360.0).round()),
+        None => b,
+    };
+    let chosen = [a, bj];
+    let broken = held.filter(|_| cut).and_then(|h| {
+        let (da, db) = ((chosen[0] - h[0]).abs(), (chosen[1] - h[1]).abs());
+        let (letter, deg) = if da >= db { ("A", da) } else { ("B", db) };
+        let (u, v) = (letters_axis(h), letters_axis(chosen));
+        let change = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]).clamp(-1.0, 1.0).acos().to_degrees();
+        (deg > CUT_TURN_MAX + change + 1e-9).then(|| {
+            format!(
+                "tilted cut has no continuous A/B joint branch from A{} B{} to A{} B{} - rotary {letter} would turn {} deg inside the cut",
+                h[0],
+                h[1],
+                chosen[0],
+                chosen[1],
+                lattice_angle(deg)
+            )
+        })
+    });
+    Step { joints: [a, bj, 0.0], letters: false, held: Some(chosen), broken }
+}
+
 impl Chain {
     /// The tilt pair of the script's `machine.rotaries` array (or the
     /// machine mirror's `kinematics.static.rotaries` - see [`tilting`]).
@@ -247,6 +319,9 @@ impl Chain {
     /// 4. A cut that turns a rotary more than [`CUT_TURN_MAX`] past the
     ///    change of its tool axis has no continuous branch: `broken`
     ///    names the two poses.
+    /// 5. On a table chain whose B rides on A and turns without end
+    ///    ([`Rotary::multi_turn`]), B takes the nearest whole turn of the
+    ///    held B (#7522, `unwound`).
     ///
     /// # Errors
     /// A chain whose joints cannot be solved, in the post's words.
@@ -265,6 +340,9 @@ impl Chain {
                     r.name
                 ));
             }
+        }
+        if rb.multi_turn && c.abs() <= DUST && tilt_nest(ra, rb) == TiltNest::Letters {
+            return Ok(unwound([a, b], held, cut));
         }
         let one_turn = a.abs() <= DUST || b.abs() <= DUST;
         if a.abs() <= DUST && b.abs() <= DUST {

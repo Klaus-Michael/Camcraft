@@ -137,3 +137,42 @@ fn the_tool_identity_is_built_when_the_tool_changes_and_not_while_idle() {
     builds_over(5, &t, &ctx);
     assert_eq!(OWNER_BUILDS.with(std::cell::Cell::get), 4, "a new name, number or existence builds it once each");
 }
+
+/// #6137 slice 1: the draft tool's stated maximum chip load reaches `apply`
+/// through `limits_of`, the one reading the tab draws with.
+#[test]
+fn the_tools_stated_chip_load_reaches_the_held_edit() {
+    let world = flecs_ecs::prelude::World::new();
+    let t = ToolUi { max_chip_load: Some(0.05), ..ToolUi::default() };
+    assert_eq!(limits_of(&world, &t).max_chip_load, Some(0.05));
+    let none = ToolUi { max_chip_load: None, ..ToolUi::default() };
+    assert_eq!(limits_of(&world, &none).max_chip_load, None, "an absent limit checks nothing");
+}
+
+/// #6137 slice 1, hostile: at a stated 0.05 mm/tooth a held feed that gives
+/// 0.0500001 is refused by name and never clamped; 0.05 itself stands; no
+/// limit lets both through.
+#[test]
+fn a_chip_load_over_the_tools_limit_is_refused_and_the_limit_itself_stands() {
+    let lim = NO.with_tool_chip_load(Some(0.05));
+    // 1000 rpm, 4 teeth: fz = F / 4000.
+    let over = 0.050_000_1 * 4000.0;
+    let o = apply(Held::Feed, (1000.0, over, Some(4)), 1000.0, Some(4), lim);
+    assert!(matches!(&o, Outcome::Refused(w) if w.contains("Chip load") && w.contains("limit")), "{o:?}");
+    let (f, fz) = done(apply(Held::Feed, (1000.0, 200.0, Some(4)), 1000.0, Some(4), lim));
+    assert_eq!((f, fz), (200.0, Some(0.05)), "the limit itself is allowed");
+    let (f, _) = done(apply(Held::Feed, (1000.0, over, Some(4)), 1000.0, Some(4), NO));
+    assert_eq!(f, over, "no limit checks nothing");
+}
+
+/// #6137 slice 1: the row's reading - 0 states none, an inch value is
+/// converted without the micron snap (0.0003 in is 0.00762 mm).
+#[test]
+fn the_rows_value_states_the_limit_in_mm_and_zero_states_none() {
+    use super::super::recipes_speeds::fz_metric;
+    use super::super::recipes_tab::max_chip_load_of;
+    assert_eq!(max_chip_load_of(fz_metric(0.0, Unit::Inches)), None);
+    let mm = max_chip_load_of(fz_metric(0.0003, Unit::Inches)).unwrap_or(0.0);
+    assert!((mm - 0.007_62).abs() < 1e-12, "{mm}");
+    assert_eq!(max_chip_load_of(fz_metric(0.05, Unit::Millimeters)), Some(0.05));
+}

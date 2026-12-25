@@ -18,14 +18,22 @@ use crate::schema::{
 use crate::stock::StockShape;
 
 mod chain_memo;
+mod facet_key;
+mod face_memo;
 mod patch_memo;
 mod geometry;
+pub(crate) use geometry::remember_features;
 mod spatial;
+pub(crate) mod tiling;
 mod toolpath;
 mod tool_attachment;
+mod world_rev;
 
-pub use chain_memo::{chain_walks, resolve_chain};
+pub use chain_memo::{chain_index_in, chain_walks, resolve_chain, resolve_chain_in};
+pub use face_memo::face_ids;
+pub(crate) use facet_key::facet_key;
 pub use patch_memo::{patch_builds, patch_rings, patches};
+pub use world_rev::{geometry_revision, model_revision};
 pub use spatial::{
     anchor_point, entity_world_aabb, solid_world_aabb, solid_world_radius_about, stock_world_aabb,
     stock_world_aabb_for, world_facets,
@@ -38,6 +46,7 @@ use crate::tools::Tool;
 /// Create a named model entity at the origin with no geometry yet.
 #[must_use]
 pub fn spawn(world: &World, name: &str) -> Entity {
+    world_rev::entity_moved();
     *world
         .entity()
         .set(Name(name.to_string()))
@@ -52,6 +61,7 @@ pub fn spawn(world: &World, name: &str) -> Entity {
 /// revision pin it right back via [`set_rev`], paired with the exact
 /// bytes that revision carried.
 pub fn set_facets(world: &World, entity: &Entity, tris: std::sync::Arc<[Triangle]>) {
+    world_rev::facet_landed();
     let view = entity.entity_view(world);
     view.set(Facets { tris });
     view.remove(world.component::<crate::schema::GeoSig>());
@@ -100,6 +110,7 @@ pub fn restore_transform(world: &World, entity: &Entity, loc: Location) {
 
 /// Delete an entity; Rust-owned components free via flecs's drop hooks.
 pub fn remove(world: &World, entity: &Entity) {
+    world_rev::entity_moved();
     entity.entity_view(world).destruct();
 }
 
@@ -123,10 +134,25 @@ pub fn transform_of(world: &World, entity: &Entity) -> Option<Location> {
     entity.entity_view(world).try_get::<&Location>(|l| *l)
 }
 
+thread_local! {
+    /// Name lookups made on this thread. A lookup walks every named
+    /// entity, so it is the unit a frame-cost or pick-cost test counts
+    /// (#7693: Select all pays one per pick, never one per candidate per
+    /// pick).
+    static NAME_SCANS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many name lookups [`find_by_name`] ran on this thread.
+#[must_use]
+pub fn name_scans() -> u64 {
+    NAME_SCANS.with(std::cell::Cell::get)
+}
+
 /// Resolve an entity by its `Name` component (commands reference entities by
 /// name so they stay invertible across undo/redo entity re-creation).
 #[must_use]
 pub fn find_by_name(world: &World, name: &str) -> Option<Entity> {
+    NAME_SCANS.with(|n| n.set(n.get().saturating_add(1)));
     let mut found = None;
     world.each_entity::<&Name>(|e, n| {
         if n.0 == name {
@@ -229,6 +255,7 @@ pub fn rev_of(world: &World, entity: &Entity) -> u64 {
 /// replays what the file remembered. A bare pin with foreign geometry
 /// would give a derived record a reused key; the pairing is the law.
 pub fn set_rev(world: &World, entity: &Entity, rev: u64) {
+    world_rev::facet_landed();
     entity.entity_view(world).set(crate::schema::Revision(rev));
 }
 

@@ -120,7 +120,7 @@ fn blade(hx: f64, hy: f64, height: f64, turn_deg: f64, step: f64) -> (Vec<Triang
 fn err_text(e: GenError) -> String {
     match e {
         GenError::Invalid(s) | GenError::Empty(s) | GenError::Model(s) => s,
-        GenError::At { msg, .. } | GenError::Ghosted { msg, .. } => msg,
+        GenError::At { msg, .. } | GenError::Ghosted { msg, .. } | GenError::Field { msg, .. } => msg,
         GenError::Geo(g) => g.to_string(),
         GenError::Cancelled => GenError::Cancelled.to_string(),
     }

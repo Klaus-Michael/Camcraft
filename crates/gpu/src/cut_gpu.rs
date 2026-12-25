@@ -15,7 +15,7 @@ use crate::cut::{check_base, CutInput};
 use crate::cut_buf::{item_bytes, layer_bytes, read_back, Layout, PARAMS_BYTES};
 use crate::probe::Compute;
 
-const SHADER: &str = include_str!("cut.wgsl");
+const SHADER: &str = concat!(include_str!("cut.wgsl"), "\n", include_str!("cut_profile.wgsl"));
 
 /// Work items in one dispatch of `cs_cut`: small enough that one
 /// dispatch of the golden-section path (about 34 M pose evaluations)

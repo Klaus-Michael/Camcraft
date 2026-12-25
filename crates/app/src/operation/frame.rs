@@ -226,9 +226,9 @@ impl OpFrame {
             HeightReference::TopOfModel => self.solid_aabb_local(world)?.max.z,
             HeightReference::BottomOfModel => self.solid_aabb_local(world)?.min.z,
             HeightReference::TopOfStock | HeightReference::BottomOfStock => {
-                let name = crate::setup::stock_entity_name(world, self.setup.as_deref());
-                let entity = model::find_by_name(world, &name)?;
-                let b = self.furniture_aabb_local(world, &entity)?;
+                // #7976: the carried stock where the setup takes one.
+                let facets = crate::setup_stock::effective_stock_facets(world, self.setup.as_deref())?;
+                let b = self.aabb_local_of(&facets)?;
                 if matches!(h.reference, HeightReference::TopOfStock) {
                     b.max.z
                 } else {

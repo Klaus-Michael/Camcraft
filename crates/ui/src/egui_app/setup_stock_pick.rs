@@ -49,7 +49,17 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
         (Some(_), StockSource::Own) => {
             ui.label(RichText::new(format!("Cannot take what {prev} leaves behind - see Issues")).weak());
         }
-        (None, StockSource::FromPrevious) => incoming(ui, state, name, &prev),
+        (None, StockSource::FromPrevious) => {
+            incoming(ui, state, name, &prev);
+            // #8226: off this page (#406) the drawn block is the raw Stock node, not the carried body.
+            if crate::play_precalc::stock_drawn_uncut(state) {
+                ui.label(format!(
+                    "Only this page draws the incoming stock. Elsewhere the view, and the simulation of a program \
+                     with more than one setup, show the uncut Stock node, for display only. \
+                     The operations of this setup start from what {prev} leaves behind."
+                ));
+            }
+        }
         (None, StockSource::Own) => {}
     }
 }

@@ -22,8 +22,8 @@ const LEGACY_SELECTED_STAMP: u64 = 10_384_171_768_072_239_596;
 // stamp once, the same churn. Recaptured again at the #2443 bump of
 // GENERATOR_OUTPUT_VERSION (1 -> 2), at the #4798 bump (2 -> 3), and at
 // the #5781 bump (3 -> 4), and at the #5640 bump (4 -> 5), and at the
-// #6048 bump (5 -> 6), and at the #6138 bump (6 -> 7).
-const LEGACY_AUTOMATIC_STAMP: u64 = 4_178_325_898_838_425_850;
+// #6048 bump (5 -> 6), and at the #6138 bump (6 -> 7), and at the #6555 bump (7 -> 8).
+const LEGACY_AUTOMATIC_STAMP: u64 = 7_132_501_260_908_877_198;
 
 fn generated(selected: bool, excluded: bool) -> (World, History) {
     let world = camcraft_app::world::new_world();

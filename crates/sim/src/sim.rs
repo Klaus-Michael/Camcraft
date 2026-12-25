@@ -35,7 +35,11 @@
 use crate::cl::{ArcMove, Move, MoveKind, Toolpath};
 use crate::geometry::Point3;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
+#[path = "sim_connector.rs"]
+mod connector;
+pub use connector::ConnectorLeg;
 /// Operation steps (#2608), so `camcraft_app::sim` re-exports them.
 pub use crate::sim_steps::OpStarts;
 
@@ -326,6 +330,10 @@ pub struct Script {
     pub truncated: bool,
     /// #5741: ascending `segs` indices of the connector rapids (air, no move).
     pub connectors: Vec<usize>,
+    /// #2902: axis-separated legs (`Z` lift, `X/Y` traverse, `Z` drop)
+    /// keyed by connector segment index in `segs`, keeping one logical
+    /// segment and one `connectors` entry per connector.
+    pub connector_paths: BTreeMap<usize, Vec<ConnectorLeg>>,
 }
 
 /// The overlay vertex budget's sibling: a pathological cache (millions
@@ -338,6 +346,13 @@ impl Script {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.segs.is_empty()
+    }
+
+    /// #2902: the axis-separated legs of connector segment `seg`, when
+    /// `seg` was built by [`script`].
+    #[must_use]
+    pub fn connector_legs(&self, seg: usize) -> Option<&[ConnectorLeg]> {
+        self.connector_paths.get(&seg).map(Vec::as_slice)
     }
 
     /// The machine at time `t` (seconds). Out-of-range t clamps:
@@ -401,7 +416,9 @@ impl Script {
             };
             let g = leg_frac(s.rl, f, s.secs);
             Frame {
-                pos: at_seg(s, leg_frac(s.pl, f, s.secs)),
+                pos: self
+                    .connector_legs(i)
+                    .map_or_else(|| at_seg(s, leg_frac(s.pl, f, s.secs)), |legs| connector::pos_at(legs, local)),
                 op: Some(s.op),
                 readout: match s.feed {
                     Some(v) => Readout::Feed(v),
@@ -681,7 +698,7 @@ pub(crate) fn script_capped<'a>(
 ) -> Script {
     let mut sc = Script::default();
     let mut cum: f64 = 0.0;
-    let mut last: Option<Point3> = None;
+    let mut last: Option<(Point3, f64)> = None;
     // The letters the controller is holding when this move's block is
     // read (M5.1 stage G): canonical form, home vertical, stated by
     // each cut move's axis and unchanged through rapids and op
@@ -720,32 +737,23 @@ pub(crate) fn script_capped<'a>(
         let first_seg = sc.segs.len();
         // The connector the machine makes between programs: a rapid
         // from where the last one ended, attributed to the operation
-        // it arrives for (its tool is in the spindle).
-        if let Some(prev) = last
+        // it arrives for (its tool is in the spindle). Kept as one
+        // logical `Seg` and one `connectors` entry while routing its
+        // Z/XY legs through clearance/opening height (#2902).
+        if let Some((prev, prev_open_z)) = last
             && prev != path_start
         {
-            // The connector commands no angle: the head holds its
-            // pose through the air (the modal law, once more).
-            let secs = tr.rapid_secs(delta(prev, path_start));
-            let Some(next) = finite_sum(cum, secs) else {
+            let pose = connector::ConnectorPose { op: oi, held, words, words_ok };
+            let Some((seg, legs, next)) =
+                connector::build(prev, prev_open_z, path_start, tr, cum, pose)
+            else {
                 stop_unbounded(&mut sc, name, first_seg);
                 break 'ops;
             };
-            sc.connectors.push(sc.segs.len());
-            sc.segs.push(Seg {
-                from: prev,
-                to: path_start,
-                arc: None,
-                secs,
-                dwell: 0.0,
-                feed: None,
-                op: oi,
-                abc: (held, held),
-                pl: secs,
-                rl: 0.0,
-                rot: (tr.chain.has_pair() && words_ok).then_some((words, words)),
-                work: None,
-            });
+            let seg_idx = sc.segs.len();
+            sc.connectors.push(seg_idx);
+            sc.connector_paths.insert(seg_idx, legs);
+            sc.segs.push(seg);
             cum = next;
             sc.cum.push(cum);
         }
@@ -878,7 +886,7 @@ pub(crate) fn script_capped<'a>(
             cum = next_cum;
             sc.cum.push(cum);
         }
-        last = Some(here); // the last finite point the timeline saw
+        last = Some((here, path_start.z)); // last finite endpoint and opening Z
     }
     sc.total = cum;
     sc
@@ -1033,7 +1041,7 @@ mod tests {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 1.0,
-            first_move: 0,
+            first_move: 0, deep: None,
         });
         let sc = script([("D1", &t)], &tr);
         assert!((sc.segs[1].dwell - 1.0).abs() < 1e-12);

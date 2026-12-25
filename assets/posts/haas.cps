@@ -93,6 +93,10 @@ declaredOptions = {
     ],
     default: "refuse",
   },
+  // A machinist's rules for a trunnion mill: a tool change is made cold, with Z at the top, the table parked and A and B
+  // left where they are; every operation can be started on its own, from its N.
+  coldStart: { type: "boolean", title: "Every operation a cold start", group: "Behavior", description: "Each operation starts at its own N block and states all it needs, so the program can be started at any operation: the safe start, M5 and M9, its tool called again (T.. M6; a Haas skips a change to the tool already in the spindle when Setting 49 is on), G43 H, on an A B trunnion the table turned at the top of Z (brakes released and clamped with rotaryBrake), then the spindle and the coolant, then the approach", default: false },
+  toolChangeXY: { type: "string", title: "Tool change X Y (machine)", group: "Behavior", description: "The machine X and Y (G53, program units) the table goes to for a tool change, after Z goes to the top: written before every T.. M6, and A and B do not move. Empty: X and Y stay where the last operation left them", default: "" },
   // A touch probe's control: the skip Z it reports, the codes that arm it and
   // the macro variables free for its trips. Each is the machine's own; the
   // defaults are the behaviour this post always had.
@@ -103,11 +107,22 @@ declaredOptions = {
   probeSkipAlarm: { type: "enum", title: "Probe trip checks", group: "Probing", description: "position - after each G31 the program compares #5061-#5063 with the move's end (a protected move that stopped short hit something, a touch that reached its end touched nothing); mcode - the control alarms by itself: M78 on a protected move (a trip), M79 on a touch (no trip). The classic control's manual (96-8000 rev V) states #5061-#5069 hold the last skip signal's position, not a move's end", choices: [{ id: "position", title: "Compare the skip position" }, { id: "mcode", title: "M78 / M79" }], default: "position" },
   toolInSpindle: { type: "integer", title: "Tool loaded by hand", group: "Probing", description: "The tool number the operator has put in the spindle by hand (a probe kept out of the magazine): no T.. M6, the program alarms unless the spindle holds it (#3026); 0 changes tools as usual", min: 0, max: 200, default: 0 },
   probeResultVar: { type: "integer", title: "First probe result variable", group: "Probing", description: "A result's deviations, found less expected, go to #n, #n+1, #n+2", min: 100, max: 997, default: 190 },
+  // #8272 (BLOCKER 1): the kept results live in variables the user names.
+  // The fixed #500 base of the first version wrote over the probe
+  // calibration variables with no ask and no warning: the Renishaw
+  // Inspection Plus package keeps its stylus ball radius and X, Y
+  // offsets in #500-#503 (data sheet 7849, TE415), and the Haas manual
+  // (H-2000-6222) reserves #500-#519, lists #540-#555 as purchased
+  // device variables and gives #556-#599 to probe use, so probeKeepVars
+  // refuses a range that touches #500-#599.
+  probeKeepVars: { type: "string", title: "Kept result variables", group: "Probing", description: "The first variable and the count of the kept measure-only results, as 'first,count' (for example '600,20'): each result holds its measured trip and its deviation in one pair, and the summary names the pairs. Empty: the program keeps no result values and the summary names no variable. A range that touches #500-#599 is refused", default: "" },
   rotaryBrake: { type: "boolean", title: "Use rotary brake codes", group: "Rotary & 4th axis", description: "Write M11 (release the 4th-axis brake) before and M10 (engage it) after each A index (on an A B trunnion also M13 and M12 for B)", default: false },
   // A touch probe kept on through every move of its operations, so the control alarms on any touch (M78).
   probeArmedMoves: { type: "enum", title: "Probe armed through moves", group: "Probing", description: "g93 - in touch-probe operations the probe is switched on (probeOn) at the first move and stays on into each touch-probe operation that follows with no tool change; every move is G31 ... M78, so the control alarms if anything touches the probe: a positioning move at probeArmedFeed, a simultaneous A B move G93 G31 at its inverse-time F. G53 lifts and table indexes stay G0, and a back-off after a touch stays G1, as it starts on the face it touched. No G94 form: a classic control times a G94 move that turns a rotary from Settings 34 and 79, which the post cannot read, by a rule its manual does not give", choices: [{ id: "off", title: "Off" }, { id: "g93", title: "G31 M78, simultaneous moves in G93" }], default: "off" },
   probeArmedFeed: { type: "integer", title: "Armed probe positioning feed", group: "Probing", description: "mm/min: the feed of a positioning move written as G31 under probeArmedMoves (0: not stated, and an armed post is refused)", min: 0, max: 100000, default: 0 },
   probeLinkSections: { type: "boolean", title: "Link probe operations", group: "Probing", description: "On an A B trunnion: a touch-probe operation with the same tool and work offset as the one before, starting where that one was planned to end (its last move's planned end, within 0.005 mm; a back-off's is the expected trip plus the back-off) with the table at the A B words it left, runs on from it: no G53 lift, no index and no move to its first point, and the probe stays on from the first touch of the run to its end. An index picks the B word 360s from its own nearest the table's B (a B that does not roll over turns a whole revolution from B360 to B0)", default: false },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
 };
 
 // #1388: optional explanations; conservative house budgets, not control maxima.
@@ -294,7 +309,7 @@ function block(words) {  // join the non-empty words onto one line
     var prefix = "";
     if (!commentOnly) {
       var mode = optStr("showSequenceNumbers", "off");
-      if (mode === "every-block" || ((mode === "tool-change" || mode === "op-start") && seqNextForce)) {
+      if (mode === "every-block" || ((mode === "tool-change" || mode === "op-start" || optBool("coldStart", false)) && seqNextForce)) {
         prefix = nextSeq() + " ";
         seqNextForce = false;
       }
@@ -346,6 +361,12 @@ function writeHeaderExtras() {
       note("T" + ni(pt.number) + (desc.length ? " - " + desc.join(" ") : ""));
     }
   }
+  // #8272 (BLOCKER 1): the kept range is the user's own choice
+  // (probeKeepVars) and is named here in the header. The parse refuses
+  // a malformed or unsafe range at the first lines of the program,
+  // before any cut runs (validate early, Prime Directive).
+  var kr = probeKeepRange();
+  if (kr) note("KEPT PROBE RESULTS IN #" + kr.base + "-#" + (kr.base + 2 * kr.count - 1));
 }
 function retractHome(xyToo) {
   if (feedRefused) return;
@@ -1412,6 +1433,7 @@ function onOpen() {
   if (optBool("airTest", false)) note("AIR TEST - SPINDLE EMPTY AND STOPPED - NOTHING CUTS");
   invertedNotes();
   unitBlock();
+  writeStartProgramLines();
 }
 
 // Cutter radius compensation in the control (#39; RS-274 / ISO 6983
@@ -1468,6 +1490,7 @@ function offsetWord(value) {
 
 function onParameter(name, value) {
   if (name === "RetractPlane") hopZ = has(value) ? Number(value) : null;  // #1028
+  if (name === "SectionMode") secMode = String(value || "");
   if (name === "ClearancePlane") clearZ = has(value) ? Number(value) : null;  // #1633
   if (name === "Smoothing") { smoothTol = Number(value) || 0; return; }
   if (name === "SmoothingMode") { smoothMode = String(value || ""); return; }
@@ -1535,10 +1558,52 @@ function smoothOff() {
   smoothMode = "";
 }
 
+// The toolChangeXY option: before a T.. M6, Z to the machine's safe Z, then the table to the stated machine X Y (G53).
+// A and B stay where they are; the next section turns the table after the change, at the top.
+// toolChangeAt: the stated X Y, in program units as the option's description says, or null when the option is empty.
+function toolChangeAt() {
+  var at = optStr("toolChangeXY", "").trim();
+  if (at === "") return null;
+  var xy = tNums(at, 2);
+  if (!xy) throw new Error("toolChangeXY \"" + at + "\" must be the machine X and Y of a tool change: two numbers");
+  if (typeof machine === "undefined" || !has(machine.safeRetractZ)) throw new Error("toolChangeXY - " + mName() + " states no safe Z retract; the tool goes to the top of Z before the table moves for a tool change; state the Z axis's safe_retract in the machine file");
+  return xy;
+}
+// A length word for a number stated in program units: written as stated, never through fu(), which reads millimetres.
+function fpu(v) { return pt(trimNum(Number(v).toFixed(inch ? 4 : 3))); }
+function toolChangePlace() {
+  var xy = toolChangeAt();
+  if (!xy) return;
+  block(["G53", "G0", w("Z", machine.safeRetractZ)]);
+  block(["G53", "G0", "X" + fpu(xy[0]), "Y" + fpu(xy[1])]);
+}
+// #4372 (the #4341 law): the safe-start block cancels the length offset (G49) and T M6 follows. A Fanuc-family control
+// can move Z on a G49 block with no axis word, so a later section first lifts Z by the safeRetract method, unless a Go
+// home or a setup change already did. That lift serves a tool change that parks the table (toolChangeXY) too.
+// coldStart lifts at every operation, the first too, to the machine's safe Z, and also when Z is already up: a run
+// started at this operation's N has not made the lift of the Go home or the setup change before it. The lift takes the N.
+// G90 is on the block: G53 is a word of absolute mode, and a run started at this N has not read the safe start yet.
+function liftBeforeG49(cold) {
+  if (!cold && secStarted > 0 && !zUp) retractHome(false);
+  zUp = false;
+  if (!cold) return;
+  if (typeof machine === "undefined" || !has(machine.safeRetractZ)) throw new Error("coldStart - " + mName() + " states no safe Z retract; every operation lifts Z to it before its safe start cancels the tool length offset; state the Z axis's safe_retract in the machine file");
+  block(["G90", "G53", "G0", w("Z", machine.safeRetractZ)]);
+}
+// coldStart on an A B trunnion: the index the section's first motion would write (G53 Z to the safe Z, the brakes, A B),
+// written before the spindle and the coolant start; that motion then finds it done. A solved simultaneous section turns at
+// its own first block, and a 4th axis at its first motion, which states its A.
+var secMode = "";         // the section's PARAM SectionMode
+function coldTurn() {
+  if (!trunnion() || secMode === "simultaneous 5-axis") return;
+  trunFor({}, "the operation's start");
+}
+
 function startPreamble() {
   if (sectionOpen || feedRefused) return;
   sectionOpen = true;
-  if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
+  var cold = optBool("coldStart", false);
+  if (!cold && optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;  // cold: after the probe off, below
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
   var probeStop = spindleWait && !(sRpm > 0);
@@ -1555,22 +1620,20 @@ function startPreamble() {
   // A probe left on at the last section's end (probeArmedMoves, probeLinkSections) stays on into a touch-probe
   // operation that changes no tool - under probeLinkSections alone only while the run goes on (linkJudge) - and
   // goes off before anything else, a tool change above all.
-  var cont = probeStop && kindProbe && (!toolWait || optInt("toolInSpindle", 0) > 0);
+  // coldStart: a run may start at this operation's N after a reset, with the probe off, so no probe stays on into it.
+  var cont = !cold && probeStop && kindProbe && (!toolWait || optInt("toolInSpindle", 0) > 0);
   var op = probeStop && kindProbe ? tNo + " " + wcsWord + " " + wcsFlip + " " + (wcsRotControl() ? wcsYaw : "") : "";
   linkFrom = planEnd;
   linkWait = cont && linkOn() && planEnd !== null && op === planOp;
   linkSkip = false;
   planOp = op;
   if (!cont || (armedForm() === "off" && !linkWait)) probeDisarm();
+  // coldStart: the operation's N goes on its first block after the last operation's tail (the probe off above).
+  if (cold) seqNextForce = true;
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
-  // #4372 (the #4341 law): the safe-start block below cancels the length
-  // offset (G49) and T M6 follows. A Fanuc-family control can move Z on a
-  // G49 block with no axis word, so a later section first lifts Z by the
-  // safeRetract method, unless a Go home or a setup change already did.
-  if (secStarted > 0 && !zUp) retractHome(false);
-  zUp = false;
+  liftBeforeG49(cold);       // #4372, coldStart: Z is up before the safe start's G49
   // #1977: G94 (feed per minute) joins the safe-start block: a G93 or
   // G95 that an earlier program left modal never reads this program's F
   // words (Haas Mill NGC Operator's Manual 2025, G94 p. 386).
@@ -1578,6 +1641,16 @@ function startPreamble() {
   block(["G17", "G90", "G94"].concat(wcsIndex > 6 ? [] : [wcsWord], ["G40", "G49", "G80"]));
   if (wcsIndex > 6) block([wcsWord]);
   planeG = 17;              // the preamble states the plane
+  if (cold) {
+    // coldStart: the run may start here, after a reset, with anything in the spindle and the table anywhere.
+    if (air) throw new Error("coldStart calls every operation's tool, and an air test runs with nothing in the spindle - use one or the other");
+    if (optInt("toolInSpindle", 0) > 0) throw new Error("coldStart calls every operation's tool, and toolInSpindle runs the one tool put in by hand - use one or the other");
+    if (linkOn()) throw new Error("coldStart starts every operation from the top of Z, and probeLinkSections runs probe operations on with no lift - use one or the other");
+    block(["M5"]);
+    block(["M9"]);
+    if (tNo > 0) toolWait = true;          // called again: Setting 49 skips the change when that tool is in the spindle
+    if (sRpm > 0) spindleWait = true;      // and its speed stated again
+  }
   if (toolWait) {
     if (secStarted > 0 && optBool("optionalStop", false)) block(["M1"]);
     toolNote();
@@ -1588,11 +1661,15 @@ function startPreamble() {
       // program checks it is there instead of calling it.
       if (tNo !== loaded) throw new Error("toolInSpindle: T" + loaded + " is in the spindle by hand, the stream calls T" + tNo + " - a program run that way uses that one tool");
       block(["IF[#3026NE" + ni(tNo) + "]THEN#3000=101(T" + ni(tNo) + " NOT IN THE SPINDLE)"]);
-    } else block(["T" + ni(tNo), "M6"]);
+    } else {
+      toolChangePlace();
+      block(["T" + ni(tNo), "M6"]);
+    }
     block(["G43", "H" + ni(tNo)]);
     xyUnknown = true;          // #1633: the first traverse states its height again
     toolWait = false;
   }
+  if (cold) coldTurn();      // the table turns before the spindle and the coolant start
   secStarted += 1;
   // #995: a touch probe section starts no coolant, whatever its ask -
   // fluid on the stylus and the measured faces spoils the reading.
@@ -1681,7 +1758,7 @@ function endPreamble() {
 }
 
 function onSection() { seatKnown = false; startPreamble(); }
-function onSectionEnd() { if (armedForm() === "off" && !linkOn()) probeDisarm(); endPreamble(); hopZ = null; clearZ = null; tTurn = null; tShift = null; }  // #1028, #1633: the next section states its own planes
+function onSectionEnd() { if (armedForm() === "off" && !linkOn()) probeDisarm(); endPreamble(); hopZ = null; clearZ = null; tTurn = null; tShift = null; secMode = ""; }  // #1028, #1633: the next section states its own planes
 
 // ------------------------------------------------------------- motions
 // While a canned-cycle group is open its expanded hole chain is the
@@ -2245,6 +2322,16 @@ function onProbeMove() {
   if (has(p.Measure) && p.Measure >= 0) {
     var b = probeBase() + 3 * p.Measure, r = optInt("probeResultVar", 190);
     if (b + 2 > 999 || (b <= r + 2 && b + 2 >= r)) throw new Error("probe: touch " + p.Measure + " would keep its trip in #" + b + "-#" + (b + 2) + ", past #999 or over the result variables from #" + r);
+    // #8272 (BLOCKER 1): a trip written after a measure-only result was
+    // kept must not overwrite a kept pair; the summary would then name a
+    // variable another operation wrote over. The kept range is the
+    // user's own (probeKeepVars); an empty option keeps nothing, so
+    // nothing can be over it.
+    var kr = probeKeepRange();
+    if (kr && probeResults.length > 0) {
+      var keptHi = kr.base + 2 * probeResults.length - 1;
+      if (b <= keptHi && b + 2 >= kr.base) throw new Error("probe: touch " + p.Measure + " would keep its trip in #" + b + "-#" + (b + 2) + ", over the kept results in #" + kr.base + "-#" + keptHi);
+    }
     block(["#" + b + "=" + skipVar(0)]);
     block(["#" + (b + 1) + "=" + skipVar(1)]);
     block(["#" + (b + 2) + "=" + skipVar(2)]);
@@ -2311,6 +2398,32 @@ function onProbeResult() {
   var org = [orgX, orgY, orgZ];
   var axes = p.Axes || [];
   var dev = optInt("probeResultVar", 190);  // #190.. (the option) hold each axis's deviation, found - expected
+  var setOffset = has(p.SetWorkOffset) && p.SetWorkOffset >= 0;  // #7135: a measure-only result is kept
+  var sizes = p.Sizes || [];
+  // #8272 (BLOCKER 1): a measure-only result keeps its trip and deviation
+  // in the kept range of probeKeepVars (probeKeep). A deviation, a size
+  // or a trip variable of this operation that falls in that range is
+  // written over before the tolerance test or the summary reads it - a
+  // silent wrong answer. Refuse by name, as the touch guard of
+  // onProbeMove and the size check below do. An empty probeKeepVars
+  // keeps nothing, so nothing can be over it.
+  var keeps = probeResults.length + (setOffset ? 0 : axes.length);
+  var kr = probeKeepRange();
+  if (kr && keeps > 0) {
+    var keepHi = kr.base + 2 * Math.min(kr.count, keeps) - 1;
+    var resHi = dev + axes.length + sizes.length - 1;
+    var maxMeasure = 0;
+    for (var mq = 0; mq < axes.length; mq++) {
+      var mw = axes[mq].Measures || [];
+      for (var mwj = 0; mwj < mw.length; mwj++) if (mw[mwj] > maxMeasure) maxMeasure = mw[mwj];
+    }
+    for (var msz = 0; msz < sizes.length; msz++) {
+      if (sizes[msz].High > maxMeasure) maxMeasure = sizes[msz].High;
+      if (sizes[msz].Low > maxMeasure) maxMeasure = sizes[msz].Low;
+    }
+    if (dev <= keepHi && resHi >= kr.base) throw new Error("probe: the kept results would live in #" + kr.base + "-#" + keepHi + ", over the result variables #" + dev + "-#" + resHi + " of this operation");
+    if (probeBase() <= keepHi && probeBase() + 3 * maxMeasure + 2 >= kr.base) throw new Error("probe: the kept results would live in #" + kr.base + "-#" + keepHi + ", over the trip variables #" + probeBase() + "-#" + (probeBase() + 3 * maxMeasure + 2) + " of this operation");
+  }
   for (var i = 0; i < axes.length; i++) {
     var a = axes[i];
     var ai = axisIx(a.Axis);
@@ -2322,21 +2435,146 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=" + mean + op + fn(Math.abs(ex))]);
+    if (!setOffset) probeKeep(a.Axis, mean, dev + i, ex, p.Tolerance);  // #7135
     block(["IF[ABS[#" + (dev + i) + "]GT" + fn(p.Tolerance) + "]THEN#3000=1(PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
   }
-  if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
-    // #5221 + 20 x (n - 1) are G54..G59's own; a G154 offset's are #14001 + 20 x (n - 7), not built here.
-    if (wcsIndex > 6) throw new Error("probe: a result measured in a G154 work offset is not built - probe in G54-G59");
-    var act = 5221 + 20 * (wcsIndex - 1);
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next variables after the deviations (#192, #193 at the default): the
+  // trip span (High - Low) minus the nominal span, in the program's unit.
+  // Kept only: no tolerance test, no offset write, and no report (#3000 and
+  // #3006 stop). The touch guard of onProbeMove covers three result
+  // variables only, so a size variable is checked here: a common variable
+  // (#100-#199, #500-#999) that is not one of the trips it reads.
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var sv = dev + axes.length + s;
+    var bad = sv > 999 || (sv > 199 && sv < 500);
+    for (var q = 0; q < sizes.length; q++) {
+      var tb = [probeBase() + 3 * sizes[q].High, probeBase() + 3 * sizes[q].Low];
+      for (var e = 0; e < 2; e++) if (sv >= tb[e] && sv <= tb[e] + 2) bad = true;
+    }
+    if (bad) {
+      throw new Error("probe: the " + sizes[s].Axis + " diameter error would be kept in #" + sv + ", outside #100-#199 / #500-#999 or over a trip variable it reads");
+    }
+    sizeVar.push("#" + sv);
+  }
+  for (var s2 = 0; s2 < sizes.length; s2++) {
+    var z = sizes[s2];
+    var zi = axisIx(z.Axis);
+    var hi = probeBase() + 3 * z.High + zi, lo = probeBase() + 3 * z.Low + zi;
+    block([sizeVar[s2] + "=" + minusU("[#" + hi + "-#" + lo + "]", z.Span)]);
+  }
+  if (setOffset) {
+    // #1979: a Set writes G54..G59 only (G10 L2 P1..P6). Measured in a G154
+    // offset it would overwrite a G54..G59 offset - perhaps another fixture's
+    // zero - while the program goes on cutting in the uncorrected G154 offset,
+    // so it is refused by name. Report and stop (no G10) posts in G154.
+    if (wcsIndex > 6) {
+      throw new Error("probe" + (coolantOp ? " operation " + clean(coolantOp) : "") + ": this setup measures in G154 P" + (wcsIndex - 6) + ", but a probe Set writes only G54-G59 (G10 L2), " +
+        "which would move G" + (54 + Number(p.SetWorkOffset)) + " and leave G154 P" + (wcsIndex - 6) + " uncorrected; " +
+        "writing a G154 offset (G10 L20) is not built - set the probe to report and stop (measure only), or use a setup in G54-G59");
+    }
+    var act = 5221 + 20 * (wcsIndex - 1);  // the measured offset's own register (G54..G59)
     var words = ["G10", "L2", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       var aj = axisIx(axes[j].Axis);
       words.push(axes[j].Axis + "[#" + (act + aj) + "+#" + (dev + j) + "]");
     }
     block(words);
+  } else if (sizes.length > 0) {
+    // #6669: the stop names the diameter errors too, in 26 characters.
+    block(["#3006=1(CHECK #" + dev + ".. DIA " + sizeVar.join(" ") + ")"]);
   } else {
     block(["#3006=1(CHECK PROBE RESULT #" + dev + "..)"]);
   }
+}
+
+// ------------------------------------------------------ probe summary
+// #7135: the #7108 summary of a measure-only program, ported to this
+// family. This control has no non-stopping display channel: the summary
+// is program text, comment lines before the end word, in the #7108 line
+// format. A comment shows its text as written - the control substitutes
+// no #n value into one - so MEAS and DEV name the variables that hold the
+// values, and the operator reads them on the macro variable screen.
+// #8272 (BLOCKER 2): the post writes no PASS word. The program text
+// cannot see the measured values, and after a restart the operator can
+// reset an alarm and start at the next operation: the program then
+// reaches the end word with kept values this run did not write. The
+// line states the nominal and the limit; the operator compares them
+// with the kept value. The summary says when a kept value can be old.
+// #8272 (BLOCKER 1): the kept range is the user's own choice. The
+// fixed #500 base of the first version wrote over the probe
+// calibration variables with no ask and no warning: the Renishaw
+// Inspection Plus package keeps its stylus ball radius and X, Y
+// offsets in #500-#503 (data sheet 7849, TE415), and the Haas manual
+// (H-2000-6222) reserves #500-#519, lists #540-#555 as purchased
+// device variables and gives #556-#599 to probe use, so probeKeepVars
+// refuses a range that touches #500-#599. probeKeepVars
+// ("first,count") names the range; empty (the default) keeps no
+// values and the summary names no variable. The header names the
+// range, and a range that does not fit is refused by name.
+var probeResults = [];     // the kept measure-only results, in order
+var probeDropped = 0;      // results past the kept count
+var probeKeepRangeCache;   // undefined: not parsed yet; null: the option is empty; else {base, count}
+// Parses the probeKeepVars option once. Refuses by name a range this
+// post must not keep results in: not two whole numbers, a count below
+// 1, a base below #200 (#100-#199 hold the trips and the deviations of
+// the probe code), a range past #999, or a range that touches the
+// #500-#599 the Haas manual gives to reserved, purchased-device and
+// probe variables.
+function probeKeepRange() {
+  if (probeKeepRangeCache !== undefined) return probeKeepRangeCache;
+  var s = optStr("probeKeepVars", "").trim();
+  if (s === "") { probeKeepRangeCache = null; return null; }
+  var parts = s.split(",");
+  var base = parts.length === 2 ? Number(parts[0]) : NaN;
+  var count = parts.length === 2 ? Number(parts[1]) : NaN;
+  if (parts.length !== 2 || !isFinite(base) || base !== Math.floor(base) || !isFinite(count) || count !== Math.floor(count)) {
+    throw new Error("probe: probeKeepVars '" + s + "' is not 'first,count' - two whole numbers, for example '600,20'");
+  }
+  if (count < 1) throw new Error("probe: probeKeepVars '" + s + "' asks for " + count + " kept results - the count is 1 or more");
+  if (base < 200) throw new Error("probe: probeKeepVars '" + s + "' would keep results from #" + base + " - #100-#199 hold the trips and the deviations of the probe code; the kept range starts at #200 or above");
+  if (base + 2 * count - 1 > 999) throw new Error("probe: probeKeepVars '" + s + "' would keep results past #999");
+  // The Haas manual (H-2000-6222) reserves #500-#519, lists #540-#555
+  // as purchased device variables and gives #556-#599 to probe use:
+  // the kept range stays clear of #500-#599.
+  if (base <= 599 && base + 2 * count - 1 >= 500) throw new Error("probe: probeKeepVars '" + s + "' would keep results in #500-#599 - the Haas manual (H-2000-6222) reserves #500-#519, lists #540-#555 as purchased device variables and gives #556-#599 to probe use; the kept range stays clear of #500-#599");
+  probeKeepRangeCache = { base: base, count: count };
+  return probeKeepRangeCache;
+}
+// Keeps one measure-only result. With a kept range it holds its
+// measured trip (the mean of its touches, section WCS, program unit)
+// and its deviation (#devVar) in the next pair; a result past the
+// count is dropped, and the summary says how many. With an empty
+// option the program writes no value and the summary names no
+// variable. The operation name goes through clean() first, so no name
+// can end the summary comment early and post stray G-code (#8272).
+function probeKeep(axis, mean, devVar, nominal, tol) {
+  var kr = probeKeepRange();
+  if (kr && probeResults.length >= kr.count) { probeDropped += 1; return; }
+  var m = kr ? kr.base + 2 * probeResults.length : -1;
+  if (kr) {
+    block(["#" + m + "=" + mean]);
+    block(["#" + (m + 1) + "=#" + devVar]);
+  }
+  probeResults.push({ op: clean(coolantOp).replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
+}
+// Writes the summary before the end word, when the program kept any
+// result: the #7108 lines with the limit in place of a verdict, then
+// the kept-count statement, then the statement that this family writes
+// no results to a file (no documented external-output word form, #7135).
+function probeSummary() {
+  if (probeResults.length === 0) return;
+  var kr = probeKeepRange();
+  note("SUMMARY OF " + probeResults.length + " PROBE RESULT" + (probeResults.length === 1 ? "" : "S") + " - " + (inch ? "IN" : "MM"));
+  for (var r = 0; r < probeResults.length; r++) {
+    var k = probeResults[r];
+    note("R" + (r + 1) + " " + k.op + " " + k.axis + " NOM " + k.nom + (kr ? " MEAS #" + k.m + " DEV #" + (k.m + 1) : "") + " LIMIT " + k.tol);
+  }
+  if (kr && probeDropped > 0) note("SUMMARY HOLDS " + kr.count + " RESULTS - " + probeDropped + " WERE NOT KEPT");
+  if (kr) note("A KEPT VALUE CAN BE OLD AFTER A RESTART");
+  note("RESULTS ARE NOT WRITTEN TO A FILE ON THIS CONTROL");
 }
 
 // ------------------------------------------------------------ footer
@@ -2359,6 +2597,8 @@ function onClose() {
     retractHome(true);
   }
   noteEndUnits();
+  writeEndProgramLines();
+  probeSummary();  // #7135: the kept measure-only results, before the end word
   block(["M30"]);
   writeln("%");
 }

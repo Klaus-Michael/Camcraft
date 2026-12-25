@@ -206,11 +206,13 @@ ENDSECTION
 }
 
 fn cycle_stream(cycle: &str, dwell: i32) -> String {
+    // #3482: a tap states no peck here; a peck on a tap is the chip-break tap.
+    let q = if cycle.ends_with("TAP") { 0 } else { 2000 };
     format!(
         "PARAM WorkOffset G54\nPARAM ClearancePlane 25\nPARAM RetractPlane 5\n\
          TOOL 1 \"6MM TOOL\"\nPARAM SpindleSpeed 600\nSECTION Cycle\n\
          Rapid X 0 Y 0 Z 5000\n\
-         CYCLE {cycle} X 0 Y 0 R 2000 Z -10000 Q 2000 P {dwell} F 120000\n\
+         CYCLE {cycle} X 0 Y 0 R 2000 Z -10000 Q {q} P {dwell} F 120000\n\
          Rapid X 0 Y 0 Z 2000\nPlunge X 0 Y 0 Z -10000 F 120000\n\
          Rapid X 0 Y 0 Z 2000\nENDSECTION\n"
     )

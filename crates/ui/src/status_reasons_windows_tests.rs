@@ -14,7 +14,7 @@ use crate::egui_app::issues_card::rows::{self, Fix, IssueRow};
 use crate::state::{CommandKind, FixtureLibDialog, State};
 
 fn row_of(state: &State, area: &str) -> Option<IssueRow> {
-    rows::collect(state).into_iter().find(|r| r.fix == Fix::Dismiss(area.to_owned()))
+    rows::collect(state).into_iter().find(|r| matches!(&r.fix, Fix::Dismiss(id) if id.area() == Some(area)))
 }
 
 /// The reason of `area` as the Issues store holds it.

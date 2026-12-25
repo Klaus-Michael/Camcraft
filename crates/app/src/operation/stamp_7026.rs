@@ -10,7 +10,7 @@ use std::hash::Hasher;
 use super::*;
 
 /// Write the #7026 salt into `h` for a 2D Contour.
-pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
+pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if matches!(params, OpParams::Contour { .. }) && !skip_salt() {
         h.write(b"contour-seam-arc-7026");
     }

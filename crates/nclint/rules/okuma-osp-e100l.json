@@ -1,0 +1,461 @@
+{
+  "continuation": "$",
+  "control": "okuma-osp-e100l",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups offset-plane, radius-comp) must not share a block (verified ncfacts claims, okuma-osp-e100l p.107).",
+      "groups": [
+        [
+          "G17",
+          "G18",
+          "G119"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "OKUMA-OSP-E100L-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 107
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two codes of one group in a block contradict each other (two offset planes, or compensation on and off). The control alarms or keeps only one, and the nose radius offset may go the wrong way."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.39): G90 conflicts_with: G91; G91 conflicts_with: G90.",
+      "groups": [
+        [
+          "G90",
+          "G91"
+        ]
+      ],
+      "id": "OKUMA-OSP-E100L-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 39
+      },
+      "suggest": [
+        {
+          "fix": "Keep G90 or G91 in the block and remove the other.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "G90 (absolute) and G91 (incremental) contradict each other. With both in one block the end point is not defined, and the tool may go to a place you did not mean."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "G96 needs the word S (verified ncfacts claim, okuma-osp-e100l p.62).",
+      "id": "OKUMA-OSP-E100L-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 62
+      },
+      "suggest": [
+        {
+          "fix": "Write the cutting speed in the G96 block, for example `G96 S150`.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G96"
+      ],
+      "why": "Each block with G96 needs the cutting speed S in the same block. Without S the constant surface speed is not set as you meant."
+    },
+    {
+      "any_of": [
+        "L"
+      ],
+      "fact": "G102/G103 needs the word L (verified ncfacts claim, okuma-osp-e100l p.256).",
+      "id": "OKUMA-OSP-E100L-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the radius of the arc, so no fix can be suggested safely; add the L word.",
+      "positive": true,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 256
+      },
+      "triggers": [
+        "G102",
+        "G103"
+      ],
+      "why": "The arc commands G102 and G103 need the radius L in each block. Without L the control alarms."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "G85/G86/G88 needs the word D (verified ncfacts claim, okuma-osp-e100l p.189).",
+      "id": "OKUMA-OSP-E100L-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "positive": true,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 189
+      },
+      "suggest": [
+        {
+          "fix": "Give the depth of cut with D, for example `D2.`.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G85",
+        "G86",
+        "G88"
+      ],
+      "why": "The LAP cycles G85, G86 and G88 need a positive depth of cut D. Without D, or with D zero or less, the cycle alarms."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "G88 needs the word H (verified ncfacts claim, okuma-osp-e100l p.193).",
+      "id": "OKUMA-OSP-E100L-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the thread height, so no fix can be suggested safely; add the H word.",
+      "positive": true,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 193
+      },
+      "triggers": [
+        "G88"
+      ],
+      "why": "The LAP threading cycle G88 needs a positive thread height H. Without H, or with H zero or less, the cycle alarms."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.116): G32 K conflicts_with: G32 A; G72 A conflicts_with: G72 K.",
+      "first": [
+        "K"
+      ],
+      "id": "OKUMA-OSP-E100L-07",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "A"
+      ],
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 116
+      },
+      "suggest": [
+        {
+          "fix": "Keep K or A for the taper and remove the other.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G32",
+        "G72"
+      ],
+      "why": "In G32 and G72 a taper is given either by K or by the angle A, not by both. With both, the taper of the thread is not defined."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.114): G33 I conflicts_with: G33 A; G71 A conflicts_with: G71 I.",
+      "first": [
+        "I"
+      ],
+      "id": "OKUMA-OSP-E100L-08",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "A"
+      ],
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 114
+      },
+      "suggest": [
+        {
+          "fix": "Keep I or A for the taper and remove the other.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G33",
+        "G71"
+      ],
+      "why": "In G33 and G71 a taper is given either by I or by the angle A, not by both. With both, the taper of the thread is not defined."
+    },
+    {
+      "codes": [
+        "G31",
+        "G32",
+        "G33"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.106): tool-nose-radius-comp conflicts_with: G31; tool-nose-radius-comp conflicts_with: G32; tool-nose-radius-comp conflicts_with: G33.",
+      "id": "OKUMA-OSP-E100L-09",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 106
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel the compensation with G40 before the thread cutting block.",
+          "trade_off": "Turn compensation on again after the thread if later cuts need it."
+        }
+      ],
+      "why": "The thread cutting codes G31, G32 and G33 cannot be used while nose radius compensation (G41/G42) is on. The control alarms, or the thread is cut on an offset path."
+    },
+    {
+      "codes": [
+        "M100"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.267): M100 conflicts_with: tool-nose-radius-comp.",
+      "id": "OKUMA-OSP-E100L-10",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 267
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel the compensation with G40 before M100.",
+          "trade_off": "Turn compensation on again after the wait if later cuts need it."
+        }
+      ],
+      "why": "M100 stops the look-ahead that nose radius compensation needs. With compensation on, the offset path is not computed as you meant."
+    },
+    {
+      "codes": [
+        "G136",
+        "G180"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.147): G180 same_block: must be programmed alone without other commands; G136 same_block: must be alone in block.",
+      "id": "OKUMA-OSP-E100L-11",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 147
+      },
+      "suggest": [
+        {
+          "fix": "Put the other codes in a block of their own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "G180 and G136 must be alone in their block. Another G code there is not run as you meant, or the control alarms. This check sees the other G codes only."
+    },
+    {
+      "codes": [
+        "M110",
+        "M193",
+        "M195",
+        "M196"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.67): M110 same_block: must be commanded alone in block; M193 same_block: must be commanded alone in block; M195 same_block: must be commanded alone in block; M196 same_block: must be commanded alone in block.",
+      "id": "OKUMA-OSP-E100L-12",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 67
+      },
+      "suggest": [
+        {
+          "fix": "Put the G code in a block of its own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "M110, M193, M195 and M196 must be alone in their block. A G code there is not run as you meant, or the control alarms. This check sees the G codes only."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.147): G181 conflicts_with: G95; G182 conflicts_with: G95; G183 conflicts_with: G95; G189 conflicts_with: G95; G190 conflicts_with: G95; G185 conflicts_with: G94; G186 conflicts_with: G94; G187 conflicts_with: G94; G188 conflicts_with: G94.",
+      "groups": [
+        [
+          "G181",
+          "G95"
+        ],
+        [
+          "G182",
+          "G95"
+        ],
+        [
+          "G183",
+          "G95"
+        ],
+        [
+          "G189",
+          "G95"
+        ],
+        [
+          "G190",
+          "G95"
+        ],
+        [
+          "G185",
+          "G94"
+        ],
+        [
+          "G186",
+          "G94"
+        ],
+        [
+          "G187",
+          "G94"
+        ],
+        [
+          "G188",
+          "G94"
+        ]
+      ],
+      "id": "OKUMA-OSP-E100L-13",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 147
+      },
+      "suggest": [
+        {
+          "fix": "Use G94 with G181 to G183, G189 and G190, and G95 with G185 to G188.",
+          "trade_off": "The F value must be given in the units of that feed mode."
+        }
+      ],
+      "why": "The M-tool cycles G181 to G183, G189 and G190 take their feed per minute (G94) only, and the tapping cycles G185 to G188 take their feed per revolution (G95) only. The other feed mode in the cycle block is refused. This check sees the feed mode code in the cycle block only."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.63): program-format limit: 1 S, 1 T, and 8 M codes per block.",
+      "id": "OKUMA-OSP-E100L-14",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "S",
+      "max": 1,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 63
+      },
+      "suggest": [
+        {
+          "fix": "Keep one S word in the block.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A block takes one S word. With two, only one spindle speed is used and it may not be the one you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.63): program-format limit: 1 S, 1 T, and 8 M codes per block.",
+      "id": "OKUMA-OSP-E100L-15",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 63
+      },
+      "suggest": [
+        {
+          "fix": "Keep one T word in the block, and change tools in separate blocks.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "A block takes one T word. With two, the turret indexes to one of them only, and the wrong tool may cut."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.63): program-format limit: 1 S, 1 T, and 8 M codes per block.",
+      "id": "OKUMA-OSP-E100L-16",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 8,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 63
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M codes to another block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block takes at most eight M codes. More are not run, so a spindle or coolant command may not happen."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.20): M limit: 0 to 511.",
+      "id": "OKUMA-OSP-E100L-17",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 511,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which M code is meant, so no fix can be suggested safely.",
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 20
+      },
+      "why": "M codes on this control are whole numbers from 0 to 511. A larger number is not an M code the control knows.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.20): O limit: 0000 to 9999 numeric range.",
+      "id": "OKUMA-OSP-E100L-18",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 20
+      },
+      "suggest": [
+        {
+          "fix": "Give the program a number from 0000 to 9999.",
+          "trade_off": "Calls of this program must use the new name."
+        }
+      ],
+      "why": "A numeric program name on this control has at most four digits (0000 to 9999). A longer number is not accepted.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-e100l p.20): N limit: 0000 to 9999 numeric range.",
+      "id": "OKUMA-OSP-E100L-19",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "OKUMA-4283-E",
+        "page": 20
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 9999, or leave the N words out.",
+          "trade_off": "Jumps and LAP calls that name a sequence must be changed too."
+        }
+      ],
+      "why": "A numeric sequence name on this control has at most four digits (0000 to 9999). A longer number is not accepted.",
+      "word": "N"
+    }
+  ],
+  "title": "Okuma OSP-E100L lathe control (generated from ncfacts)"
+}

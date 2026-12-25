@@ -1,0 +1,160 @@
+{
+  "control": "mazak-preview-laser",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 7, 11, 12, 14, 15, 17, 18) must not share a block (verified ncfacts claims, mazak-preview-laser p.15).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G66",
+          "G67"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G62",
+          "G64"
+        ],
+        [
+          "G15",
+          "G16"
+        ],
+        [
+          "G50.1",
+          "G51.1"
+        ]
+      ],
+      "id": "MAZAK-PREVIEW-LASER-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Mazak-H798PA0015E",
+        "page": 15
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G41 and G42). No claim in the data says how the control reacts, so the block may not run in the mode you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-preview-laser p.37): G40 same_block: move command other than circular interpolation; G02 in_modal_group: 01; G03 in_modal_group: 01.",
+      "groups": [
+        [
+          "G40",
+          "G02"
+        ],
+        [
+          "G40",
+          "G03"
+        ]
+      ],
+      "id": "MAZAK-PREVIEW-LASER-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Mazak-H798PA0015E",
+        "page": 37
+      },
+      "suggest": [
+        {
+          "fix": "Finish the arc first, then cancel with G40 on a straight move (G01).",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The compensation cancel G40 is programmed with a move that is not an arc (G00 or G01). The manual does not describe a cancel on an arc block, so the path of the cancel move is not known."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-preview-laser p.14): M limit: 0 to 99.",
+      "id": "MAZAK-PREVIEW-LASER-03",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Mazak-H798PA0015E",
+        "page": 14
+      },
+      "suggest": [
+        {
+          "fix": "Use an M code from M00 to M99, written as a whole number.",
+          "trade_off": "None."
+        }
+      ],
+      "why": "M codes on this control are whole numbers from 0 to 99. A larger or broken code is not one the control knows.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-preview-laser p.14): N limit: 0 to 9999.",
+      "id": "MAZAK-PREVIEW-LASER-04",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "Mazak-H798PA0015E",
+        "page": 14
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 9999, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers from 0 to 9999.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-preview-laser p.14): O limit: 1 to 9999.",
+      "id": "MAZAK-PREVIEW-LASER-05",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "Mazak-H798PA0015E",
+        "page": 14
+      },
+      "suggest": [
+        {
+          "fix": "Give the program a number from 1 to 9999.",
+          "trade_off": "Calls of this program (M98 P) must use the new number."
+        }
+      ],
+      "why": "Program numbers on this control are whole numbers from 1 to 9999.",
+      "word": "O"
+    }
+  ],
+  "title": "Mazak MAZATROL PREVIEW laser control (generated from ncfacts)"
+}

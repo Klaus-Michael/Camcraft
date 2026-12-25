@@ -9,6 +9,8 @@
 //! app::fixture_clash (held_by), app::fixture (boxes_for),
 //! app::posting (verification_gate), app::mcp (turn_fixture).
 
+#[path = "common/moved_fixture.rs"]
+mod moved_fixture;
 use camcraft_app::commands::{
     AddTool, CreateOperation, GenerateOperation, History, SetStock, TagFixture, TurnFixture,
 };
@@ -185,11 +187,13 @@ fn a_fixture_turned_into_the_tools_path_blocks_the_post_without_a_regenerate() {
     let turn = TurnFixture::new(&world, "Bar", 2, 90.0).expect("first quarter");
     history.execute(&world, turn);
     history.execute(&world, TurnFixture::new(&world, "Bar", 2, 90.0).expect("second quarter"));
+    moved_fixture::confirm(&world, &mut history, "Face1");
     let b = box_of(&world, "Bar");
     assert!(b.max.x <= x1 - 10.0 + 1e-9 && b.min.x < x0, "the bar now lies across the pass: {b:?}");
     assert!(strikes(&world), "the gate reads the turned bar: {:?}", posting::verification_gate(&world));
-    assert!(history.undo(&world) && history.undo(&world));
-    assert!(!strikes(&world), "undo puts the bar back clear");
+    assert!(history.undo(&world) && history.undo(&world) && history.undo(&world), "the review and the two turns");
+    assert!(!strikes(&world), "undo puts the bar back clear: {:?}", posting::verification_gate(&world));
+    assert!(posting::verification_gate(&world).iter().all(|p| !p.contains("needs review")), "and no review waits");
 }
 
 /// The bodies a fixture held stay where they are, and the turn says so

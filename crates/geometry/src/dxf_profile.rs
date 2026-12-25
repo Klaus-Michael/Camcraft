@@ -4,8 +4,9 @@
 
 use std::f64::consts::PI;
 
-use crate::dxf::{
-    ExportEntity, LayeredPrimitive, Primitive, TextAnnotation, Unit, parse, to_text,
+use crate::dxf::{ExportEntity, parse, to_text};
+use crate::drawing::{
+    Entity2D as Primitive, LayeredEntity as LayeredPrimitive, TextAnnotation, Unit,
 };
 use crate::dxf_profile_units::dxf_scale;
 pub use crate::dxf_profile_units::{extruded_from_dxf, spun_from_dxf};
@@ -74,7 +75,7 @@ fn scale_pt(p: Point2, scale: f64) -> Result<Point2, ProfileError> {
     Ok(Point2::new(x, y))
 }
 
-fn reject_unsupported_skipped(doc: &crate::dxf::Document) -> Result<(), ProfileError> {
+fn reject_unsupported_skipped(doc: &crate::drawing::Drawing) -> Result<(), ProfileError> {
     for (kind, count) in &doc.summary.skipped {
         if *count > 0 && !matches!(kind.as_str(), "TEXT" | "MTEXT") {
             return Err(ProfileError(format!(
@@ -119,7 +120,7 @@ fn parse_depth_token(s: &str, scale: f64) -> Option<f64> {
 }
 
 fn resolve_depth(
-    doc: &crate::dxf::Document,
+    doc: &crate::drawing::Drawing,
     scale: f64,
     explicit: Option<f64>,
 ) -> Result<f64, ProfileError> {
@@ -222,7 +223,7 @@ fn stitch_chain(mut segs: Vec<Seg>) -> Result<(Vec<ProfileVertex>, bool), Profil
     Ok((verts, closed))
 }
 
-fn pick_profile_primitives(doc: &crate::dxf::Document) -> Vec<&LayeredPrimitive> {
+fn pick_profile_primitives(doc: &crate::drawing::Drawing) -> Vec<&LayeredPrimitive> {
     let has_profile_layer = doc
         .primitives
         .iter()

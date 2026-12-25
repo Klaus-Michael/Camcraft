@@ -20,7 +20,9 @@ const TOOL: &str = "EM-0600-4FL";
 fn selected() -> H {
     let mut h = shell_harness();
     h.run_steps(2);
-    crate::egui_app::browser_pane::click(&mut h.state_mut().state, panes::Leaf::Tool(TOOL.into()));
+    // #7697: the Browser lists no tool rows; the context panes follow the
+    // tool by name, as the row's click did.
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(TOOL.into()));
     h.run_steps(3);
     h
 }
@@ -95,7 +97,7 @@ fn a_ball_nose_corner_radius_edit_focuses_the_diameter() {
     let name = ball.0.to_owned();
     h.state_mut().state.pending.push_back(crate::state::CommandKind::AddTool { name: name.clone(), tool: ball.1 });
     h.run_steps(2);
-    crate::egui_app::browser_pane::click(&mut h.state_mut().state, panes::Leaf::Tool(name.clone()));
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(name.clone()));
     h.run_steps(3);
     h.get_by_label(&format!("{EDIT} Corner radius")).click();
     h.run_steps(4);

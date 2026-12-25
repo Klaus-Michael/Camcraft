@@ -273,12 +273,10 @@ fn a_tilted_control_keeps_the_spiral_s_stations_chords() {
     // the plunge's pure-radial 10.000 against the first tilted arc's
     // 10.233 about the stated center). Arcs ride only the pure-radial
     // wind; the tilted control keeps every station its own straight
-    // chord, and the path still proves. The lead is small because the
-    // kernel's own opening law hands the plunge over on the pure
-    // radial (a descent parallel to the normal cannot lean - tilt.rs's
-    // own degenerate frame), so the plunge-to-feed pose jump caps the
-    // tilt the guard can prove across that first chord; the pin's law
-    // - no arcs under tilt - holds at any lead.
+    // chord, and the path still proves. Since #7342 the tool turns to
+    // the first cut pose in the air, on the clearance cylinder over the
+    // first station (one more rapid, no turn), and plunges under it; the
+    // pin's law - no arcs under tilt - holds at any lead.
     let facets = cylinder_z(180, 10.0, 0.0, 20.0);
     let chains = vec![
         ring(180, 10.0, 0.0),
@@ -308,5 +306,5 @@ fn a_tilted_control_keeps_the_spiral_s_stations_chords() {
     );
     let (plunges, rapids) = retraction_counts(&path);
     assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
-    assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
+    assert_eq!(rapids, 2, "the opening and its in-air turn, no index mid-pass: {:?}", path.notes);
 }

@@ -75,7 +75,7 @@ fn die(cx: f64) -> OpParams {
         side: WireSide::Die,
         picks: camcraft_app::path_picks::PathPicks {
             start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(cx, 0.0))],
-            exit: Vec::new(),
+            exit: Vec::new(), tabs: Vec::new(),
         },
         tabs: None,
         capture: false,

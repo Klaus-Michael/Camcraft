@@ -99,7 +99,7 @@ fn chain(
             "{label} is not an edge chain - Deburr takes edge chains as the edges {role}"
         )));
     };
-    let Some(c) = crate::model::resolve_chain(&features, cid) else {
+    let Some(c) = crate::pick::resolve_chain_of(world, &entity, &features, cid) else {
         return Err(GenError::Invalid(format!(
             "{label} is no longer in the model: re-pick it"
         )));

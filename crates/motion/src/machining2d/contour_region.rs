@@ -94,7 +94,8 @@ fn contour_impl(region: &Region, p: &ContourParams, part: Option<PartRef<'_>>) -
     p.validate()?;
     // Control-side compensation (M13.11): its parameter door first.
     contour_comp::door(p)?;
-    let (planned, lead_notes) = plan_ring_band(region, p, part, p.stock_to_leave)?;
+    let (planned, mut lead_notes) = plan_ring_band(region, p, part, p.stock_to_leave)?;
+    super::contour_part_gap::say_part_gaps(&mut lead_notes, std::slice::from_ref(region), p);
     emit_planned(&planned, p, lead_notes)
 }
 
@@ -155,6 +156,7 @@ pub(super) fn emit_planned(pl: &Planned, p: &ContourParams, mut lead_notes: Vec<
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let mut said = Said::default();
     let mut tally = FilletTally::default();
+    super::contour_tab_at::check(std::slice::from_ref(pl), p)?; // #7882: every stated tab holds, or none is cut
     emit_band(&mut b, &pl.band, p, &pl.lad, pl.pick, pl.exit, &mut said, &mut lead_notes, &mut tally)?;
     finish_contour(b, lead_notes, &tally, p)
 }

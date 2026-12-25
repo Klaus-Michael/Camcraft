@@ -112,6 +112,8 @@ mod f0_wire_taper;
 mod f0_wire_taper_angle;
 #[path = "../wire_taper_chord.rs"]
 mod f0_wire_taper_chord;
+#[path = "../wire_thread_outside.rs"]
+mod f0_wire_thread_outside;
 #[path = "../wire_tool.rs"]
 mod f0_wire_tool;
 #[path = "../wire_verify.rs"]

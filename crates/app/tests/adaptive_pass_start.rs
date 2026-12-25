@@ -12,12 +12,17 @@
 //!
 //! Gate map: covers app::operation (generate, params digest, sane),
 //! app::mcp (edit_operation, undo), app::project (params, params_impl),
-//! motion::machining2d (pocket, pocket_hsm, adaptive air plan), sim::verify.
+//! motion::machining2d (pocket, pocket_hsm, adaptive air plan, and the
+//! rings fallback: level_rings, ring_side, ring_fill), sim::verify.
 //! Provenance: our own regression of the maintainer's request; no vendor
 //! material consulted.
 
 mod area_support;
 mod common;
+#[path = "offset_pass_start/flanks.rs"]
+mod flanks;
+#[path = "adaptive_pass_start/rings_engagement.rs"]
+mod rings_engagement;
 
 use area_support::*;
 use camcraft_app::machining2d::{AdaptiveMethod, PassStart};
@@ -57,7 +62,7 @@ fn fig8_world() -> (World, History, String, (Point3, Point3)) {
     let world = new_world();
     let mut h = History::default();
     let imp = ImportModel::new(&fig8_path()).expect("fig8.step imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let e = model::find_by_name(&world, &name).expect("part");
     let b = model::entity_world_aabb(&world, &e).expect("part aabb");
@@ -150,6 +155,8 @@ fn fig8_outside_adaptive_starts_in_air_and_ends_on_the_part_wall() {
     let fallback: Vec<&String> = warnings.iter().filter(|w| w.contains("StrategyFallback")).collect();
     assert_eq!(fallback.len(), 1, "the rings fallback warns (#3035): {warnings:?}");
     assert_eq!(warnings.len(), 1, "no other warning: {warnings:?}");
+    // #3570 item 3: the band is one area, and one area counts one time.
+    assert!(fallback[0].contains("areas: 1, cause: Adaptive"), "the count is the areas that fell back: {warnings:?}");
     assert!(path.notes.iter().any(|n| n.starts_with("adaptive: Pass starts at Outside")), "the switch is said: {:?}", path.notes);
     let (first, last) = first_last(&path);
     let out = outside_box(first, stock);
@@ -162,10 +169,11 @@ fn fig8_outside_adaptive_starts_in_air_and_ends_on_the_part_wall() {
 /// to the stock edge. The band's hole walls give no full-width slot, so
 /// the Offset rings cut it from the part out, and the switch raises the
 /// #3035 StrategyFallback warning like every other rings fallback.
-/// The #3316 ring law cuts each connected piece of the area on its own
-/// ("the walls last" per piece), so the level's last vertex is one
-/// piece's last cut, not always the stock edge. The whole stock edge is
-/// still cut - checked on both sides of the band.
+/// #3570 item 2: the strict end of the first #3355 pin is back. The
+/// #3744 ring set walks the band from the part out as one set, and the
+/// outer edge (the stock edge, in air) is its last piece, so the level
+/// ends in air past the stock edge again; the whole stock edge is still
+/// cut - checked on both sides of the band.
 #[test]
 fn fig8_inside_adaptive_starts_on_the_part_wall_and_cuts_out_to_the_edge() {
     let (world, _h, name, stock) = fig8_world();
@@ -173,10 +181,14 @@ fn fig8_inside_adaptive_starts_on_the_part_wall_and_cuts_out_to_the_edge() {
     let fallback: Vec<&String> = warnings.iter().filter(|w| w.contains("StrategyFallback")).collect();
     assert_eq!(fallback.len(), 1, "the rings fallback warns (#3035): {warnings:?}");
     assert_eq!(warnings.len(), 1, "no other warning: {warnings:?}");
+    // #3570 item 3: the band is one area, and one area counts one time.
+    assert!(fallback[0].contains("areas: 1, cause: Adaptive"), "the count is the areas that fell back: {warnings:?}");
     assert!(path.notes.iter().any(|n| n.starts_with("adaptive: Pass starts at Inside")), "the switch is said: {:?}", path.notes);
-    let (first, _last) = first_last(&path);
+    let (first, last) = first_last(&path);
     let d = to_part(&world, &name, first);
     assert!((d - R8).abs() < 0.05, "the first pass starts {d:.3} mm from the part, not on its wall");
+    let out = outside_box(last, stock);
+    assert!(out >= R8 - 0.05, "the level ends {out:.3} mm outside the stock, not at its edge: {last:?}");
     // The walk goes from the part out, so the level cuts the stock edge
     // in air on both sides of the fig8 band. A stock edge left standing
     // is a short path, and the Prime Directive never posts one.
@@ -205,7 +217,7 @@ fn fig8_stock_flush_with_the_part_never_floods_it() {
     let world = new_world();
     let mut h = History::default();
     let imp = ImportModel::new(&fig8_path()).expect("fig8.step imports");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let e = model::find_by_name(&world, &name).expect("part");
     let b = model::entity_world_aabb(&world, &e).expect("part aabb");

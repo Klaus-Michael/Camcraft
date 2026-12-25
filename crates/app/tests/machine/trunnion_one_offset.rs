@@ -149,10 +149,15 @@ fn doc(index: bool, image: bool) -> World {
     world
 }
 
-/// The program gate's refusal of the one-file Haas post, if any.
+/// The program gate's refusal of the one-file Haas post, if any. #8606: verify
+/// says the same.
 fn refusal(world: &World) -> Option<String> {
     let cps = ok(posting::builtin_post_text("Haas"), "the Haas post");
-    posting::program_context(world, cps, None).err()
+    let why = posting::program_context(world, cps, None).err();
+    let gate = posting::verify_report(world);
+    let shared = gate.problems.iter().any(|p| p.contains("both post at G54"));
+    assert_eq!(shared, why.is_some(), "{:?}", gate.problems);
+    why
 }
 
 #[test]

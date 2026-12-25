@@ -81,7 +81,7 @@ fn feed(a: Point3, b: Point3) -> Move {
 /// Both laws (c2)/(d2), box-only and mesh-refined, for one fixture.
 fn judge(path: &Toolpath, f: &MeshedFixture) -> (Vec<Warning>, Vec<Warning>) {
     let boxes = [f.aabb];
-    let wh = Workholding { turning: &boxes, fixed: &[], axis: None };
+    let wh = Workholding { a_turn_short: false, turning: &boxes, fixed: &[], axis: None , chain: None};
     let t = tool();
     let stack = steel_stack(&t, &camcraft_tools::holder_profile::HolderStack::cylinder(&t), None);
     let fixtures = std::slice::from_ref(f);
@@ -173,7 +173,7 @@ fn a_rapid_kept_by_the_mesh_names_its_band_like_law_d2() {
     let bar_tris = cube(p(70.0, -3.0, 60.0), p(90.0, 3.0, 65.0));
     let bar = MeshedFixture::new("Bar1", aabb(&bar_tris), Arc::<[Triangle]>::from(bar_tris));
     let boxes = [vise.aabb, bar.aabb];
-    let wh = Workholding { turning: &boxes, fixed: &[], axis: None };
+    let wh = Workholding { a_turn_short: false, turning: &boxes, fixed: &[], axis: None , chain: None};
     let t = tool();
     let stack = steel_stack(&t, &camcraft_tools::holder_profile::HolderStack::cylinder(&t), None);
     let fixtures = [vise, bar];
@@ -240,7 +240,7 @@ fn unpaired_boxes_keep_the_box_verdict_and_posed_moves_are_read() {
     let t = tool();
     let stack = steel_stack(&t, &camcraft_tools::holder_profile::HolderStack::cylinder(&t), None);
     let table = [FixtureBox { min: p(-100.0, -100.0, -1000.0), max: p(100.0, 100.0, 30.0) }];
-    let wh = Workholding { turning: &[], fixed: &table, axis: None };
+    let wh = Workholding { a_turn_short: false, turning: &[], fixed: &table, axis: None , chain: None};
     let steel = MeshSteel { fixtures: std::slice::from_ref(&f), stack: &stack, chord_tol: 0.01 };
     let law = |w: &Workholding<'_>| bands_vs_workholding(&upright, &t, w, None, 0.01);
     assert_eq!(mesh_refined(&upright, &wh, &steel, false, law), law(&wh));

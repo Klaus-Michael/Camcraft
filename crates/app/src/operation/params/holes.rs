@@ -32,7 +32,7 @@ impl OpParams {
                 holes,
                 cross,
                 break_through,
-                break_through_from, picks: _
+                break_through_from, picks: _, deep_peck
             } => {
                 // #1557: the break-through, written only when stated,
                 // so every older op keeps the digest it was cached under.
@@ -65,6 +65,7 @@ impl OpParams {
                     CycleChoice::FineBore { .. } => 9,
                     CycleChoice::Deep => 10,
                     CycleChoice::SpotTo { .. } => 11,
+                    CycleChoice::ChipBreakTap => 12,
                 });
                 // #897: the stated mouth is params data; only a spot to a
                 // diameter writes it, so every other op keeps its digest.
@@ -76,6 +77,16 @@ impl OpParams {
                 if let CycleChoice::FineBore { shift_x_um, shift_y_um } = cycle {
                     h.write_i32(*shift_x_um);
                     h.write_i32(*shift_y_um);
+                }
+                // #4095: the deep-hole pecking group digests only when on, so every
+                // older op keeps the digest it was cached under.
+                if let Some(d) = deep_peck {
+                    h.write_u8(0xB9);
+                    for v in [d.decrement, d.min_peck, d.chip_break_depth, d.chip_break_retract, d.advance_stop, d.start_depth] {
+                        w(h, v);
+                    }
+                    h.write_u8(u8::from(d.preposition_feed.is_some()));
+                    w(h, d.preposition_feed.unwrap_or(0.0));
                 }
                 // The hole list is params data, so it digests: recognition
                 // output, a typed edit, or a moved model (whose re-
@@ -210,7 +221,7 @@ impl OpParams {
                 hand,
                 external,
                 passes,
-                break_through, picks: _
+                break_through, insert, picks: _
             } => {
                 // #1557: the break-through, written only when stated,
                 // so every older op keeps the digest it was cached under.
@@ -223,6 +234,14 @@ impl OpParams {
                 // thread keeps the digest it was cached under.
                 if *external {
                     h.write_u8(0xE7);
+                }
+                // A declared wire thread insert changes what the verdicts
+                // grant (not the ride): written only when declared, so no
+                // thread made before it goes Stale.
+                if let Some(i) = insert {
+                    h.write_u8(0xEA);
+                    w(h, i.nominal_diameter);
+                    w(h, i.pitch);
                 }
                 // #988: the pass control, written only when it differs
                 // from the #894 ride, so no older thread goes Stale.

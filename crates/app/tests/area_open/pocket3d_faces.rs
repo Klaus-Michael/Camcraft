@@ -320,3 +320,7 @@ fn a_pick_that_cannot_limit_the_pocket_is_refused_by_name() {
 // thin margin (mounted here so `area_open.rs` does not grow).
 #[path = "pocket3d_round_stock.rs"]
 mod pocket3d_round_stock;
+
+// #5998: a negative Boundary offset shrinks the picked footprint.
+#[path = "pocket3d_negative_offset.rs"]
+mod pocket3d_negative_offset;

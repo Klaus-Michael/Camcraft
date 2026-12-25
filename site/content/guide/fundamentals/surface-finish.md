@@ -33,7 +33,7 @@ face.
 
 - **Cusp height** is a setting on the milling operations. In the 3D finish
   kinds it is the finish budget: lines and levels are spaced from it, so the
-  cusp stays within it. Where the stepover is **Auto**, CamCraft computes it
+  cusp is about the cusp height (a little more at a coarse cusp height). Where the stepover is **Auto**, CamCraft computes it
   from the cusp height and the tool by the scallop law; a stated stepover
   overrides it.
 - **Chord tolerance** is available on the 3D finish patterns that offer

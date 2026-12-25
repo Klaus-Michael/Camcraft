@@ -67,7 +67,8 @@ pub fn active(state: &State) -> bool {
 fn role_rgb(state: &State, role: Role) -> [f32; 3] {
     let p = palette_of(&state.session_prefs);
     match role {
-        Role::Include => p.bound_include,
+        // A Limit bounds where the cut stays, as an Include bounds where it reaches.
+        Role::Include | Role::Limit => p.bound_include,
         Role::Exclude => p.bound_exclude,
         Role::OpenA | Role::OpenB => p.bound_open,
     }

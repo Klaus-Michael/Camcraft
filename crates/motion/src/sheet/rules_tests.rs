@@ -46,7 +46,7 @@ fn every_square_corner_is_slowed_once_and_the_seam_is_not_doubled() {
     let (pieces, nominal) = square();
     let st = stretch(&pieces, &nominal);
     let rules = PathRules {
-        corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 1.0, after: 1.0, thc_lock: true }),
+        corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 1.0, after: 1.0, thc_lock: true, dwell: None }),
         ..PathRules::default()
     };
     let (ivs, hits) = rule_intervals(&rules, &st);
@@ -81,7 +81,7 @@ fn a_corner_on_the_seam_is_slowed_at_both_ends_of_the_ride() {
     let nominal = vec![p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0), p(0.0, 10.0)];
     let st = Stretch { start: p(-2.0, 0.0), pieces: &pieces, ride: (2.0, 42.0), small: false, nominal: &nominal, closed: true, lap: 40.0, detours: Vec::new() };
     let rules = PathRules {
-        corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 1.0, after: 1.0, thc_lock: false }),
+        corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 1.0, after: 1.0, thc_lock: false, dwell: None }),
         ..PathRules::default()
     };
     let (ivs, _) = rule_intervals(&rules, &st);
@@ -97,7 +97,7 @@ fn lead_in_and_cut_end_cover_their_stretches_and_the_slowest_wins() {
     let rules = PathRules {
         lead_in: Some(LeadInRule { feed: 0.8, thc_lock: false }),
         cut_end: Some(EndRule { distance: 3.0, feed: 0.6, thc_lock: true }),
-        corner: Some(CornerRule { angle: 100.0, feed: 0.4, before: 0.0, after: 2.0, thc_lock: false }),
+        corner: Some(CornerRule { angle: 100.0, feed: 0.4, before: 0.0, after: 2.0, thc_lock: false, dwell: None }),
         ..PathRules::default()
     };
     let (ivs, _) = rule_intervals(&rules, &st);
@@ -115,6 +115,7 @@ fn signal_runs_join_adjacent_pieces_and_skip_empty_ones() {
         feed: 1.0,
         thc,
         signals: sig.iter().map(|s| (*s).to_owned()).collect(),
+        dwell: None,
     };
     let (a, b, c, d) = (mk(true, &[]), mk(true, &["MARK"]), mk(false, &["MARK"]), mk(true, &[]));
     let laid = [(3, 4, &a), (4, 6, &b), (6, 7, &c), (7, 8, &d)];

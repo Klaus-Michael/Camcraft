@@ -219,31 +219,35 @@ fn the_radial_stock_to_leave_rides_add_and_edit_and_refuses_a_negative() {
 
 #[test]
 fn the_radial_stepdown_rides_add_and_edit_and_refuses_no_depth() {
-    // #7470: Rotary Flow lists `stepdown` and `max_passes`, takes them in
-    // the add patch and the edit patch, and refuses a stepdown that is
-    // not above 0 and a cap below 1 by name before anything lands.
+    // #7470 (Rotary Flow), #7472 (Rotary Parallel): each lists `stepdown`
+    // and `max_passes`, takes them in the add patch and the edit patch,
+    // and refuses a stepdown that is not above 0 and a cap below 1 by
+    // name before anything lands.
     let (mut c, dir) = job("stepdown");
-    let one = c.ok("list_operation_types", json!({ "kind": "rotary_flow" })).to_string();
-    assert!(one.contains("stepdown") && one.contains("max_passes"), "rotary_flow lists the ladder: {one}");
-    let add = c.ok("add_operation", json!({ "kind": "rotary_flow", "tool": "BN-0600", "name": "SD", "source": "part",
-        "params": { "stepdown": 1.5, "max_passes": 4 } }));
-    assert_eq!(add["operation"], json!("SD"), "{add}");
-    let edit = c.ok("edit_operation", json!({ "name": "SD", "params": { "stepdown": 0.75 } }));
-    let params = edit["params"].to_string();
-    assert!(params.contains("\"stepdown\":0.75") && params.contains("\"max_passes\":4"), "{edit}");
-    for (patch, why) in [
-        (json!({ "stepdown": -0.5 }), "stepdown must be greater than 0"),
-        (json!({ "stepdown": 0.0 }), "stepdown must be greater than 0"),
-        (json!({ "max_passes": 0 }), "max_passes must be 1 or more"),
-    ] {
-        let edit = c.refused("edit_operation", json!({ "name": "SD", "params": patch }));
-        assert!(edit.contains(why), "edit: {edit}");
-        let add = c.refused("add_operation", json!({ "kind": "rotary_flow", "tool": "BN-0600", "source": "part", "params": patch }));
-        assert!(add.contains(why), "add: {add}");
+    for kind in ["rotary_flow", "rotary_parallel"] {
+        let one = c.ok("list_operation_types", json!({ "kind": kind })).to_string();
+        assert!(one.contains("stepdown") && one.contains("max_passes"), "{kind} lists the ladder: {one}");
+        let name = format!("SD-{kind}");
+        let add = c.ok("add_operation", json!({ "kind": kind, "tool": "BN-0600", "name": name, "source": "part",
+            "params": { "stepdown": 1.5, "max_passes": 4 } }));
+        assert_eq!(add["operation"], json!(name), "{add}");
+        let edit = c.ok("edit_operation", json!({ "name": name, "params": { "stepdown": 0.75 } }));
+        let params = edit["params"].to_string();
+        assert!(params.contains("\"stepdown\":0.75") && params.contains("\"max_passes\":4"), "{kind}: {edit}");
+        for (patch, why) in [
+            (json!({ "stepdown": -0.5 }), "stepdown must be greater than 0"),
+            (json!({ "stepdown": 0.0 }), "stepdown must be greater than 0"),
+            (json!({ "max_passes": 0 }), "max_passes must be 1 or more"),
+        ] {
+            let edit = c.refused("edit_operation", json!({ "name": name, "params": patch }));
+            assert!(edit.contains(why), "{kind} edit: {edit}");
+            let add = c.refused("add_operation", json!({ "kind": kind, "tool": "BN-0600", "source": "part", "params": patch }));
+            assert!(add.contains(why), "{kind} add: {add}");
+        }
+        // A cap with no stepdown caps nothing: refused, never kept silent.
+        let add = c.refused("add_operation", json!({ "kind": kind, "tool": "BN-0600", "source": "part",
+            "params": { "max_passes": 3 } }));
+        assert!(add.contains("max_passes caps the stepdown's levels"), "{kind} add: {add}");
     }
-    // A cap with no stepdown caps nothing: refused, never kept silent.
-    let add = c.refused("add_operation", json!({ "kind": "rotary_flow", "tool": "BN-0600", "source": "part",
-        "params": { "max_passes": 3 } }));
-    assert!(add.contains("max_passes caps the stepdown's levels"), "add: {add}");
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -1,0 +1,662 @@
+{
+  "control": "anilam-5300m",
+  "rule": [
+    {
+      "codes": [
+        "G28"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.57): G28 conflicts_with: G41 G42.",
+      "id": "ANILAM-5300M-01",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 57
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "Tool diameter compensation G41 or G42 must be cancelled before the reference return G28."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.256): G41 conflicts_with: G17, G18, G19 plane change; G17 is_a: plane selection; G18 is_a: plane selection; G19 is_a: plane selection.",
+      "id": "ANILAM-5300M-02",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 256
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "A plane change G17, G18 or G19 is not allowed while cutter compensation is active."
+    },
+    {
+      "codes": [
+        "G5",
+        "G6"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.74): G5 conflicts_with: G41 and G42; G6 conflicts_with: G40, G41, G42.",
+      "id": "ANILAM-5300M-03",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 74
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "The ellipse G5 and the spiral G6 are not allowed with cutter compensation G41 or G42."
+    },
+    {
+      "codes": [
+        "G49",
+        "G73"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.125): G49 conflicts_with: tool compensation; G73 conflicts_with: G41 and G42.",
+      "id": "ANILAM-5300M-04",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 125
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "Elbow milling G49 and the conical pocket G73 compensate the tool themselves; G41 or G42 may not be active."
+    },
+    {
+      "codes": [
+        "M700",
+        "M701"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.296): M700 conflicts_with: tool diameter compensation; M701 conflicts_with: tool diameter compensation.",
+      "id": "ANILAM-5300M-05",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 296
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "M700 and M701 (advanced scaling) are not allowed while tool diameter compensation is active."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.252): G40 same_block: G0 or G1; G40 note: cancel alone or with in-plane move at G0 or G1; G2 is_a: clockwise circular interpolation; G3 is_a: counterclockwise circular interpolation.",
+      "groups": [
+        [
+          "G40",
+          "G2"
+        ],
+        [
+          "G40",
+          "G3"
+        ]
+      ],
+      "id": "ANILAM-5300M-06",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 252
+      },
+      "suggest": [
+        {
+          "fix": "Cancel with G40 in a G0 or G1 block after the arc.",
+          "trade_off": "The path needs a straight lead-out move."
+        }
+      ],
+      "why": "Compensation cannot be cancelled in an arc block: G40 stands alone or with a G0 or G1 move in the active plane."
+    },
+    {
+      "codes": [
+        "G4"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.52): G4 same_block: no other commands.",
+      "id": "ANILAM-5300M-07",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 52
+      },
+      "suggest": [
+        {
+          "fix": "Move the other words to a block of their own.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "No other command may stand in a dwell block G4."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z",
+        "U",
+        "V",
+        "W",
+        "A",
+        "B",
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.56): G28 requires_word: at least one axis.",
+      "id": "ANILAM-5300M-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which axes must go to the reference point; name them in the block.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 56
+      },
+      "triggers": [
+        "G28"
+      ],
+      "why": "G28 moves only the axes that its block names. Without an axis word nothing moves."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.45): G1 note: feed rate required at or before block.",
+      "id": "ANILAM-5300M-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the feed rate, so no fix can be suggested safely; add the F word.",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 45
+      },
+      "triggers": [
+        "G1"
+      ],
+      "when": "motion",
+      "why": "A feed move G1 needs a feed rate in its block or in an earlier one."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.86): G179 note: A+D or U+V allowed but not both combinations.",
+      "first": [
+        "A",
+        "D"
+      ],
+      "id": "ANILAM-5300M-10",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "U",
+        "V"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 86
+      },
+      "suggest": [
+        {
+          "fix": "Keep A and D, or U and V.",
+          "trade_off": "The other pair must agree with the part drawing."
+        }
+      ],
+      "triggers": [
+        "G179"
+      ],
+      "why": "The hole grid G179 takes the pattern size (A and D) or the hole spacing (U and V), not both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.129): Oxxxx limit: up to 4 digits.",
+      "id": "ANILAM-5300M-11",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 129
+      },
+      "suggest": [
+        {
+          "fix": "Give the subprogram a number of four digits or less.",
+          "trade_off": "Each call of it must change too."
+        }
+      ],
+      "why": "A subprogram number has at most four digits.",
+      "word": "O"
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.88): G73 takes_word: Z; G75 takes_word: Z; G77 takes_word: Z; G78 takes_word: Z; G81 takes_word: Z; G82 takes_word: Z; G83 takes_word: Z; G84 takes_word: Z; G85 takes_word: Z; G86 takes_word: Z; G87 takes_word: Z; G89 takes_word: Z; G170 takes_word: Z; G171 takes_word: Z; G172 takes_word: Z; G178 takes_word: Z.",
+      "id": "ANILAM-5300M-12",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the Z word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 88
+      },
+      "triggers": [
+        "G73",
+        "G75",
+        "G77",
+        "G78",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G89",
+        "G170",
+        "G171",
+        "G172",
+        "G178"
+      ],
+      "why": "These cycles need the word Z: the absolute depth. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.112): G45 takes_word: R; G81 takes_word: R; G82 takes_word: R; G83 takes_word: R; G84 takes_word: R; G85 takes_word: R; G86 takes_word: R; G87 takes_word: R; G89 takes_word: R; G172 takes_word: R.",
+      "id": "ANILAM-5300M-13",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the R word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 112
+      },
+      "triggers": [
+        "G45",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G89",
+        "G172"
+      ],
+      "why": "These cycles need the word R: the Z start point of the drilling cycles, or the ramp radius or length of the profile cycles, or the return subprogram of G45. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "I"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.88): G73 takes_word: I; G83 takes_word: I; G87 takes_word: I.",
+      "id": "ANILAM-5300M-14",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the I word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 88
+      },
+      "triggers": [
+        "G73",
+        "G83",
+        "G87"
+      ],
+      "why": "These cycles need the word I: the first or largest step-down. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "J"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.82): G87 takes_word: J.",
+      "id": "ANILAM-5300M-15",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the J word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 82
+      },
+      "triggers": [
+        "G87"
+      ],
+      "why": "G87 needs the word J: the amount that each peck is smaller than the one before. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.124): G49 takes_word: K; G87 takes_word: K.",
+      "id": "ANILAM-5300M-16",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the K word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 124
+      },
+      "triggers": [
+        "G49",
+        "G87"
+      ],
+      "why": "These cycles need the word K: the smallest peck, or the arrival radius of G49. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "A"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.112): G45 takes_word: A; G49 takes_word: A; G73 takes_word: A; G79 takes_word: A; G171 takes_word: A.",
+      "id": "ANILAM-5300M-17",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the A word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 112
+      },
+      "triggers": [
+        "G45",
+        "G49",
+        "G73",
+        "G79",
+        "G171"
+      ],
+      "why": "These cycles need the word A: the first angle of G45 and G79, the included angle of G49, the corner radius of G73, the inside or outside choice of G171. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "B"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.112): G45 takes_word: B; G49 takes_word: B; G179 takes_word: B.",
+      "id": "ANILAM-5300M-18",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the B word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 112
+      },
+      "triggers": [
+        "G45",
+        "G49",
+        "G179"
+      ],
+      "why": "These cycles need the word B: the end angle of G45, the start radius of G49, the number of holes in X of G179. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.112): G45 takes_word: C; G49 takes_word: C.",
+      "id": "ANILAM-5300M-19",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the C word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 112
+      },
+      "triggers": [
+        "G45",
+        "G49"
+      ],
+      "why": "These cycles need the word C: the number of repeats of G45, the number of passes of G49. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.92): G76 takes_word: D; G77 takes_word: D; G79 takes_word: D; G82 takes_word: D; G89 takes_word: D; G171 takes_word: D.",
+      "id": "ANILAM-5300M-20",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the D word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 92
+      },
+      "triggers": [
+        "G76",
+        "G77",
+        "G79",
+        "G82",
+        "G89",
+        "G171"
+      ],
+      "why": "These cycles need the word D: the diameter of the circle or hole, or the dwell of G82 and G89. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "E"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.88): G73 takes_word: E; G179 takes_word: E.",
+      "id": "ANILAM-5300M-21",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the E word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 88
+      },
+      "triggers": [
+        "G73",
+        "G179"
+      ],
+      "why": "These cycles need the word E: the draft angle of G73, the number of holes in Y of G179. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.112): G45 takes_word: F.",
+      "id": "ANILAM-5300M-22",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the F word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 112
+      },
+      "triggers": [
+        "G45"
+      ],
+      "why": "G45 needs the word F: the subprogram that G45 calls on the way forward. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.88): G73 takes_word: H; G75 takes_word: H; G77 takes_word: H; G79 takes_word: H; G170 takes_word: H; G171 takes_word: H; G178 takes_word: H.",
+      "id": "ANILAM-5300M-23",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the H word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 88
+      },
+      "triggers": [
+        "G73",
+        "G75",
+        "G77",
+        "G79",
+        "G170",
+        "G171",
+        "G178"
+      ],
+      "why": "These cycles need the word H: the Z height where the cycle starts, or the number of holes of G79. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "M"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.108): G172 takes_word: M.",
+      "id": "ANILAM-5300M-24",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the M word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 108
+      },
+      "triggers": [
+        "G172"
+      ],
+      "why": "G172 needs the word M: the length of the finished rectangle. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.64): G65 takes_word: P; G66 takes_word: P.",
+      "id": "ANILAM-5300M-25",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the P word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 64
+      },
+      "triggers": [
+        "G65",
+        "G66"
+      ],
+      "why": "These cycles need the word P: the number of the macro to call. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "U"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.90): G75 takes_word: U.",
+      "id": "ANILAM-5300M-26",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the U word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 90
+      },
+      "triggers": [
+        "G75"
+      ],
+      "why": "G75 needs the word U: the inner corner radius of the frame. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "W"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.90): G75 takes_word: W; G169 takes_word: W; G172 takes_word: W.",
+      "id": "ANILAM-5300M-27",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the W word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 90
+      },
+      "triggers": [
+        "G75",
+        "G169",
+        "G172"
+      ],
+      "why": "These cycles need the word W: the frame or rectangle width, or the subprogram with the pocket shape (G169). The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.88): G73 takes_word: X; G75 takes_word: X; G78 takes_word: X; G170 takes_word: X; G178 takes_word: X.",
+      "id": "ANILAM-5300M-28",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the X word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 88
+      },
+      "triggers": [
+        "G73",
+        "G75",
+        "G78",
+        "G170",
+        "G178"
+      ],
+      "why": "These cycles need the word X: the length along X. The manual's word list marks it as required."
+    },
+    {
+      "any_of": [
+        "Y"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5300m p.88): G73 takes_word: Y; G75 takes_word: Y; G78 takes_word: Y; G170 takes_word: Y; G178 takes_word: Y.",
+      "id": "ANILAM-5300M-29",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the value, so no fix can be suggested safely; add the Y word.",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5300M manual 70000409A",
+        "page": 88
+      },
+      "triggers": [
+        "G73",
+        "G75",
+        "G78",
+        "G170",
+        "G178"
+      ],
+      "why": "These cycles need the word Y: the width along Y. The manual's word list marks it as required."
+    }
+  ],
+  "title": "ANILAM 5300M CNC control (generated from ncfacts)"
+}

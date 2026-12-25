@@ -1,0 +1,428 @@
+{
+  "control": "emco-f1-cnc",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G01 needs the word F (verified ncfacts claim, emco-f1-cnc p.126).",
+      "id": "EMCO-F1-CNC-01",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the feed rate, so no fix can be suggested safely; add the F word.",
+      "scope": "modal",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 126
+      },
+      "triggers": [
+        "G01"
+      ],
+      "when": "motion",
+      "why": "A cutting move G01 needs a feed rate in its block or in an earlier one."
+    },
+    {
+      "codes": [
+        "M30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.270): A05 note: M30 instruction missing; M30 note: end of program.",
+      "id": "EMCO-F1-CNC-02",
+      "impact": "will_fail",
+      "kind": "program_end",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 270
+      },
+      "suggest": [
+        {
+          "fix": "End the program with M30.",
+          "trade_off": "M30 also cancels cutter radius compensation."
+        }
+      ],
+      "why": "A program without M30 gives alarm A05."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.122): G00 note: no feed programming allowed.",
+      "first": [
+        "F"
+      ],
+      "id": "EMCO-F1-CNC-03",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "F"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 122
+      },
+      "suggest": [
+        {
+          "fix": "Move the F word to the first cutting block.",
+          "trade_off": "The cutting block must then hold the feed."
+        }
+      ],
+      "triggers": [
+        "G00"
+      ],
+      "why": "G00 moves at the rapid rate of the machine, so no F word goes with it."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.56): N limit: N000 to N221; N limit: 3 digits.",
+      "id": "EMCO-F1-CNC-04",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 221,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 56
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "Block numbers run from N000 to N221.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.270): F limit: 2-499 mm/min; F limit: 2-199 (1/10 inch/min); A03 note: wrong F-value.",
+      "id": "EMCO-F1-CNC-05",
+      "impact": "will_fail",
+      "kind": "word_range",
+      "max": 499,
+      "min": 0,
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 270
+      },
+      "suggest": [
+        {
+          "fix": "Use a feed in the range.",
+          "trade_off": "The cut takes longer."
+        }
+      ],
+      "why": "The feed goes up to 499 mm/min, or 199 tenths of an inch per minute. A value out of range gives alarm A03.",
+      "word": "F"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.270): J/K limit: 0-90; J limit: 2 digits.",
+      "id": "EMCO-F1-CNC-06",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 90,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 270
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The arc parameter J of an M99 block runs from 0 to 90 degrees.",
+      "word": "J"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.270): J/K limit: 0-90; K limit: 2 digits.",
+      "id": "EMCO-F1-CNC-07",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 90,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 270
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The arc parameter K of an M99 block runs from 0 to 90 degrees.",
+      "word": "K"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.270): YH limit: 0-19999 (1/100 mm); YH limit: 0-7999 (1/1000 inch); A15 note: wrong Y-value; X needs_decimal_point: no (integer in 1/100 mm or 1/1000 inch).",
+      "id": "EMCO-F1-CNC-08",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 19999,
+      "min": -19999,
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 270
+      },
+      "suggest": [
+        {
+          "fix": "Write the length in 1/100 mm or 1/1000 inch, without a point.",
+          "trade_off": "Check the unit that the machine is set to."
+        }
+      ],
+      "why": "Y goes up to 19999 (1/100 mm) or 7999 (1/1000 inch), without a decimal point. A wrong Y value gives alarm A15.",
+      "word": "Y"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.270): ZVH limit: 0-19999 (1/100 mm); ZVH limit: 0-7999 (1/1000 inch); A04 note: wrong Z-value; X needs_decimal_point: no (integer in 1/100 mm or 1/1000 inch).",
+      "id": "EMCO-F1-CNC-09",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 19999,
+      "min": -19999,
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 270
+      },
+      "suggest": [
+        {
+          "fix": "Write the length in 1/100 mm or 1/1000 inch, without a point.",
+          "trade_off": "Check the unit that the machine is set to."
+        }
+      ],
+      "why": "Z goes up to 19999 (1/100 mm) or 7999 (1/1000 inch), without a decimal point. A wrong Z value gives alarm A04.",
+      "word": "Z"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.87): M limit: 2 digits.",
+      "id": "EMCO-F1-CNC-10",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 87
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "M codes have at most 2 digits.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.87): T limit: 3 digits.",
+      "id": "EMCO-F1-CNC-11",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 87
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "Tool numbers have at most 3 digits.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.87): S limit: 4 digits.",
+      "id": "EMCO-F1-CNC-12",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 87
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "Spindle speeds have at most 4 digits.",
+      "word": "S"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.87): L limit: 3 digits.",
+      "id": "EMCO-F1-CNC-13",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 87
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "Jump addresses have at most 3 digits.",
+      "word": "L"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.87): D limit: 5 digits.",
+      "id": "EMCO-F1-CNC-14",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 87
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "Cutter radius values have at most 5 digits.",
+      "word": "D"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.65): G90 cancels: G91; G91 cancels: G90.",
+      "groups": [
+        [
+          "G90",
+          "G91"
+        ]
+      ],
+      "id": "EMCO-F1-CNC-15",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 65
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other code must stand in another block if you need it."
+        }
+      ],
+      "why": "G90 and G91 cancel each other, so only one of them can hold for a block."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.186): G40 cancels: G45/G46/G47/G48.",
+      "groups": [
+        [
+          "G40",
+          "G45"
+        ],
+        [
+          "G40",
+          "G46"
+        ],
+        [
+          "G40",
+          "G47"
+        ],
+        [
+          "G40",
+          "G48"
+        ]
+      ],
+      "id": "EMCO-F1-CNC-16",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 186
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other code must stand in another block if you need it."
+        }
+      ],
+      "why": "G40 cancels the cutter radius compensation G45 to G48, so it cannot stand in the same block."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.200): G72 takes_word: X.",
+      "id": "EMCO-F1-CNC-17",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the pocket, so no fix can be suggested safely; add the X word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 200
+      },
+      "triggers": [
+        "G72"
+      ],
+      "why": "The pocket cycle G72 needs X, the pocket size along X."
+    },
+    {
+      "any_of": [
+        "Y"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.200): G72 takes_word: Y.",
+      "id": "EMCO-F1-CNC-18",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the pocket, so no fix can be suggested safely; add the Y word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 200
+      },
+      "triggers": [
+        "G72"
+      ],
+      "why": "The pocket cycle G72 needs Y, the pocket size along Y."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-f1-cnc p.200): G72 takes_word: F.",
+      "id": "EMCO-F1-CNC-19",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the pocket, so no fix can be suggested safely; add the F word.",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO F1-CNC Basic",
+        "page": 200
+      },
+      "triggers": [
+        "G72"
+      ],
+      "why": "The pocket cycle G72 needs F, the feed rate."
+    }
+  ],
+  "title": "EMCO F1-CNC training mill (generated from ncfacts)"
+}

@@ -70,8 +70,8 @@ fn the_machine_page_shows_the_trunnion_rows_and_states_the_pivot() {
     crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
     harness.run_steps(2);
     assert!(harness.query_by_label(HEADING).is_some(), "the section is drawn");
-    assert!(harness.query_by_label("Machine file: A pivot X 0.0000 Y 12.5000 Z -45.0000 mm").is_some());
-    assert!(harness.query_by_label(DATUM).is_some(), "the work-datum choice is drawn");
+    assert!(harness.query_by_label("A pivot X 0.0000 Y 12.5000 Z -45.0000 mm").is_some());
+    assert!(harness.query_by_role_and_label(egui::accesskit::Role::ComboBox, DATUM).is_some(), "the work-datum choice is drawn");
     assert!(harness.query_by_label("Trunnion pivot X").is_none(), "no pivot fields until the setup states one");
     harness.get_by_label(STATE_OWN).scroll_to_me();
     harness.run_steps(10);

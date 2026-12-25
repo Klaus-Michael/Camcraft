@@ -19,7 +19,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
     super::program_entry_dto::validate(dto, kind)?; // #155
     super::pattern_dto::validate(dto, kind)?; // #3012
     super::model_group_dto::validate(dto, kind)?; // #4596
-    super::sketch_dto::validate(dto, kind)?; // #1862
+    super::sketch_dto::validate(dto, kind).and_then(|()| super::thread_callouts_dto::validate(dto))?; // #1862, #6374
     // #1720: a flip rides a WCS row and nothing else.
     if dto.flip.is_some() && !matches!(kind, EntityKind::Wcs) {
         return Err(corrupt(format!("'{}' records a flipped axis but is not a WCS", dto.name)));
@@ -172,8 +172,8 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                     dto.name
                 )));
             }
-            if dto.name.is_empty() {
-                return Err(corrupt("a tool entity must be named"));
+            if let Some(why) = camcraft_tools::tool_name::stored_refusal(&dto.name) {
+                return Err(corrupt(why));
             }
             if dto.facets.is_some()
                 || dto.stock.is_some()
@@ -220,8 +220,8 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
             }
         }
         EntityKind::Operation => {
-            if dto.name.is_empty() {
-                return Err(corrupt("an operation entity must be named"));
+            if let Some(why) = camcraft_tools::tool_name::stored_refusal_of(camcraft_tools::tool_name::Named::Operation, &dto.name) {
+                return Err(corrupt(why));
             }
             if dto.facets.is_some()
                 || dto.stock.is_some()
@@ -241,7 +241,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
             if op.tool.is_empty() && !matches!(op.params.to_params(), OpParams::WireContour(_)) {
                 return Err(corrupt(format!("'{}' names no tool", dto.name)));
             }
-            if op.label.as_deref().is_some_and(|s| s.trim().is_empty() || s.len() > 120 || s.chars().any(char::is_control)) {
+            if op.label.as_deref().is_some_and(|s| s.trim().is_empty() || s.len() > 120 || camcraft_tools::tool_name::has_refused_character(s)) {
                 return Err(corrupt(format!("'{}' has an invalid operation label", dto.name)));
             }
             if op.needs_review.iter().any(|s| s.trim().is_empty() || s.len() > 240 || s.chars().any(char::is_control)) {
@@ -345,8 +345,8 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
             }
         }
         EntityKind::Setup => {
-            if dto.name.is_empty() {
-                return Err(corrupt("a setup entity must be named"));
+            if let Some(why) = camcraft_tools::tool_name::stored_refusal_of(camcraft_tools::tool_name::Named::Setup, &dto.name) {
+                return Err(corrupt(why));
             }
             if dto.facets.is_some()
                 || dto.stock.is_some()

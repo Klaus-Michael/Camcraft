@@ -15,7 +15,7 @@ use super::face::GenError;
 /// The farthest a pick may sit from the cutter-centre ring it starts:
 /// the wall's own offset (radius plus stock to leave) and one tool
 /// diameter of slack for a click beside the wall.
-fn reach(p: &ContourParams) -> f64 {
+pub(super) fn reach(p: &ContourParams) -> f64 {
     p.tool_diameter * 1.5 + p.stock_to_leave
 }
 

@@ -53,7 +53,7 @@ pub fn selection_z_range(
         return sketch_span;
     }
     let span = match src {
-        SrcRef::Stock => model::stock_world_aabb_for(world, setup)
+        SrcRef::Stock => crate::setup_stock::effective_stock_aabb(world, setup)
             .map(|b| (b.min.z, b.max.z))
             .ok_or("no stock yet - set it up in Setup > Stock")?,
         SrcRef::Entity(name) => {
@@ -73,6 +73,10 @@ pub fn selection_z_range(
         Err("the selection has no finite height")
     }
 }
+
+// #6367: a picked planar face as the Face finish plane (data only).
+#[path = "face_plane.rs"]
+pub mod face_plane;
 
 #[path = "heights_sel_memo.rs"]
 mod memo;
@@ -138,7 +142,7 @@ fn picks_z_range_fresh(world: &World, setup: Option<&str>, items: &[GeoSel]) -> 
                 take(feature::resolve_vertex(features, vid).ok_or(gone)?);
             }
             FeatureSel::Chain(cid) => {
-                let c = crate::model::resolve_chain(features_arc, cid).ok_or(gone)?;
+                let c = model::find_by_name(world, &g.entity).and_then(|e| crate::pick::resolve_chain_of(world, &e, features_arc, cid)).ok_or(gone)?;
                 for p in feature::chain_points(features, &c) {
                     let w = transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot);
                     lo = lo.min(w.z);

@@ -1,0 +1,400 @@
+{
+  "continuation": "$",
+  "control": "okuma-osp-u100m",
+  "rule": [
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.60): G15 requires_word: H (coordinate system number 0 to 100); G16 requires_word: H (coordinate system number 0 to 100).",
+      "id": "OKUMA-OSP-U100M-01",
+      "kind": "requires_word",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 60
+      },
+      "triggers": [
+        "G15",
+        "G16"
+      ],
+      "why": "The work coordinate system selections G15 (modal) and G16 (one block) need the number of the system in an H word."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G30 needs the word P (verified ncfacts claim, okuma-osp-u100m p.38).",
+      "id": "OKUMA-OSP-U100M-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 38
+      },
+      "triggers": [
+        "G30"
+      ],
+      "why": "The home position return G30 needs the number of the preset home position in a P word."
+    },
+    {
+      "codes": [
+        "G10",
+        "G11"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.94): G10 same_block: must not contain any other G codes; G11 same_block: must not contain any other G codes.",
+      "id": "OKUMA-OSP-U100M-03",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 94
+      },
+      "why": "The local coordinate system codes G10 (cancel) and G11 (shift and rotation) take no other G code in their block."
+    },
+    {
+      "codes": [
+        "G62"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.59): G62 same_block: must not contain any other commands.",
+      "id": "OKUMA-OSP-U100M-04",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 59
+      },
+      "why": "The mirror image G62 must be alone in its block. This check finds only another G code."
+    },
+    {
+      "fact": "G codes of one modal group (groups 1, 3, 5, 6, 7, 8, 10, 13, 14, 66, 78) must not share a block (verified ncfacts claims, okuma-osp-u100m p.259).",
+      "groups": [
+        [
+          "G01",
+          "G02",
+          "G03",
+          "G60"
+        ],
+        [
+          "G10",
+          "G11"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G43",
+          "G44"
+        ],
+        [
+          "G53",
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G61",
+          "G64"
+        ],
+        [
+          "G186",
+          "G187"
+        ],
+        [
+          "G174",
+          "G175"
+        ]
+      ],
+      "id": "OKUMA-OSP-U100M-05",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 259
+      },
+      "why": "Two G codes of one group contradict each other: only one of them can act in a block. Only a warning: no claim says that the control raises an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.39): G90 conflicts_with: G91.",
+      "groups": [
+        [
+          "G90",
+          "G91"
+        ]
+      ],
+      "id": "OKUMA-OSP-U100M-06",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 39
+      },
+      "why": "Absolute G90 and incremental G91 must not be in one block. Only a warning: the claim does not say what the control does."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.45): G02 R conflicts_with: I, J, K; G03 R conflicts_with: I, J, K; G02 takes_word: I, J, K, R, F, and plane endpoint axes; G03 takes_word: I, J, K, R, F, and plane endpoint axes.",
+      "first": [
+        "R"
+      ],
+      "id": "OKUMA-OSP-U100M-07",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 45
+      },
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "why": "An arc is given by its radius R or by its centre I, J and K, not by both. Only a warning: the claim does not say what the control does."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.108): G76 same_block: Q takes priority over I, J, and K; G87 same_block: Q takes priority over I, J, and K.",
+      "first": [
+        "Q"
+      ],
+      "id": "OKUMA-OSP-U100M-08",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 108
+      },
+      "triggers": [
+        "G76",
+        "G87"
+      ],
+      "why": "The shift of the boring cycles G76 and G87 is Q or I, J and K: with Q in the block, the I, J and K words are ignored without a message."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.119): G83 same_block: Q takes priority over I and J.",
+      "first": [
+        "Q"
+      ],
+      "id": "OKUMA-OSP-U100M-09",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 119
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "The deep hole cycle G83 pecks by Q or by I and J: with Q in the block, the cycle runs in Q mode and the I and J words are ignored."
+    },
+    {
+      "codes": [
+        "G15",
+        "G16",
+        "G92",
+        "G31"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.60): G15 conflicts_with: cutter radius compensation mode; G16 conflicts_with: cutter radius compensation mode; G92 conflicts_with: cutter radius compensation mode; G31 conflicts_with: cutter radius compensation mode.",
+      "id": "OKUMA-OSP-U100M-10",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 60
+      },
+      "state": "cutter_comp",
+      "why": "G15, G16, G92 and the skip G31 cannot be commanded while cutter radius compensation is on. Cancel it with G40 first. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "codes": [
+        "G30",
+        "G41",
+        "G42",
+        "M06",
+        "G31"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.110): fixed-cycle conflicts_with: G30; fixed-cycle conflicts_with: G41; fixed-cycle conflicts_with: G42; fixed-cycle conflicts_with: M06; G31 conflicts_with: fixed cycle mode.",
+      "id": "OKUMA-OSP-U100M-11",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 110
+      },
+      "state": "canned_cycle",
+      "why": "A home position return G30, cutter radius compensation G41 or G42, a tool change M06 and the skip G31 cannot be commanded in fixed cycle mode. Cancel the cycle with G80 first. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "codes": [
+        "G40"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.72): G40 requires_word: G00 or G01 active motion mode.",
+      "id": "OKUMA-OSP-U100M-12",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 72
+      },
+      "state": "arc_motion",
+      "why": "Cutter radius compensation is cancelled only in G00 or G01 mode. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.160): M same_block: at most one M code per block.",
+      "id": "OKUMA-OSP-U100M-13",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 160
+      },
+      "why": "A block takes at most one M code. Only a warning: the claim does not say what the control does."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.160): S same_block: at most one S code per block.",
+      "id": "OKUMA-OSP-U100M-14",
+      "kind": "max_per_block",
+      "letter": "S",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 160
+      },
+      "why": "A block takes at most one S word. Only a warning: the claim does not say what the control does."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.160): T same_block: at most one T code per block.",
+      "id": "OKUMA-OSP-U100M-15",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 160
+      },
+      "why": "A block takes at most one T word. Only a warning: the claim does not say what the control does."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.23): G limit: 0 to 399 or mnemonics; G needs_decimal_point: forbidden.",
+      "id": "OKUMA-OSP-U100M-16",
+      "integer": true,
+      "kind": "word_range",
+      "max": 399,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 23
+      },
+      "why": "A G code is a whole number from 0 to 399, without a decimal point. Only the first G code of a block is checked. Only a warning: the claims do not say what the control does.",
+      "word": "G"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.160): M limit: 0 to 511 (up to 3 digits); M limit: 0 to 511; M needs_decimal_point: forbidden.",
+      "id": "OKUMA-OSP-U100M-17",
+      "integer": true,
+      "kind": "word_range",
+      "max": 511,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 160
+      },
+      "why": "An M code is a whole number from 0 to 511, without a decimal point. Only a warning: the claims do not say what the control does.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.23): S limit: 0 to 65535; S limit: up to 5 digits following address S.",
+      "id": "OKUMA-OSP-U100M-18",
+      "integer": true,
+      "kind": "word_range",
+      "max": 65535,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which speed was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 23
+      },
+      "why": "An S word is a whole number from 0 to 65535. Only a warning: the claims do not say what the control does.",
+      "word": "S"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.160): T limit: 0 to 9999 (up to 4 digits).",
+      "id": "OKUMA-OSP-U100M-19",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows which tool was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 160
+      },
+      "why": "A T word is a tool number of at most four digits, 0 to 9999. Only a warning: the claim does not say what the control does.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.24): program-name limit: up to 4 alphanumeric characters following O; O limit: 0000 to 9999 numeric or alphabetic characters; O needs_decimal_point: forbidden.",
+      "id": "OKUMA-OSP-U100M-20",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 24
+      },
+      "why": "A program name has at most four characters after the O. A name with letters is not read. Only a warning: the claims do not say what the control does.",
+      "word": "O"
+    },
+    {
+      "codes": [
+        "M02",
+        "M30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-u100m p.15): main-program requires_word: M02 or M30; subprogram requires_word: RTS.",
+      "id": "OKUMA-OSP-U100M-21",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "4186-E-R1",
+        "page": 15
+      },
+      "why": "A main program ends with M02 or M30. Only a warning: a subprogram ends with RTS, which this check does not read."
+    }
+  ],
+  "title": "Okuma OSP-U100M (machining centre, generated from ncfacts)"
+}

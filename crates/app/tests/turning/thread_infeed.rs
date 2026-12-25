@@ -103,6 +103,7 @@ fn params(plan: ThreadInfeed) -> OpParams {
         plunge_feed: 40.0,
         infeed_plan: plan,
         hand: camcraft_app::cl::ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     }
 }
@@ -214,6 +215,7 @@ fn the_plan_rides_the_project_file_and_a_default_one_is_absent() {
         repeat_each_depth: true,
         dips: Default::default(),
         starts: 1,
+        taper: 0.0,
     };
     create(&world, &mut history, "TH1", plan);
     // Fresh before the save, so a Stale after the load can only be the

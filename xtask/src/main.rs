@@ -146,6 +146,9 @@ mod stale_base_tests;
 #[cfg(test)]
 mod step_tests;
 mod suites;
+mod ui_readers;
+#[cfg(test)]
+mod ui_readers_tests;
 mod unit_env;
 mod unit_sweep;
 #[cfg(test)]
@@ -170,7 +173,7 @@ pub use gate_args::{parse_gate, GateArgs};
 
 pub(crate) const USAGE: &str = "\
 usage:
-  cargo xtask gate quick [--base main] [--heavy]   tests the diff touches (test fns where it can); the site tests when a site_step::INPUTS path changed
+  cargo xtask gate quick [--base main] [--heavy]   tests the diff touches (test fns where it can), then clippy -D warnings for the crates it touches; the site tests when a site_step::INPUTS path changed
   cargo xtask gate batch                           per-crate debug prebuilds, then parallel lanes for each test target minus SLOW_BINARIES, ui, clippy, site tests (#1941, #2727, #4133)
   cargo xtask gate light                           the light twins of the heavy tests, in release (#2569): a tool, no condition (#6194)
   cargo xtask gate heavy [--base main]             the release --ignored heavy lanes the diff reaches, also through crate dependencies (#2568)

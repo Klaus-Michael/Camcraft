@@ -70,7 +70,7 @@ fn the_recorded_q02_mould_generates_a_3d_flat_finish() {
     let mut history = History::default();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/q02_3d_mold.step");
     let import = ImportModel::new(&path).expect("the recorded q02 mould must import");
-    let part_name = import.name.clone();
+    let part_name = import.name().to_string();
     history.execute(&world, import);
     history.execute(
         &world,
@@ -104,7 +104,7 @@ fn the_recorded_q02_mould_generates_a_3d_flat_finish() {
         gap_link: GapLink::Jump,
         stepover: Some(2.0),
         tolerance: 0.05,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: None,
         top_z: Height::fixed(30.0),
@@ -120,6 +120,7 @@ fn the_recorded_q02_mould_generates_a_3d_flat_finish() {
         pencil_reference: None,
         fill_openings: None,
         waterlines: true,
+        holder_tilt: None,
         stepdown: None,
         picks: Default::default(),
         boundary_pass: false,

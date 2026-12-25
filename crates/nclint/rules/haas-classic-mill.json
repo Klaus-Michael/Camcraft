@@ -1,0 +1,443 @@
+{
+  "control": "haas-classic-mill",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-mill p.36): X needs_decimal_point: no; integer unit is 0.0001 in or 0.001 mm; Y needs_decimal_point: no; integer unit is 0.0001 in or 0.001 mm; Z needs_decimal_point: no; integer unit is 0.0001 in or 0.001 mm.",
+      "id": "HAAS-CLASSIC-MILL-01",
+      "impact": "will_fail",
+      "kind": "decimal_point",
+      "source": {
+        "doc": "Haas-Mill-ProgrammingWorkbook",
+        "page": 36
+      },
+      "suggest": [
+        {
+          "fix": "Write a decimal point after every whole X, Y or Z value (X10.).",
+          "trade_off": "Longer program text; no cost on the machine."
+        }
+      ],
+      "why": "The control reads a whole number without a decimal point in the smallest unit, so X10 moves 0.0010 in (or 0.010 mm) instead of 10. The move is wrong by a factor of 1000 or 10000 and the part is scrapped.",
+      "words": [
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-mill p.18): M-code same_block: only one M-code allowed per block; M-code same_block: only one M-code per block.",
+      "id": "HAAS-CLASSIC-MILL-02",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "source": {
+        "doc": "Haas-Mill-ProgrammingWorkbook",
+        "page": 18
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M code to its own block.",
+          "trade_off": "One more block; the commands run one after the other, not together."
+        }
+      ],
+      "why": "The control takes one M code in a block. A second one is rejected or ignored, so a coolant or spindle command may not happen."
+    },
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03, 05, 06, 07, 08, 09, 10, 11, 12, 13, 16) must not share a block (verified ncfacts claims, haas-classic-mill p.22).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42",
+          "G141"
+        ],
+        [
+          "G43",
+          "G44",
+          "G49",
+          "G143"
+        ],
+        [
+          "G73",
+          "G74",
+          "G76",
+          "G77",
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89",
+          "G153",
+          "G155",
+          "G161",
+          "G162",
+          "G163",
+          "G164",
+          "G165",
+          "G166",
+          "G169"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59",
+          "G154"
+        ],
+        [
+          "G61",
+          "G64"
+        ],
+        [
+          "G68",
+          "G69"
+        ]
+      ],
+      "id": "HAAS-CLASSIC-MILL-03",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "Haas-Mill-ProgrammingWorkbook",
+        "page": 22
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91). The control alarms or keeps only one, so the program may run in the wrong mode."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "G41/G42 needs the word D (verified ncfacts claim, haas-classic-mill p.68).",
+      "id": "HAAS-CLASSIC-MILL-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Haas-Mill-ProgrammingWorkbook",
+        "page": 68
+      },
+      "suggest": [
+        {
+          "fix": "Add D with the offset number of the cutter in use.",
+          "sure": false,
+          "trade_off": "The offset must hold the real diameter or radius."
+        }
+      ],
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "Cutter compensation G41/G42 needs a D word to pick the diameter offset. Without it the control alarms, or compensates with the wrong value, and the wall is cut too thick or too thin."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "G43/G44 needs the word H (verified ncfacts claim, haas-classic-mill p.55).",
+      "id": "HAAS-CLASSIC-MILL-05",
+      "impact": "unsafe",
+      "kind": "requires_word",
+      "nonzero": true,
+      "source": {
+        "doc": "Haas-Mill-ProgrammingWorkbook",
+        "page": 55
+      },
+      "suggest": [
+        {
+          "fix": "Set H to the offset number of the tool that is loaded.",
+          "sure": false,
+          "trade_off": "The offset must have been measured; a wrong number is as bad as none."
+        },
+        {
+          "fix": "Use G49 if the program should run without length compensation.",
+          "sure": false,
+          "trade_off": "Only right when the Z values are already for the spindle gauge line."
+        }
+      ],
+      "triggers": [
+        "G43",
+        "G44"
+      ],
+      "why": "Tool length compensation G43 with H0 (or without H) uses no length offset. The tool tip is then at the wrong height, which can crash the tool into the part or the table."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-mill p.43): G02 conflicts_with: R combined with I, J, or K; G03 conflicts_with: R combined with I, J, or K.",
+      "first": [
+        "R"
+      ],
+      "id": "HAAS-CLASSIC-MILL-06",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "source": {
+        "doc": "Haas-Mill-ProgrammingWorkbook",
+        "page": 43
+      },
+      "suggest": [
+        {
+          "fix": "Keep I/J/K and remove R.",
+          "trade_off": "I/J/K are exact for any arc, including a full circle; the numbers are harder to read."
+        },
+        {
+          "fix": "Keep R and remove I/J/K.",
+          "trade_off": "Easier to read; not valid for a full circle, and the sign of R picks the short or the long arc."
+        }
+      ],
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "An arc is described either by its centre (I/J/K) or by its radius R. With both, the control alarms or picks one, and the arc may be a different one than you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-mill p.41): G02 conflicts_with: R word for full 360-degree arc; G03 conflicts_with: R word for full 360-degree arc.",
+      "id": "HAAS-CLASSIC-MILL-07",
+      "impact": "will_fail",
+      "kind": "full_circle_r",
+      "source": {
+        "doc": "Haas-Mill-ProgrammingWorkbook",
+        "page": 41
+      },
+      "suggest": [
+        {
+          "fix": "Describe the circle with I/J (centre offset from the start point) and remove R.",
+          "trade_off": "You must work out the centre offset."
+        },
+        {
+          "fix": "Split the circle in two half arcs with R.",
+          "trade_off": "Two blocks; a small seam at the split point."
+        }
+      ],
+      "why": "A radius R does not say where the centre is when the end point is the start point, so a full circle cannot be described with R. The control alarms or draws no arc."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-mill p.144): canned-cycles requires_word: Z; G73 in_modal_group: 09; G74 in_modal_group: 09; G76 in_modal_group: 09; G77 in_modal_group: 09; G81 in_modal_group: 09; G82 in_modal_group: 09; G83 in_modal_group: 09; G84 in_modal_group: 09; G85 in_modal_group: 09; G86 in_modal_group: 09; G89 in_modal_group: 09.",
+      "id": "HAAS-CLASSIC-MILL-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Haas-96-8000",
+        "page": 144
+      },
+      "suggest": [
+        {
+          "fix": "Add the Z of the hole bottom to the cycle block.",
+          "trade_off": "The depth must clear the part and the fixture."
+        }
+      ],
+      "triggers": [
+        "G73",
+        "G74",
+        "G76",
+        "G77",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G89"
+      ],
+      "why": "A drilling, tapping or boring cycle needs the hole bottom (Z) in the block that starts it. Without Z the control alarms, or drills to a depth left from earlier."
+    },
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-mill p.6): M06 same_block: T word in same or earlier block.",
+      "id": "HAAS-CLASSIC-MILL-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which tool the operation needs, so no fix can be suggested safely; add the T word of the tool.",
+      "scope": "modal",
+      "source": {
+        "doc": "Haas-96-8000-ch3",
+        "page": 6
+      },
+      "triggers": [
+        "M06"
+      ],
+      "why": "M06 changes the tool, and T says which one. With no T given the control changes to whatever it holds in its modal T, or alarms, so the wrong tool can end up in the spindle."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G04 needs the word P (verified ncfacts claim, haas-classic-mill p.56).",
+      "id": "HAAS-CLASSIC-MILL-10",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Haas-Mill-ProgrammingWorkbook",
+        "page": 56
+      },
+      "suggest": [
+        {
+          "fix": "Add the dwell time as P (P1.5 is 1.5 seconds; P1500 without a point is 1500 milliseconds).",
+          "trade_off": "A longer dwell costs cycle time."
+        }
+      ],
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 takes its time from the P word. Without P the dwell has no length and the control alarms."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M97/M98 needs the word P (verified ncfacts claim, haas-classic-mill p.77).",
+      "id": "HAAS-CLASSIC-MILL-11",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which subprogram is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "Haas-96-8000",
+        "page": 77
+      },
+      "triggers": [
+        "M97",
+        "M98"
+      ],
+      "why": "A subprogram call M97 (local) or M98 (separate program) needs P with the block or program number to call. Without P the control does not know where to go."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G65 needs the word P (verified ncfacts claim, haas-classic-mill p.106).",
+      "id": "HAAS-CLASSIC-MILL-12",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which macro is meant, so no fix can be suggested safely; add the P word with the macro program number.",
+      "source": {
+        "doc": "Haas-96-8000",
+        "page": 106
+      },
+      "triggers": [
+        "G65"
+      ],
+      "why": "A macro call G65 names the macro program to run with its P word. Without P the control does not know which program to call and alarms."
+    },
+    {
+      "codes": [
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-mill p.127): G41 conflicts_with: G18; G41 conflicts_with: G19; G42 conflicts_with: G18; G42 conflicts_with: G19; G18 is_a: XZ circular plane selection; G19 is_a: YZ circular plane selection.",
+      "id": "HAAS-CLASSIC-MILL-13",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "Haas-96-8000",
+        "page": 127
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before changing the plane.",
+          "trade_off": "Compensation cannot be used for the cuts in the other plane."
+        }
+      ],
+      "why": "Cutter compensation works in the XY plane (G17) only. Selecting G18 or G19 while G41 or G42 is on is not allowed; the control alarms or offsets the path in the wrong plane."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-mill p.75): G40 same_block: requires X and/or Y linear move (G00 or G01); G41 same_block: requires X and/or Y linear move (G00 or G01); G42 same_block: requires X and/or Y linear move (G00 or G01); cutter-comp conflicts_with: G02; cutter-comp conflicts_with: G03.",
+      "id": "HAAS-CLASSIC-MILL-14",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Haas-Mill-ProgrammingWorkbook",
+        "page": 75
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Switch compensation on or off in a G00 or G01 block.",
+          "trade_off": "The lead-in or lead-out must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Cutter compensation is switched on (G41/G42) and off (G40) with a straight move (G00 or G01). Doing it in an arc block is not allowed; the control alarms or the tool enters or leaves the contour in the wrong place."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (haas-classic-mill p.127): G41 conflicts_with: G18; G41 conflicts_with: G19; G42 conflicts_with: G18; G42 conflicts_with: G19; G18 is_a: XZ circular plane selection; G19 is_a: YZ circular plane selection.",
+      "id": "HAAS-CLASSIC-MILL-15",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Haas-96-8000",
+        "page": 127
+      },
+      "state": "not_xy_plane",
+      "suggest": [
+        {
+          "fix": "Select G17 before the G41 or G42 block.",
+          "trade_off": "Arcs after it are in the XY plane; cuts in the other plane must run without compensation."
+        }
+      ],
+      "why": "Cutter compensation works in the XY plane (G17) only, and an earlier block selected G18 or G19. Switching on G41 or G42 there is not allowed; the control alarms or offsets the path in the wrong plane."
+    }
+  ],
+  "title": "Haas mill, classic control (generated from ncfacts)"
+}

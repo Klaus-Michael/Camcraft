@@ -97,6 +97,11 @@ pub fn entry_from_model(
     let e = model::find_by_name(world, name)
         .filter(|e| model::is_model(world, e))
         .ok_or_else(|| format!("no model named '{name}'"))?;
+    // #6374: the library keeps the shape of a file. A replaced thread has a wider bore, and
+    // the save dialog can be open before the thread is replaced: the check is made here.
+    if let Some(why) = crate::thread_callouts::fixture_problem(world, &e) {
+        return Err(format!("'{name}' {why}"));
+    }
     let facets: Vec<Triangle> = model::facets_of(world, &e).map(|f| f.to_vec()).unwrap_or_default();
     let origin = match datum {
         DatumChoice::ModelOrigin => Point3::ZERO,
@@ -281,10 +286,12 @@ pub fn parse(text: &str) -> Result<Vec<FixtureEntry>, String> {
         Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION})")),
         None => return Err("not a fixture library: no \"version\"".into()),
     }
-    if let Some(u) = o.get("units").and_then(Value::as_str)
-        && u != "mm"
-    {
-        return Err(format!("fixture library units '{u}' are not supported (lengths are mm)"));
+    // #8342: absent, null or "mm" is mm; any other value, text or not, refuses by name.
+    match o.get("units") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(u)) if u == "mm" => {}
+        Some(Value::String(u)) => return Err(format!("fixture library units '{u}' are not supported (lengths are mm)")),
+        Some(other) => return Err(format!("fixture library units {other} are not a unit word (lengths are mm)")),
     }
     let rows = o
         .get("fixtures")

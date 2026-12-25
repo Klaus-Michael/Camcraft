@@ -1,0 +1,144 @@
+{
+  "control": "lnc-mill",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03, 05, 06, 07, 08, 09, 10, 11, 12, 14, 16, 17) must not share a block (verified ncfacts claims, lnc-mill p.5).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G43",
+          "G44",
+          "G49"
+        ],
+        [
+          "G73",
+          "G74",
+          "G76",
+          "G80",
+          "G81",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G88"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G65",
+          "G66",
+          "G67"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G15",
+          "G16"
+        ]
+      ],
+      "id": "LNC-MILL-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "LNC-LN4408210031",
+        "page": 5
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91, or G43 and G49). No claim in the data says how the control reacts, so the block may not run in the mode you meant."
+    },
+    {
+      "codes": [
+        "G20",
+        "G21"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (lnc-mill p.19): G20 same_block: must be alone in block; G21 same_block: must be alone in block.",
+      "id": "LNC-MILL-02",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "LNC-LN4408210031",
+        "page": 19
+      },
+      "suggest": [
+        {
+          "fix": "Put G20 or G21 in a block of its own at the start of the program.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The inch and metric codes G20 and G21 are programmed on a line of their own. With another G code in the block the unit change and the other mode are mixed in one block, which the manual does not allow."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (lnc-mill p.29): H limit: 0 to 99.",
+      "id": "LNC-MILL-03",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "LNC-LN4408210031",
+        "page": 29
+      },
+      "suggest": [
+        {
+          "fix": "Use an offset number from H0 to H99.",
+          "trade_off": "The tool's length must be stored under that number."
+        }
+      ],
+      "why": "Tool length offset numbers on this control are whole numbers from 0 to 99 (H0 always has the value zero). A larger or broken number is not an offset the control has.",
+      "word": "H"
+    }
+  ],
+  "title": "LNC Technology LNC-MILL series control (generated from ncfacts)"
+}

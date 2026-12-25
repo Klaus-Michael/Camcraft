@@ -79,3 +79,21 @@ fn the_set_program_help_names_the_klartext_rule() {
     assert!(help.contains("BEGIN PGM and END PGM hold the number, or CAMCRAFT"), "{help}");
     assert!(!help.contains("(the program's name on Heidenhain and SINUMERIK)"), "{help}");
 }
+
+
+#[test]
+fn the_comment_preview_matches_the_actual_klartext_comment() {
+    // All these comments pass the common validation, including punctuation
+    // Klartext replaces with individual spaces.
+    for comment in ["ALLOWANCE 0,5 MM", "A:  B!? C-._", "A=1+2", "A  B"] {
+        let world = super::generated_contour_and_face();
+        state(&world, None, Some(comment));
+        let (nc, reopened) = post_after_reload(&world);
+        let preview = posting::klartext_program_comment(&posting::program_info(&reopened))
+            .expect("valid identity").expect("comment");
+        assert!(
+            nc.lines().any(|line| line.split_once("; ").is_some_and(|(_, text)| text == preview)),
+            "{comment:?} preview {preview:?} does not match {nc}"
+        );
+    }
+}

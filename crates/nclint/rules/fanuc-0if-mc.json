@@ -1,0 +1,229 @@
+{
+  "control": "fanuc-0if-mc",
+  "rule": [
+    {
+      "fact": "A whole value of X, Y needs a decimal point (verified ncfacts claim, fanuc-0if-mc p.98).",
+      "id": "FANUC-0IF-MC-01",
+      "impact": "will_fail",
+      "kind": "decimal_point",
+      "source": {
+        "doc": "D74F-0210-PB11-02.1-2018",
+        "page": 98
+      },
+      "suggest": [
+        {
+          "fix": "Write a decimal point after every whole X or Y value (X10.).",
+          "trade_off": "Longer program text; no cost on the machine."
+        }
+      ],
+      "why": "With default settings the control reads X10 as 0.010 mm, not 10 mm: a whole number without a decimal point counts in least input increments. The move is wrong by a factor of 1000.",
+      "words": [
+        "X",
+        "Y"
+      ]
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0if-mc p.414): O alarm_if: program number is not a whole number from 1 to 9999.",
+      "id": "FANUC-0IF-MC-02",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "B-64697EN/01",
+        "page": 414
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole program number from 1 to 9999.",
+          "trade_off": "Must not clash with a program number that is already on the control."
+        }
+      ],
+      "why": "The control accepts program numbers from 1 to 9999 as whole numbers (default settings). Another number raises alarm PS0074 and the program does not load.",
+      "word": "O"
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G01 needs the word F (verified ncfacts claim, fanuc-0if-mc p.99).",
+      "id": "FANUC-0IF-MC-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "D74F-0210-PB11-02.1-2018",
+        "page": 99
+      },
+      "suggest": [
+        {
+          "fix": "Add an F word to this block or an earlier one.",
+          "trade_off": "The feed must suit the tool and the material; take it from your cutting data."
+        }
+      ],
+      "triggers": [
+        "G01"
+      ],
+      "when": "motion",
+      "why": "A G01 cutting move needs a feed rate. F is modal, but the first G01 must have an F in it or earlier; otherwise the control stops with an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0if-mc p.410): F alarm_if: cutting feed rate is zero.",
+      "id": "FANUC-0IF-MC-04",
+      "impact": "will_fail",
+      "kind": "word_range",
+      "max": 1000000000.0,
+      "min": 1e-6,
+      "source": {
+        "doc": "B-64697EN/01",
+        "page": 410
+      },
+      "suggest": [
+        {
+          "fix": "Write a feed above zero, or remove the F0 word.",
+          "trade_off": "If F0 was meant as a rapid, use G00 instead, which needs no F."
+        }
+      ],
+      "why": "F0 makes the feed zero. F is modal, so the next cutting move that does not repeat F has no feed and the control raises alarm PS0011.",
+      "word": "F"
+    },
+    {
+      "any_of": [
+        "R",
+        "I",
+        "J",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0if-mc p.411): G02 alarm_if: circular move with neither radius R nor centre offsets I, J or K; G03 alarm_if: circular move with neither radius R nor centre offsets I, J or K.",
+      "id": "FANUC-0IF-MC-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "B-64697EN/01",
+        "page": 411
+      },
+      "suggest": [
+        {
+          "fix": "Add I/J/K for the centre, or R for the radius.",
+          "trade_off": "I/J/K work for every arc; R cannot describe a full circle."
+        }
+      ],
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "An arc needs its size: a radius R or a centre offset I, J or K. Without one the control raises alarm PS0022."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0if-mc p.412): G73 alarm_if: peck depth Q is missing or zero; G83 alarm_if: peck depth Q is missing or zero.",
+      "id": "FANUC-0IF-MC-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "nonzero": true,
+      "source": {
+        "doc": "B-64697EN/01",
+        "page": 412
+      },
+      "suggest": [
+        {
+          "fix": "Add Q with the peck depth.",
+          "sure": false,
+          "trade_off": "A small Q means more steps and a longer cycle; a large Q may break the drill or pack the chips."
+        }
+      ],
+      "triggers": [
+        "G73",
+        "G83"
+      ],
+      "why": "The peck cycles G73 and G83 drill in steps of the depth Q. Without a non-zero Q the cycle cannot step and the control raises alarm PS0045."
+    },
+    {
+      "codes": [
+        "G27",
+        "G28",
+        "G29",
+        "G30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0if-mc p.412): G27 alarm_if: commanded while a drilling canned cycle is active; G28 alarm_if: commanded while a drilling canned cycle is active; G29 alarm_if: commanded while a drilling canned cycle is active; G30 alarm_if: commanded while a drilling canned cycle is active.",
+      "id": "FANUC-0IF-MC-07",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "B-64697EN/01",
+        "page": 412
+      },
+      "state": "canned_cycle",
+      "suggest": [
+        {
+          "fix": "Cancel the cycle with G80 before the reference command.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The reference return commands G27 to G30 are not allowed while a drilling cycle is active; the control raises alarm PS0044."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0if-mc p.411): G17 alarm_if: commanded while cutter radius compensation G41/G42 is active; G18 alarm_if: commanded while cutter radius compensation G41/G42 is active; G19 alarm_if: commanded while cutter radius compensation G41/G42 is active.",
+      "id": "FANUC-0IF-MC-08",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "B-64697EN/01",
+        "page": 411
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40, change the plane, then switch compensation on again.",
+          "trade_off": "Two more blocks and a new lead-in move for the compensation."
+        }
+      ],
+      "why": "The plane (G17, G18, G19) must not change while cutter compensation is on; the control raises alarm PS0037."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0if-mc p.411): G40 alarm_if: commanded while the motion mode is an arc (G02 or G03); G41 alarm_if: commanded while the motion mode is an arc (G02 or G03); G42 alarm_if: commanded while the motion mode is an arc (G02 or G03).",
+      "id": "FANUC-0IF-MC-09",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "B-64697EN/01",
+        "page": 411
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Make the block with G40, G41 or G42 a G01 or G00 move.",
+          "trade_off": "The lead-in or lead-out must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Cutter compensation must start and end in a straight move (G00 or G01). Starting or ending it in an arc mode raises alarm PS0034."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0if-mc p.410): word alarm_if: an address letter has no number, a number has no address letter, or a word has more than one decimal point.",
+      "id": "FANUC-0IF-MC-10",
+      "impact": "will_fail",
+      "kind": "word_format",
+      "no_safe_suggestion": "The tool cannot tell what the word should have been (a missing number, a mistyped letter), so it offers no fix; look at the text of this block.",
+      "source": {
+        "doc": "B-64697EN/01",
+        "page": 410
+      },
+      "why": "Each address letter needs a number, each number needs a letter, and a number has at most one decimal point. Otherwise the control raises alarm PS0004 or PS0005 and stops."
+    }
+  ],
+  "title": "FANUC Series 0i-F (machining centre) (generated from ncfacts)"
+}

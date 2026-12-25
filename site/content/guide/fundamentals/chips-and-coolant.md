@@ -32,8 +32,8 @@ of a deep hole.
   pecks, alongside drilling, tapping and boring cycles. **Peck depth** sets
   the increment. **Dwell at bottom** applies to cycles that support it.
 - **Stepdown** limits depth per level in pockets and slots.
-- **Coolant** is a per-operation choice: **Off**, **Flood** (the default),
-  **Mist**, **Air** or **Through tool**. The post switches the machine's own
+- **Coolant** is a per-operation choice: **Off**, **Flood**, **Mist**,
+  **Air** or **Through tool**. The post switches the machine's own
   code on for the operation. **Air** is an air blast that clears chips
   without a fluid. A choice the machine states no code for, such as air on a
   machine with no air entry, or through-tool coolant on a machine without
@@ -41,6 +41,18 @@ of a deep hole.
   modes are declared by the machine file; see
   [Machine types](@/guide/check-and-post/machines.md). A machine whose
   only coolant is air starts new operations on **Air**.
+- **The default comes from the machine.** A new operation starts on the
+  coolant that its machine file states as its default. The Grbl, grblHAL,
+  TinyG and Sienci AltMill routers start new operations on **Off**: most
+  hobby routers have no flood coolant, and their M8 pin is often unwired or
+  drives something else. Flood and Mist stay on offer for a router that has
+  them. A machine file that states no default starts new operations on
+  **Flood**, or on its first coolant when it states no flood. An operation
+  keeps the coolant that it stores, so an existing document posts as
+  before.
+- **A document keeps its own copy of the machine.** A document saved
+  before this default existed still starts new operations on **Flood**.
+  Choose the machine again in the machine picker to get its default.
 
 CamCraft does not model chips, so it cannot tell you that a slot will pack. Read the
 first cut.

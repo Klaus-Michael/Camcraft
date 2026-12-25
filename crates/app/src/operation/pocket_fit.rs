@@ -26,6 +26,8 @@ pub fn pocket_fit_advice(world: &World, op_name: &str) -> Option<String> {
         return None;
     }
     let leave = *stock_to_leave;
+    // #7754: under v2 Generate refuses for the planner, not for the fit.
+    super::planner_choice::check_world(world, op.params.kind()).ok()?;
     let mut job = super::collect_job(world, &op, op_name).ok()?;
     if job.frame.is_some() || job.wcs_yaw.is_some() || job.sketch_contour.is_some() {
         return None;

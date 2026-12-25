@@ -59,6 +59,7 @@ fn contour_params(side: Side, top_z: f64, bottom_z: f64, stepdown: f64) -> Conto
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

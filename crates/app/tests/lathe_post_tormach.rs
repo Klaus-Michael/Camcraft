@@ -92,7 +92,7 @@ fn drill_world(inch: bool) -> (World, History) {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     create(&world, &mut history, "AX1", "DR-0400", params);
     (world, history)

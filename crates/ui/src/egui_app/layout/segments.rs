@@ -4,7 +4,10 @@
 //! (owner decision, 16 Dec 2026). The page gives values, never indexes:
 //! this module maps a value to its segment and back, so no page does index
 //! maths. A value that matches no option shows none as chosen and is never
-//! written; a click on the option already chosen changes nothing.
+//! written; a click on the option already chosen changes nothing. The
+//! chosen segment draws in the kit's `form_primary` blue (#7695) where
+//! that pair reads at the body tier, set once here for every choice row:
+//! no page styles a segment of its own.
 //! Provenance: our own adapter over SolidCraft's public kit `segmented`
 //! and dropdown (MIT OR Apache-2.0 at the pinned rev); no vendor material.
 
@@ -15,6 +18,27 @@ use super::kit_menu;
 
 /// The most options one choice draws as segments; a longer list is a menu.
 const MAX_SEGMENTS: usize = 8;
+
+/// #7695 (review): the chosen segment draws in the kit's `form_primary`
+/// only where its words read at the app's floor. The kit's `segmented`
+/// paints the chosen segment in `on_accent` on `form_primary` when its
+/// `primary` flag is set, with no contrast check of its own - the kit's
+/// own buttons pick a readable ink, the flag does not (upstream gap,
+/// #6159). So the flag is set only where that pair reads at
+/// `contrast::BODY`; where it does not, the row keeps the kit's pale
+/// chosen pair (`selected_ink` on `selected_bg`) until the kit picks a
+/// readable ink itself. Every choice row shares this one decision.
+pub(super) fn primary_flag(t: &solidcraft_theme::Tokens) -> bool {
+    camcraft_ui_kit::contrast::ratio(t.on_accent, t.form_primary) >= camcraft_ui_kit::contrast::BODY
+}
+
+/// The #7695 flag for the theme on screen: the choice rows' one call.
+/// `chosen_on` is false where the chosen option is not available. The kit
+/// draws a disabled segment's words in `form_dim`, which cannot be read on
+/// the blue, so a disabled chosen option keeps the pale pair.
+pub(crate) fn choice_primary(ui: &Ui, chosen_on: bool) -> bool {
+    chosen_on && ui.is_enabled() && primary_flag(&solidcraft_theme::Tokens::get())
+}
 
 /// One option of a choice: the value it writes, its words and, when the
 /// option is not available, the reason (shown on hover; the option stays
@@ -136,6 +160,11 @@ fn segment_pick<V: Copy + PartialEq>(ui: &mut Ui, before: V, opts: &[Seg<'_, V>]
         disabled_reasons: &why[..n],
         states: &states[..n],
         intrinsic: look == Look::Inline,
+        // #7695: the chosen segment draws in the kit's `form_primary` -
+        // the SolidCraft Parameters-window blue the tester named - where
+        // its words read at the body tier; elsewhere the row keeps the
+        // kit's pale pair until the kit picks a readable ink itself.
+        primary: choice_primary(ui, enabled[..n].get(at).copied().unwrap_or(true)),
         ..Segments::default()
     };
     let clicked = segmented(ui, &mut at, &labels[..n], config);
@@ -146,6 +175,7 @@ fn menu_pick<V: Copy + PartialEq>(ui: &mut Ui, name: &str, before: V, opts: &[Se
     let shown = opts.iter().find(|o| o.value == before).map_or("", |o| o.label);
     let min = if look == Look::Fill { ui.available_width().max(80.0) } else { 120.0 };
     let mut picked = None;
+    let mut restore_focus = false;
     let r = kit_menu(ui, ("kit_segments_menu", name), shown, min, |ui| {
         for o in opts {
             let on = o.off.is_none();
@@ -156,11 +186,18 @@ fn menu_pick<V: Copy + PartialEq>(ui: &mut Ui, name: &str, before: V, opts: &[Se
             };
             if row.clicked() && on {
                 picked = Some(o.value);
+                restore_focus = !row.clicked_by(egui::PointerButton::Primary);
+                ui.close();
             }
         }
     });
     if !name.is_empty() {
         r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name));
     }
+    if restore_focus {
+        r.request_focus();
+        ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    }
+    super::shelf_popup::watch(&r);
     picked
 }

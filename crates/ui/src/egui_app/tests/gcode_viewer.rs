@@ -7,6 +7,9 @@
 use super::*;
 use egui_kittest::kittest::NodeT;
 
+#[path = "gcode_viewer_note.rs"]
+mod gcode_viewer_note;
+
 /// A program whose lines differ a lot in length, plus one comment far
 /// wider than the viewer's default 560 px.
 const PROGRAM: [&str; 5] = [
@@ -25,7 +28,7 @@ fn row_label(i: usize) -> String {
 }
 
 /// The shell with the viewer open on [`PROGRAM`], laid out.
-fn viewer() -> Harness<'static, ShellUi> {
+pub(super) fn viewer() -> Harness<'static, ShellUi> {
     let mut harness = shell_harness();
     harness.state_mut().state.post_view = Some(PostView {
         path: std::path::PathBuf::from("p.nc"),

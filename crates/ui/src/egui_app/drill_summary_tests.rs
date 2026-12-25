@@ -153,7 +153,8 @@ fn the_page_shows_only_depths_the_program_cuts() {
         .expect("lathe machine");
         st.history.execute(&st.world, load);
     });
-    assert_eq!(tip_line(&h, "Deepest tip Z -1.000"), Some(true), "a lathe measures to the tip");
+    // #7909: the height rows claim no work offset on a lathe: world Z, said so.
+    assert!(h.query_by_label("Deepest tip world Z -1.000").is_some(), "a lathe measures to the tip");
     let radial = camcraft_app::drilling::CrossHole {
         origin: camcraft_app::geometry::Point3::new(0.0, 0.0, 0.0),
         dir: camcraft_app::geometry::Point3::new(1.0, 0.0, 0.0),
@@ -238,5 +239,5 @@ fn the_summary_is_refused_where_no_through_depth_is_known() {
     assert!((mixed.tip_z + 10.0).abs() < 1e-9 && !mixed.through, "{mixed:?}");
     let blind_only = go(&[hole(false, -5.0)], false, false, None, None, from, auto).expect("a blind hole needs no tool");
     assert!((blind_only.tip_z + 5.0).abs() < 1e-9, "{blind_only:?}");
-    assert!(lines(&mixed, camcraft_app::units::Unit::Millimeters).detail.contains("blind"), "the blind hole is said");
+    assert!(lines(&mixed, camcraft_app::units::Unit::Millimeters, &Some).detail.contains("blind"), "the blind hole is said");
 }

@@ -207,7 +207,7 @@ fn drill_cycles_refuse_the_stamp_by_name() {
         entry_z: 5.0,
         peck: 0.0,
         dwell: 0.0,
-        first_move: 0,
+        first_move: 0, deep: None,
     });
     let e = stamp_axes(&path, &pitched_plane(), r, &AxisControl::default(), None).err();
     assert!(matches!(e, Some(GenError::Invalid(_))), "got {e:?}");

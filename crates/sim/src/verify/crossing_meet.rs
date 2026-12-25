@@ -1,5 +1,6 @@
-//! Law (a)'s meeting depth of two straight descents (#7122): the line-line intersection of two chords (O'Rourke, "Computational Geometry in C", public material) and the Z of each there (split from `crossing`; structure only).
+//! Law (a)'s meeting depth of two straight descents (#7122): the line-line intersection of two chords (O'Rourke, "Computational Geometry in C", public material) and the Z of each there, and how a feed's depth is read (#8220) (split from `crossing`; structure only).
 
+use crate::cl::Move;
 use crate::geo2d::Point2;
 
 /// How near in Z two straight descents must pass their XY meeting point
@@ -13,6 +14,31 @@ pub const DESCENT_DEPTH_TOL: f64 = 5e-3;
 /// is ill-conditioned along the chords (#7122), so the law keeps its
 /// whole-band reading for the pair.
 const MEET_SIN_MIN: f64 = 1e-3;
+
+/// How law (a) reads a feed's depth where its chord meets another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Along {
+    /// Not read: the whole-band rule decides (a vertical-plane arc, whose
+    /// XY trace says nothing of its depth).
+    Band,
+    /// The chord is its straight move: Z is linear along it, and two such
+    /// chords read their exact depths at their one meeting point (#7122).
+    Line,
+    /// A chord of an XY arc (#8220): the pair is no crossing only where
+    /// `crossing_apart` proves the two moves apart over their whole
+    /// curves.
+    Arc,
+}
+
+/// The [`Along`] of each chord of `m`. `straight`: the one chord runs
+/// from end to end of the move.
+pub(super) fn along(m: &Move, straight: bool) -> Along {
+    match m.arc {
+        None if straight => Along::Line,
+        Some(arc) if arc.plane.is_xy() => Along::Arc,
+        _ => Along::Band,
+    }
+}
 
 /// The Z of two straight chords at their XY meeting point (the line-line
 /// intersection), or `None` when they are too near parallel for that

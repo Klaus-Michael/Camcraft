@@ -333,6 +333,8 @@ pub(super) fn stamp_authored_direction(
     // Scope the corrected side/room laws to operations using the new values,
     // including invalid loaded rows whose old cache took an ordinary solid path.
     hash.write(b"open-chain-side-room-4717-v1");
+    // #7858: a sided sketch keeps the crossing law (a); its old caches read Stale once.
+    hash.write(b"sided-sketch-crossing-7858");
     // Chain IDs round to 1e-6 mm, but a smaller redraw of any wall or path can
     // change a room verdict. Unset and closed neighbors count, so stamp each
     // source drawing as a whole, once.

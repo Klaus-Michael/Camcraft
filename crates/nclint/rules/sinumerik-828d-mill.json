@@ -1,0 +1,195 @@
+{
+  "control": "sinumerik-828d-mill",
+  "keywords": [
+    "NORM",
+    "KONT",
+    "KONTC",
+    "KONTT"
+  ],
+  "rule": [
+    {
+      "codes": [
+        "G04"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-828d-mill p.32): G04 same_block: must be programmed in a separate NC block.",
+      "id": "SINUMERIK-828D-MILL-01",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "ROMI T45698A",
+        "page": 32
+      },
+      "why": "A dwell G4 must have its own block: no other G code may share it."
+    },
+    {
+      "any_of": [
+        "F",
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-828d-mill p.32): G04 requires_word: F or S.",
+      "id": "SINUMERIK-828D-MILL-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "ROMI T45698A",
+        "page": 32
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G4 needs its duration: F in seconds or S in spindle turns."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-828d-mill p.33): G41 same_block: program with G0 or G1 and at least one axis move; G42 same_block: program with G0 or G1 and at least one axis move.",
+      "id": "SINUMERIK-828D-MILL-03",
+      "kind": "requires_word",
+      "source": {
+        "doc": "ROMI T45698A",
+        "page": 33
+      },
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "Turning on cutter radius compensation G41 or G42 needs at least one axis move in the block."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-828d-mill p.33): G40 same_block: program with G0 or G1 and at least one axis move; G41 same_block: program with G0 or G1 and at least one axis move; G42 same_block: program with G0 or G1 and at least one axis move.",
+      "id": "SINUMERIK-828D-MILL-04",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI T45698A",
+        "page": 33
+      },
+      "state": "arc_motion",
+      "why": "Cutter radius compensation is turned on or off in a straight move, with G0 or G1 active. Only a warning: a G1 in a block with an assignment such as CHF= is not read."
+    },
+    {
+      "fact": "G codes of one modal group (groups 01, 06, 07, 08, 10, 13, 14, 15) must not share a block (verified ncfacts claims, sinumerik-828d-mill p.19).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G331",
+          "G332"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G500"
+        ],
+        [
+          "G60",
+          "G64",
+          "G641",
+          "G642"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95"
+        ]
+      ],
+      "id": "SINUMERIK-828D-MILL-05",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI T45698A",
+        "page": 19
+      },
+      "why": "Two G codes of one group in a block contradict each other (for example G0 and G1): only one of them can act."
+    },
+    {
+      "fact": "G codes of one modal group (groups 10, 13, 15) must not share a block (verified ncfacts claims, sinumerik-828d-mill p.1194).",
+      "groups": [
+        [
+          "G60",
+          "G64",
+          "G641",
+          "G642",
+          "G643",
+          "G644",
+          "G645",
+          "G646"
+        ],
+        [
+          "G70",
+          "G71",
+          "G700",
+          "G710"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95",
+          "G96",
+          "G97",
+          "G931",
+          "G942",
+          "G952",
+          "G961",
+          "G962",
+          "G971",
+          "G972",
+          "G973"
+        ]
+      ],
+      "id": "SINUMERIK-828D-MILL-07",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Siemens A5E48764001B",
+        "page": 1194
+      },
+      "why": "Two G codes of one group in a block contradict each other (for example G641 and G642, or G94 and G95): only one of them can act."
+    },
+    {
+      "codes": [
+        "M30",
+        "M17",
+        "M02"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-828d-mill p.21): M30 is_a: end of main program; M17 is_a: end of subprogram.",
+      "id": "SINUMERIK-828D-MILL-06",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "ROMI T45698A",
+        "page": 21
+      },
+      "why": "A main program ends with M30 and a subprogram with M17. Only a warning: M2, which other Sinumerik controls take as a program end, is accepted too, and RET is not read."
+    }
+  ],
+  "title": "Siemens Sinumerik 828D (mill, generated from ncfacts)"
+}

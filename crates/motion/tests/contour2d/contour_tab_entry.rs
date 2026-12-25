@@ -55,6 +55,7 @@ fn params(lead: Lead, links: Links) -> ContourParams {
         links,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -238,15 +239,19 @@ fn the_first_tabbed_window_enters_where_the_levels_above_cut_its_lead_in() {
 }
 
 #[test]
-fn the_first_tabbed_window_of_the_stay_down_ramp_enters_at_the_untabbed_start() {
+fn the_first_tabbed_window_of_the_stay_down_ramp_enters_on_the_ring() {
     // The stay-down levels cut the lead-in only on the first level: the
-    // disc floor at the start is -4.5. On origin/main window 0 plunged
-    // 13.5 mm below it; #3678 pecks it one stepdown at a time. #7117:
-    // windows 1 to 3 ride over their tabs and come down on the ring.
+    // disc floor at its start is -4.5. On origin/main window 0 plunged
+    // 13.5 mm below it; #3678 pecked it. #8369: the lead-in then still ran
+    // through that stock, so window 0 has none now and comes down on the
+    // ring, where that lead-in met it. #7117: windows 1 to 3 ride
+    // over their tabs and come down on the ring.
     let name = "keep-down ramp, arc lead";
     let (first, ds) = tabbed_entries(name, keep_down_ramp(), Lead::Arc { radius: 3.0 });
-    assert!(same_xy(ds[0].at, first), "{name}: window 0 enters at {:?}, not at the untabbed start {first:?}", ds[0].at);
-    assert_readings(name, &readings(&ds), &[(4.5, 2.5), (2.7, 0.0), (2.7, 0.0), (2.7, 0.0)]);
+    // The lead-in is a quarter turn of radius 3: it meets the ring here.
+    let ring = Point2::new(first.x - 3.0, first.y - 3.0);
+    assert!(same_xy(ds[0].at, ring), "{name}: window 0 enters at {:?}, not at the start of the ring {ring:?}", ds[0].at);
+    assert_readings(name, &readings(&ds), &[(2.7, 0.0); 4]);
 }
 
 #[test]

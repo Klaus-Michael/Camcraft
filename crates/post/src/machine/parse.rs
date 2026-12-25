@@ -23,12 +23,42 @@ pub(super) fn rate(v: Option<&serde_json::Value>) -> Option<f64> {
 
 /// Length-unit factor: a file declaring inches multiplies every
 /// distance - and every distance-per-minute - by 25.4 on the way in,
-/// so the whole checker stays mm-only.
-pub(super) fn mm_factor(units: Option<&serde_json::Value>) -> Option<f64> {
-    match units?.get("length")?.as_str()? {
-        "inch" | "inches" => Some(25.4),
-        _ => Some(1.0),
+/// so the whole checker stays mm-only. No `units`, no `length`, null or
+/// `"mm"` is mm; any other value refuses by name, never as mm (#8342).
+pub(super) fn mm_factor(units: Option<&serde_json::Value>) -> Result<f64, String> {
+    use serde_json::Value;
+    let length = match units {
+        None | Some(Value::Null) => return Ok(1.0),
+        Some(Value::Object(u)) => u.get("length"),
+        Some(other) => return Err(format!("machine file: kinematics.default.units must be an object, not {other}")),
+    };
+    match length {
+        None | Some(Value::Null) => Ok(1.0),
+        Some(Value::String(w)) if w == "mm" => Ok(1.0),
+        Some(Value::String(w)) if w == "inch" || w == "inches" => Ok(25.4),
+        Some(other) => Err(format!("machine file: kinematics.default.units.length must be mm or inch, not {other}")),
     }
+}
+
+/// The arc tolerance, a length in the file's unit, from the first alias
+/// that is stated and not null. A value that is not a number refuses by
+/// name (#8342); its range is judged by `limits`.
+fn arc_tolerance(v: &serde_json::Value, f: f64) -> Result<Option<f64>, String> {
+    const ALIASES: [(&str, &str); 4] = [
+        ("/controller/arc_tolerance", "controller.arc_tolerance"),
+        ("/controller/arcTolerance", "controller.arcTolerance"),
+        ("/arc_tolerance", "arc_tolerance"),
+        ("/arcTolerance", "arcTolerance"),
+    ];
+    for (at, name) in ALIASES {
+        match v.pointer(at) {
+            None | Some(serde_json::Value::Null) => {}
+            Some(x) => {
+                return x.as_f64().map(|t| Some(t * f)).ok_or_else(|| format!("machine file: {name} must be a length, not {x}"));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// Parse a `.mch` machine file. Malformed JSON refuses; a well-formed
@@ -59,11 +89,14 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
         haas_control: super::installation::haas_control(&v)?,
         g_code_system: super::installation::g_code_system(&v)?,
         grbl_control: super::installation::grbl_control(&v)?,
+        sinumerik_language: super::installation::sinumerik_language(&v)?,
+        sinumerik_cycle832: super::installation::sinumerik_cycle832(&v)?,
         tool_change: super::installation::tool_change(&v)?,
         manual_change_verified: super::installation::manual_change_verified(&v)?,
         max_tool_number: super::installation::max_tool_number(&v)?,
         work_offset_max: super::installation::work_offset_max(&v)?,
         d_number: super::installation::d_number(&v)?,
+        pallet_changer: super::installation::pallet_changer(&v)?,
         change_call: super::installation::change_call(&v)?,
         ..Default::default()
     };
@@ -93,13 +126,8 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
     m.post = super::post_name::parse_post_name(&v).map_err(|e| format!("machine file: controller.post: {e}"))?;
 
     let kine = v.pointer("/kinematics/default/parts");
-    let f = mm_factor(v.pointer("/kinematics/default/units")).unwrap_or(1.0);
-    m.arc_tolerance = v.pointer("/controller/arc_tolerance")
-        .and_then(serde_json::Value::as_f64)
-        .or_else(|| v.pointer("/controller/arcTolerance").and_then(serde_json::Value::as_f64))
-        .or_else(|| v.get("arc_tolerance").and_then(serde_json::Value::as_f64))
-        .or_else(|| v.get("arcTolerance").and_then(serde_json::Value::as_f64))
-        .map(|tol| tol * f);
+    let f = mm_factor(v.pointer("/kinematics/default/units"))?;
+    m.arc_tolerance = arc_tolerance(&v, f)?;
     // #5763: the required path tolerance, a length in the file's unit; a bad value refuses by name.
     m.path_tolerance = match v.pointer("/controller/path_tolerance") {
         None | Some(serde_json::Value::Null) => None,

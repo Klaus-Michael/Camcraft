@@ -22,6 +22,7 @@ mod lexer;
 mod motion;
 mod offset_data;
 mod section;
+mod subprogram;
 mod tooling;
 mod passive_m;
 pub mod readback;
@@ -48,6 +49,18 @@ pub fn parse(program: &str) -> Result<ParsedProgram, GcodeError> {
 }
 
 /// Parse an RS-274/NGC or ISO 6983 3-axis milling program with caller dialect and reference positions.
+///
+/// The FANUC profile runs local M98/M99 and G65 programs defined after M2/M30
+/// in this file. Macro B covers #1..33 locals, #100..199 and #500..999 common
+/// variables (initially vacant per parse), bracket arithmetic, ABS, comparisons,
+/// IF/THEN assignments, [IF] GOTO, WHILE/DO/END and #3000 alarms. M98 shares
+/// locals. G65 uses argument list I and saves locals up to four levels deep.
+/// Values are finite f64s, with exact comparisons and no controller rounding.
+///
+/// Control programs allow ten call levels, 100,000 steps and 100,000 moves,
+/// 2048 bytes per block without comments, and 16 nested expression brackets.
+/// Source lines follow execution and can repeat. The separate read-back plan
+/// matcher cannot yet check programs with control flow.
 ///
 /// # Errors
 /// Returns a line-numbered [`GcodeError`] on syntax, modal, unit, reference, arc, or cycle failures.

@@ -7,7 +7,7 @@
 //! over `swept::Body` and `swept::pen_3d`; no vendor source consulted.
 
 use super::arc_bulge::Bulge;
-use super::avoid_poly::{add_poly_for_atoms, union_all, xy_seg_poly_dist};
+use super::avoid_poly::{add_poly_for_atoms, add_surface_poly, union_all, xy_seg_poly_dist};
 use super::midpose;
 use super::probe::{Atom, Cutter, Frame};
 use super::solid::ARC_SAG;
@@ -87,6 +87,35 @@ impl AvoidSpec {
                     return Err(format!("protected item '{}' has non-finite edge geometry", item.label));
                 }
                 add_poly_for_atoms(&[a, b], zlo, zhi, &atoms, req, &mut polys)?;
+            }
+        }
+        union_all(polys)
+    }
+
+    /// 2D surface keep-out region covering protected items within `[z_lo, z_hi]`
+    /// expanded by `self.clearance` only (without tool radius), for scoping
+    /// surface verification checks to reachable, unprotected material.
+    pub fn surface_keepout_region(&self, z_lo: f64, z_hi: f64) -> Result<Region, String> {
+        if self.items.is_empty() {
+            return Ok(Region::empty());
+        }
+        if !self.clearance.is_finite() || self.clearance < 0.0 {
+            return Err("invalid clearance for 'Do not touch' protection".into());
+        }
+        let (zlo, zhi) = (z_lo.min(z_hi), z_lo.max(z_hi));
+        let mut polys: Vec<Region> = Vec::new();
+        for item in &self.items {
+            for tri in &item.tris {
+                if !(tri.a.is_finite() && tri.b.is_finite() && tri.c.is_finite()) {
+                    return Err(format!("protected item '{}' has non-finite geometry", item.label));
+                }
+                add_surface_poly(&[p2arr(tri.a), p2arr(tri.b), p2arr(tri.c)], zlo, zhi, self.clearance, &mut polys)?;
+            }
+            for &(a, b) in &item.edges {
+                if !a.into_iter().chain(b).all(f64::is_finite) {
+                    return Err(format!("protected item '{}' has non-finite edge geometry", item.label));
+                }
+                add_surface_poly(&[a, b], zlo, zhi, self.clearance, &mut polys)?;
             }
         }
         union_all(polys)

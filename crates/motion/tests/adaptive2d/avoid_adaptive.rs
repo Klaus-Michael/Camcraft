@@ -3,6 +3,7 @@
 //! Gate map (M4.4): covers motion::machining2d::adaptive_avoid, motion::machining2d::adaptive_troch,
 //! motion::machining2d::pocket.
 
+use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
@@ -85,6 +86,29 @@ fn channel_and_pin() -> (Region, AvoidSpec) {
     (rect(0.0, 0.0, 36.0, 16.0), spec)
 }
 
+/// The least measured XY gap (mm) between the flutes (radius 3 mm) and the
+/// east pin's box (X 28..33, Y 5..11, top Z 2), over each point of each
+/// cutting move whose tip is below the pin's top: the flutes then span the
+/// pin's height. Each move is read along its run every 0.05 mm (#3705).
+fn flute_gap_to_pin(path: &Toolpath) -> f64 {
+    let (lo, hi, top, r) = ([28.0, 5.0], [33.0, 11.0], 2.0, 3.0);
+    let mut gap = f64::INFINITY;
+    for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+        for (a, b) in m.segments3(0.01) {
+            let n = ((b.x - a.x).hypot(b.y - a.y) / 0.05).ceil().max(1.0) as usize;
+            for i in 0..=n {
+                let t = i as f64 / n as f64;
+                let (x, y, z) = (a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z));
+                if z <= top {
+                    let (dx, dy) = ((lo[0] - x).max(x - hi[0]).max(0.0), (lo[1] - y).max(y - hi[1]).max(0.0));
+                    gap = gap.min(dx.hypot(dy) - r);
+                }
+            }
+        }
+    }
+    gap
+}
+
 #[test]
 fn a_trochoidal_adaptive_keeps_the_full_tool_clear_of_a_protected_pin() {
     let (region, spec) = channel_and_pin();
@@ -96,6 +120,8 @@ fn a_trochoidal_adaptive_keeps_the_full_tool_clear_of_a_protected_pin() {
     let path = adaptive_trochoidal_avoid(&region, &params(), &t, &spec).expect("protected trochoidal");
     let hits = avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify");
     assert!(hits.is_empty(), "the protected path touches the pin: {hits:?}");
+    let gap = flute_gap_to_pin(&path);
+    assert!(gap >= spec.clearance - AVOID_VERIFY_TOL, "the flutes pass {gap:.4} mm from the pin, under the {} mm clearance", spec.clearance);
     assert!(path.moves.iter().any(|m| (m.to.z + 5.0).abs() < 1e-6), "the path reaches the floor");
     assert!(path.notes.iter().any(|n| n.contains("Do not touch (east pin)")), "{:?}", path.notes);
 }
@@ -138,6 +164,14 @@ fn a_spiral_adaptive_keeps_the_full_tool_clear_of_a_protected_pin_with_no_crossi
     let path = adaptive_spiral_avoid(&region, &spiral(), &spec, &CornerRelief::default()).expect("protected spiral");
     let hits = avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify");
     assert!(hits.is_empty(), "the protected path touches the pin: {hits:?}");
+    let gap = flute_gap_to_pin(&path);
+    assert!(gap >= spec.clearance - AVOID_VERIFY_TOL, "the flutes pass {gap:.4} mm from the pin, under the {} mm clearance", spec.clearance);
+    // #3705: the Spiral method says what the keep-out leaves uncut, in mm2 and %.
+    assert!(
+        path.notes.iter().any(|n| n.starts_with("Do not touch (east pin): about ") && n.contains(" mm2 (") && n.contains("stays uncut")),
+        "{:?}",
+        path.notes
+    );
     assert!(crossed_pairs(&path, ARC_FIT_TOL).is_empty(), "the protected passes cross");
     assert!(path.moves.iter().any(|m| (m.to.z + 5.0).abs() < 1e-6), "the path reaches the floor");
     assert!(path.notes.iter().any(|n| n.contains("Do not touch (east pin)")), "{:?}", path.notes);

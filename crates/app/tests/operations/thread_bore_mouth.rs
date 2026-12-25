@@ -45,14 +45,14 @@ const MINOR: f64 = 5.0;
 const MAJOR: f64 = MINOR + 0.5413;
 /// A ring of top-face vertices between the minor and major circles.
 const RING: f64 = 5.25;
-const SIDES: usize = 96;
+pub(super) const SIDES: usize = 96;
 /// The rim vertex the slot's +Y wall starts at (30 degrees): the slot is
 /// 2 x MINOR x sin 30 = 5 mm wide, its walls on rim vertices.
 const SLOT_K: usize = 8;
 const HALF: f64 = 20.0;
 
 /// Facets wound by their wanted outward normal.
-struct Shell(Vec<Triangle>);
+pub(super) struct Shell(pub(super) Vec<Triangle>);
 
 impl Shell {
     fn tri(&mut self, a: Point3, b: Point3, c: Point3, want: Point3) {
@@ -60,7 +60,7 @@ impl Shell {
         self.0.push(if n.dot(want) >= 0.0 { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
     }
 
-    fn quad(&mut self, a: Point3, b: Point3, c: Point3, d: Point3, want: Point3) {
+    pub(super) fn quad(&mut self, a: Point3, b: Point3, c: Point3, d: Point3, want: Point3) {
         self.tri(a, b, c, want);
         self.tri(a, c, d, want);
     }
@@ -79,25 +79,25 @@ fn ang(k: usize) -> f64 {
     std::f64::consts::TAU * (k % SIDES) as f64 / SIDES as f64
 }
 
-fn rim(r: f64, k: usize, z: f64) -> Point3 {
+pub(super) fn rim(r: f64, k: usize, z: f64) -> Point3 {
     Point3::new(r * ang(k).cos(), r * ang(k).sin(), z)
 }
 
 /// The block's square boundary on the ray of rim vertex `k`.
-fn sq(k: usize, z: f64) -> Point3 {
+pub(super) fn sq(k: usize, z: f64) -> Point3 {
     let (x, y) = (ang(k).cos(), ang(k).sin());
     let s = x.abs().max(y.abs());
     Point3::new(HALF * x / s, HALF * y / s, z)
 }
 
-const UP: (f64, f64, f64) = (0.0, 0.0, 1.0);
-const DOWN: (f64, f64, f64) = (0.0, 0.0, -1.0);
+pub(super) const UP: (f64, f64, f64) = (0.0, 0.0, 1.0);
+pub(super) const DOWN: (f64, f64, f64) = (0.0, 0.0, -1.0);
 
-fn dir(d: (f64, f64, f64)) -> Point3 {
+pub(super) fn dir(d: (f64, f64, f64)) -> Point3 {
     Point3::new(d.0, d.1, d.2)
 }
 
-fn inward(k: usize) -> Point3 {
+pub(super) fn inward(k: usize) -> Point3 {
     let mid = ang(k) + std::f64::consts::PI / SIDES as f64;
     Point3::new(-mid.cos(), -mid.sin(), 0.0)
 }
@@ -189,12 +189,13 @@ fn hole(radius: f64, floor_z: f64) -> Hole {
     Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: TOP, floor_z, through: false, stepped: false }
 }
 
-fn thread(h: Hole) -> OpParams {
+pub(super) fn thread(h: Hole) -> OpParams {
     OpParams::Thread {
-        break_through: None, clearance_z: Height::fixed(TOP + 10.0), retract_z: None,
-        top_z: Height::fixed(TOP), bottom_z: None, infeed: 0.1, feed: 300.0, plunge_feed: 150.0,
+        break_through: None, clearance_z: Height::fixed(h.entry_z + 10.0), retract_z: None,
+        top_z: Height::fixed(h.entry_z), bottom_z: None, infeed: 0.1, feed: 300.0, plunge_feed: 150.0,
         climb: true, holes: vec![h], pitch: None, hand: camcraft_app::cl::ThreadHand::Right,
         external: false, passes: camcraft_app::machining2d::ThreadPasses::default(),
+        insert: None,
         picks: Default::default(),
     }
 }
@@ -206,7 +207,7 @@ fn thread_mill() -> Tool {
 
 /// #992: a thread mill is not centre-cutting, so the hole is opened ahead
 /// by a Bore of the same hole with a flat end mill (`thread_mill_rim.rs`).
-fn open_ahead(world: &World, h: &mut History, hole: &Hole) {
+pub(super) fn open_ahead(world: &World, h: &mut History, hole: &Hole) {
     let d = 1.2 * hole.radius;
     let em = catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("catalog end mill");
     h.execute(world, AddTool::new(world, "OPEN-T", Tool { diameter: d, shank_d: d, flute_len: 30.0, ..em }).expect("open tool"));
@@ -251,7 +252,7 @@ fn document(part: Mesh, other: Option<Mesh>, h_: Hole) -> World {
     world
 }
 
-fn op_blocking(world: &World) -> Vec<Warning> {
+pub(super) fn op_blocking(world: &World) -> Vec<Warning> {
     let e = model::find_by_name(world, "OP").expect("op");
     model::toolpath_of(world, &e).expect("cached").warnings.into_iter().filter(Warning::blocks_post).collect()
 }

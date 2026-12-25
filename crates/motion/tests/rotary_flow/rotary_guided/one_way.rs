@@ -25,7 +25,7 @@ use super::parts::*;
 
 /// FNV-1a over every move's kind, ends, feed, pose and C, then the
 /// notes, each float on the micron lattice.
-fn digest(path: &Toolpath) -> u64 {
+pub(super) fn digest(path: &Toolpath) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     let mut eat = |s: &str| {
         for b in s.as_bytes().iter().chain(b"|") {

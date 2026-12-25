@@ -136,6 +136,7 @@ impl CreatePatternFolder {
             kind,
             members: members.to_vec(),
             disabled_instances: Vec::new(),
+            turn: None,
         };
         Ok(Self { name, def, meta, moved })
     }

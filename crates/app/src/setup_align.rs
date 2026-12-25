@@ -52,7 +52,7 @@ use crate::schema::{Location, SetupDef};
 pub fn stored(world: &World, setup: &str) -> Option<Location> {
     model::find_by_name(world, setup)
         .and_then(|e| e.entity_view(world).try_get::<&SetupDef>(|d| d.part_alignment))
-        .flatten()
+        .flatten().and_then(crate::setup_relative::normalised) // a saved record of float dust turns nothing
 }
 
 /// The alignment of a declared setup context: the effective setup's

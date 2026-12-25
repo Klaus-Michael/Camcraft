@@ -23,7 +23,7 @@ fn render_show_machine_evidence_6868() {
         let st = &mut h.state_mut().state;
         let name = "Doosan DNM 5700";
         let m = machine::parse_mch(posting::builtin_machine_text(name).expect("reads")).expect("parses");
-        machine::set(&st.world, &posting::builtin_path(name), Some(&m));
+        camcraft_app::testkit::machine(&st.world, &posting::builtin_path(name), Some(&m));
         st.show_work_envelope = true;
     }
     let far = Camera::frame([0.0, 0.0, 150.0], 1500.0).toward([0.9, -1.3, 0.55]);

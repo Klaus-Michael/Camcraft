@@ -51,7 +51,7 @@ struct Edit {
     update: UpdateModel,
     prev: FixtureDef,
     next: FixtureDef,
-    moves: Vec<RiderMove>,
+    moves: super::turn_places::BodyMoves,
 }
 
 impl Edit {
@@ -59,7 +59,7 @@ impl Edit {
         let mut moves = mount::carry(world, name, mount::delta(before, after), &[]);
         moves.push(RiderMove { name: name.to_owned(), before, after });
         let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
-        Ok(Self { name: name.to_owned(), update, prev, next, moves })
+        Ok(Self { name: name.to_owned(), update, prev, next, moves: super::turn_places::BodyMoves::new(world, moves)? })
     }
 
     fn write(&self, world: &World, forward: bool) {
@@ -71,7 +71,7 @@ impl Edit {
         if let Some(e) = model::find_by_name(world, &self.name) {
             e.entity_view(world).set(if forward { self.next.clone() } else { self.prev.clone() });
         }
-        mount::write(world, &self.moves, forward);
+        self.moves.write(world, forward);
     }
 }
 
@@ -107,7 +107,7 @@ impl SetModJaw {
             None => before,
         };
         let mut warnings = Vec::new();
-        if let Some(stock) = model::stock_world_aabb_for(world, prev.setup.as_deref()) {
+        if let Some(stock) = crate::held_stock::box_or_block(world, prev.setup.as_deref()) {
             let gap_before = modvise::reach::face_gap(&old, before, &stock);
             let gap_after = modvise::reach::face_gap(&params, after, &stock);
             warnings.extend(judge_face(name, &params, gap_before, gap_after, "the edit", "re-fit the pair, or edit it back")?);
@@ -176,8 +176,11 @@ impl RefitModVise {
         }
         let def = plate_of(world, &fm.plate)?;
         let (pat, plate_mesh) = plate_at(world, &fm.plate)?;
-        let stock = model::stock_world_aabb_for(world, prev.setup.as_deref())
-            .ok_or_else(|| CommandError::Invalid(format!("'{adjustable}': its setup has no stock to re-fit the mod vise to")))?;
+        let top = crate::geometry::transform_point(crate::geometry::Point3::new(0.0, 0.0, def.top_z), pat.pos, pat.rot).z;
+        let stock = crate::held_stock::box_on_plate(world, prev.setup.as_deref(), top, fj.jaw_height.min(aj.jaw_height)).map_err(|e| match e {
+            crate::vise_fit::FitRefusal::NoStock(_) => CommandError::Invalid(format!("'{adjustable}': its setup has no stock to re-fit the mod vise to")),
+            crate::vise_fit::FitRefusal::Refused(why) => CommandError::Invalid(format!("mod vise '{adjustable}' not re-fitted: {why}")),
+        })?;
         let fit = modvise::fit_pair(&def, pat, &fj, &aj.with_slide(0.0), at, fm.yaw_deg, &stock)
             .map_err(|e| CommandError::Invalid(format!("mod vise '{adjustable}' not re-fitted: {e}")))?;
         let params = aj.with_slide(fit.slide);
@@ -208,7 +211,7 @@ impl RefitModVise {
     /// Where the adjustable block lands (world).
     #[must_use]
     pub fn location(&self) -> Location {
-        self.edit.moves.last().map_or_else(Location::default, |m| m.after)
+        self.edit.moves.list().last().map_or_else(Location::default, |m| m.after)
     }
 
     /// A warning when the re-fitted steel sits in a part or the stock.

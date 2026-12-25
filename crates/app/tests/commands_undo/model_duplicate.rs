@@ -38,17 +38,17 @@ fn source_world() -> (flecs_ecs::prelude::World, History) {
     let world = new_world();
     let mut history = History::default();
     let faces = face_record();
-    let mut import = ImportModel::from_mesh("Part", mesh())
+    let import = ImportModel::from_mesh("Part", mesh())
         .with_fidelity(Some(0.03))
-        .with_file_tolerance(true);
-    import.facet_budget = Some(camcraft_app::geometry::import::step_budget::MIN);
-    import.step_source = Some("ISO-10303-21;".to_string());
-    import.source = Some(ModelSource {
-        path: "parts/part.step".to_string(),
-        sha256: "a".repeat(64),
-        base: None,
-    });
-    import.source_faces = Some(Arc::clone(&faces));
+        .with_file_tolerance(true)
+        .with_facet_budget(Some(camcraft_app::geometry::import::step_budget::MIN))
+        .with_step_source(Some("ISO-10303-21;".to_string()))
+        .with_source(Some(ModelSource {
+            path: "parts/part.step".to_string(),
+            sha256: "a".repeat(64),
+            base: None,
+        }))
+        .with_source_faces(Some(Arc::clone(&faces)));
     history.execute(&world, import);
     let entity = model::find_by_name(&world, "Part").expect("part");
     model::set_transform(

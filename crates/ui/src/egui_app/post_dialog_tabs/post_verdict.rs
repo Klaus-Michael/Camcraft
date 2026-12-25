@@ -6,15 +6,17 @@
 //! Issues card rows (#6006, #6146, #6176): `issue_row` gives the hold's own
 //! text to the card. This module only reports: the hold decides alone.
 //! One reading serves both tabs and the card. It is kept while the Checks
-//! rows' key (`checks_cache::Key`) and the dialog's inputs stand, so a
-//! still frame runs no post (the frame-cost rule).
+//! rows' key (`checks_cache::Key`), the document stamp and the dialog's
+//! inputs stand, so a still frame runs no post (the frame-cost rule). The
+//! hold runs on the post job after a settled edit (`post_job::hold`, #7054):
+//! until it answers, the line says "checking", never "passed".
 //! Provenance: our own code; no HSMWorks material involved.
 
 use std::collections::BTreeMap;
 
 use camcraft_app::post::options::OptionValue;
 use camcraft_app::schema::{PostOptions, PostRef};
-use camcraft_app::{model, posting, program_entry};
+use camcraft_app::{model, program_entry};
 use egui::{RichText, Ui};
 
 use crate::egui_app::colorvision::text_inks;
@@ -27,6 +29,9 @@ use crate::state::State;
 /// What a press of Post would do with the program now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Verdict {
+    /// The hold runs on the job (#7054) and has not answered. Never a
+    /// pass: no Ready, no reason row.
+    Checking,
     /// The hold lets the program through and every check ran.
     Passed,
     /// The hold lets the program through, but `checks` checks did not
@@ -44,6 +49,7 @@ impl Verdict {
     /// The word of the line.
     pub(crate) fn word(&self) -> &'static str {
         match self {
+            Verdict::Checking => "checking",
             Verdict::Passed => "passed",
             Verdict::Partial { .. } => "partial",
             Verdict::NotRun { .. } | Verdict::Unapplied => "not run",
@@ -60,7 +66,7 @@ impl Verdict {
     pub(crate) fn count(&self) -> Option<String> {
         let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
         match self {
-            Verdict::Passed => None,
+            Verdict::Passed | Verdict::Checking => None,
             Verdict::Partial { checks } => Some(n(*checks, "check did not run", "checks did not run")),
             Verdict::NotRun { ops } => Some(n(*ops, "operation not generated", "operations not generated")),
             Verdict::Unapplied => Some("apply the changes to check them".to_owned()),
@@ -103,7 +109,7 @@ fn unjudged(state: &State) -> usize {
 
 /// The dialog's own inputs that Post applies before it posts.
 #[derive(Clone, Debug, PartialEq)]
-struct Inputs {
+pub(crate) struct Inputs {
     setup: Option<String>,
     post: PostRef,
     options: PostOptions,
@@ -114,7 +120,7 @@ struct Inputs {
 }
 
 impl Inputs {
-    fn of(d: &PostDialogState) -> Self {
+    pub(crate) fn of(d: &PostDialogState) -> Self {
         Self {
             setup: d.setup_target.clone(),
             post: d.post.clone(),
@@ -127,7 +133,7 @@ impl Inputs {
     }
 
     /// Compared in place, so a still frame clones nothing.
-    fn same(&self, d: &PostDialogState) -> bool {
+    pub(crate) fn same(&self, d: &PostDialogState) -> bool {
         self.setup == d.setup_target
             && self.post == d.post
             && self.options == d.options
@@ -138,40 +144,29 @@ impl Inputs {
     }
 }
 
-/// One reading: its inputs, the verdict and the hold's own text.
+/// One reading: the document and the dialog inputs that it is about, the
+/// verdict and the hold's own text. It is a reading of the current
+/// document only while `stamp` and `key` equal the document's now
+/// (`State::hold_verdict` and [`issue_row`] compare them).
 #[derive(Clone, Debug)]
-struct Reading {
-    key: Key,
-    inputs: Inputs,
-    verdict: Verdict,
-    hold: Result<Option<String>, String>,
+pub(crate) struct Reading {
+    pub(crate) key: Key,
+    pub(crate) stamp: crate::post_job::Stamp,
+    pub(crate) inputs: Inputs,
+    pub(crate) verdict: Verdict,
+    pub(crate) hold: Result<Option<String>, String>,
 }
 
-/// The last reading of the dialog.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Cache(Option<Reading>);
+impl Reading {
+    /// The hold of the document as it is now, for `dlg`, as a verdict.
+    pub(crate) fn new(state: &State, key: Key, dlg: &PostDialogState, hold: Result<Option<String>, String>) -> Self {
+        Self { key, stamp: state.post_stamp(), inputs: Inputs::of(dlg), verdict: of_hold(state, &hold), hold }
+    }
 
-impl Cache {
-    /// The verdict, read again only when the document or the dialog's
-    /// inputs changed. Changes that Post applies first (any input that
-    /// differs from a freshly opened dialog) are not judged here: the line
-    /// says so, and Apply makes them the document's.
-    pub(crate) fn read(&mut self, state: &State, dlg: &PostDialogState) -> Verdict {
-        let key = Key::of(state);
-        let fresh = self.0.as_ref().is_some_and(|r| r.key == key && r.inputs.same(dlg));
-        if !fresh {
-            let _span = crate::frame_cost::span("post_verdict");
-            // The dialog as it opens now is the document's own settings.
-            let unapplied = !Inputs::of(&PostDialogState::open(state)).same(dlg);
-            let (verdict, hold) = if unapplied {
-                (Verdict::Unapplied, Ok(None))
-            } else {
-                let hold = posting::post_hold(&state.world, dlg.options.per_op);
-                (of_hold(state, &hold), hold)
-            };
-            self.0 = Some(Reading { key, inputs: Inputs::of(dlg), verdict, hold });
-        }
-        self.0.as_ref().map_or(Verdict::Unapplied, |r| r.verdict.clone())
+    /// The dialog's changes that Post applies first are not judged here:
+    /// the line says so, and Apply makes them the document's.
+    pub(crate) fn unapplied(state: &State, key: Key, dlg: &PostDialogState) -> Self {
+        Self { key, stamp: state.post_stamp(), inputs: Inputs::of(dlg), verdict: Verdict::Unapplied, hold: Ok(None) }
     }
 }
 
@@ -181,11 +176,17 @@ impl Cache {
 /// not-run line, or when the verdict is not a judgement.
 pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
     let dlg = state.post_dialog.as_ref()?;
-    let r = dlg.verdict.0.as_ref()?;
+    let r = state.post_jobs.hold.reading()?;
+    // A reading of an older document or of other inputs is not shown (#7054).
+    if !matches!(r.verdict, Verdict::Failed { .. } | Verdict::Partial { .. })
+        || r.stamp != state.post_stamp() || r.key != Key::of(state) || !r.inputs.same(dlg)
+    {
+        return None;
+    }
     let setup = dlg.setup_target.clone().unwrap_or_default();
     let (level, cause) = match (&r.verdict, &r.hold) {
         (Verdict::Failed { .. }, Err(why)) if state.post_refusal.is_none() => {
-            (Level::Failed, format!("The post refuses this program: {}.", why.trim_end_matches('.')))
+            (Level::Failed, format!("The post refuses this program: {}.", crate::egui_app::post_refusal::words::shop_text(why).trim_end_matches('.')))
         }
         (Verdict::Partial { .. }, Ok(Some(note))) if !rows.iter().any(|r| r.cause.contains(note.as_str())) => {
             (Level::Note, format!("The post lets this program through, but not every check ran: {}.", note.trim_end_matches('.')))

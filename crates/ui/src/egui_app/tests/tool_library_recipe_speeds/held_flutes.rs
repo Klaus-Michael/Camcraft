@@ -158,6 +158,9 @@ fn cancel_drops_a_flute_edit_and_its_feeds() {
     pick_flutes(&mut h, "4");
     assert!(near(brass(&mut h).feed, 1600.0), "the draft moved");
     click_window_button(&mut h, "Cancel");
+    // #8275: Cancel asks first; its named Discard drops the edit.
+    h.get_by_label(&format!("Discard {name}")).click();
+    h.run_steps(3);
     assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.editor.is_none()), "Cancel closes the editor");
     assert_eq!(h.state().state.history.done_len(), done, "Cancel queues no command");
     assert_eq!(tool(&h, &name), before, "the tool is as it was");

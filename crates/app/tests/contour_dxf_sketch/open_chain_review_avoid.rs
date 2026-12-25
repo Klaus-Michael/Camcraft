@@ -99,7 +99,7 @@ fn unset_empty_room_error_is_byte_identical_alone_and_with_other_unset_chains() 
     }
 }
 
-fn crossing_fixture(tag: &str) -> (PathBuf, World, History, Vec<ChainId>, ChainId) {
+pub(super) fn crossing_fixture(tag: &str) -> (PathBuf, World, History, Vec<ChainId>, ChainId) {
     let (dir, world, mut history, _) = placed_world(tag, &[(0.0, 0.0), (40.0, 0.0)]);
     four_mm_tool(&world, &mut history);
     replace_drawing(&world, &entity_lines(&[

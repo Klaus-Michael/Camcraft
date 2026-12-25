@@ -11,7 +11,7 @@ use super::*;
 use crate::operations::quick_params;
 use camcraft_app::commands::{AddTool, CreateOperation, LoadMachine, SetStock};
 use camcraft_app::geometry::{quat_from_axis_angle, Point3};
-use camcraft_app::operation::{OpParams, OpType, SrcRef};
+use camcraft_app::operation::{Height, OpParams, OpType, RadialHeight, RadialSource, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use egui::accesskit::Role;
@@ -157,5 +157,55 @@ fn render_rotary_leave_evidence_7409() {
             .build_ui_state(|ui, st: &mut State| super::super::pages::properties(ui, st, &super::super::theme::current()), opened(kind));
         h.run_steps(4);
         h.render().expect("render").save(out.join(format!("{tag}-{name}.png"))).expect("save image");
+    }
+}
+
+// ---- #8034: evidence for the rotary Heights tab ----
+
+/// The `radial_rows_tests` bar and ball, plus "P1" (Rotary Parallel, Clearance
+/// Z 31.2 beside a Clearance radius) and "F1" (Rotary Flow, radius 25 / 20).
+fn world_with_both_8034() -> State {
+    let mut state = super::super::suites::radial_rows_tests::opened();
+    let mut p = quick_params(OpType::RotaryParallel as usize);
+    if let OpParams::RotaryParallel { clearance_z, clearance_r, retract_z, .. } = &mut p {
+        *clearance_z = Height::fixed(31.2);
+        *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 5.0));
+        *retract_z = Some(Height::fixed(40.0));
+    }
+    let mut below = quick_params(OpType::RotaryParallel as usize);
+    if let OpParams::RotaryParallel { clearance_z, clearance_r, .. } = &mut below {
+        *clearance_z = Height::fixed(3.0);
+        *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 5.0));
+    }
+    let mut f = quick_params(OpType::RotaryFlow as usize);
+    if let OpParams::RotaryFlow { clearance_z, retract_z, .. } = &mut f {
+        *clearance_z = Height::fixed(25.0);
+        *retract_z = Some(Height::fixed(20.0));
+    }
+    for (name, params) in [("P1", p), ("P2", below), ("F1", f)] {
+        let op = CreateOperation::new(&state.world, name, "BN-0600", SrcRef::Entity("bar".into()), params).expect("op");
+        state.history.execute(&state.world, op);
+    }
+    state
+}
+
+#[test]
+#[ignore = "evidence generator: opt-in with CAMCRAFT_8034_SHOTS_OUT"]
+fn render_rotary_heights_evidence_8034() {
+    let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
+    let Some(out) = std::env::var_os("CAMCRAFT_8034_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let tag = std::env::var("CAMCRAFT_8034_SHOTS_TAG").unwrap_or_else(|_| "after".into());
+    let _ = std::fs::create_dir_all(&out);
+    for theme in ["dark", "light"] {
+        for (op, kind) in [("P1", "parallel"), ("P2", "parallel_below"), ("F1", "flow")] {
+            let mut sh = ShellUi::blank();
+            sh.state = world_with_both_8034();
+            let mut h = Harness::builder().with_size(Vec2::new(1366.0, 1150.0)).build_ui_state(frame, sh);
+            theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
+            crate::actions::target(&mut h.state_mut().state, UiTarget::Operation(op.into()));
+            h.state_mut().state.op_tab = super::super::op_tabs::SEC_HEIGHTS;
+            h.run_steps(6);
+            h.render().expect("render").save(out.join(format!("{tag}_{theme}_{kind}.png"))).expect("save image");
+        }
     }
 }

@@ -17,8 +17,10 @@ use crate::viewport::View3D;
 use super::shell::VIEW3D_FORMAT;
 use super::world;
 
-/// Re-upload only a scene whose content actually changed (the imgui
-/// shell's digest gate; camera motion costs zero traffic).
+/// Re-upload only what actually changed (the imgui shell's digest gate).
+/// #7688: each half of the scene has its own identity, so camera motion
+/// costs the overlay's lines and never the document's vertex buffers -
+/// `set_document` is what runs `feature_edges` over every triangle.
 pub(crate) fn sync_scene(
     view: &mut View3D,
     device: &wgpu::Device,
@@ -26,9 +28,17 @@ pub(crate) fn sync_scene(
     scene: &world::Scene,
     gate: &mut super::scene_gate::SceneGate,
 ) {
-    if gate.changed(scene) {
+    let changed = gate.changed(scene);
+    // The document: the parts and their shade. Camera-independent, so an
+    // orbit, a pan and a zoom leave these alone.
+    if changed.document {
         view.set_document(device, queue, &scene.parts);
         view.set_shade(device, queue, &scene.shade);
+    }
+    // The overlay: the lines (the ground grid among them, which is centred
+    // on the camera target), the arrows and the marks. It must refresh on a
+    // pan or a zoom, or the drawn grid freezes.
+    if changed.overlay {
         view.set_overlay(device, queue, &scene.overlay.flat());
         view.set_arrows(device, queue, &scene.arrows.flat());
         view.set_marks(device, queue, &scene.marks.flat());
@@ -145,7 +155,7 @@ pub(crate) fn encode(
     // The traced stock (M7.2 B3b) takes the sheet's slot when the eye
     // has a frame; the field view is walked once per Deviate arming.
     let mut traced = false;
-    if let Some(se) = stock_eye.as_mut().filter(|_| !state.active_stock_hidden()) {
+    if let Some(se) = stock_eye.as_mut().filter(|_| !crate::play_setup::seen(state, || state.active_stock_hidden())) {
         // #3336: a playback that starts now may cut on the GPU layer only
         // for an eye that draws the packed frame (`play_layer`).
         state.layer_play.eye = se.traces_on_gpu();
@@ -188,7 +198,8 @@ pub(crate) fn encode(
         }
     }
     // M13.4: both verdict painters wear the viewer's palette.
-    let pal = super::colorvision::palette_of(&state.session_prefs);
+    let live = super::colorvision::palette_live(&state.session_prefs);
+    let pal = &live;
     view.set_palette(pal);
     view.set_effects(state.effects());
     if let Some(se) = stock_eye.as_mut() {
@@ -256,11 +267,15 @@ pub(crate) fn state_redraw_delay(
     redraw_delay(
         egui_delay,
         followup || !state.pending.is_empty() || state.layout_request.is_some(),
-        state.import_in_progress() || state.gen_jobs.busy(),
+        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.needs_poll() || state.post_jobs.hold.busy(),
         state.sim.is_some_and(|sim| sim.playing),
         state.field_play.as_ref().is_some_and(|play| play.needs_poll()),
     )
 }
+
+#[cfg(test)]
+#[path = "view_pass_selection_tests.rs"]
+mod selection_tests;
 
 #[cfg(test)]
 mod tests {

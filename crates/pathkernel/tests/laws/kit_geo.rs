@@ -75,24 +75,45 @@ pub fn set_gap(a: &[&Curve], b: &[&Curve]) -> (f64, String) {
     worst
 }
 
-/// The gap of two curve sequences, point by point (order and direction
-/// count). A count that differs is an infinite gap.
+/// The gap of two emitted cuts (#4558): the emitter moves along the
+/// polyline of a curve (a closed curve back to its start) and as arcs where
+/// the curve holds an exact circle. So the closed flag and the circle count,
+/// and the polyline with its closing move is compared point by point (the
+/// depth too). A closed flag or a circle that differs is an infinite gap.
+pub fn cut_gap(a: &Curve, b: &Curve) -> (f64, &'static str) {
+    if a.closed() != b.closed() {
+        return (f64::INFINITY, "the closed flag differs (a closing move is lost or added)");
+    }
+    let arc = match (a.arc(), b.arc()) {
+        (None, None) => 0.0,
+        (Some(x), Some(y)) => dist(x.center(), y.center()).max((x.radius() - y.radius()).abs()),
+        _ => return (f64::INFINITY, "the exact circle differs (an arc is lost or added)"),
+    };
+    let ring = |c: &Curve| {
+        let mut v = c.pts().to_vec();
+        v.extend(c.pts().first().copied().filter(|_| c.closed()));
+        v
+    };
+    let (pa, pb) = (ring(a), ring(b));
+    if pa.len() != pb.len() {
+        return (f64::INFINITY, "the move count differs");
+    }
+    let d = |(p, q): (&camcraft_pathkernel::PlanePoint, &camcraft_pathkernel::PlanePoint)| dist(p.at(), q.at()).max((p.depth() - q.depth()).abs());
+    (pa.iter().zip(&pb).map(d).fold(arc, f64::max), "the moves")
+}
+
+/// The gap of two curve sequences, cut by cut ([`cut_gap`]: order,
+/// direction, closure and circles count). A count that differs is an
+/// infinite gap.
 pub fn seq_gap(a: &[&Curve], b: &[&Curve]) -> (f64, String) {
     if a.len() != b.len() {
         return (f64::INFINITY, format!("{} cuts against {}", a.len(), b.len()));
     }
     let mut worst = (0.0, String::from("each cut"));
     for (i, (ca, cb)) in a.iter().zip(b).enumerate() {
-        let g = if ca.pts().len() == cb.pts().len() {
-            let d = |(p, q): (&camcraft_pathkernel::PlanePoint, &camcraft_pathkernel::PlanePoint)| {
-                dist(p.at(), q.at()).max((p.depth() - q.depth()).abs())
-            };
-            ca.pts().iter().zip(cb.pts()).map(d).fold(0.0, f64::max)
-        } else {
-            f64::INFINITY
-        };
+        let (g, what) = cut_gap(ca, cb);
         if g > worst.0 {
-            worst = (g, format!("cut {i} (k {})", ca.k()));
+            worst = (g, format!("cut {i} (k {}): {what}", ca.k()));
         }
     }
     worst

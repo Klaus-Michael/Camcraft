@@ -8,6 +8,7 @@
 //! Provenance: our own tool editor extracted from pages.rs, retaining its
 //! commands. No vendor material involved.
 
+use crate::egui_app::layout::{button, button_enabled};
 use crate::actions;
 use crate::state::{CommandKind, ErrorScope, State, UiTarget};
 use camcraft_app::model;
@@ -27,7 +28,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, name: &str) {
                 ui.label("Open the Tool library from Tools to browse or create tools.");
             });
         ui.separator();
-        if ui.button("Close").clicked() {
+        if button(ui, "Close").clicked() {
             state.close_property_editor();
         }
         return;
@@ -68,7 +69,7 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, name: &str) {
                     {
                         actions::open_tool_shape_editor(state, name);
                     }
-                    if ui.button("Delete").clicked() {
+                    if button(ui, "Delete").clicked() {
                         state
                             .pending
                             .push_back(CommandKind::DeleteTool(name.to_owned()));
@@ -122,8 +123,7 @@ fn footer(ui: &mut Ui, state: &mut State, summary: bool) {
             let recipe_refusal = (state.tool_ui.tool_kind() == camcraft_app::tools::ToolKind::Waterjet)
                 .then(|| state.tool_ui.to_tool().torch_refusal())
                 .flatten();
-            if ui
-                .add_enabled(recipe_refusal.is_none(), egui::Button::new("Apply"))
+            if button_enabled(ui, recipe_refusal.is_none(), "Apply")
                 .on_disabled_hover_text(recipe_refusal.as_deref().unwrap_or_default())
                 .clicked()
             {
@@ -133,8 +133,7 @@ fn footer(ui: &mut Ui, state: &mut State, summary: bool) {
                 push_number_if_changed(state, &name_now);
             }
         } else if !exists {
-            let add = ui
-                .add_enabled(block.is_empty(), egui::Button::new("Add tool"))
+            let add = button_enabled(ui, block.is_empty(), "Add tool")
                 .on_disabled_hover_text(&block);
             if add.clicked() {
                 let landed = name_now.trim().to_owned();
@@ -150,7 +149,7 @@ fn footer(ui: &mut Ui, state: &mut State, summary: bool) {
                 actions::target(state, UiTarget::Tool(landed));
             }
         }
-        if ui.button("Close").clicked() {
+        if button(ui, "Close").clicked() {
             state.close_property_editor();
         }
     });

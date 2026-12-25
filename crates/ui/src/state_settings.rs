@@ -42,8 +42,10 @@ pub struct SettingValues {
     import_tool_holders: bool,
     ai_offline_only: bool,
     check_for_updates: bool,
+    reopen_last_project: bool,
     regenerate_linked: bool,
     debug_v2_paths: bool,
+    debug_op_graph: bool,
     viewport_toolbar: Option<Vec<String>>,
     mouse_mapping: Option<String>,
     /// #6717: the 3D mouse choices (on/off, roll, speed, per-axis invert).
@@ -51,6 +53,15 @@ pub struct SettingValues {
     space_mouse_roll: bool,
     space_mouse_speed: f32,
     space_mouse_invert: [bool; 6],
+    /// #7558: the wheel and zoom settings.
+    wheel: camcraft_app::prefs::WheelPrefs,
+    /// #853 Part 2: the interface language (`None` follows the system locale).
+    language: Option<camcraft_i18n::Lang>,
+    /// #853 Part 2, review delta SHOULD-FIX: the pin flag goes back with
+    /// the language on Cancel. A Cancel that left the pin behind made
+    /// `(None, true)` reachable from a cancelled pick, and the save rule
+    /// then kept the cancelled tag in the file.
+    language_pinned: bool,
     /// The held cadmpeg path change (`None`: the file's path stands).
     cadmpeg: Option<Option<String>>,
 }
@@ -223,14 +234,19 @@ impl State {
             import_tool_holders: self.import_tool_holders,
             ai_offline_only: self.ai_chat.offline_only,
             check_for_updates: self.check_for_updates,
+            reopen_last_project: self.reopen_last_project,
             regenerate_linked: self.regenerate_linked,
             debug_v2_paths: self.debug_v2_paths,
+            debug_op_graph: self.debug_op_graph,
+            language: self.language,
+            language_pinned: self.language_pinned,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
             space_mouse_enabled: self.space_mouse_enabled,
             space_mouse_roll: self.space_mouse_roll,
             space_mouse_speed: self.space_mouse_speed,
             space_mouse_invert: self.space_mouse_invert,
+            wheel: self.wheel.clone(),
             cadmpeg: self.prefs_hold.cadmpeg.clone(),
         }
     }
@@ -267,11 +283,22 @@ impl State {
             (v.ui_scale, v.line_width, v.antialias, v.ground_shadow, v.ambient_occlusion, v.show_gizmo_names)
         };
         let prefs = |v: &SettingValues| {
-            let flags = (v.import_tool_holders, v.ai_offline_only, v.check_for_updates, v.regenerate_linked, v.debug_v2_paths);
+            let flags = (
+                v.import_tool_holders,
+                v.ai_offline_only,
+                v.check_for_updates,
+                v.reopen_last_project,
+                v.regenerate_linked,
+                v.debug_v2_paths,
+                v.debug_op_graph,
+            );
             (
                 flags,
                 v.viewport_toolbar.clone(),
                 v.mouse_mapping.clone(),
+                v.wheel.clone(),
+                v.language,
+                v.language_pinned,
                 (v.space_mouse_enabled, v.space_mouse_roll, v.space_mouse_speed, v.space_mouse_invert),
             )
         };
@@ -285,8 +312,10 @@ impl State {
         self.import_tool_holders = s.import_tool_holders;
         self.ai_chat.offline_only = s.ai_offline_only;
         self.check_for_updates = s.check_for_updates;
+        self.reopen_last_project = s.reopen_last_project;
         self.regenerate_linked = s.regenerate_linked;
         self.debug_v2_paths = s.debug_v2_paths;
+        self.debug_op_graph = s.debug_op_graph;
         self.sync_planner_choice();
         if self.update_available.is_none() {
             self.update_available.clone_from(&snapshot.update_notice);
@@ -297,6 +326,19 @@ impl State {
         self.space_mouse_roll = s.space_mouse_roll;
         self.space_mouse_speed = s.space_mouse_speed;
         self.space_mouse_invert = s.space_mouse_invert;
+        self.wheel.clone_from(&s.wheel);
+        self.language = s.language;
+        // #853 Part 2, review delta SHOULD-FIX: Cancel puts the pin flag
+        // back with the language, so a cancelled pick cannot leave
+        // `(None, true)` behind for the save rule to read as a stated tag.
+        self.language_pinned = s.language_pinned;
+        if let Some(l) = self.language {
+            camcraft_i18n::set_lang(l);
+        } else {
+            // Back to "follow the system locale": the picked language does
+            // not survive a Cancel from an unpinned start.
+            camcraft_i18n::init_from_env();
+        }
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
         self.restore_cadmpeg_file(snapshot);
         if prefs_changed {

@@ -35,7 +35,7 @@ fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
         return Err(format!("a pick has \"model\" and \"id\" only, not \"{k}\""));
     }
     let name = req_str(m, "model")?;
-    let w = &env.world;
+    let w = env.session.world();
     // list_features' bodies: a part, a fixture (#561) or a stock (#2173).
     match model::find_by_name(w, name) {
         Some(e) if model::is_model(w, &e) || model::is_fixture(w, &e) || model::is_stock(w, &e) => {}
@@ -61,7 +61,7 @@ fn tolerance(row: &mut Value, t: Tolerance) {
 
 /// One reading's row: the values in `frame`, plus a face's heights in both.
 fn row(env: &Env, frame: Frame, m: &Measured) -> Value {
-    let w = &env.world;
+    let w = env.session.world();
     let f = measure::in_frame(w, frame, m);
     let mut r = json!({
         "model": m.pick.entity,
@@ -135,7 +135,7 @@ fn run_measure(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         None | Some(Value::Null) => return Err("\"picks\" is required: one or two {model, id}".into()),
         Some(other) => return Err(format!("\"picks\" must be an array of picks, got {other}")),
     };
-    let w = &env.world;
+    let w = env.session.world();
     let read: Vec<Measured> = picks.iter().map(|g| measure::read(w, g)).collect::<Result<_, _>>()?;
     let active = setup::active(w);
     let wcs = measure::wcs_of(w).map(|_| setup::wcs_entity_name(w, active.as_deref()));

@@ -186,6 +186,7 @@ impl Rot2 {
             breaks,
             plasma: path.plasma.clone(),
             skipped: path.skipped,
+            lost: path.lost.clone(),
         }
     }
 }
@@ -241,6 +242,13 @@ impl WcsYaw {
     /// stays in `S` for its messages and its keep-out check).
     pub(super) fn enter_xy(self, p: Point2) -> Point2 {
         Rot2::new(self.origin, -self.yaw_rad).p2(p)
+    }
+
+    /// Moves of Setup `S` carried into `W_gen` the way [`Self::enter`]
+    /// carries the picks (#7781: the wall passes of a V2 2D Contour).
+    pub(super) fn enter_moves(self, moves: &[Move]) -> Vec<Move> {
+        let r = Rot2::new(self.origin, -self.yaw_rad);
+        moves.iter().map(|m| r.mv_xy(m)).collect()
     }
 
     /// Transform generation inputs into `W_gen` (`-yaw` about `origin`) and

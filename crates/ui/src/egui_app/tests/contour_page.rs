@@ -19,6 +19,8 @@ use crate::operation_state::{OperationState, Word};
 
 #[path = "contour_generation_lifecycle.rs"]
 mod generation_lifecycle;
+#[path = "contour_geo_summary.rs"]
+mod geo_summary;
 
 const KIND: camcraft_app::operation::OpType = camcraft_app::operation::OpType::Contour;
 

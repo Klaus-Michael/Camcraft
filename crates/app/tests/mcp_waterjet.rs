@@ -161,3 +161,72 @@ fn corner_loops_and_the_overcut_are_edited_undone_and_generated_over_mcp() {
     assert_eq!(c.params(), before, "null and 0 remove the two keys");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #5052: the path rules over MCP - the plasma profile's keys, listed,
+/// set through the undoable params patch, refused by name (a bad factor,
+/// a THC lock the jet has not got), generated, in the op's stamp, and
+/// kept by the project file only when set.
+#[test]
+fn waterjet_mcp_sets_path_rules_undoably_saves_and_regenerates() {
+    let dir = std::env::temp_dir().join(format!("camcraft-mcp-waterjet-5052-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp directory");
+    let mch = dir.join("wj.mch");
+    std::fs::write(&mch, WATERJET).expect("write mch");
+    let stl = dir.join("plate.stl");
+    pocket_support::write_stl(&holed_plate(), &stl);
+    let mut c = Client { server: Server::new(), next: 1 };
+    c.ok("load_machine", json!({ "path": mch }));
+    c.ok("add_tool", json!({ "catalog": "PT-KERF-150", "name": "T0" }));
+    let mut def = c.ok("get_job", json!({}))["tools"][0]["definition"].clone();
+    def["kind"] = json!("waterjet");
+    def["diameter"] = json!(0.8);
+    c.ok("add_tool", json!({ "name": "Nozzle", "definition": def }));
+    c.ok("import_model", json!({ "path": stl, "name": "plate" }));
+    c.ok("add_operation", json!({
+        "kind": "Waterjet Profile", "name": "Jet1", "tool": "Nozzle", "source": "plate",
+        "params": { "clearance_z": 25.0, "top_z": 5.0, "bottom_z": 0.0, "feed": 250.0 }
+    }));
+    let kinds = c.ok("list_operation_types", json!({})).to_string();
+    for field in ["corner_rule", "cut_end_rule", "lead_in_rule", "action_points", "small_hole_thc_lock"] {
+        assert!(kinds.contains(field), "list_operation_types names {field}");
+    }
+    let plain = dir.join("plain.camproj");
+    c.ok("save_project", json!({ "path": plain }));
+    assert!(!std::fs::read_to_string(&plain).expect("saved").contains("corner_rule"), "no rule, no key");
+    let before = c.params();
+    let rules = json!({
+        "corner_rule": { "angle": 100.0, "feed": 0.5, "before": 1.0, "after": 1.0 },
+        "action_points": [{ "x": 0.0, "y": -20.0, "length": 5.0, "feed": 0.4 }]
+    });
+    c.ok("edit_operation", json!({ "name": "Jet1", "params": rules }));
+    assert_eq!(c.params()["corner_rule"]["feed"], json!(0.5));
+    assert_eq!(c.params()["action_points"][0]["feed"], json!(0.4));
+    c.ok("undo", json!({}));
+    assert_eq!(c.params(), before, "one undo step clears the rules");
+    c.ok("redo", json!({}));
+    let set = c.params();
+    for (bad, words) in [
+        (json!({ "corner_rule": { "angle": 100.0, "feed": 1.5, "before": 1.0, "after": 1.0 } }), "corner feed factor"),
+        (json!({ "corner_rule": { "angle": 100.0, "feed": 0.5, "before": 1.0, "after": 1.0, "thc_lock": true } }), "THC"),
+    ] {
+        let (err, why) = c.call("edit_operation", json!({ "name": "Jet1", "params": bad }));
+        assert!(err && why.to_string().contains("waterjet profile") && why.to_string().contains(words), "{why}");
+        assert_eq!(c.params(), set, "a refused edit changes nothing");
+    }
+    let generated = c.ok("generate", json!({ "name": "Jet1" }));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert!(generated.to_string().contains("waterjet: path rules - "), "{generated}");
+    let status = |c: &mut Client| c.ok("get_job", json!({}))["operations"][0]["status"].clone();
+    assert_eq!(status(&mut c), json!("ok"));
+    c.ok("edit_operation", json!({ "name": "Jet1", "params": { "corner_rule": { "angle": 100.0, "feed": 0.4, "before": 1.0, "after": 1.0 } } }));
+    assert_eq!(status(&mut c), json!("stale"), "a rule edit stales the cut");
+    c.ok("undo", json!({}));
+    assert_eq!(status(&mut c), json!("ok"));
+    let file = dir.join("rules.camproj");
+    c.ok("save_project", json!({ "path": file }));
+    assert!(std::fs::read_to_string(&file).expect("saved").contains("\"corner_rule\""), "the file keeps the rules");
+    let mut d = Client { server: Server::new(), next: 1 };
+    d.ok("open_project", json!({ "path": file }));
+    assert_eq!(d.params(), c.params(), "the rules round-trip the project file");
+    let _ = std::fs::remove_dir_all(&dir);
+}

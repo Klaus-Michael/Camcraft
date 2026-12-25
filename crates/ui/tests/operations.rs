@@ -572,7 +572,7 @@ fn delete_operation_round_trips_through_the_queue() {
 // CommandKinds the chip buttons queue - and mirrored back by sync_ops_ui.
 // The pane's drawing code itself is the same read-only walk of these.
 
-use camcraft_app::commands::ImportModel;
+use camcraft_app::commands::{DeleteEntity, ImportModel};
 use camcraft_app::geometry::{cube, feature, Point3};
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_ui::interact::queue_feature_pick;
@@ -762,8 +762,8 @@ fn a_missing_model_turns_the_chip_amber_and_undo_restores_it() {
     let was = state.geo_chips()[0].label.clone();
 
     // The model goes away under the pick list: stale, not silently gone.
-    state.pending.push_back(CommandKind::DeleteByName("part".into()));
-    state.drain_actions();
+    state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
+    state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 1, "the pick survives its model, visibly broken");
@@ -816,8 +816,8 @@ fn selection_rows_read_as_human_descriptors() {
 
     // Gone model: the digest resurfaces and the row admits it cannot read
     // the geometry - never a blank, never a crash, never an edited id.
-    state.pending.push_back(CommandKind::DeleteByName("part".into()));
-    state.drain_actions();
+    state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
+    state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 2, "both picks survive their model, visibly broken");
@@ -1089,8 +1089,8 @@ fn geometry_notes_report_through_the_panel_seam() {
 
     // Gone model: the note walk falls to empty rather than contradicting
     // the refusal generation will make.
-    state.pending.push_back(CommandKind::DeleteByName("part".into()));
-    state.drain_actions();
+    state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
+    state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
     let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
     assert!(notes.is_empty(), "stale picks say nothing: {notes:?}");

@@ -75,8 +75,8 @@ fn set_tool_component_mesh(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
     };
     let frames = frames(a)?;
     let file = ComponentMeshFile::read(Path::new(req_str(a, "path")?))?;
-    let cmd = SetComponentMesh::new(&env.world, id, &file, frames, judge).map_err(cmd_err)?;
+    let cmd = SetComponentMesh::new(env.session.world(), id, &file, frames, judge).map_err(cmd_err)?;
     let updated = cmd.updated_tools();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "component": document_row(env, a, id), "updated_tools": updated }))
 }

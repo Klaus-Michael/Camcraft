@@ -126,6 +126,7 @@ pub fn button_sized(ui: &mut Ui, size: Vec2, label: impl Into<WidgetText>) -> Re
 /// the kit palette of the active theme (a theme with a bevel draws the
 /// primary like a normal button). With `enabled` false and `next_step`
 /// true the primary draws greyed out.
+#[cfg(test)]
 pub fn button_next_step(ui: &mut Ui, enabled: bool, next_step: bool, label: &str) -> Response {
     if next_step { super::kit_primary(ui, enabled, label) } else { super::kit_button(ui, enabled, false, label) }
 }

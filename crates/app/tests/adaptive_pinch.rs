@@ -123,7 +123,7 @@ fn milling_test() -> Mesh {
     let imp = ImportModel::new(&path).expect("the user's STEP imports");
     let world = new_world();
     let mut h = History::default();
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let e = model::find_by_name(&world, &name).expect("the part");
     Mesh::from_facets(model::world_facets(&world, &e).expect("facets"))

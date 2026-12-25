@@ -31,11 +31,12 @@ impl State {
         self.browser_folds.set_open(&model_group_fold_key(key), false, open);
     }
 
-    /// Expand All / Collapse All: the three sections and every model group.
+    /// Expand All / Collapse All: the two sections and every model group
+    /// (#7697: the tools are no section of the Browser any more).
     pub(crate) fn set_browser_open(&mut self, open: bool) {
         let mut keys: Vec<String> =
             model_group::groups(&self.world).into_iter().map(|(key, _)| model_group_fold_key(&key)).collect();
-        keys.extend([BrowserSection::Setup, BrowserSection::Models, BrowserSection::Tools].map(|s| s.key().to_owned()));
+        keys.extend([BrowserSection::Setup, BrowserSection::Models].map(|s| s.key().to_owned()));
         self.browser_folds.apply(open, keys.iter().map(String::as_str));
     }
 

@@ -99,7 +99,7 @@ fn edit_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if patch.get("edm_codes").is_some() {
         return Err("patch refused: unknown key 'edm_codes'; use edm.codes (see get_job machine.definition)".into());
     }
-    let w = &env.world;
+    let w = env.session.world();
     let target = match opt_str(a, "setup")? {
         Some(s) if !setup::exists(w, s) => return Err(format!("no setup named '{s}'")),
         Some(s) if crate::setup_mount::own_machine(w, Some(s)).is_none() => {
@@ -142,14 +142,14 @@ fn edit_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     match target {
         None => {
             let cmd = LoadMachine::new(w, path, Some(next)).map_err(cmd_err)?;
-            env.history.execute(&env.world, cmd);
+            env.session.execute(cmd);
         }
         Some(s) => {
             let cmd = SetSetupMachine::new(w, s, Some((path, Some(next)))).map_err(cmd_err)?;
-            env.history.execute(&env.world, cmd);
+            env.session.execute(cmd);
         }
     }
-    let (path, m) = machine::of_setup(&env.world, target);
+    let (path, m) = machine::of_setup(env.session.world(), target);
     Ok(json!({ "setup": target, "path": path, "machine": m.as_ref().map(definition).transpose()? }))
 }
 

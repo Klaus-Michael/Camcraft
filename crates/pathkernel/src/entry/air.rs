@@ -16,6 +16,7 @@
 use super::proof::{Area, Entry, Lead, Proof};
 use super::room::{Ctx, ROOM_TOL, air_zone, geo};
 use super::EntryKind;
+use crate::verdict::{Refusal, Stage};
 use camcraft_geometry::geo2d::arc_points;
 use crate::{Point2, Region};
 
@@ -82,7 +83,10 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
                 continue;
             }
             if zone.contains(a) {
-                return found(ctx, a, pts, radius, capped, zone_area);
+                if let Some(entry) = found(ctx, a, pts, radius, capped, zone_area.clone())? {
+                    return Ok(Some(entry));
+                }
+                continue;
             }
             if with_line.is_some() {
                 continue;
@@ -91,7 +95,11 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
             if ctx.clears(&[q, a], 0.0)? && !into_center(q, a)? {
                 let mut lead = vec![q];
                 lead.extend(pts);
-                with_line = Some((q, lead, radius));
+                if super::level::crosses(&ctx.avoid, &lead) {
+                    ctx.checked::<()>(EntryKind::ArcLead, Err(Refusal::new(Stage::Entry, super::DESCENT_CROSSES)));
+                } else {
+                    with_line = Some((q, lead, radius));
+                }
             }
         }
         if with_line.is_some() {
@@ -103,7 +111,8 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
         return found(ctx, q, lead, radius, capped, zone_area);
     }
     if zone.contains(s) {
-        let entry = Entry::new(EntryKind::Air, vec![ctx.above(s)?], vec![ctx.start], Proof::InAir(zone_area), ctx.choice, ctx.tool());
+        let entry = Entry::new(EntryKind::Air, vec![ctx.above(s)?], vec![ctx.start], Proof::InAir(zone_area), ctx.choice, ctx.tool())
+            .and_then(|e| ctx.feeds_in_level(e));
         return Ok(ctx.checked(EntryKind::Air, entry));
     }
     Ok(None)
@@ -117,7 +126,8 @@ fn found(ctx: &mut Ctx<'_>, at: Point2, xy: Vec<Point2>, radius: f64, capped: Op
         return Ok(None);
     };
     let (approach, descent) = (vec![ctx.above(at)?], vec![ctx.at_depth(at)?]);
-    let made = Entry::led(EntryKind::ArcLead, approach, descent, Some(lead), Proof::InAir(zone), ctx.choice, ctx.tool());
+    let made = Entry::led(EntryKind::ArcLead, approach, descent, Some(lead), Proof::InAir(zone), ctx.choice, ctx.tool())
+        .and_then(|e| ctx.feeds_in_level(e));
     let Some(entry) = ctx.checked(EntryKind::ArcLead, made) else {
         return Ok(None);
     };

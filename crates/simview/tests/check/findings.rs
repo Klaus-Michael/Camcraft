@@ -209,11 +209,12 @@ fn check_fails_a_tool_body_through_the_stock_when_the_tip_is_under_the_bottom() 
 
 #[test]
 fn check_passes_a_rapid_under_the_bottom_along_a_through_cut() {
-    // Line 7 cuts a slot through the 1 mm sheet. Line 8 rapids back in
+    // Line 8 cuts a slot through the 1 mm sheet. Line 9 rapids back in
     // that slot with the tip under the bottom: no material is left there.
+    // `S8000 M3` keeps the cut a running-spindle cut (#7966).
     let nc = tmp(
         "through-cut.nc",
-        "%\nO0100\nG21 G90 G54\nT1 M6\nG0 X-30. Y0. Z5.\nG0 Z-2.\nG1 X30. F600.\nG0 X-30.\nG0 Z5.\nM30\n%\n",
+        "%\nO0100\nG21 G90 G54\nT1 M6\nS8000 M3\nG0 X-30. Y0. Z5.\nG0 Z-2.\nG1 X30. F600.\nG0 X-30.\nG0 Z5.\nM30\n%\n",
     );
     let o = check(&[&nc, "--dialect", "fanuc", "--stock", "-20,-20,-1,20,20,0", "--tools", "T1=6:flute=20:holder=10x5"]);
     let out = text(&o);
@@ -242,4 +243,81 @@ fn check_reports_unjudged_when_the_disc_probe_exceeds_its_work_limit() {
     assert_eq!(o.status.code(), Some(2), "{out}");
     assert!(out.contains("FAIL        stock: line 5: the rapid runs T1 through material"), "{out}");
     assert!(out.contains("NOT JUDGED  holder law: line 5: the disc probe exceeds its work limit"), "{out}");
+}
+
+/// #2587: the findings of a run as data, read from the lib: `judge` on the
+/// arguments that `run` of this file passes to the binary.
+fn judged(name: &str, extra: &str, stock: &str) -> (camcraft_simview::check::report::Report, String) {
+    use camcraft_simview::check::{args, judge};
+    let nc = tmp(name, &program(extra));
+    let (post, mch) = (at("assets/posts/fanuc.cps"), tree_mch());
+    let raw: Vec<String> = [&nc, "--post", &post, "--machine", &mch, "--stock", stock, "--tools", TOOLS, "--wcs", "G54=0,0,50"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    let Ok(args::Parsed::Run(a)) = args::parse(&raw) else { panic!("the arguments parse") };
+    let report = judge(&a).expect("the inputs are good");
+    // The binary prints the same text, the result line last.
+    let printed = String::from_utf8_lossy(&check(&raw.iter().map(String::as_str).collect::<Vec<_>>()).stdout).into_owned();
+    (report, printed)
+}
+
+#[test]
+fn findings_are_data_with_kind_check_line_and_message() {
+    use camcraft_simview::check::report::{Kind, NcLines};
+    let (report, printed) = judged("travel-data.nc", "G0 Z10.\nG0 X350.\n", STOCK);
+    assert_eq!(report.exit_code(), 2);
+    let fails: Vec<_> = report.findings().iter().filter(|f| f.kind == Kind::Fail).collect();
+    assert_eq!(fails.len(), 1, "{fails:?}");
+    let f = fails[0];
+    assert_eq!(f.check.as_deref(), Some("machine limits"));
+    assert_eq!(f.lines, Some(NcLines::One(13)));
+    assert_eq!(f.lines.as_ref().and_then(NcLines::first), Some(13));
+    assert_eq!(f.at, None, "a limit finding states no position");
+    assert_eq!(f.message, "line 13: the move reaches 350.000 in X, the stroke is -300.000..300.000");
+    // The first finding is the program note, which names no check.
+    assert_eq!(report.findings()[0].kind, Kind::Note);
+    assert_eq!(report.findings()[0].check, None);
+    // The text report is a formatter over the findings, byte for byte.
+    let lines: Vec<String> = report.findings().iter().map(|f| f.text()).collect();
+    assert_eq!(report.text(), format!("{}\nresult: FAILED", lines.join("\n")));
+    assert_eq!(printed, format!("{}\n", report.text()));
+}
+
+#[test]
+fn findings_of_a_hit_carry_the_position_and_its_frame() {
+    use camcraft_simview::check::report::{Frame, Kind, NcLines};
+    // The machine-part collision of line 12 (see above): machine X30 Y0.
+    let (report, printed) = judged("crash-data.nc", "G1 Z-60. F300.\n", "-40,-20,-80,40,20,0");
+    assert_eq!(printed, format!("{}\n", report.text()));
+    let of = |check: &str| report.findings().iter().find(|f| f.kind == Kind::Fail && f.check.as_deref() == Some(check)).cloned();
+    let model = of("machine model").expect("the model check fails");
+    assert_eq!(model.lines, Some(NcLines::One(12)));
+    let at = model.at.expect("a collision has a position");
+    assert_eq!(at.frame, Frame::Machine, "{model:?}");
+    assert!((at.x - 30.0).abs() < 1e-3 && at.y.abs() < 1e-3, "{model:?}");
+    let holder = of("holder law").expect("the holder law fails");
+    let at = holder.at.expect("a holder hit has a position");
+    assert_eq!(at.frame, Frame::Stock, "{holder:?}");
+    assert!((at.x - 30.0).abs() < 1e-9 && at.y.abs() < 1e-9 && at.z < -2.0, "{holder:?}");
+    // The rapid of line 12 through material, in the frame of --stock.
+    let (report, _) = judged("rapid-data.nc", "G0 Z-3.\n", STOCK);
+    let stock = report.findings().iter().find(|f| f.check.as_deref() == Some("stock") && f.kind == Kind::Fail).expect("stock fails");
+    assert_eq!(stock.lines, Some(NcLines::One(12)));
+    assert_eq!(stock.at.map(|p| p.frame), Some(Frame::Stock));
+}
+
+#[test]
+fn nc_lines_are_read_only_from_the_one_form_that_the_checks_write() {
+    use camcraft_simview::check::report::NcLines;
+    let of = NcLines::of_message;
+    assert_eq!(of("line 13: the move reaches"), Some(NcLines::One(13)));
+    assert_eq!(of("lines 4-9: cut at A90"), Some(NcLines::Block(4, 9)));
+    assert_eq!(of("lines 4-9 (G55): the machine positions"), Some(NcLines::Block(4, 9)));
+    assert_eq!(of("lines 3, 5, 7: a G28 move"), Some(NcLines::List(vec![3, 5, 7])));
+    assert_eq!(NcLines::List(vec![3, 5]).first(), Some(3));
+    // No line is guessed: other text, line 0, a reversed block.
+    for m in ["the stock box does not build: x", "line 0: x", "lines 9-4: x", "line 12 of 40", "lines : x", "outline 3: x"] {
+        assert_eq!(of(m), None, "{m}");
+    }
 }

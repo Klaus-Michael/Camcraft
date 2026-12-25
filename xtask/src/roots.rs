@@ -66,8 +66,8 @@ pub fn map(root: &Path, d: &str) -> Result<HashMap<String, String>, String> {
 
 /// The cargo args of a step, with each `--test <stem>` of a rooted file as `--test <root>` and, when the
 /// step runs tests, the libtest filters taken into the module of that file. Args of other targets come
-/// back as they are. `Err` for a filter that the module cannot keep exactly; a wrong filter would run
-/// fewer tests and pass.
+/// back as they are. `Err` for a bare name without `--exact`: a substring would match another file of
+/// the same root. A filter that contains `::` is a module path. It is prefixed into this file.
 pub fn rewrite(root: &Path, args: &[String]) -> Result<Vec<String>, String> {
     let split = args.iter().position(|a| a == "--").unwrap_or(args.len());
     let cargo = &args[..split];
@@ -125,7 +125,9 @@ fn filtered(module: &str, libtest: &[String]) -> Result<Vec<String>, String> {
             out.push(if a == "--skip" && exact { inside(value) } else { value.clone() });
         } else if a.starts_with('-') {
             out.push(a.clone());
-        } else if exact {
+        } else if exact || a.contains("::") {
+            // `--exact` names one test. A `::` filter is a module path (the quick submodule step).
+            // Prefix it into this file. Do not require `--exact`: that would match one test, not the module.
             names += 1;
             out.push(inside(a));
         } else {

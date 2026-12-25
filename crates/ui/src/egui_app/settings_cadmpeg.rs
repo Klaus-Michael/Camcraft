@@ -1,7 +1,8 @@
 //! The "cadmpeg program" row of Settings > Tools and import (#1876): the
 //! optional path of the external converter that turns a qualified native
 //! CAD file into STEP for an import (`ViewPrefs::cadmpeg_path`, #1873).
-//! The text is kept when the field is left (Enter or a click elsewhere),
+//! The text is kept when the field is left (Enter or a click elsewhere;
+//! Escape drops it, #8224),
 //! through `State::set_cadmpeg_path`, which refuses a path the converter
 //! could not start, by name. An empty field clears the path: an import
 //! then searches PATH. The per-user file is the one record (#5957: written
@@ -42,6 +43,9 @@ fn field(ui: &mut Ui, state: &mut State) {
     if r.has_focus() {
         solidcraft_ui_kit::settings_search::note_key_sink(ui.ctx());
         state.prefs_hold.cadmpeg_draft = Some(text);
+    } else if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        // #8224: Escape drops the typed text; the field shows the kept path.
+        state.prefs_hold.cadmpeg_draft = None;
     } else if r.lost_focus() {
         state.prefs_hold.cadmpeg_draft = Some(text);
         // A refused text is named, and the field shows the kept path again.

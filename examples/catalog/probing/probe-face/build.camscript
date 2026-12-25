@@ -36,6 +36,7 @@ cam.call("add_operation", {
     stepover: 3.0,
     clearance_z: { reference: "top_of_stock", offset: 25.0 },
     cut_z: { reference: "top_of_model", offset: 0.0 },
+    stepdown: null, // one level, as the saved project (a new Face steps down)
     feed: 1200.0,
     plunge_feed: 300.0,
     climb: true

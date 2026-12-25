@@ -1,0 +1,309 @@
+{
+  "control": "emco-winnc-emcotronic-mc",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 3, 5, 6, 7, 8, 9, 12) must not share a block (verified ncfacts claims, emco-winnc-emcotronic-mc p.51).",
+      "groups": [
+        [
+          "G53",
+          "G54",
+          "G55"
+        ],
+        [
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G25",
+          "G27"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G73",
+          "G75"
+        ]
+      ],
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 51
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other code must stand in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one group in a block contradict each other (for example G54 and G55). The manual says the last one of the group takes effect (p. 35), so the block may not do what you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-emcotronic-mc p.52): M3 in_modal_group: 0; M4 in_modal_group: 0; M5 in_modal_group: 0; M0 in_modal_group: 2; M1 in_modal_group: 2; M17 in_modal_group: 2; M30 in_modal_group: 2; M8 in_modal_group: 3; M9 in_modal_group: 3; M71 in_modal_group: 7; M72 in_modal_group: 7; M90 in_modal_group: 10; M91 in_modal_group: 10; M92 in_modal_group: 10; M93 in_modal_group: 10.",
+      "groups": [
+        [
+          "M3",
+          "M4",
+          "M5"
+        ],
+        [
+          "M0",
+          "M1",
+          "M17",
+          "M30"
+        ],
+        [
+          "M8",
+          "M9"
+        ],
+        [
+          "M71",
+          "M72"
+        ],
+        [
+          "M90",
+          "M91",
+          "M92",
+          "M93"
+        ]
+      ],
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 52
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the code you mean in this block.",
+          "trade_off": "The other code must stand in another block if you need it."
+        }
+      ],
+      "why": "Two M codes of one group in a block contradict each other (for example M3 and M4). The manual says the last one of the group takes effect (p. 35), so the block may not do what you meant."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-emcotronic-mc p.56): G01 requires_word: F; G02 requires_word: F.",
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the feed rate, so no fix can be suggested safely; add the F word.",
+      "scope": "modal",
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 56
+      },
+      "triggers": [
+        "G01",
+        "G02"
+      ],
+      "when": "motion",
+      "why": "G01 and G02 need a feed rate in their block or in an earlier one."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-emcotronic-mc p.81): G92 conflicts_with: G59 in same block; G59 same_block: cannot share block with G92.",
+      "groups": [
+        [
+          "G59",
+          "G92"
+        ]
+      ],
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-04",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 81
+      },
+      "suggest": [
+        {
+          "fix": "Program G59 in the block after G92.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "G59 may not stand in the block of G92: G92 writes zero offset 5, and G59 in a later block turns it on."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-emcotronic-mc p.88): M90 conflicts_with: G02, G03, G41, G42; M91 in_modal_group: 10; M92 in_modal_group: 10; M93 in_modal_group: 10.",
+      "groups": [
+        [
+          "M90",
+          "G02"
+        ],
+        [
+          "M90",
+          "G03"
+        ],
+        [
+          "M91",
+          "G02"
+        ],
+        [
+          "M91",
+          "G03"
+        ],
+        [
+          "M92",
+          "G02"
+        ],
+        [
+          "M92",
+          "G03"
+        ],
+        [
+          "M93",
+          "G02"
+        ],
+        [
+          "M93",
+          "G03"
+        ]
+      ],
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-05",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 88
+      },
+      "suggest": [
+        {
+          "fix": "Move the mirror code to a block before the arc.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The mirror codes M90 to M93 cannot stand in the block of an arc G02 or G03."
+    },
+    {
+      "codes": [
+        "M90",
+        "M91",
+        "M92",
+        "M93"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-emcotronic-mc p.88): M90 same_block: G40 must be active; M90 conflicts_with: G02, G03, G41, G42; M91 in_modal_group: 10; M92 in_modal_group: 10; M93 in_modal_group: 10.",
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-06",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 88
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Program G40 in an earlier block.",
+          "trade_off": "The tool leaves the compensated path before this block."
+        }
+      ],
+      "why": "The mirror function may be called or cancelled only while G40 is active."
+    },
+    {
+      "any_of": [
+        "Z",
+        "W"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-emcotronic-mc p.101): G87 requires_word: target point in Z only; G88 requires_word: target point in Z only; G01 takes_word: U, V, W.",
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the depth, so no fix can be suggested safely; add the Z or W word.",
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 101
+      },
+      "triggers": [
+        "G87",
+        "G88"
+      ],
+      "why": "The cycles G87 and G88 need their target in Z. Without it, or with a target in another axis, an alarm follows."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-emcotronic-mc p.37): F limit: 4 digits, no decimal point, no sign.",
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-08",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 37
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "The feed has at most four digits, without a decimal point or a sign.",
+      "word": "F"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-emcotronic-mc p.37): N limit: 4 digits, no decimal point, no sign; N limit: N0000 to N9999.",
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-09",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 37
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "Block numbers run from N0000 to N9999.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-emcotronic-mc p.40): T limit: 4-digit number.",
+      "id": "EMCO-WINNC-EMCOTRONIC-MC-10",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "severity": "warning",
+      "source": {
+        "doc": "EMCO WinNC EMCOTRONIC M2 manual EN1800",
+        "page": 40
+      },
+      "suggest": [
+        {
+          "fix": "Use a value in the range.",
+          "trade_off": "The program text that refers to it must change too."
+        }
+      ],
+      "why": "T has four digits: two for the tool station and two for the correction number.",
+      "word": "T"
+    }
+  ],
+  "title": "EMCO WinNC EMCOTRONIC M2 milling (generated from ncfacts)"
+}

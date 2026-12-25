@@ -95,7 +95,7 @@ fn the_machine_page_is_laid_out_in_groups_like_the_wcs_page() {
     // Which machine: the own / document choice sits under its title.
     let own = rect(&h, "This setup has its own machine");
     assert!(own.top() > top(&h, GROUPS[0]) && own.top() < top(&h, GROUPS[1]), "ownership under 'Which machine'");
-    assert!(h.query_by_label_contains("Use the document's machine (").is_some());
+    assert!(h.query_by_label_contains("Use the document's machine").is_some());
     assert!(h.query_by_label_contains("Setups with different machines post one at a time").is_some());
     // Machine file: helper line, then the Library row, then the overview.
     assert_stacked(&h, &[GROUPS[1], FILE_HELP, "Library"]);
@@ -154,7 +154,7 @@ fn the_machine_page_keeps_its_message_and_load_button_with_no_machine() {
     open_machine(&mut h, None);
     assert!(rows_of(&h).is_empty(), "no machine is loaded");
     assert_stacked(&h, &[GROUPS[0], GROUPS[1], FILE_HELP, "Library", NO_MACHINE, GROUPS[2], "Load machine (.mch)"]);
-    assert!(h.query_by_label_contains("Use the document's machine (").is_some());
+    assert!(h.query_by_label_contains("Use the document's machine").is_some());
     assert!(has_left(&h, "This setup has its own machine"));
     for gone in ["Kind", "Spindle", "Axes", "Source", "Load other", "Edit", "Clear"] {
         assert!(!has_left(&h, gone), "{gone} is drawn only with a machine");
@@ -218,7 +218,8 @@ fn the_post_page_without_setups_has_no_extra_separator() {
     let hint = one("A document without setups uses the document's machine and post.");
     let post = h.query_all_by_label("Post").map(|n| n.rect()).filter(|r| r.top() > hint.bottom()).fold(None::<egui::Rect>, |a, r| a.map_or(Some(r), |b| Some(if r.top() < b.top() { r } else { b }))).expect("the Post caption under the hint");
     let gap = post.top() - hint.bottom();
-    assert!(gap < 6.0, "hint and post rows sit one item spacing apart, got {gap}");
+    // #6571: the post line is a kit row (28 pt, its text 7 pt in); a separator would add 8 pt and more.
+    assert!(gap < 14.0, "hint and post rows sit one item spacing apart, got {gap}");
 }
 
 /// A rotary machine's raised-rotary rows still come last, under the

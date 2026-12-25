@@ -152,6 +152,11 @@ pub struct ThreadCycle {
     /// traverse, so a post that writes G76 refuses a record when this
     /// is false.
     pub start_in_air: bool,
+    /// The thread's taper (issue #5565): the change of DIAMETER per unit
+    /// of axial length along the cut, positive growing along it; 0 is a
+    /// straight thread. On a tapered record `major_diameter` and
+    /// `minor_diameter` are the thread's at its end (`end`'s station).
+    pub taper: f64,
 }
 
 impl ThreadCycle {
@@ -174,6 +179,7 @@ impl ThreadCycle {
             self.finish_allowance,
             self.infeed_angle,
             self.pull_out,
+            self.taper,
         ];
         self.first <= self.last
             && m0.to == self.start

@@ -10,6 +10,7 @@ capabilities = 1;
 axisInversion = true; // verified on the engine's mirrored stream for a flipped WCS X/Y and an inverted machine X/Y (#2475): trace equivalence test + golden
 programUnits = "mm inch";
 explains = "paren";
+manualLoadTools = true;  // #7144: a tool loaded by hand gets load/unload stops, never T M6
 coolantModes = true;
 afterModes = true;
 workOffsetIndex = true;
@@ -25,6 +26,7 @@ declaredOptions = {
     choices: [{ id: "G28", title: "G28 reference return" }, { id: "G30", title: "G30 reference return" }, { id: "G53", title: "G53 machine Z" }],
     default: "G28"
   },
+  skipSameToolChange: { type: "boolean", title: "Skip tool change for the same tool", group: "Behavior", description: "Write no spindle stop, retract or tool change between two operations of a setup with the same tool, speed and direction; a new speed or direction stops and retracts with no M6", default: false },
   rolloverMode: {
     type: "enum", title: "C rotary rollover", group: "Rotary",
     description: "Use the machine rollover setting or explicitly select wrapped or unwrapped C angles",
@@ -33,7 +35,9 @@ declaredOptions = {
   },
   rotaryUnclamp: { type: "string", title: "Rotary unclamp code", group: "Rotary", description: "Machine unclamp block; set together with rotaryClamp", default: "" },
   rotaryClamp: { type: "string", title: "Rotary clamp code", group: "Rotary", description: "Machine clamp block; set together with rotaryUnclamp", default: "" },
-  programNumber: { type: "integer", title: "Program number", group: "Header", description: "Fallback O number when the host supplies no program number", min: 1, default: 1001 }
+  programNumber: { type: "integer", title: "Program number", group: "Header", description: "Fallback O number when the host supplies no program number", min: 1, default: 1001 },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
 };
 
 var COOLANT_KINDS = ["flood", "mist", "air", "air-blast", "through-spindle", "through-tool"];
@@ -51,10 +55,18 @@ var setupName = "", setupSaid = "", opName = "", opKind = "";
 var coolantAsk = "flood", coolantOp = "", coolant = "", afterAsk = "", setupNext = "";
 
 var toolWait = false, spindleWait = false, spindleOn = false, isFirstTool = true;
+var toolManual = false, manualIn = null, manualName = "";
 var sectionOpen = false, kindProbe = false, probeSection = false;
 var wcsFlip = "";  // #1649: the flipped WCS axes ("X", "Y", "XY") - the engine mirrored the section
 var clearZ = null, hopZ = null, xyUnknown = true, traverseRefused = false, retractRefused = false;
 var justRetracted = false, homedAt = -1;
+// #3565: the state that a same-tool section runs on from (skipSameToolChange).
+var skipSame = false;
+var loadedTool = null;              // the changer tool of the last T M6; null at the start, after a stop, a trip home or a hand load
+var runRpm = 0, runRev = false;     // the last S M3 / M4 written
+var runPlace = "";                  // the setup, offset and origin of the last section
+var ranOn = false;                  // this section had no tool change and no retract yet
+var atZ = null;                     // the stream Z where the tool stands; null after a retract
 
 var planeG = 17;
 var inCycle = false, cycleSig = "", seatKnown = false, cycX = 0, cycY = 0, cycR = 0;
@@ -411,6 +423,8 @@ function safeRetractBlock() {
     block(["G90"]);
   }
   justRetracted = true;
+  ranOn = false;
+  atZ = null;
   return true;
 }
 
@@ -436,6 +450,7 @@ function onOpen() {
   if ((clampCode && !unclampCode) || (!clampCode && unclampCode)) {
     msg("both rotaryClamp and rotaryUnclamp must be set together (or both left unset)");
   }
+  skipSame = o.skipSameToolChange === true || o.skipSameToolChange === "true";
   if (has(o.programNumber) && Number(o.programNumber) > 0) progNumber = Math.round(Number(o.programNumber));
 
   var nm = (typeof machine !== "undefined" && machine && (machine.name || machine.model)) || "CAMCRAFT";
@@ -454,6 +469,7 @@ function onOpen() {
   // the start block states G80.
   block(["G90", "G94", "G91.1", "G40", "G49", "G80", "G17", "G64"]);
   checkSafeRetractZ();
+  writeStartProgramLines();
 }
 
 function workOffsetName(n) {
@@ -502,10 +518,11 @@ function onSpindleSpeed() {
   }
 }
 
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
   if (compOn) msg(who() + "tool change before cutter compensation cancel (G40)");
 }
 
@@ -540,10 +557,22 @@ function coolantFor(ask) {
   return "";
 }
 
+// #3565 (as #6139 in tormach.cps): the section keeps the tool that this
+// program loaded, with nothing between the two sections that can move the
+// tool, the work or its zero. A probe stops for its result: never kept.
+function keepsTool(place) {
+  return skipSame && toolWait && !toolManual && loadedTool !== null && tNo === loadedTool
+    && sRpm > 0 && spindleOn && place === runPlace;
+}
+
 function startPreamble() {
   if (sectionOpen) return;
   sectionOpen = true;
   var probeStop = (spindleWait && !(sRpm > 0)) || !(sRpm > 0);
+  var place = [setupName, wcsWord, wcsFlip, statedX, statedY, statedZ].join("|");
+  var sameTool = keepsTool(place);
+  runPlace = place;
+  ranOn = sameTool && sRpm === runRpm && spinRev === runRev;
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
   if (opName) note("OPERATION: " + opName + (opKind ? " - " + opKind : "") + " - " + wcsWord);
   opName = ""; opKind = "";
@@ -555,28 +584,55 @@ function startPreamble() {
   // the M6 macro and the first move.
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;
-  if (toolWait) {
-    if (spindleOn) { block(["M5"]); spindleOn = false; }
-    if (coolant) { block(["M9"]); coolant = ""; }
-    if (!isFirstTool) safeRetractBlock();
-    isFirstTool = false;
-    var desc = [];
-    if (toolKind) desc.push(toolKind);
-    if (toolDia > 0) desc.push("D" + fn(toolDia));
-    if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
-    if (toolCr > 0) desc.push("R" + fn(toolCr));
-    if (toolForm) desc.push("FORM " + toolForm);
-    note("T" + ni(tNo) + (toolName ? " " + toolName : "") + (desc.length ? " - " + desc.join(" ") : ""));
+  if (ranOn) {
+    // The spindle, the coolant and G43 stay on; xyFirst writes the traverse.
     toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
-    block(["T" + ni(tNo), "M6"]);
-    block(["G43", "H" + ni(tNo)]);
     xyUnknown = true;
     toolWait = false;
-    if (sRpm > 0) spindleWait = true;
+    spindleWait = false;
+  } else if (toolWait) {
+    if (spindleOn) { block(["M5"]); spindleOn = false; }
+    if (coolant) { block(["M9"]); coolant = ""; }
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
+    if (!isFirstTool && !toolManual) safeRetractBlock();
+    if (toolManual) {
+      if (manualIn !== tNo) {
+        if (!isFirstTool) safeRetractBlock();
+        block(["M5"]);
+        block(["(LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      isFirstTool = false;
+      toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
+      block(["G43", "H" + ni(tNo)]);
+      loadedTool = null;
+      xyUnknown = true;
+      toolWait = false;
+      if (sRpm > 0) spindleWait = true;
+    } else {
+      isFirstTool = false;
+      var desc = [];
+      if (toolKind) desc.push(toolKind);
+      if (toolDia > 0) desc.push("D" + fn(toolDia));
+      if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
+      if (toolCr > 0) desc.push("R" + fn(toolCr));
+      if (toolForm) desc.push("FORM " + toolForm);
+      note("T" + ni(tNo) + (toolName ? " " + toolName : "") + (desc.length ? " - " + desc.join(" ") : ""));
+      toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
+      if (!sameTool) block(["T" + ni(tNo), "M6"]);
+      loadedTool = tNo;
+      block(["G43", "H" + ni(tNo)]);
+      xyUnknown = true;
+      toolWait = false;
+      if (sRpm > 0) spindleWait = true;
+    }
   }
   if (spindleWait && sRpm > 0) {
     block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]);
     spindleOn = true;
+    runRpm = sRpm; runRev = spinRev;
     spindleWait = false;
   }
   if (spindleWait && !(sRpm > 0)) {
@@ -657,6 +713,7 @@ function onSectionEnd() {
   kindProbe = false;
   probeSection = false;
   if (afterAsk) {
+    loadedTool = null;  // #3565: the operator can take the tool out at a stop
     if (coolant) { block(["M9"]); coolant = ""; }
     if (spindleOn) { block(["M5"]); spindleOn = false; if (sRpm > 0) spindleWait = true; }
     if (setupNext && (afterAsk === "optional-stop" || afterAsk === "stop")) {
@@ -763,11 +820,16 @@ function xyFirst(x, y, z, descend, pose, cfg) {
     return false;
   }
   if (pose && pose.tilted) {
+    // #3565: this traverse is X Y first, so a section that runs on lifts here.
+    if (ranOn && !safeRetractBlock()) return false;
     var pt = transformPt(pose, cfg, Number(x), Number(y), has(z) ? Number(z) : c);
     block(["G00", "X" + fu(pt[0]), "Y" + fu(pt[1])]);
     if (descend && has(z)) block(["G00", "Z" + fu(pt[2])]);
   } else {
     var tz = has(z) ? Math.max(c, Number(z)) : c;
+    // #3565: a section that runs on goes across at its clearance height, or
+    // at the last height (R after a cycle, G99) when that is higher.
+    if (ranOn && atZ !== null) tz = Math.max(tz, atZ);
     block(["G00", "Z" + fu(tz - orgZ)]);
     if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) {
       block(["G00", "X" + fu(Number(x) - orgX), "Y" + fu(Number(y) - orgY)]);
@@ -778,6 +840,7 @@ function xyFirst(x, y, z, descend, pose, cfg) {
   }
   xyUnknown = false;
   justRetracted = false;
+  ranOn = false;
   return true;
 }
 
@@ -812,6 +875,7 @@ function onRapid() {
   var cfg = trunnionCfg;
   if (!xyFirst(properties.X, properties.Y, properties.Z, false, pose, cfg)) return;
   block(["G00"].concat(emitPtWords(pose, cfg, properties)));
+  if (has(properties.Z)) atZ = Number(properties.Z);
   seatKnown = true;
   justRetracted = false;
 }
@@ -828,6 +892,7 @@ function onLinear() {
   if (cg) planeG = 17;
   var fwd = has(properties.FeedRate) ? ff(properties.FeedRate) : "";
   block(prefix.concat(emitPtWords(pose, cfg, properties), [cd, fwd]));
+  if (has(properties.Z)) atZ = Number(properties.Z);
   seatKnown = true;
   justRetracted = false;
 }
@@ -878,6 +943,7 @@ function onCircular() {
   var gArc = (cw !== flipDir) ? "G02" : "G03";
   var fwd = has(p.FeedRate) ? ff(p.FeedRate) : "";
   block([gPlane, gArc, "X" + fu(qE[0]), "Y" + fu(qE[1]), "Z" + fu(qE[2])].concat(centerWs, [fwd]));
+  if (has(p.Z)) atZ = Number(p.Z);
   seatKnown = true;
   justRetracted = false;
 }
@@ -959,6 +1025,7 @@ function onCycle() {
     cycleSig = sig;
   }
   cycX = Number(p.X); cycY = Number(p.Y); cycR = Number(p.R);
+  atZ = cycR;  // each cycle is written under G99: the tool returns to R
   seatKnown = true; inCycle = true; justRetracted = false;
 }
 
@@ -1029,6 +1096,17 @@ function onProbeResult() {
     block(["#" + (dev + i) + "=" + minusU(mean, a.Expected - org[ai])]);
     block(["IF[ABS[#" + (dev + i) + "]GT" + fn(p.Tolerance) + "]THEN#3000=1(PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
   }
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next #19n after the deviations: the trip span (High - Low) minus the
+  // nominal span, in the program's unit. Kept only: no tolerance test, no
+  // offset write, and no report (this post's messages stop: #3000, #3006).
+  var sizes = p.Sizes || [], sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s], zi = z.Axis === "X" ? 0 : (z.Axis === "Y" ? 1 : 2);
+    sizeVar.push("#" + (dev + axes.length + s));
+    block([sizeVar[s] + "=" + minusU("[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]", z.Span)]);
+  }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
     if (wcsIndex > 6) { msg(who() + "probing offset update currently supports G54..G59 (offsets 1..6) only"); return; }
     var act = 5221 + 20 * (wcsIndex - 1);
@@ -1038,9 +1116,22 @@ function onProbeResult() {
       ws.push(axes[j].Axis + "[#" + (act + aj) + "+#" + (dev + j) + "]");
     }
     block(ws);
+  } else if (sizes.length > 0) {
+    // #6669: the stop names the diameter errors too (26 characters at most).
+    block(["#3006=1(CHECK #" + dev + ".. DIA " + sizeVar.join(" ") + ")"]);
   } else {
     block(["#3006=1(CHECK PROBE RESULT #" + dev + "..)"]);
   }
+}
+
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) safeRetractBlock();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
 }
 
 function onClose() {
@@ -1048,6 +1139,8 @@ function onClose() {
   if (coolant) { block(["M9"]); coolant = ""; }
   if (spindleOn) { block(["M5"]); spindleOn = false; }
   if (linesWritten() !== homedAt) safeRetractBlock();
+  unloadManual(false);
+  writeEndProgramLines();
   block(["M30"]);
   writeln("%");
 }

@@ -1,7 +1,7 @@
 //! Post-conditions of the thread plug (#6374 S5, plan 6.6): the result is
 //! closed and consistently wound, no new vertex lies inside a bore, each
-//! kept facet is bit-identical, the bounding box holds, and the volume
-//! changes by the analytic net amount. Provenance: Pappus' centroid theorem
+//! kept facet is bit-identical, the bounding box holds, the volume changes by
+//! the analytic net amount, and no new facet crosses another one. Provenance: Pappus' centroid theorem
 //! for a screw-symmetric solid between two planes square to its axis.
 
 use std::f64::consts::TAU;
@@ -96,6 +96,10 @@ pub(crate) fn post(original: &[Triangle], set: &[Thr<'_>], built: &Plugged, opts
     // A non-finite number would make the comparison false: refuse it.
     if !(got.is_finite() && expected.is_finite() && window.is_finite()) || (got - expected).abs() > window {
         return Err(fail(PlugCause::PostVolume { expected, got }));
+    }
+    let plugs: Vec<super::PlugThread> = set.iter().map(|t| t.t.clone()).collect();
+    if let Some(id) = super::crossing::crossing(&plugs, &built.facets[kept..], &built.facets) {
+        return Err(PlugError::of(id, PlugCause::PostCrossing));
     }
     Ok(())
 }

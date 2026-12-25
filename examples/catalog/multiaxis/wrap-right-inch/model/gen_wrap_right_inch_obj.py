@@ -15,9 +15,15 @@ FINE = 0.25           # axial step where the groove runs
 
 
 def x_stations():
-    """Coarse steps on the plain ends, fine steps over the groove band."""
-    band = GROOVE_RADIUS + 1.0
-    fine = [GROOVE_X - band + FINE * i for i in range(int(round(2 * band / FINE)) + 1)]
+    """Fine steps where the groove sinks, its two rim circles, coarse steps on the plain bar.
+
+    The skin between the rims and the ends is a plain cylinder, so more
+    stations there add facets and no shape (#8264).
+    """
+    rim = math.sqrt(GROOVE_RADIUS ** 2 - (GROOVE_RADIUS - GROOVE_DEPTH) ** 2)
+    count = int(rim / FINE)
+    fine = [GROOVE_X + FINE * i for i in range(-count, count + 1)]
+    fine += [GROOVE_X - rim, GROOVE_X + rim]
     coarse = [-HALF_LENGTH, -HALF_LENGTH + 5.0, HALF_LENGTH - 5.0, HALF_LENGTH]
     return sorted(set(round(x, 9) for x in coarse + fine))
 

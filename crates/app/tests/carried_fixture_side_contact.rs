@@ -331,3 +331,7 @@ fn step_face_refuses_sub_pitch_overlap_and_clears_recessed_jaw() {
         "recessed mesh jaw clearing the step must pass"
     );
 }
+
+// #7363: a contoured part carried flipped and turned on its side.
+#[path = "carried_fixture_side_contact/contour_wall.rs"]
+mod contour_wall;

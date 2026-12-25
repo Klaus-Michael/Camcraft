@@ -1,14 +1,12 @@
 //! Structural twin of the two Refresh buttons of #2380 (the setup's
 //! Machine page and the post picker): each is a named, enabled button,
 //! and a press reads the shipped folders again. No position, size or
-//! colour is asserted. The post combo finds the document's post by name:
+//! colour is asserted. The post line finds the document's post by name:
 //! a post whose file is gone shows as missing, never as another post.
 //!
 //! Provenance: our own structural assertion of the folder lists (#2380).
 
 use super::*;
-use crate::egui_app::machine_page::REFRESH_MACHINES;
-use crate::egui_app::pages::REFRESH_POSTS;
 use crate::state::SetupPage;
 use egui::accesskit::Role;
 
@@ -38,17 +36,21 @@ fn assert_refresh(h: &mut Harness<'static, ShellUi>, name: &str) {
 }
 
 #[test]
-fn the_machine_page_refresh_button_rereads_the_folder() {
+fn the_machine_library_refresh_button_rereads_the_folder() {
     let _guard = snapshot_guard();
     let mut h = setup_page(SetupPage::Machine);
-    assert_refresh(&mut h, REFRESH_MACHINES);
+    h.get_by_label("Change...").click();
+    h.run_steps(3);
+    assert_refresh(&mut h, "Refresh");
 }
 
 #[test]
 fn the_post_picker_refresh_button_rereads_the_folder() {
     let _guard = snapshot_guard();
     let mut h = setup_page(SetupPage::Post);
-    assert_refresh(&mut h, REFRESH_POSTS);
+    h.get_by_label("Change...").click();
+    h.run_steps(3);
+    assert_refresh(&mut h, "Refresh");
 }
 
 /// Sets this thread's post folder scan for the life of the guard.
@@ -67,11 +69,6 @@ impl Drop for ScanFor {
     }
 }
 
-/// The selected text of each combo box on the page.
-fn combo_texts(h: &Harness<'static, ShellUi>) -> Vec<String> {
-    h.query_all_by(|n| n.role() == Role::ComboBox).filter_map(|n| n.value()).collect()
-}
-
 /// The name of the default document's post (`PostRef::Builtin`).
 fn default_post(h: &Harness<'static, ShellUi>) -> String {
     let current = camcraft_app::posting::post_of(&h.state().state.world);
@@ -87,8 +84,7 @@ fn an_empty_post_folder_shows_the_default_post_as_missing() {
     let h = setup_page(SetupPage::Post);
     let name = default_post(&h);
     let want = format!("{name} {}", crate::egui_app::post_pick::MISSING);
-    let texts = combo_texts(&h);
-    assert!(texts.contains(&want), "the post combo shows {want:?}, got {texts:?}");
+    assert!(h.query_by_label(&want).is_some(), "the post line shows {want:?}");
     let line = crate::egui_app::post_pick::folder_problem(why);
     assert!(h.query_by_label(&line).is_some(), "the page shows why the folder did not read");
 }
@@ -103,6 +99,5 @@ fn a_removed_first_post_is_not_shown_as_another_post() {
     let (label, _) = camcraft_app::posting::script_of(&camcraft_app::schema::PostRef::Builtin).unwrap_or_default();
     assert!(label.starts_with(&name), "script_of uses {name:?}, got {label:?}");
     let want = format!("{name} {}", crate::egui_app::post_pick::MISSING);
-    let texts = combo_texts(&h);
-    assert!(texts.contains(&want), "the post combo shows the post that script_of uses ({want:?}), got {texts:?}");
+    assert!(h.query_by_label(&want).is_some(), "the post line shows the post that script_of uses ({want:?})");
 }

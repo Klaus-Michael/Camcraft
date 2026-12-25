@@ -123,6 +123,9 @@ pub(super) fn rapids_in_stock(
                 if down && footprint(a, d).any(under) {
                     warns.push(Warning::RapidInStock { at: i });
                 }
+                if rest.law_failed() {
+                    return;
+                }
                 continue;
             }
             let low = m.from.z.min(m.to.z);
@@ -150,12 +153,18 @@ pub(super) fn rapids_in_stock(
                     })
                 });
             let bad = marched || rest.hidden_along(a, b, low, d, i);
+            if rest.law_failed() {
+                return;
+            }
             if !bad {
                 continue;
             }
             let pose = poses.get(i).copied().unwrap_or((m.axis, m.axis));
             if rapids_posed::leaning(pose) && !rapids_posed::in_rest(m, i, pose, cx, rest, cutter, &mut part) {
                 continue; // the solid reading cleared what the column misread
+            }
+            if rest.law_failed() {
+                return;
             }
             warns.push(Warning::RapidInStock { at: i });
         }

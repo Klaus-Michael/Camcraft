@@ -13,7 +13,7 @@
 //! operation's Heights group is open the heights key stands there and this
 //! card is not drawn. The ink is the path ink (`path_lines::move_colour`),
 //! a token group apart from the height-plane colours (decision 4 of
-//! 2026-11-28). Every path line draws solid, so every sample is solid.
+//! 2026-11-28). A rapid draws dashed (`viewport::dashed`), so its sample is dashed.
 
 use camcraft_app::cl::MoveKind;
 
@@ -48,7 +48,7 @@ pub(crate) fn kind_name(kind: MoveKind) -> &'static str {
 /// (the heights key wins), gives no rows and no card.
 #[must_use]
 pub(crate) fn rows(state: &State) -> Vec<Row> {
-    if !crate::interact::height_planes(state).is_empty() {
+    if !crate::interact::height_planes(state).is_empty() || !crate::radial_view::heights(state).is_empty() {
         return Vec::new();
     }
     let pal = super::colorvision::palette_of(&state.session_prefs);
@@ -120,10 +120,7 @@ pub(crate) fn paint(
     for (row, name) in rows.iter().zip(names) {
         let h = name.size().y;
         let mid = y + h * 0.5;
-        painter.line_segment(
-            [egui::pos2(x, mid), egui::pos2(x + SWATCH, mid)],
-            egui::Stroke::new(2.0, hk::rgb8(row.rgb)),
-        );
+        painter.extend(swatch(row, egui::pos2(x, mid)));
         painter.galley(egui::pos2(x + SWATCH + SWATCH_GAP, y), name, ink.text);
         y += h + ROW_GAP;
     }
@@ -131,6 +128,17 @@ pub(crate) fn paint(
     let resp = ui.interact(card, ui.scope_id().with("viewport_move_key"), egui::Sense::hover());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, KEY_LABEL));
     Some(card)
+}
+
+/// The sample line of a row at `from`: whole, and dashed for a rapid, as the view draws it (#8695).
+fn swatch(row: &Row, from: egui::Pos2) -> Vec<egui::Shape> {
+    let to = egui::pos2(from.x + SWATCH, from.y);
+    let stroke = egui::Stroke::new(2.0, hk::rgb8(row.rgb));
+    if row.kind == MoveKind::Rapid {
+        egui::Shape::dashed_line(&[from, to], stroke, SWATCH / 4.0, SWATCH / 6.0)
+    } else {
+        vec![egui::Shape::line_segment([from, to], stroke)]
+    }
 }
 
 #[cfg(test)]

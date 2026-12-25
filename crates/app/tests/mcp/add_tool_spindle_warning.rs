@@ -14,7 +14,7 @@ use super::Client;
 use serde_json::{json, Value};
 
 const MACHINE: &str = "Tormach 770MX (ML)";
-const FIX: &str = "set the tool's speed (edit_tool) or apply_cutting_data";
+const FIX: &str = "set the speed of the tool's row for the material (edit_tool), or the operation's own spindle speed, or apply_cutting_data";
 
 /// The catalog's 3 mm end mill, at `rpm`.
 fn end_mill(rpm: f64) -> Value {

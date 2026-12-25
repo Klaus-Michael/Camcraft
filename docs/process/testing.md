@@ -35,7 +35,7 @@ tests are in `crates/ui/tests/`; they start the real app through
 
   | Tier | When | Target | Runs |
   |---|---|---|---|
-  | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; debug; no heavy lanes |
+  | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; the whole-file steps of one test root run in one process; clippy -D warnings for the crates the diff touches; debug; no heavy lanes |
   | batch | before a batch is committed; each push to `main` | ≤ 20 min | one build for each crate, then one step for each debug test binary that is not slow (kernel and ui included), in parallel lanes; clippy |
   | release | only at a cut | - | one step for each debug test binary and the `--ignored` heavy lanes in release |
 - **The light lane** (#2569, #6194). `cargo xtask gate light` runs the light
@@ -109,8 +109,10 @@ tests are in `crates/ui/tests/`; they start the real app through
   it with any positive whole number. The override has no floor or cap.
   A bad value uses the default and prints a diagnostic. The gate and its
   `--dry-run` plan print the budget and its source. Batch and release share
-  the budget over at most `max(1, budget / 2)` lanes. A build, an isolated
-  test, a UI step or clippy runs alone with the full budget.
+  the budget over at most `max(1, budget / 2)` lanes. Quick shares it over
+  at most `min(4, max(1, budget / 2))` lanes, after its builds (#7764). A
+  build, an isolated test, a UI step or clippy runs alone with the full
+  budget.
 - **Shared compile cache** (optional, sccache, #900): never export
   `CARGO_TARGET_DIR`, because it makes each worktree miss the cache. The
   `gate` skill has the setup.

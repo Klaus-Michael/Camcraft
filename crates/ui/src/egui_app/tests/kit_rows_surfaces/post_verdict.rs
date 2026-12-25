@@ -89,7 +89,7 @@ fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
     assert!(has(&h, "Post refused"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
     assert!(!texts(&h).iter().any(|t| t.starts_with("Contour1:") || t.starts_with("post blocked")), "no reason in the dialog: {:?}", texts(&h));
-    assert!(issues(&h).iter().any(|r| r.level == Level::Failed && r.cause.contains(why.trim_end_matches('.'))), "the card has the hold's text");
+    assert!(issues(&h).iter().any(|r| r.level == Level::Failed && r.cause.contains(crate::egui_app::post_refusal::words::shop_text(&why).trim_end_matches('.'))), "the card has the hold's text");
     let Some(button) = h.query_by_role_and_label(egui::accesskit::Role::Button, "See Issues") else { panic!("{:?}", texts(&h)) };
     button.click();
     h.run_steps(3);
@@ -226,9 +226,9 @@ fn housing_not_checked() -> H {
     {
         let st = &mut h.state_mut().state;
         let (w, hist) = (&st.world, &mut st.history);
-        let c = model::spawn(w, "Clamp");
-        model::set_facets(w, &c, cube([200.0, 200.0, -5.0], [220.0, 220.0, 5.0]).into());
-        model::set_rev(w, &c, 1);
+        let block = cube([200.0, 200.0, -5.0], [220.0, 220.0, 5.0]);
+        let c = camcraft_app::testkit::model_with(w, "Clamp", block.into());
+        camcraft_app::testkit::pin_rev(w, &c, 1);
         hist.execute(w, TagFixture::new(w, "Clamp", None).expect("tagged"));
         hist.execute(w, GenerateOperation::new(w, "Contour1").expect("regenerate"));
         st.doc_version += 1;

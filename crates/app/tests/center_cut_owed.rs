@@ -124,6 +124,7 @@ fn an_inner_patch_face_runs_its_entry_out_to_air_for_a_tool_that_is_not_centre_c
             .expect("region"),
             &FaceParams { holes: Default::default(),
                 tool_diameter: 8.0,
+                edge_over: [0.0; 2],
                 stepover: 4.0,
                 clearance_z: 30.0,
                 cut_z: 18.0,
@@ -133,7 +134,8 @@ fn an_inner_patch_face_runs_its_entry_out_to_air_for_a_tool_that_is_not_centre_c
                 plunge_feed: 300.0,
                 climb,
                 blend_turns: false, blend_radius: None,
-                stock_top: None,
+                // The job's stock top (#6549): the plunge rapids to 2 mm over it.
+                stock_top: Some(20.0),
             },
         )
         .expect("face");
@@ -171,7 +173,7 @@ fn a_drill_cycle_with_a_tool_that_is_not_centre_cutting_is_refused_by_name() {
         plunge_feed: 100.0,
         holes: vec![Hole { xy: Point2::new(10.0, 10.0), radius: 2.0, entry_z: 20.0, floor_z: 10.0, through: false, stepped: false }],
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     operation::generate(&world, &op("DR-0400", drill.clone()), "D").expect("a centre-cutting drill");
     let e = operation::generate(&world, &op("NC", drill), "D").expect_err("a plunge into solid");

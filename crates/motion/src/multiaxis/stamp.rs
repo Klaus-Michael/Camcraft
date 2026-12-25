@@ -38,12 +38,12 @@
 //! ride the location words, RS-274/ISO 10791 tradition); written from
 //! those published descriptions and our own design notes only.
 
-use crate::cl::{is_vertical, MoveKind, PathBuilder, Toolpath};
+use crate::cl::{is_vertical, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{GenError, ARC_FIT_TOL};
 
 use super::avoid::{escape_axis, shank_hits_at, Shank};
-use super::retip::{along, tip_of, UP};
+use super::retip::{along, UP};
 use super::stamp_pose::{facet_boxes, pose_law, Mesh, Ruled};
 use super::stamp_rise::rise_kind;
 use super::stamp_twist;
@@ -249,108 +249,9 @@ fn stamp_inner(
             *p = Some(UP);
         }
     }
-    let mut b = PathBuilder::new(path.start().unwrap_or(Point3::ZERO));
-    let mut k = 0usize;
-    // #3414: the pose the last pushed move carried, and whether the
-    // machine is in air (after a rapid, or before any move). A lean
-    // that arrives from air swings at a standstill first; a lean that
-    // arrives while cutting keeps the modal law.
-    let mut held_pose: Option<[f64; 3]> = None;
-    let mut in_air = true;
-    let twisted = ruling.is_some_and(|rl| !rl.twist.is_empty());
-    for (i, mv) in path.moves.iter().enumerate() {
-        let k0 = k;
-        while k < st.len() && st[k].mv == i {
-            k += 1;
-        }
-        let group = &poses[k0..k];
-        let upright = group.iter().all(|p| p.is_none_or(|a| is_vertical(&a)))
-            && kinds[k0..k].iter().zip(&st[k0..k]).all(|(kd, s)| *kd == s.kind)
-            && vias[k0..k].iter().all(Option::is_none);
-        match (mv.arc, upright, group.last()) {
-            // A move that never leans keeps its exact intent: its
-            // upright tips are the plan's own, bit for bit - except
-            // the standstill swing below when the rotaries must
-            // return to upright out of air first.
-            (Some(a), true, Some(pose)) => {
-                b.set_axis(*pose);
-                // #3414, the upright arms: a return to upright out of
-                // air swings at a standstill too. A preceding rapid
-                // can hand this move a leaned held_pose, and the
-                // rotaries must not turn back to upright while the
-                // descent reaches the part. The zero-travel rapid
-                // below posts the new pose at the tip the machine
-                // already holds; the ball only rises through the swing
-                // (the old axis's Z stays non-negative), so nothing
-                // new is swept. An opening upright move
-                // (held_pose == None) states the upright home as its
-                // own (#3300) and swings nothing; a pose that already
-                // matches drops in the builder, byte for byte as
-                // before.
-                if in_air && mv.kind != MoveKind::Rapid && held_pose.is_some_and(|h| Some(h) != *pose) {
-                    let here = b.at();
-                    b.push(MoveKind::Rapid, here, None);
-                }
-                b.push_arc_in(mv.kind, mv.to, mv.feed, a.center, a.ccw, a.plane);
-                held_pose = *pose;
-                in_air = mv.kind == MoveKind::Rapid;
-            }
-            (None, true, Some(pose)) => {
-                b.set_axis(*pose);
-                // #3414: the same standstill swing before the upright
-                // descent - see the arc arm above.
-                if in_air && mv.kind != MoveKind::Rapid && held_pose.is_some_and(|h| Some(h) != *pose) {
-                    let here = b.at();
-                    b.push(MoveKind::Rapid, here, None);
-                }
-                b.push(mv.kind, mv.to, mv.feed);
-                held_pose = *pose;
-                in_air = mv.kind == MoveKind::Rapid;
-            }
-            _ => {
-                for (((s, pose), kind), via) in st[k0..k].iter().zip(group).zip(&kinds[k0..k]).zip(&vias[k0..k]) {
-                    b.set_axis(*pose);
-                    // #3414: a lean never rides the move that reaches
-                    // the part: out of air, the rotaries swing at a
-                    // standstill, at the tip the machine already
-                    // holds, as a zero-travel rapid whose pose is the
-                    // only change - then the cut descends under the
-                    // pose already held. The builder keeps a
-                    // zero-travel move whose pose changed, and the
-                    // post solves it as a pure rotary reorientation.
-                    // When the pose already matches, the swing drops
-                    // and nothing changes. A lean while already
-                    // cutting keeps the modal law below.
-                    if in_air && *kind != MoveKind::Rapid && *pose != held_pose {
-                        let here = b.at();
-                        b.push(MoveKind::Rapid, here, None);
-                        // #5793: on a twisted region the ball goes back to the
-                        // plan's centre in air (the swing moved it off).
-                        if twisted {
-                            b.push(MoveKind::Rapid, tip_of(s.from, *pose, r), None);
-                        }
-                    }
-                    for v in via.iter().flatten() {
-                        b.push(MoveKind::Rapid, tip_of(*v, *pose, r), None);
-                    }
-                    let feed = if *kind == MoveKind::Rapid { None } else { s.feed };
-                    b.push(*kind, tip_of(s.to, *pose, r), feed);
-                    held_pose = *pose;
-                    in_air = *kind == MoveKind::Rapid;
-                }
-            }
-        }
-    }
-    let mut stamped = b.finish();
-    if !stamped.all_finite() {
-        return Err(GenError::Invalid("a 5-axis stamp left the finite horizon".into()));
-    }
-    // #6181: the posed path is a new path, but the base plan's notes
-    // (each a fallback the status line must say) stay its notes, first
-    // and in order - a stamp never makes a fallback silent.
-    let own = std::mem::take(&mut stamped.notes);
-    stamped.notes = path.notes.iter().cloned().chain(own).collect();
-    Ok(stamped)
+    // #5793: on a twisted region the ball goes back to the plan's centre.
+    let recentre = ruling.is_some_and(|rl| !rl.twist.is_empty());
+    super::stamp_emit::emit(path, &st, &poses, &kinds, &vias, r, &super::stamp_emit::Swing::AtTip { recentre })
 }
 
 /// The pose one cutting station holds, before and after the shank

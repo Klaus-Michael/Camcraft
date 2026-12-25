@@ -149,9 +149,10 @@ fn bore_writes_each_full_turn_as_two_halves() {
             // The helix entry: two turns (4 halves) into each level, as a
             // later level's helix starts at the floor above plus the plunge
             // height (#6138), 28 halves; then the 6 mm cutter in the 11 mm
-            // hole rides one ring per level, as three arcs of a third:
-            // 28 + 21 = 49 arcs, 28 + 14 half turns.
-            BoreStrategy::Rings => (49, 42),
+            // hole rides one ring per level, and #3756 writes each ring as
+            // the shared ring set's two exact half turns:
+            // 28 + 14 = 42 arcs, 28 + 14 half turns.
+            BoreStrategy::Rings => (42, 42),
             // A helix of 1 mm pitch from z 2 down to the 7 mm
             // floor: 9 turns, 18 halves; then the floor circle and its
             // spring pass, 2 halves each: 22 arcs, every one a half turn.

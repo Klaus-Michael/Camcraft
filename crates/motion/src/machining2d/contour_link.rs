@@ -22,9 +22,18 @@ use super::arcs::Seg;
 use super::contour::ContourParams;
 use super::contour_depth::Ladder;
 use super::contour_entry::say;
+use super::contour_pass_floor as floor;
+use super::contour_stay_ramp::StayRing;
+use super::contour_way_cut::{CHORD_UNCUT, way_cut};
 use super::fillet::Legal;
 use super::lead_fit::{segs_hold, slack};
 use super::ring::dist;
+
+/// True when the tool stands on `seam` at height `zp` (ready to stay down).
+pub(super) fn at_level_seam(b: &PathBuilder, zp: f64, seam: Point2) -> bool {
+    let at = b.at();
+    (at.z - zp).abs() <= 1e-6 && dist(Point2::new(at.x, at.y), seam) <= 1e-6
+}
 
 /// Default maximum ramp angle (degrees) of the stay-down ramp - the
 /// links' own default, re-exported under its pre-M11.2 name.
@@ -75,35 +84,12 @@ pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, 
     crate::plunge_law::guard(b, cc, p.tool_diameter * 0.5, xy, z, mat_top, site)
 }
 
-/// Push the ramp: from the ring's seam `poly[0]` at `z_from`, `laps`
-/// times around the closed polyline `poly`, descending linearly in arc
-/// length to `z_to` exactly at the seam. Every feed point lies on the
-/// ring, so the center never leaves the path the level law proved.
-pub(super) fn push_ramp(b: &mut PathBuilder, poly: &[Point2], laps: usize, z_from: f64, z_to: f64, feed: f64) {
-    let n = poly.len();
-    if n < 2 {
-        return;
-    }
-    let lap_len: f64 = poly.windows(2).map(|w| dist(w[0], w[1])).sum();
-    let total = lap_len * laps as f64;
-    if !(total.is_finite() && total > 0.0) {
-        return;
-    }
-    let mut s = 0.0;
-    for lap in 0..laps {
-        for (k, w) in poly.windows(2).enumerate() {
-            s += dist(w[0], w[1]);
-            let last = lap + 1 == laps && k + 2 == n;
-            let z = if last { z_to } else { z_from - (z_from - z_to) * (s / total) };
-            b.push(MoveKind::Feed, Point3::new(w[1].x, w[1].y, z), Some(feed));
-        }
-    }
-}
-
 /// Push a planned stay-down descent: the tool stands on the seam
 /// `poly[0]` at `zp` (its lead-out skipped). `Arc` is proved here - its
-/// lead chord behind the seam must hold the lead room - and falls back
-/// to the plunge at the seam, named.
+/// lead chord behind the seam must hold the lead room and run where the
+/// levels above cut (#8795) - and falls back to the plunge at the seam,
+/// named. `false` (nothing pushed, named) when
+/// the ring is too short for the ramp: the caller re-enters from above.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_stay(
     b: &mut PathBuilder,
@@ -115,19 +101,40 @@ pub(super) fn push_stay(
     p: &ContourParams,
     legal: &Legal,
     notes: &mut Vec<String>,
-) {
+) -> bool {
     let Some(&seam) = poly.first() else {
-        return;
+        return true;
     };
+    let ring = StayRing::new(poly, walk);
     match stay {
-        Stay::Laps(laps) => push_ramp(b, poly, laps, zp, z, p.feed),
+        Stay::Laps(laps) => {
+            let Some(n) = ring.laps(p, laps, zp - z) else {
+                say(
+                    notes,
+                    format!(
+                        "level link: no stay-down ramp onto Z {z:.3} on the ring at ({:.3}, {:.3}) - the ring with \
+                         rounded corners is too short for a {:.1} deg ramp; retract and re-enter there",
+                        seam.x, seam.y, p.links.ramp_angle
+                    ),
+                );
+                return false;
+            };
+            ring.push(b, n, zp, z, p.feed);
+        }
         Stay::Plunge => {
             guard(b, p, seam, z, zp, "the stay-down plunge at the seam");
             plunge_contour(b, p, seam, z, p.plunge_feed);
         }
         Stay::Arc => {
             let tol = slack(p);
-            let holds = |a: Point2, q: Point2| segs_hold(legal, a, &[Seg::Line(vec![q])], tol);
+            // #8795: the chord is fed at `zp`, so the levels above must have cut it.
+            let uncut = std::cell::Cell::new(false);
+            let holds = |a: Point2, q: Point2| {
+                let room = segs_hold(legal, a, &[Seg::Line(vec![q])], tol);
+                let cut = room && way_cut(p, b.moves(), q, a, zp);
+                uncut.set(uncut.get() || room && !cut);
+                cut
+            };
             let arc = walk
                 .first()
                 .and_then(|s| seg_dir(seam, s))
@@ -146,14 +153,14 @@ pub(super) fn push_stay(
                     push_vertical_arc(b, &a, p.links.approach.descent_feed(p.feed), p.plunge_feed);
                 }
                 Err(why) => {
-                    let len: f64 = poly.windows(2).map(|w| dist(w[0], w[1])).sum();
+                    let why = if uncut.get() { CHORD_UNCUT } else { why };
                     if !p.links.approach.center_cutting
-                        && let Some(n) = ramp_laps(len, zp - z, p.links.ramp_angle)
+                        && let Some(n) = ramp_laps(ring.len(), zp - z, p.links.ramp_angle)
                     {
                         // M11.3: no plunge for a tool that may not plunge.
                         say(notes, format!("{NOT_CENTER_CUTTING} - no stay-down arc at the seam ({why}); ramped along the ring instead"));
-                        push_ramp(b, poly, n, zp, z, p.feed);
-                        return;
+                        ring.push(b, n, zp, z, p.feed);
+                        return true;
                     }
                     guard(b, p, seam, z, zp, "the stay-down plunge at the seam");
                     say(
@@ -169,6 +176,7 @@ pub(super) fn push_stay(
             }
         }
     }
+    true
 }
 
 /// The cut order and its stay-down links. Level by level (every ring at
@@ -303,10 +311,11 @@ pub(super) fn ring_entry(p: &ContourParams, applies: bool, inside: bool, first_l
 /// The ring-to-ring move within one level (the pass link). `Ok(true)`:
 /// the link was posted and the tool stands on `e2` at `z`. Keep down
 /// feeds there when the straight link holds the lead room, crosses no
-/// planned ring, stays under the stay-down limit and no tab stands on
-/// the level; otherwise - and for the retract choices - the hop template
-/// lifts, at the retract plane or clearance, and dives with `asked` as
-/// `contour_ring_link::ring_dive` reads it.
+/// planned ring, stays under the stay-down limit, no tab stands on the
+/// level and the levels above cut that way (#8368: else it dives at `e2`,
+/// `contour_pass_floor::lifted_dive`); otherwise - and for the retract
+/// choices - the hop template lifts, at the retract plane or clearance,
+/// and dives with `asked` as `contour_ring_link::ring_dive` reads it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ring_link(
     b: &mut PathBuilder,
@@ -320,17 +329,25 @@ pub(super) fn ring_link(
     lifted: &mut crate::links::LinkTally,
     enter: bool,
     asked: Option<Entry3D>,
+    // #4131: stock cap for a clipped wall dive's rapid stop. `None` stops
+    // at the scalar entry top.
+    mat_top: Option<f64>,
 ) -> bool {
     let cur = b.at();
     let at = Point2::new(cur.x, cur.y);
     if p.links.pass == Link::KeepDown {
         let proof = keep_down_proof(p, legal, cut, at, e2, tabbed, &p.links);
+        // #8368: never deeper than one stepdown below what the levels above cut.
+        let proof = proof.and_then(|()| floor::cut_above(p, b.moves(), at, e2, z).then_some(()).ok_or(floor::UNCUT_ABOVE));
         match proof {
             Ok(()) => {
                 b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, z), Some(p.feed));
                 return true;
             }
             Err(why) => lifted.lift(why, at, z),
+        }
+        if proof == Err(floor::UNCUT_ABOVE) {
+            return floor::lifted_dive(b, p, e2, z, hop_z, asked, mat_top);
         }
     }
     // The new ring is entered by the entry the user chose (a ramp or a
@@ -339,7 +356,7 @@ pub(super) fn ring_link(
     if enter {
         return false;
     }
-    super::contour_ring_link::ring_dive(b, p, e2, z, hop_z, asked);
+    super::contour_ring_link::ring_dive(b, p, e2, z, hop_z, asked, mat_top);
     true
 }
 

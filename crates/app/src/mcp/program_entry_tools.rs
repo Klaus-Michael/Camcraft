@@ -50,16 +50,16 @@ pub(super) fn execute_with_after(
     act: AfterOperation,
     label: String,
 ) -> Result<(), String> {
-    env.history.begin_group(label);
-    env.history.execute(&env.world, first);
-    match EditOperationParams::with_after(&env.world, key, act) {
+    env.session.history_mut().begin_group(label);
+    env.session.execute(first);
+    match EditOperationParams::with_after(env.session.world(), key, act) {
         Ok(acmd) => {
-            env.history.execute(&env.world, acmd);
-            env.history.commit_group();
+            env.session.execute(acmd);
+            env.session.history_mut().commit_group();
             Ok(())
         }
         Err(e) => {
-            env.history.rollback_group(&env.world);
+            env.session.rollback_group();
             Err(cmd_err(e))
         }
     }
@@ -75,12 +75,12 @@ pub(super) fn apply_edit(
     match (params, after) {
         (Some(p), Some(act)) => execute_with_after(env, p, key, act, format!("Edit {key}")),
         (Some(p), None) => {
-            env.history.execute(&env.world, p);
+            env.session.execute(p);
             Ok(())
         }
         (None, Some(act)) => {
-            let acmd = EditOperationParams::with_after(&env.world, key, act).map_err(cmd_err)?;
-            env.history.execute(&env.world, acmd);
+            let acmd = EditOperationParams::with_after(env.session.world(), key, act).map_err(cmd_err)?;
+            env.session.execute(acmd);
             Ok(())
         }
         (None, None) => Ok(()),
@@ -120,7 +120,7 @@ fn s_edit_program_entry() -> Value {
 }
 
 fn entry_json(env: &Env, key: &str) -> Value {
-    let w = &env.world;
+    let w = env.session.world();
     let e = crate::model::find_by_name(w, key);
     let entry = e.as_ref().and_then(|ent| program_entry::entry_of(w, ent));
     let order = e.as_ref().and_then(|ent| crate::model::operation_meta_of(w, ent).order);
@@ -136,9 +136,9 @@ fn entry_json(env: &Env, key: &str) -> Value {
 fn add_program_entry(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let action = parse_after(req_str(a, "action")?)?;
     let after = opt_str(a, "after")?;
-    let cmd = AddProgramEntry::new(&env.world, action, after).map_err(cmd_err)?;
+    let cmd = AddProgramEntry::new(env.session.world(), action, after).map_err(cmd_err)?;
     let key = cmd.name().to_owned();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(entry_json(env, &key))
 }
 
@@ -158,28 +158,28 @@ fn edit_program_entry(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     // runs, because it captures the entry state. When both are given they fold
     // into one undo step, matching the tool description (#5802).
     let action_cmd = action
-        .map(|act| EditProgramEntry::with_action(&env.world, key, act).map_err(cmd_err))
+        .map(|act| EditProgramEntry::with_action(env.session.world(), key, act).map_err(cmd_err))
         .transpose()?;
     let grouped = action_cmd.is_some() && suppressed.is_some();
     if grouped {
-        env.history.begin_group(format!("Edit entry {key}"));
+        env.session.history_mut().begin_group(format!("Edit entry {key}"));
     }
     if let Some(cmd) = action_cmd {
-        env.history.execute(&env.world, cmd);
+        env.session.execute(cmd);
     }
     if let Some(sup) = suppressed {
-        match EditProgramEntry::with_suppressed(&env.world, key, sup) {
-            Ok(cmd) => env.history.execute(&env.world, cmd),
+        match EditProgramEntry::with_suppressed(env.session.world(), key, sup) {
+            Ok(cmd) => env.session.execute(cmd),
             Err(e) => {
                 if grouped {
-                    env.history.rollback_group(&env.world);
+                    env.session.rollback_group();
                 }
                 return Err(cmd_err(e));
             }
         }
     }
     if grouped {
-        env.history.commit_group();
+        env.session.history_mut().commit_group();
     }
     Ok(entry_json(env, key))
 }
@@ -195,7 +195,7 @@ pub(super) fn apply_add(
     match after {
         Some(act) if act != AfterOperation::None => execute_with_after(env, cmd, name, act, format!("Add {name}")),
         _ => {
-            env.history.execute(&env.world, cmd);
+            env.session.execute(cmd);
             Ok(())
         }
     }
@@ -211,7 +211,7 @@ pub(super) fn build_edit_patch(
     key: &str,
     patch: &Value,
 ) -> Result<EditOperationParams, String> {
-    EditOperationParams::with_params_patch(&env.world, key, patch).map_err(|error| {
+    EditOperationParams::with_params_patch(env.session.world(), key, patch).map_err(|error| {
         let error = cmd_err(error);
         let tagged = project::params_to_json(current);
         let Some(fields) = tagged
@@ -222,7 +222,7 @@ pub(super) fn build_edit_patch(
         else {
             return error;
         };
-        if EditOperationParams::with_params_patch(&env.world, key, fields).is_err() {
+        if EditOperationParams::with_params_patch(env.session.world(), key, fields).is_err() {
             return error;
         }
         let call = json!({ "name": name, "params": fields });

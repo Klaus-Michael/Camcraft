@@ -135,6 +135,7 @@ fn build_world(bar: Mesh, stock_dia: f64, stock_z0: f64, stock_z1: f64, top_z: f
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     };
     history.execute(&world, CreateOperation::new(&world, "TH1", "TD-1732-60", SrcRef::Entity("bar".into()), params).expect("create"));
@@ -218,6 +219,7 @@ fn g76_refuses_on_cone_thread_start_inside_end_face() {
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     };
     history.execute(&world, CreateOperation::new(&world, "TH1", "TD-1200-60", SrcRef::Entity("cone".into()), params).expect("create"));
@@ -303,6 +305,7 @@ fn g76_refuses_uncut_stock_in_front_of_end_face_and_posts_after_facing() {
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     };
     history.execute(&world, CreateOperation::new(&world, "TH1", "TD-1732-60", SrcRef::Entity("bar".into()), th).expect("thread"));

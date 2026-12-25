@@ -103,10 +103,28 @@ impl Pocket3DParams {
         if !self.strategy.steps_by_load() && self.stepover <= 0.0 {
             return Err(GenError::Invalid("stepover must be positive".into()));
         }
-        // The diameter bound is the reach law of the strategies that
-        // space by the stepover. Adaptive and Offset rings space by the
-        // optimal load (`tiling_step`) and the page hides the field, so a
-        // stale value left over from Zigzag must not refuse them (#1512).
+        // The reach law of the strategies that space by the stepover, the
+        // same as the 2D Pocket's (`machining2d::pocket`). Two parallel
+        // rows a step apart cover the floor between them up to the
+        // diameter, and grazing rows close its edges: Zigzag, and Auto
+        // (it resolves to Waterline only inside the bound under it).
+        // A ring's inner floor has no second ring in its middle: a point
+        // there can stand a whole step from the last ring, and a corner
+        // more than half of one, so Waterline holds to one radius (#8136).
+        // Rotary Offset and Multi-Axis Rough lay the same rings from these
+        // parameters and take the same law. The app holds rows and rings of a
+        // tool whose tip is not flat to less (`operation::waterline_reach`). Adaptive and Offset rings
+        // space by the optimal load (`tiling_step`) and the page hides the
+        // field, so a stale value left over from Zigzag must not refuse
+        // them (#1512).
+        if self.strategy == PocketStrategy::Waterline && self.stepover > self.tool_diameter * 0.5 + 1e-9 {
+            // Rounded down, so the value in the text is always accepted.
+            let most = (self.tool_diameter * 500.0 + 1e-6).floor() * 1e-3;
+            return Err(GenError::Invalid(format!(
+                "stepover {:.3} mm leaves bands the tool cannot reach (at most {most:.3} mm for the Waterline strategy, half the tool diameter)",
+                self.stepover
+            )));
+        }
         if !self.strategy.steps_by_load() && self.stepover > self.tool_diameter {
             return Err(GenError::Invalid(format!(
                 "stepover {} mm must be within the tool diameter ({} mm)",

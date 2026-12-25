@@ -150,6 +150,22 @@ fn join_sides(
     Ok((chains, groups))
 }
 
+/// Whether a picked CLOSED chain reaches this kind with its closing
+/// vertex back (#7372). `chain_points` drops it, and Rotary Flow tells
+/// a ring from an arc by its ends (`rotary_flow_pair::closed_ring`):
+/// without the closing vertex a whole end loop reads as an open arc
+/// that misses its closing edge, and the band between two such loops
+/// is cut over that arc only - on a stadium bar the dropped edge is a
+/// whole flat, a strip about 100 degrees wide left in stock. The model
+/// KNOWS the chain is closed (`Chain::closed`), so the resolver says
+/// so; the kernel's end-to-end ring test stays exact, and a helix -
+/// never `closed` - still reads open. Rotary Guided keeps the shipped
+/// read: its guides are azimuth-against-station tracks, and an end
+/// loop is refused there either way (#6462).
+fn closes_rings(kind: &str) -> bool {
+    kind == "Rotary Flow"
+}
+
 /// The Rotary Flow guide picks as the SIDE chains the kernel cuts
 /// with: the resolved world chains of [`super::selection::drive_chains`],
 /// grown into at most one chain per connected group. Every other
@@ -160,7 +176,7 @@ pub(super) fn side_chains(
     items: &[GeoSel],
     kind: &str,
 ) -> Result<Vec<Vec<Point3>>, GenError> {
-    let pts = super::selection::drive_chains(world, setup, items, kind, false)?;
+    let pts = super::selection::drive_chains(world, setup, items, kind, closes_rings(kind))?;
     let labels: Vec<String> = items.iter().map(|g| crate::pick::geo_label(world, g)).collect();
     let (chains, _) = join_sides(&pts, &labels)?;
     Ok(chains)
@@ -188,7 +204,7 @@ pub fn rotary_guided_guides(world: &World, items: &[GeoSel]) -> Vec<Option<Strin
 fn group_names(world: &World, items: &[GeoSel], kind: &str, name: fn(usize) -> String) -> Vec<Option<String>> {
     let setup = crate::setup::active(world);
     let mut out: Vec<Option<String>> = vec![None; items.len()];
-    let pts = match super::selection::drive_chains(world, setup.as_deref(), items, kind, false) {
+    let pts = match super::selection::drive_chains(world, setup.as_deref(), items, kind, closes_rings(kind)) {
         Ok(pts) => pts,
         Err(_) => return out,
     };

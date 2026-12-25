@@ -135,6 +135,14 @@ o906 if [[#<_task> EQ 1] AND [ABS[#191] GT 0.5]]
 (MSG, PROBE Y OUT OF TOLERANCE)
 M2
 o906 endif
+#192=[[#100-#103]-16]
+#193=[[#107-#110]-16]
+o907 if [#<_task> EQ 1]
+(DEBUG, PROBE X DIA ERROR #192 MM)
+o907 endif
+o908 if [#<_task> EQ 1]
+(DEBUG, PROBE Y DIA ERROR #193 MM)
+o908 endif
 M5
 (OPERATION: Top face again - G54)
 G17 G90 G54 G40 G49 G80
@@ -168,10 +176,10 @@ o5007 endif
 #190=[#102-20]
 #506=#102
 #507=#190
-o907 if [#<_task> EQ 1]
+o909 if [#<_task> EQ 1]
 (DEBUG, PROBE Z ERROR #190 MM)
-o907 endif
-o908 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.5]]
+o909 endif
+o910 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.5]]
 (DEBUG, SUMMARY OF 4 PROBE RESULTS - MM - PROGRAM STOPPED)
 (DEBUG, R1 Top face Z NOM 20 MEAS #500 DEV #501 TOL 0.5 PASS)
 (DEBUG, R2 Bore 1 X NOM 30 MEAS #502 DEV #503 TOL 0.5 PASS)
@@ -179,15 +187,15 @@ o908 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.5]]
 (DEBUG, R4 Top face again Z NOM 20 MEAS #506 DEV #507 TOL 0.5 FAIL)
 (MSG, PROBE Z OUT OF TOLERANCE)
 M2
-o908 endif
+o910 endif
 M5
 G91 G28 Z0
 G90
-o909 if [#<_task> EQ 1]
+o911 if [#<_task> EQ 1]
 (DEBUG, SUMMARY OF 4 PROBE RESULTS - MM)
 (DEBUG, R1 Top face Z NOM 20 MEAS #500 DEV #501 TOL 0.5 PASS)
 (DEBUG, R2 Bore 1 X NOM 30 MEAS #502 DEV #503 TOL 0.5 PASS)
 (DEBUG, R3 Bore 1 Y NOM 30 MEAS #504 DEV #505 TOL 0.5 PASS)
 (DEBUG, R4 Top face again Z NOM 20 MEAS #506 DEV #507 TOL 0.5 PASS)
-o909 endif
+o911 endif
 M30

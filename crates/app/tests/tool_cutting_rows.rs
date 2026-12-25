@@ -30,7 +30,8 @@ const STEEL: CuttingRow = CuttingRow::plain(Some(WorkMaterial::MildSteel), 3100.
 const BRASS: CuttingRow = CuttingRow::plain(Some(WorkMaterial::Brass), 8200.0, 950.0);
 
 fn base() -> Tool {
-    catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog entry")
+    // #8143: feed 800 is the slot's feed below, so the op is untyped (its feed is its Unknown row's) and a material row seeds it.
+    catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| Tool { feed: 800.0, ..t }).expect("catalog entry")
 }
 
 fn tabled() -> Tool {

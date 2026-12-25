@@ -8,7 +8,8 @@ rust-version.workspace = true
 # No dependencies on purpose (#853 open question 2 is not answered yet): the
 # catalogue is a `"English source" = "translation"` file, parsed here by a
 # reader that refuses a malformed line by name. Swapping in Fluent or gettext
-# later touches this crate alone - every call site already says `tr!`.
+# later will touch this crate alone once UI call sites are routed through
+# `tr()`/`tr!`/`tf()` (#4257; no external call sites are routed yet).
 [dependencies]
 
 [dev-dependencies]

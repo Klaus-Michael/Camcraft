@@ -268,6 +268,20 @@ pub(super) fn stated_direction_output(spindle: Option<&serde_json::Value>) -> Re
     }
 }
 
+/// `spindle.fine_bore_shift` of a machine file (#2886): the direction a
+/// control that sets the fine-bore shift itself (Fanuc's G76, by its
+/// parameter No. 5101) moves the tip off the wall after the oriented stop:
+/// `+X`, `-X`, `+Y` or `-Y`, or unstated. A post writes such a G76 only
+/// when the operation's shift agrees with it, so another word refuses the
+/// file by name.
+pub(super) fn stated_fine_bore_shift(spindle: Option<&serde_json::Value>) -> Result<Option<String>, String> {
+    match spindle.and_then(|s| s.get("fine_bore_shift")) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(d)) if matches!(d.as_str(), "+X" | "-X" | "+Y" | "-Y") => Ok(Some(d.clone())),
+        Some(x) => Err(format!("machine file: spindle.fine_bore_shift must be \"+X\", \"-X\", \"+Y\" or \"-Y\", not {x}")),
+    }
+}
+
 /// The fine-bore gate (#1445): a path that carries a fine-bore cycle, on
 /// a machine whose file says its spindle cannot stop oriented
 /// (`spindle.orientation: false`), is refused by name - whatever post is

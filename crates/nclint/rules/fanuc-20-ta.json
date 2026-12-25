@@ -1,0 +1,146 @@
+{
+  "control": "fanuc-20-ta",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-20-ta p.100): M00 conflicts_with: other M codes in same block; M01 conflicts_with: other M codes in same block; M02 conflicts_with: other M codes in same block; M30 conflicts_with: other M codes in same block; M98 conflicts_with: other M codes in same block; M99 conflicts_with: other M codes in same block.",
+      "groups": [
+        [
+          "M00",
+          "M01",
+          "M02",
+          "M30",
+          "M98",
+          "M99"
+        ]
+      ],
+      "id": "FANUC-20-TA-01",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-62204E/02",
+        "page": 100
+      },
+      "suggest": [
+        {
+          "fix": "Give each of these M codes its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "M00, M01, M02, M30, M98 and M99 must not be combined with another M code in one block. The claim does not say what the control does with two."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-20-ta p.149): G41 conflicts_with: G02 or G03 in start-up block; G42 conflicts_with: G02 or G03 in start-up block; G41 conflicts_with: circular interpolation command.",
+      "id": "FANUC-20-TA-02",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "GFZ-62204E/02",
+        "page": 149
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Give G41 or G42 on a G00 or G01 block before the arc.",
+          "trade_off": "One more straight block, which needs room to approach the contour."
+        }
+      ],
+      "why": "Tool nose radius compensation must start in a straight move: G02 or G03 in the start-up block raises an alarm, and G41 or G42 given again on an arc corrupts the arc path."
+    },
+    {
+      "fact": "G codes of one modal group (groups 01, 05, 07) must not share a block (verified ncfacts claims, fanuc-20-ta p.49).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "FANUC-20-TA-03",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-62204E/02",
+        "page": 49
+      },
+      "suggest": [
+        {
+          "fix": "Keep the one code of the group that the block needs.",
+          "trade_off": "None, when the other code was a slip; give it its own block if both modes are wanted one after the other."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block (motion, feed mode, or tool nose radius compensation): the block does not say which one is meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-20-ta p.109): O limit: 1 to 9999.",
+      "id": "FANUC-20-TA-04",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-62204E/02",
+        "page": 109
+      },
+      "suggest": [
+        {
+          "fix": "Number the program from 1 to 9999.",
+          "trade_off": "A program called by its number (M98 P) must be called by the new one."
+        }
+      ],
+      "why": "A program number O is a whole number from 1 to 9999.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-20-ta p.109): N limit: 1 to 99999; N limit: 1 to 99999.",
+      "id": "FANUC-20-TA-05",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-62204E/02",
+        "page": 109
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 1 to 99999.",
+          "trade_off": "A jump or a call to a sequence number (M99 P) must use the new number."
+        }
+      ],
+      "why": "A sequence number N is a whole number from 1 to 99999.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-20-ta p.109): S limit: 0 to 20000.",
+      "id": "FANUC-20-TA-06",
+      "kind": "word_range",
+      "max": 20000,
+      "min": 0,
+      "no_safe_suggestion": "Only the programmer knows the speed the spindle and the part allow, so no fix can be suggested safely; check the S value.",
+      "severity": "warning",
+      "source": {
+        "doc": "GFZ-62204E/02",
+        "page": 109
+      },
+      "why": "An S value lies from 0 to 20000, the range of the spindle function.",
+      "word": "S"
+    }
+  ],
+  "title": "GE Fanuc Series 20-TA (lathe) (generated from ncfacts)"
+}

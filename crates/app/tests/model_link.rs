@@ -121,7 +121,7 @@ fn an_update_trades_the_link_and_undo_restores_it() {
     let (world, mut h) = imported(&dir);
     let before = source_of(&world, "part").expect("linked");
     let other = ModelSource { path: "/elsewhere/part.stl".into(), sha256: "a".repeat(64), base: None };
-    let mesh = ImportModel::new(&testdata("cube.stl")).expect("mesh").mesh;
+    let mesh = ImportModel::new(&testdata("cube.stl")).expect("mesh").mesh().clone();
     h.execute(&world, UpdateModel::new(&world, "part", mesh.clone()).expect("update").with_source(Some(other.clone())));
     assert_eq!(source_of(&world, "part"), Some(other));
     assert!(h.undo(&world));
@@ -215,7 +215,7 @@ fn the_project_file_keeps_the_link_and_a_v71_file_opens_unlinked() {
 
     let plain = new_world();
     let mut h = History::default();
-    let mesh = ImportModel::new(&testdata("cube.stl")).expect("mesh").mesh;
+    let mesh = ImportModel::new(&testdata("cube.stl")).expect("mesh").mesh().clone();
     h.execute(&plain, ImportModel::from_mesh("solid", mesh));
     assert!(!saved(&plain, &dir).contains("\"source\""), "no link, no key");
 }
@@ -314,7 +314,7 @@ fn the_link_digest_is_of_the_one_read_the_import_parsed() {
     for path in [dir.part(), binary, testdata("box.obj"), testdata("box.step")] {
         let want = camcraft_geometry::solidcraft::sha256_hex(&std::fs::read(&path).expect("read"));
         let cmd = ImportModel::new(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert_eq!(cmd.source.map(|s| s.sha256), Some(want.clone()), "import digest of {}", path.display());
+        assert_eq!(cmd.source().map(|s| s.sha256.clone()), Some(want.clone()), "import digest of {}", path.display());
         assert_eq!(model_source::read(&path).map(|s| s.sha256), Ok(want), "check digest of {}", path.display());
     }
 }

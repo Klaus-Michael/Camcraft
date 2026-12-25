@@ -196,6 +196,14 @@ function turnIsRotation(m) {
     m[2] * (m[3] * m[7] - m[4] * m[6]);
   return Math.abs(det - 1) <= tol;
 }
+// Whether the stated rotation turns the part at all: a setup that only moves
+// it states the identity (the stream's nine decimals).
+function turnsThePart(m) {
+  for (var i = 0; i < 9; i++) {
+    if (Math.abs(m[i] - (i % 4 === 0 ? 1 : 0)) > 1e-9) return true;
+  }
+  return false;
+}
 function onParameter(name, value) {
   if (inSection) refuse("unexpected parameter inside a section: " + name);
   // A positive list prevents a newly introduced motion or controller request
@@ -210,7 +218,7 @@ function onParameter(name, value) {
       section[name] = value;
       return;
     case "SetupChange": refuse(ONE_SETUP + "; setup " + cleanText(value) + " follows, and this program cannot hold its re-clamp stop - " + SPLIT); // #7048: never drop the stop
-    case "ToolKind": case "ToolDiameter": case "ToolCornerRadius":
+    case "ToolKind": case "ToolDiameter": case "ToolCornerRadius": case "DeepPeckChain": // #4095: DeepPeckChain marks a section of deep-hole pecking chains
       if (section[name] !== undefined && section[name] !== value) {
         refuse("conflicting " + name + " declarations in one section");
       }
@@ -329,7 +337,7 @@ function writeSetup() {
   block("BLK FORM 0.1 Z " + xyz(lo[0], lo[1], lo[2]));
   block("BLK FORM 0.2 " + xyz(hi[0], hi[1], hi[2]));
   if (program.comment) block("; " + cleanText(program.comment));
-  if (section.PartTurn !== undefined) block("; PART TURNED IN THIS SETUP - CLAMP IT AS THE SETUP STATES");
+  if (section.PartTurn !== undefined && turnsThePart(section.PartTurn)) block("; PART TURNED IN THIS SETUP - CLAMP IT AS THE SETUP STATES");
   block("; CONFIRM XYZ MODE - QUILL COUPLED - W FIXED");
   block("; CONFIRM SPINDLE STOPPED - NO TILT");
   block("; CANCEL ACTIVE COORDINATE TRANSFORMATIONS");
@@ -650,12 +658,12 @@ function owedHop() {
     refuse(hole.name + " retracts to the second set-up clearance Q204 (Z" + hole.hop + "), but the hole chain does not");
   }
 }
-// A drill or tap cuts only along the axis of a drilling cycle's hole.
+// A drill or tap cuts only along the axis of a drilling cycle's hole. #4095: inside a section that the dump marks DeepPeckChain (the plain-move chain of a deep-hole pecking hole) a drill also feeds straight down its own axis with no cycle open; nowhere else.
 function axialOnly(what) {
   var kind = toolKindWord();
   if (kind !== "drill" && kind !== "tap") return;
   var p = properties;
-  if (kind === "tap" || !sameHole(p) || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
+  if (kind === "tap" || (!(section.DeepPeckChain === true && p.Z <= p.StartZ + CYCLE_TOL) && !sameHole(p)) || Math.abs(p.StartX - p.X) > CYCLE_TOL ||
       Math.abs(p.StartY - p.Y) > CYCLE_TOL || what === "arc") {
     refuse("a " + kind + " tool cuts only inside its drilling cycle (" + what + ")");
   }

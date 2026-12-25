@@ -5,7 +5,7 @@
 //! (crates/ui/AGENTS.md "Frame cost"): the path's content signature and
 //! its warnings, the palette, the viewport ground, the dim and the
 //! chevron arm. The chevron arm keys on each model's facet allocation
-//! and pose. No document counter is part of a key. The direction arrows
+//! and pose. The display revision guards warning comparisons. The direction arrows
 //! and the warning marks (#2261) are built with the lines, in the same
 //! shared list, so a work turn holds one entry for each path.
 //! Provenance: our own display cache over our own path display; split
@@ -28,7 +28,11 @@ use crate::state::State;
 
 /// Unselected operations under "Show all toolpaths" draw behind the
 /// selected one.
-const OTHERS_DIM: f32 = 0.45;
+pub(crate) const OTHERS_DIM: f32 = 0.45;
+
+#[path = "shown_paths.rs"]
+mod shown_paths;
+pub(crate) use shown_paths::{has_paths, shown_paths};
 
 /// The display inputs of one path's lines, apart from the path itself.
 #[derive(Clone, Copy, PartialEq)]
@@ -44,6 +48,10 @@ struct LineEntry {
     sig: u64,
     moves: usize,
     warnings: Vec<Warning>,
+    // Toolpath OnSet and OnRemove move the display revision, including
+    // warning replacements with an unchanged path signature.
+    revision: (u64, u64),
+    kinds: [bool; 3],
     look: Look,
     built: Built,
 }
@@ -88,6 +96,8 @@ struct ArmEntry {
 
 #[derive(Default)]
 struct Inner {
+    shown: Option<shown_paths::Shown>,
+    has_paths: Option<((u64, u64), bool)>,
     lines: Vec<LineEntry>,
     arm: Option<ArmEntry>,
     line_builds: u64,
@@ -158,17 +168,19 @@ impl PathLineCache {
 
     /// The lines of `entity`'s cached path under `look`, built when an
     /// input changed. `None` when the operation has no path.
-    fn lines_of(&self, world: &World, entity: Entity, look: Look) -> Option<Built> {
+    fn lines_of(&self, world: &World, entity: Entity, look: Look, history: u64) -> Option<Built> {
+        let revision = (history, camcraft_app::operation::display_revision(world));
         model::with_toolpath(world, &entity, |tp: &Toolpath| {
             let mut inner = lock(self);
-            let hit = inner.lines.iter().find(|e| {
+            let hit = inner.lines.iter_mut().find(|e| {
                 e.entity == entity
                     && e.sig == tp.path_sig()
                     && e.moves == tp.path.moves.len()
                     && e.look == look
-                    && e.warnings == tp.warnings
+                    && (e.revision == revision || e.warnings == tp.warnings)
             });
             if let Some(e) = hit {
+                e.revision = revision;
                 return e.built.clone();
             }
             let mut d = crate::path_lines::PathDraw::default();
@@ -187,6 +199,8 @@ impl PathLineCache {
                 sig: tp.path_sig(),
                 moves: tp.path.moves.len(),
                 warnings: tp.warnings.clone(),
+                revision,
+                kinds: move_kinds(tp),
                 look,
                 built: built.clone(),
             });
@@ -215,14 +229,16 @@ pub(crate) fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
 /// the list (#5505).
 #[must_use]
 pub(crate) fn shown_move_kinds(state: &State) -> Vec<MoveKind> {
+    let _span = crate::frame_cost::span("view/move_kinds");
     let mut seen = [false; 3];
-    for (name, entity) in camcraft_app::setup::operation_order(&state.world) {
-        if !path_shown(state, &name, &entity) {
-            continue;
-        }
+    for &entity in shown_paths(state).iter() {
         model::with_toolpath(&state.world, &entity, |tp: &Toolpath| {
-            for m in &tp.path.moves {
-                seen[kind_slot(m.kind)] = true;
+            let inner = lock(&state.frame_cache.paths);
+            let kinds = inner.lines.iter()
+                .find(|e| e.entity == entity && e.sig == tp.path_sig() && e.moves == tp.path.moves.len())
+                .map_or_else(|| move_kinds(tp), |e| e.kinds);
+            for (slot, has) in seen.iter_mut().zip(kinds) {
+                *slot |= has;
             }
         });
     }
@@ -232,6 +248,15 @@ pub(crate) fn shown_move_kinds(state: &State) -> Vec<MoveKind> {
 /// The move kinds in the key's order: the cutting kinds first, then the
 /// rapid, as revD.
 pub(crate) const KEY_ORDER: [MoveKind; 3] = [MoveKind::Feed, MoveKind::Plunge, MoveKind::Rapid];
+
+fn move_kinds(tp: &Toolpath) -> [bool; 3] {
+    let _span = crate::frame_cost::span("view/move_kinds.build");
+    let mut seen = [false; 3];
+    for m in &tp.path.moves {
+        seen[kind_slot(m.kind)] = true;
+    }
+    seen
+}
 
 fn kind_slot(k: MoveKind) -> usize {
     KEY_ORDER.iter().position(|o| *o == k).unwrap_or(0)
@@ -262,6 +287,7 @@ pub fn toolpath_lines(state: &State) -> Vec<[f32; 6]> {
 /// shared parts: no cached vertex is copied (#2653).
 #[must_use]
 pub fn toolpath_overlay(state: &State) -> PathOverlay {
+    let _span = crate::frame_cost::span("view/path_overlay");
     let cache = &state.frame_cache.paths;
     let mut out = PathOverlay::default();
     let arm = cache.arm(&state.world);
@@ -274,16 +300,11 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
     // "Frame cost" law: a paused playhead reads, a scrubbed one rebuilds).
     let view = crate::work_turn::play_view(state);
     let mut drawn = Vec::new();
-    for (name, entity) in camcraft_app::setup::operation_order(&state.world) {
-        // Browser-eye hidden: the cache still exists and still posts, it
-        // just does not draw (display state, never a geometry change).
-        if !path_shown(state, &name, &entity) {
-            continue;
-        }
+    for &entity in shown_paths(state).iter() {
         let selected = state.selection.is_selected(&state.world, &entity);
         let dim: f32 = if selected { 1.0 } else { OTHERS_DIM };
         let look = Look { pal: *pal, ground, dim: dim.to_bits(), arm: arm.to_bits() };
-        let Some(built) = cache.lines_of(&state.world, entity, look) else {
+        let Some(built) = cache.lines_of(&state.world, entity, look, state.history.revision().get()) else {
             continue;
         };
         // The lines, arrows and marks ride one work turn: one entry.

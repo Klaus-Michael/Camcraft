@@ -14,11 +14,14 @@
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
 //! app::pick::tilt_face, app::mcp::tilt_face_tools (#6918),
-//! app::mcp::tool_catalog_tools (#3543), app::modeled_threads and app::mcp::thread_tools (#6374).
+//! app::mcp::tool_catalog_tools (#3543), app::modeled_threads, app::thread_holes, app::detect_threads_cmd, app::mcp::thread_tools, app::mcp::detect_threads and app::mcp::hole_thread_view (#6374).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
 //! #2220 covers app::mcp::nc_sim_tools and app::nc_sim.
+//! #7284 covers app::mcp::nest_sheet_tools.
+//! #8206 covers app::program_entry, app::posting_pattern, app::sketch,
+//! app::posting (review) and app::commands::operation (generate).
 
 mod common;
 #[path = "mcp/tips.rs"]
@@ -29,6 +32,9 @@ mod thread_external;
 // #1511: stock soft-jaw presets, by command, MCP and script.
 #[path = "mcp/soft_jaw_presets.rs"]
 mod soft_jaw_presets;
+// #1511 part 3: a nest cut into a soft jaw.
+#[path = "mcp/soft_jaw_nest.rs"]
+mod soft_jaw_nest;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
 // #6878: the edit hold - the GUI and the MCP store the same speed.
@@ -68,6 +74,9 @@ mod hole_pattern;
 // #6098: one picked hole in or out of a hole list.
 #[path = "mcp/hole_pick.rs"]
 mod hole_pick;
+// #7645: a pick on a counterbore wall, rim or step finds the stepped hole.
+#[path = "mcp/hole_pick_stepped.rs"]
+mod hole_pick_stepped;
 // #6131: group detected holes by diameter and type; one action makes one op per group.
 #[path = "mcp/hole_groups.rs"]
 mod hole_groups;
@@ -84,9 +93,13 @@ mod op_type_fields;
 // #4081: the Laser Profile over MCP.
 #[path = "mcp/laser_profile.rs"]
 mod laser_profile;
+#[path = "mcp/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: Rotary Flow's lead over MCP.
 // #6462: Rotary Guided over MCP.
 #[path = "mcp/rotary_guided.rs"]
 mod rotary_guided;
+// #7479: Rotary Offset's level end over MCP and in the file.
+#[path = "mcp/rotary_offset_level_exit.rs"]
+mod rotary_offset_level_exit;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;
@@ -118,6 +131,9 @@ mod reimport_changes;
 // #4445: `mcp --schemas` and the output schemas.
 #[path = "mcp/schemas.rs"]
 mod schemas;
+// #7284: the stateless nest_sheet tool over the geometry nesting solver.
+#[path = "mcp/nest_sheet.rs"]
+mod nest_sheet;
 #[path = "mcp/slot_tool_fit.rs"]
 mod slot_tool_fit;
 // #3915: SolidCraft face names on features and picks.
@@ -173,6 +189,10 @@ mod stdio_bytes;
 // #5605: closed DXF sketch chains as area include / exclude boundaries.
 #[path = "mcp/area_sketch.rs"]
 mod area_sketch;
+// A 2D Contour confined to a Limit boundary: two setups of a plate wider
+// than the travel, each cutting its half of the outline.
+#[path = "mcp/contour_limit.rs"]
+mod contour_limit;
 // #5949: set_stock keeps the stock's placement; origin places it.
 #[path = "mcp/set_stock_placement.rs"]
 mod set_stock_placement;
@@ -437,19 +457,10 @@ fn the_stdio_loop_answers_line_for_line() {
     assert_eq!(lines[1]["result"]["structuredContent"]["operations"], json!([]));
 }
 
-/// The first two catalog names, read through the server itself.
-fn two_catalog_tools(c: &mut Client) -> (String, String) {
-    let cat = c.ok("list_tool_catalog", json!({}));
-    let names: Vec<String> =
-        cat["tools"].as_array().map(|t| t.iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
-    assert!(names.len() >= 2, "the catalog has at least two tools: {cat}");
-    (names[0].clone(), names[1].clone())
-}
-
-fn job_tool_names(c: &mut Client) -> Vec<String> {
-    let job = c.ok("get_job", json!({}));
-    job["tools"].as_array().map(|t| t.iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect()).unwrap_or_default()
-}
+// The catalog and job tool-name reads lives in its own file (the 400-line law).
+#[path = "mcp/catalog_names.rs"]
+mod catalog_names;
+use catalog_names::{two_catalog_tools, job_tool_names};
 
 /// #3036: `add_tool` picks the small ball tools and the metric tap-drill and
 /// clearance drills by their catalog names.
@@ -716,25 +727,6 @@ fn detect_holes_on_a_stock_source_names_the_stock_and_the_models_to_pick() {
     let e = c.refused("detect_holes", json!({ "name": "D2" }));
     assert!(e.ends_with("no drilled holes found in the source model - Z or radial"), "a model source keeps its refusal: {e}");
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_nested_patch_typo_is_refused_by_its_path() {
-    let mut c = Client::new();
-    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 10.0 } }));
-    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok("add_operation", json!({ "kind": "face", "tool": "EM-0400-2FL" }));
-    // One level down: `ofset` would have been dropped by serde and the
-    // edit reported done while clearance stayed at +25.
-    let msg = c.refused("edit_operation", json!({ "name": "Face1", "params": { "clearance_z": { "ofset": 50.0 } } }));
-    assert!(msg.contains("unknown field clearance_z.ofset"), "{msg}");
-    let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["face"]["clearance_z"]["offset"], json!(25.0), "{job}");
-    // The same typo on add_operation, and the right spelling lands.
-    let msg = c.refused("add_operation", json!({ "kind": "face", "tool": "EM-0400-2FL", "params": { "cut_z": { "referense": "fixed" } } }));
-    assert!(msg.contains("unknown field cut_z.referense"), "{msg}");
-    let edit = c.ok("edit_operation", json!({ "name": "Face1", "params": { "clearance_z": { "offset": 50.0 } } }));
-    assert_eq!(edit["params"]["face"]["clearance_z"]["offset"], json!(50.0), "{edit}");
 }
 
 #[test]

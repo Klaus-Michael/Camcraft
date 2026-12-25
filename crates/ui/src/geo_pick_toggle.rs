@@ -76,11 +76,15 @@ pub(crate) fn select_all(state: &mut State) {
         return;
     }
     // If the operation refuses the full set (for example, vertical walls on a
-    // 2D Face or Pocket op), narrow to the items this operation accepts.
+    // 2D Face or Pocket op), narrow to the items this operation accepts. The
+    // accept test resolves each entity once (#7693): one command build per
+    // pick froze the window, because every build re-ran the dedupe, the
+    // pick check, the sketch and height gates and the area gate.
     if camcraft_app::commands::SetOperationGeometry::new(&state.world, &name, found.clone()).is_err() {
-        found.retain(|g| {
-            camcraft_app::commands::SetOperationGeometry::new(&state.world, &name, vec![g.clone()]).is_ok()
-        });
+        match camcraft_app::commands::SetOperationGeometry::pick_filter(&state.world, &name) {
+            Some(filter) => found.retain(|g| filter.accepts(&state.world, g)),
+            None => found.clear(),
+        }
         if found.is_empty() {
             *state.status = format!("no {what}s can be selected for {name}");
             return;

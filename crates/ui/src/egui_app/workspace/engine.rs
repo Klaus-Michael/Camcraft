@@ -23,6 +23,7 @@ use solidcraft_ui_kit::panel_runtime::{
     RuntimeEnvironment, WorkspacePanelHost, logical_rect,
 };
 
+pub(crate) use super::fonts::{bind_weights, weights_bound};
 use super::PaneBody;
 use crate::egui_app::shell::Tab;
 
@@ -31,13 +32,14 @@ pub(super) const WORKSPACE: &str = "camcraft.main";
 
 /// The panes that are panels, with their kind (the saved name) and their
 /// instance id. The viewport is no panel: it is the ground.
-const PANELS: [(Tab, &str, &str); 6] = [
+const PANELS: [(Tab, &str, &str); 7] = [
     (Tab::Browser, "camcraft.browser", "browser"),
     (Tab::Properties, "camcraft.properties", "properties"),
     (Tab::Machines, "camcraft.machines", "machines"),
     (Tab::AiChat, "camcraft.ai-chat", "ai-chat"),
     (Tab::DebugInfo, "camcraft.debug-info", "debug-info"),
     (Tab::Issues, "camcraft.issues", "issues"),
+    (Tab::OperationGraph, "camcraft.operation-graph", "operation-graph"),
 ];
 
 /// A pane's width bounds as the engine holds them (logical points).
@@ -54,7 +56,11 @@ const DEFAULT_HEIGHT: f32 = 600.0;
 /// The Issues card (#5503): header, tab row and three rows high; the host's
 /// bottom row is full width, so its width bound is the window's.
 pub(super) const ISSUES_HEIGHT: f32 = 172.0;
-const BOTTOM_MAX_WIDTH: f32 = 10_000.0;
+/// #7534: each panel's width bound in the bottom row and in a floating
+/// card, so the bottom row spans the whole window for each panel (it was
+/// the Issues card's only). The side columns keep `MAX_WIDTH` through the
+/// registry's side widths (`registry`).
+pub(super) const BOTTOM_MAX_WIDTH: f32 = 10_000.0;
 
 pub(super) fn err(e: &PanelError) -> String {
     format!("{e}")
@@ -95,7 +101,7 @@ fn spec(tab: &Tab, kind: PanelKind) -> PanelSpec {
         default_zone: if bottom { Zone::Bottom } else if left { Zone::Left } else { Zone::Right },
         min_size: Size { width: MIN_WIDTH, height: MIN_HEIGHT },
         default_size: Size { width, height },
-        max_size: Size { width: if bottom { BOTTOM_MAX_WIDTH } else { MAX_WIDTH }, height: MAX_HEIGHT },
+        max_size: Size { width: BOTTOM_MAX_WIDTH, height: MAX_HEIGHT },
         edge_rule: EdgeRule::None,
         surface: PanelSurface::FollowZone,
         // One window (the single-OS-window law): no native pop-out.
@@ -112,7 +118,10 @@ fn spec(tab: &Tab, kind: PanelKind) -> PanelSpec {
 pub(super) fn registry() -> PanelResult<PanelRegistry> {
     let mut registry = PanelRegistry::default();
     for (tab, kind, _) in &PANELS {
-        registry.register(spec(tab, PanelKind::new(*kind)?))?;
+        let kind = PanelKind::new(*kind)?;
+        registry.register(spec(tab, kind.clone()))?;
+        // #7534: a side column stays at most `MAX_WIDTH` wide, as before.
+        registry.set_side_widths(&kind, vec![(MIN_WIDTH, MAX_WIDTH)])?;
     }
     Ok(registry)
 }
@@ -244,29 +253,6 @@ fn host_options() -> HostOptions {
     HostOptions { content_header_height: 0.0, metrics, ..base }
 }
 
-/// Whether `fonts` bind each of the kit's weight families to a face.
-pub(crate) fn weights_bound(fonts: &egui::FontDefinitions) -> bool {
-    solidcraft_ui_kit::type_face::sans_families().iter().all(|family| fonts.families.get(family).is_some_and(|faces| !faces.is_empty()))
-}
-
-/// `fonts` with the kit's weight families bound to the regular faces where
-/// they are absent or empty (an empty list binds nothing). Refused by name
-/// when no regular face exists to bind them to: the card titles could not
-/// draw, so the cards are not drawn and the status line says why.
-pub(crate) fn bind_weights(mut fonts: egui::FontDefinitions) -> Result<egui::FontDefinitions, String> {
-    for family in solidcraft_ui_kit::type_face::sans_families() {
-        if fonts.families.get(&family).is_some_and(Vec::is_empty) {
-            fonts.families.remove(&family);
-        }
-    }
-    let fonts = solidcraft_ui_kit::type_face::with_weight_families(fonts);
-    if weights_bound(&fonts) {
-        Ok(fonts)
-    } else {
-        Err(String::from("the panel cards are not drawn: the interface font has no regular face to draw their titles"))
-    }
-}
-
 /// The runtime, the host and the services of one workspace.
 pub(super) struct Engine {
     runtime: PanelRuntime,
@@ -323,6 +309,11 @@ impl Engine {
     /// The placement as it stands.
     pub(super) fn layout(&self) -> &Layout {
         self.runtime.layout().layout()
+    }
+
+    /// The height of a card's header (a folded card's whole height).
+    pub(super) fn header_height() -> f32 {
+        host_options().metrics.header_height
     }
 
     /// Apply `mutations` as one transaction. A refused one changes nothing.

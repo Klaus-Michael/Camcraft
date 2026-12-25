@@ -151,6 +151,92 @@ mod catalog_multiaxis_wrapped {
         );
     }
 
+    /// #7479 slice B: the case's Rotary Offset rough with the Ramp and the
+    /// Helix entries asked (the committed case plunges). Each still
+    /// generates; no proof refusal swaps the program back to the plunge;
+    /// and no descent runs steeper at the tool tip than the stated angle
+    /// (the A axis is X: the radius is hypot(y, z)). About 27 s in debug:
+    /// the heavy lane runs it, as it runs `regenerates` and `rebuilds`.
+    #[test]
+    #[ignore = "heavy lane (#7479 multiaxis/wrapped entries): ~27 s in debug, two Rotary Offset generations - run with --release -- --ignored"]
+    fn the_rough_takes_a_ramp_and_a_helix_entry_at_their_true_angle() {
+        use camcraft_app::operation::{self, OpParams};
+        use camcraft_app::{model, project, setup, world};
+        use camcraft_motion::cl::MoveKind;
+        use camcraft_motion::machining3d::Entry3D;
+        let dir = repo("examples/catalog/multiaxis/wrapped");
+        let w = world::new_world();
+        project::load_noted(&w, &dir.join("wrapped.camproj")).expect("the wrapped catalog project must load");
+        let (name, entity) = setup::operation_order(&w)
+            .into_iter()
+            .find(|(_, e)| matches!(model::operation_of(&w, e).map(|o| o.params), Some(OpParams::RotaryOffset { .. })))
+            .expect("the case's Rotary Offset rough");
+        let angle = 3.0f64;
+        for asked in [Entry3D::Ramp, Entry3D::Helix] {
+            let mut op = model::operation_of(&w, &entity).expect("saved operation");
+            let OpParams::RotaryOffset { entry, links, .. } = &mut op.params else { unreachable!() };
+            assert_eq!(*entry, Entry3D::Plunge, "the committed case plunges");
+            *entry = asked;
+            links.ramp_angle = angle;
+            links.approach.ramp_angle = angle;
+            links.approach.helix_angle = angle;
+            let (path, _) = operation::generate(&w, &op, &name).unwrap_or_else(|e| panic!("{asked:?}: {e}"));
+            assert!(
+                !path.notes.iter().any(|n| n.contains("every level plunges")),
+                "{asked:?}: the world proof swapped the program: {:?}",
+                path.notes
+            );
+            let mut steepest = 0.0f64;
+            let mut descents = 0;
+            for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+                let (r0, r1) = (m.from.y.hypot(m.from.z), m.to.y.hypot(m.to.z));
+                let (dx, dy, dz) = (m.to.x - m.from.x, m.to.y - m.from.y, m.to.z - m.from.z);
+                let drop = r0 - r1;
+                let run = (dx * dx + dy * dy + dz * dz - drop * drop).max(0.0).sqrt();
+                if drop > 1e-9 && run > 1e-6 {
+                    steepest = steepest.max(drop / run);
+                    descents += 1;
+                }
+            }
+            assert!(descents > 0, "{asked:?}: no entry descent");
+            assert!(
+                steepest <= angle.to_radians().tan() * (1.0 + 1e-3),
+                "{asked:?}: a descent runs {:.3} deg at the tip, stated {angle}",
+                steepest.atan().to_degrees()
+            );
+        }
+    }
+
+    /// #7479 delta review X1: with a lead or a lag the pose turns along
+    /// each move; Ramp, Helix and the lead-out arc must still generate on
+    /// the case (as main does), with their entries kept, the proof
+    /// reading the case's own BN-0600 column (8 mm shank, 44 mm holder).
+    #[test]
+    #[ignore = "heavy lane (#7479 multiaxis/wrapped entries with lead or lag): several Rotary Offset generations - run with --release -- --ignored"]
+    fn the_rough_keeps_its_entries_under_a_lead_or_a_lag() {
+        use camcraft_app::operation::{self, OpParams};
+        use camcraft_app::{model, project, setup, world};
+        use camcraft_motion::machining3d::Entry3D;
+        let dir = repo("examples/catalog/multiaxis/wrapped");
+        let w = world::new_world();
+        project::load_noted(&w, &dir.join("wrapped.camproj")).expect("the wrapped catalog project must load");
+        let (name, entity) = setup::operation_order(&w)
+            .into_iter()
+            .find(|(_, e)| matches!(model::operation_of(&w, e).map(|o| o.params), Some(OpParams::RotaryOffset { .. })))
+            .expect("the case's Rotary Offset rough");
+        for (lead, lag) in [(10.0, 0.0), (0.0, 10.0)] {
+            for (asked, arc) in [(Entry3D::Ramp, false), (Entry3D::Helix, false), (Entry3D::Plunge, true)] {
+                let mut op = model::operation_of(&w, &entity).expect("saved operation");
+                let OpParams::RotaryOffset { entry, links, lead_deg, lag_deg, .. } = &mut op.params else { unreachable!() };
+                (*entry, *lead_deg, *lag_deg) = (asked, lead, lag);
+                links.approach.level_exit_arc = arc;
+                let what = format!("lead {lead}, lag {lag}, {asked:?}, arc {arc}");
+                let (path, _) = operation::generate(&w, &op, &name).unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert!(!path.notes.iter().any(|n| n.contains("every level plunges")), "{what}: swapped: {:?}", path.notes);
+            }
+        }
+    }
+
     // #2869: about 30 s each in debug alone, too close to the 60 s budget
     // beside the other cases. The heavy lane keeps both full checks; the
     // test above pins the committed program.

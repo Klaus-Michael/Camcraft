@@ -177,3 +177,47 @@ fn offset_seven_and_up_saves_as_its_number_and_reloads() {
     let err = project::open(&new_world(), &bad).expect_err("256 is no offset");
     assert!(err.to_string().contains("256"), "{err}");
 }
+
+/// #1979: a setup on the Haas post picks G154 P1-P99 (offsets 7-105),
+/// posts the word, saves and reopens as its number, and undo puts the
+/// G54 program back byte for byte. One past P99 is refused by setup name
+/// by the command and, after a post switch, by the post gate.
+/// Source: Haas Mill Operator's Manual 96-8000 rev Y, G154 p. 188.
+#[test]
+fn a_haas_setup_picks_g154_p1_to_p99_and_refuses_past_p99_by_name() {
+    let (world, mut h) = faced_block(Some("Haas"));
+    let (g54, _) = post(&world, "haas54");
+    let g54 = g54.expect("Haas posts G54");
+    assert!(has_word(&g54, "G54") && !g54.contains("G154"), "{g54}");
+    let t = setup::work_offset_names(&world, Some("Setup1"));
+    assert_eq!((t.max, t.names.first().map(String::as_str), t.names.last().map(String::as_str)), (105, Some("G54"), Some("G154 P99")));
+    for (slot, word) in [(6, "G154 P1"), (25, "G154 P20"), (104, "G154 P99")] {
+        h.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(slot)).expect("Haas has it"));
+        generate(&world, &mut h);
+        assert_eq!(setup::offset_name(&world, Some("Setup1"), u32::try_from(slot + 1).expect("small")), word);
+        let (nc, _) = post(&world, &format!("haas{slot}"));
+        let nc = nc.expect("Haas posts a G154 offset");
+        assert!(nc.lines().any(|l| l == word), "{word} on its own line:\n{nc}");
+        assert!(!has_word(&nc, "G54"), "never G54:\n{nc}");
+    }
+    // Save / reopen: offset 105 is stored as its number and reloads as G154 P99.
+    let path = tmp("haasproj").with_extension("ccam");
+    project::save(&world, &path).expect("save");
+    let text = std::fs::read_to_string(&path).expect("read");
+    let _ = std::fs::remove_file(&path);
+    assert!(text.contains("\"work_offset\": \"105\""), "{text}");
+    let world2 = new_world();
+    project::open(&world2, &text).expect("reopen");
+    assert_eq!(setup::work_offset(&world2, "Setup1"), Some(104));
+    assert_eq!(setup::offset_name(&world2, Some("Setup1"), 105), "G154 P99");
+    // One past P99: the command refuses it by setup name.
+    let err = SetSetupWorkOffset::new(&world, "Setup1", Some(105)).err().expect("Haas stops at 105");
+    assert!(err.to_string().contains("setup Setup1 uses work offset 106") && err.to_string().contains("1-105"), "{err}");
+    // Undo every pick: the G54 program is back unchanged.
+    while setup::work_offset(&world, "Setup1").is_some_and(|s| s != 0) {
+        assert!(h.undo(&world), "undo a pick");
+    }
+    generate(&world, &mut h);
+    let (back, _) = post(&world, "haas54b");
+    assert_eq!(back.expect("posts again"), g54, "undo restores the G54 program");
+}

@@ -1,0 +1,37 @@
+{
+  "control": "sinumerik-801",
+  "rule": [
+    {
+      "codes": [
+        "G25",
+        "G26"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801 p.38): G25 note: must be programmed alone in its own block; G26 note: must be programmed alone in its own block.",
+      "id": "SINUMERIK-801-01",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "6FC5598-1CC20-0RP0",
+        "page": 38
+      },
+      "why": "The spindle speed limits G25 and G26 must be alone in their block. This check finds only another G code."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801 p.27): G41 same_block: must be in a G00 or G01 linear block; G42 same_block: must be in a G00 or G01 linear block; G40 same_block: must be in a G00 or G01 linear block.",
+      "id": "SINUMERIK-801-02",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5598-1CC20-0RP0",
+        "page": 27
+      },
+      "state": "arc_motion",
+      "why": "Tool radius compensation is turned on or off only in a straight move, with G00 or G01. Only a warning: a G1 in a block with an assignment such as CHF= is not read."
+    }
+  ],
+  "title": "Siemens SINUMERIK 801 (generated from ncfacts)"
+}

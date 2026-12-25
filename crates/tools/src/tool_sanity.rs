@@ -32,7 +32,7 @@ impl Tool {
     /// and geometrically consistent for its kind.
     #[must_use]
     pub fn why_not_sane(&self) -> Option<String> {
-        self.sanity_refusal(false, false)
+        self.sanity_refusal(false, false).or_else(|| self.indexable_diameter_refusal())
     }
 
     /// Project load may hold a dovetail that passes this check and fails
@@ -40,6 +40,8 @@ impl Tool {
     /// #7153: it also holds a thread mill whose pitch is not set (a
     /// controller table without a pitch column landed it so); the
     /// operation that uses the mill asks for the pitch.
+    /// #8054: it also holds a diameter outside the range of the tool's
+    /// indexable body ([`Self::indexable_diameter_refusal`]).
     #[must_use]
     pub fn why_not_sane_for_project_load(&self) -> Option<String> {
         let pitch_unset = matches!(self.kind, ToolKind::ThreadMill | ToolKind::ThreadMillSingle) && self.pitch == 0.0;
@@ -128,6 +130,11 @@ impl Tool {
         if let Some(z) = self.flutes.filter(|z| !(1..=32).contains(z)) {
             return Some(format!("flute count {z} is outside 1..32"));
         }
+        // #6137: a stated maximum chip load is a finite number over zero;
+        // an unusable one is refused at save, never read as "no limit".
+        if let Some(fz) = self.max_chip_load.filter(|fz| !(fz.is_finite() && *fz > 0.0)) {
+            return Some(format!("maximum chip load {fz} mm per tooth must be a finite number over 0"));
+        }
         if let Some(q) = self.orientation.filter(|q| !crate::orientation::is_valid(*q)) {
             return Some(format!("lathe orientation code {q} is outside 1..9"));
         }
@@ -184,6 +191,17 @@ impl Tool {
             ToolKind::Groove if !(w > 0.0 && w < d) => {
                 Some(format!("a grooving blade's width {w} mm must be over 0 and under the {d} mm diameter"))
             }
+            // #8424: the blade outline the lathe stock field builds
+            // (`LatheProfile::Blade`, `flute_len` tall) holds its corner
+            // within half the width and half the height; a full-radius
+            // blade (exactly half) is a blade.
+            ToolKind::Groove if self.corner_r > 0.5 * w => {
+                Some(format!("a grooving blade's corner radius {} mm is more than half its {w} mm width", self.corner_r))
+            }
+            ToolKind::Groove if self.corner_r > 0.5 * self.flute_len => Some(format!(
+                "a grooving blade's corner radius {} mm is more than half its {} mm height (flute length)",
+                self.corner_r, self.flute_len
+            )),
             // A thread V needs an opening and a width under the body.
             ToolKind::Thread if !(w > 0.0 && w < d) => {
                 Some(format!("a threading insert's width {w} mm must be over 0 and under the {d} mm diameter"))
@@ -316,3 +334,7 @@ impl TurningData {
 #[cfg(test)]
 #[path = "tool_sanity_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tool_sanity_groove_tests.rs"]
+mod groove_tests;

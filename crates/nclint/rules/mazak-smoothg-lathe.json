@@ -1,0 +1,273 @@
+{
+  "control": "mazak-smoothg-lathe",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 04, 05, 06, 07, 12, 13, 14, 16, 17, 20, 26) must not share a block (verified ncfacts claims, mazak-smoothg-lathe p.33).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G01.1",
+          "G02",
+          "G02.1",
+          "G02.2",
+          "G03",
+          "G03.1",
+          "G03.2",
+          "G06.1",
+          "G06.2",
+          "G32",
+          "G33",
+          "G34"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G22",
+          "G23"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G62",
+          "G63",
+          "G64"
+        ],
+        [
+          "G66",
+          "G66.1",
+          "G67"
+        ],
+        [
+          "G68.5",
+          "G69.5"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G110",
+          "G111"
+        ],
+        [
+          "G12.1",
+          "G13.1"
+        ]
+      ],
+      "id": "MAZAK-SMOOTHG-LATHE-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Mazak-H749PB1200E",
+        "page": 33
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G96 and G97). The manual says the last one of the group wins (p. 35), so the block may not run in the mode you meant."
+    },
+    {
+      "codes": [
+        "G112",
+        "G110",
+        "G111",
+        "G12.1",
+        "G13.1",
+        "G50.2",
+        "G51.2"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-smoothg-lathe p.377): G112 same_block: no other G-code permitted; G110 same_block: must be commanded alone in block; G111 same_block: must be commanded alone in block; G12.1 same_block: command in an independent block; G13.1 same_block: command in an independent block; G50.2 same_block: must be alone in block; G51.2 same_block: must be alone except P, Q, D.",
+      "id": "MAZAK-SMOOTHG-LATHE-02",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Mazak-H749PB1200E",
+        "page": 377
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own before or after it.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The turret control codes G110, G111 and G112, polar coordinate interpolation (G12.1, G13.1) and polygon machining (G50.2, G51.2) are commanded in a block of their own; for G112, G50.2 and G51.2 the manual says another G code in the block raises an alarm."
+    },
+    {
+      "any_of": [
+        "K"
+      ],
+      "fact": "G06.2 needs the word K (verified ncfacts claim, mazak-smoothg-lathe p.67).",
+      "id": "MAZAK-SMOOTHG-LATHE-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer (or the CAM system) knows the knot vector, so no fix can be suggested safely; add the K word.",
+      "source": {
+        "doc": "Mazak-H749PB1200E",
+        "page": 67
+      },
+      "triggers": [
+        "G06.2"
+      ],
+      "why": "Every block of a NURBS interpolation (G06.2) carries a knot K. A G06.2 block without K is not a NURBS curve the control can build."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-smoothg-lathe p.88): G02.2 requires_word: I/J/K plane pair and R; G03.2 requires_word: I/J/K plane pair and R.",
+      "id": "MAZAK-SMOOTHG-LATHE-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the base circle radius, so no fix can be suggested safely; add the R word.",
+      "source": {
+        "doc": "Mazak-H749PB1200E",
+        "page": 88
+      },
+      "triggers": [
+        "G02.2",
+        "G03.2"
+      ],
+      "why": "Involute interpolation (G02.2, G03.2) needs R, the radius of the base circle, besides its center. Without R the control has no involute to follow."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-smoothg-lathe p.223): G84.5 requires_word: Z, R, F, I; G84.6 requires_word: Z, R, F, I; G84.8 requires_word: Z, R, F, I.",
+      "id": "MAZAK-SMOOTHG-LATHE-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the thread depth, so no fix can be suggested safely; add the Z word.",
+      "source": {
+        "doc": "Mazak-H749PB1200E",
+        "page": 223
+      },
+      "triggers": [
+        "G84.5",
+        "G84.6",
+        "G84.8"
+      ],
+      "why": "The face punch tapping cycles need Z, the hole bottom. Without it the control does not know how deep to tap."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-smoothg-lathe p.223): G88.5 requires_word: X, R, F, I; G88.6 requires_word: X, R, F, I; G88.8 requires_word: X, R, F, I.",
+      "id": "MAZAK-SMOOTHG-LATHE-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the thread depth, so no fix can be suggested safely; add the X word.",
+      "source": {
+        "doc": "Mazak-H749PB1200E",
+        "page": 223
+      },
+      "triggers": [
+        "G88.5",
+        "G88.6",
+        "G88.8"
+      ],
+      "why": "The outside punch tapping cycles need X, the hole bottom. Without it the control does not know how deep to tap."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-smoothg-lathe p.223): G84.5 requires_word: Z, R, F, I; G84.6 requires_word: Z, R, F, I; G84.8 requires_word: Z, R, F, I; G88.5 requires_word: X, R, F, I; G88.6 requires_word: X, R, F, I; G88.8 requires_word: X, R, F, I.",
+      "id": "MAZAK-SMOOTHG-LATHE-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the safe start point, so no fix can be suggested safely; add the R word.",
+      "source": {
+        "doc": "Mazak-H749PB1200E",
+        "page": 223
+      },
+      "triggers": [
+        "G84.5",
+        "G84.6",
+        "G84.8",
+        "G88.5",
+        "G88.6",
+        "G88.8"
+      ],
+      "why": "The punch tapping cycles need R, the R point where the tapping starts. Without it the control does not know where the feed begins."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-smoothg-lathe p.223): G84.5 requires_word: Z, R, F, I; G84.6 requires_word: Z, R, F, I; G84.8 requires_word: Z, R, F, I; G88.5 requires_word: X, R, F, I; G88.6 requires_word: X, R, F, I; G88.8 requires_word: X, R, F, I.",
+      "id": "MAZAK-SMOOTHG-LATHE-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the thread pitch, so no fix can be suggested safely; add the F word.",
+      "scope": "modal",
+      "source": {
+        "doc": "Mazak-H749PB1200E",
+        "page": 223
+      },
+      "triggers": [
+        "G84.5",
+        "G84.6",
+        "G84.8",
+        "G88.5",
+        "G88.6",
+        "G88.8"
+      ],
+      "why": "The punch tapping cycles need F, the thread pitch. A cycle block with no F in it and no F in an earlier block has no pitch programmed."
+    },
+    {
+      "any_of": [
+        "I"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (mazak-smoothg-lathe p.223): G84.5 requires_word: Z, R, F, I; G84.6 requires_word: Z, R, F, I; G84.8 requires_word: Z, R, F, I; G88.5 requires_word: X, R, F, I; G88.6 requires_word: X, R, F, I; G88.8 requires_word: X, R, F, I.",
+      "id": "MAZAK-SMOOTHG-LATHE-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the plunge pitch, so no fix can be suggested safely; add the I word.",
+      "source": {
+        "doc": "Mazak-H749PB1200E",
+        "page": 223
+      },
+      "triggers": [
+        "G84.5",
+        "G84.6",
+        "G84.8",
+        "G88.5",
+        "G88.6",
+        "G88.8"
+      ],
+      "why": "The punch tapping cycles need I, the plunge pitch. Without it the control does not know how far each stroke goes."
+    }
+  ],
+  "title": "Mazak MAZATROL SmoothG turning control, EIA/ISO programs (generated from ncfacts)"
+}

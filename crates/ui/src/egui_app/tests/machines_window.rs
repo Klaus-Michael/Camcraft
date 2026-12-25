@@ -94,7 +94,7 @@ fn the_setup_machine_node_opens_the_window_and_keeps_the_properties_subject() {
     assert_eq!(h.state().state.machines_pane.window.as_deref(), Some("Setup1"));
     assert_eq!(h.state().state.ui_target, before, "Properties keeps its subject");
     assert!(h.query_by_label("This setup has its own machine").is_some(), "the setup's machine page is in the window");
-    assert!(h.query_by_label("Machine library").is_some());
+    assert!(h.query_by_label("Change...").is_some());
     for page in crate::egui_app::machines_window::PAGES {
         h.get_by_role_and_label(egui::accesskit::Role::Tab, page);
     }
@@ -106,7 +106,7 @@ fn properties_shows_no_machine_control_for_the_machine_page() {
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Machine);
     h.run_steps(3);
     assert!(h.query_by_label(IN_WINDOW).is_some());
-    for control in ["Machine library", "Load other", "Load machine (.mch)", "Choose machine", "Use for this setup"] {
+    for control in ["Change...", "Load other", "Load machine (.mch)", "Choose machine", "Use for this setup"] {
         assert!(h.query_by_label(control).is_none(), "{control:?} is not in Properties");
     }
 }
@@ -138,8 +138,7 @@ fn layout_window_machines_setup() {
             .copied()
             .unwrap_or_else(|| panic!("Machines window: no widget labelled {a:?} in the left column"))
     };
-    // The refresh button stands beside the combo, so it is not in the stack.
-    let stack = ["This setup has its own machine", "Machine library", "Load machine (.mch)"];
+    let stack = ["This setup has its own machine", "Change...", "Load machine (.mch)"];
     let tops: Vec<f32> = stack
         .iter()
         .map(|a| {
@@ -149,10 +148,29 @@ fn layout_window_machines_setup() {
         })
         .collect();
     assert!(tops.windows(2).all(|w| w[0] < w[1]), "{stack:?} stack top to bottom: {tops:?}");
-    let lib = left_rect(&h, "Machine library");
-    let refresh = left_rect(&h, "Refresh machine list");
-    assert!(refresh.left() > lib.left(), "Refresh right of the combo: {lib:?} {refresh:?}");
     assert!(h.query_by_label("Search machines").is_none(), "the catalogue is the other page");
     let room = left_column_room(&h);
-    super::fit_rule::assert_reachable(&mut h, "Machines window", room, &["Refresh machine list", "Load machine (.mch)"]);
+    super::fit_rule::assert_reachable(&mut h, "Machines window", room, &["Change...", "Load machine (.mch)"]);
+}
+
+/// #6570: the Settings page of a setup says its machine and post on one line
+/// each; "Change..." opens that choice's window and queues no command.
+#[test]
+fn the_settings_page_summarises_machine_and_post_and_opens_the_windows() {
+    let mut h = with_setup();
+    h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
+    h.run_steps(3);
+    assert!(h.query_by_label("Change Machine").is_some() && h.query_by_label("Change Post").is_some(), "one summary row each");
+    assert!(h.query_by_label_contains("Machine: ").is_none(), "the words are a row value, not one sentence");
+    let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");
+    assert!(props.contains_rect(h.get_by_label("Change Machine").rect()), "a long machine name does not push Change... out of the pane");
+    h.get_by_label("Change Machine").click();
+    h.run_steps(3);
+    assert_eq!(h.state().state.machines_pane.window.as_deref(), Some("Setup1"));
+    assert!(h.state().state.pending.is_empty(), "a summary row queues nothing");
+    h.state_mut().state.machines_pane.window = None;
+    h.get_by_label("Change Post").click();
+    h.run_steps(3);
+    assert!(h.state().state.post_window.is_some(), "the Post window opened");
+    assert!(h.state().state.pending.is_empty());
 }

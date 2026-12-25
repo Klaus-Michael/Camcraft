@@ -4,7 +4,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::mm;
+use super::{mm, taken};
 use crate::fixture;
 use crate::model;
 use crate::setup;
@@ -12,7 +12,10 @@ use crate::stock::StockShape;
 
 pub(super) fn render_stock(world: &World, ctx: Option<&str>, out: &mut String) {
     out.push_str("STOCK\n");
-    render_source(world, ctx, out);
+    if render_source(world, ctx, out) {
+        out.push('\n');
+        return;
+    }
     let name = setup::stock_entity_name(world, ctx);
     let Some(entity) = setup::stock_entity(world, ctx) else {
         out.push_str(&format!("  {name}: (none)\n\n"));
@@ -65,14 +68,19 @@ pub(super) fn render_stock(world: &World, ctx: Option<&str>, out: &mut String) {
 
 /// #320: where a setup after the first takes its stock from, and what
 /// reaches it when it takes what the setup before leaves. The first
-/// setup prints nothing (sheets of one-setup documents unchanged).
-fn render_source(world: &World, ctx: Option<&str>, out: &mut String) {
+/// setup prints nothing (sheets of one-setup documents unchanged). True when
+/// that is the whole answer: the setup takes the stock over, and its own old
+/// copy is not on the machine ([`taken`]).
+fn render_source(world: &World, ctx: Option<&str>, out: &mut String) -> bool {
     use crate::setup_stock::{self, StockSource};
-    let Some(name) = setup::effective(world, ctx) else { return };
-    let Some(words) = setup_stock::describe(world, &name) else { return };
+    let Some(name) = setup::effective(world, ctx) else { return false };
+    let Some(words) = setup_stock::describe(world, &name) else { return false };
     out.push_str(&format!("  source   {words}\n"));
     if setup_stock::effective(world, &name) != Some(StockSource::FromPrevious) {
-        return;
+        return false;
+    }
+    if taken::render(world, &name, out) {
+        return true;
     }
     match setup_stock::incoming(world, &name) {
         Ok(i) => out.push_str(&format!(
@@ -87,6 +95,7 @@ fn render_source(world: &World, ctx: Option<&str>, out: &mut String) {
         )),
         Err(why) => out.push_str(&format!("  incoming not known: {why}\n")),
     }
+    false
 }
 
 pub(super) fn render_wcs(world: &World, ctx: Option<&str>, out: &mut String) {

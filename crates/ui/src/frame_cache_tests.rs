@@ -7,6 +7,7 @@
 //! caches (`TurnedCache`): a still frame turns nothing again, a changed
 //! input (the turn's bits, or the source's identity) builds again.
 
+use camcraft_app::testkit;
 use std::sync::Arc;
 
 use camcraft_app::geometry::{Point3, Triangle, cube};
@@ -68,10 +69,10 @@ fn world_verts_cached_does_not_reuse_stale_entry_after_source_release() {
 #[test]
 fn world_collect_rebuilds_vertices_when_model_facets_are_replaced() {
     let mut st = State::new();
-    let part = model::spawn(&st.world, "Part");
+    let part = testkit::model(&st.world, "Part");
     let first = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets;
     let tri_count = first.len();
-    model::set_facets(&st.world, &part, first);
+    testkit::land_facets(&st.world, &part, first);
     st.doc_version += 1;
 
     let s1 = world::collect(&st);
@@ -87,7 +88,7 @@ fn world_collect_rebuilds_vertices_when_model_facets_are_replaced() {
         let lo_x = 20.0 + f64::from(step) * 5.0;
         let next = cube(Point3::new(lo_x, 0.0, 0.0), Point3::new(lo_x + 10.0, 10.0, 10.0)).facets;
         assert_eq!(next.len(), tri_count);
-        model::set_facets(&st.world, &part, next);
+        testkit::land_facets(&st.world, &part, next);
         st.doc_version += 1;
 
         let s2 = world::collect(&st);
@@ -106,8 +107,8 @@ fn world_collect_rebuilds_vertices_when_model_facets_are_replaced() {
 #[test]
 fn world_collect_still_frames_transform_no_vertex_and_a_pose_change_does() {
     let st = State::new();
-    let part = model::spawn(&st.world, "Part");
-    model::set_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets);
+    let part = testkit::model(&st.world, "Part");
+    testkit::land_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets);
     let _ = world::collect(&st);
     let builds = st.frame_cache.world_verts_builds();
     assert_eq!(builds, 1, "the first frame transforms the body once");

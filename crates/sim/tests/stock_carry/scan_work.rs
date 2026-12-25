@@ -11,11 +11,13 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
+use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use camcraft_sim::geometry::{Point3, Triangle, cube};
 use camcraft_sim::stock_sim::{
-    Body, Dexel, SCAN_WORK_BUDGET, ScanWork, boundary_box_penetration_within, boundary_mesh_penetration_within,
+    Body, Dexel, SCAN_WORK_BUDGET, ScanWork, SimOp, boundary_box_penetration_within, boundary_mesh_penetration_within,
+    simulate,
 };
 
 /// Longer than any scan here takes in a debug build, far shorter than a hang.
@@ -102,4 +104,99 @@ fn the_work_is_shared_by_every_scan_it_pays_for() {
     let three = rx.recv_timeout(SCAN_TIMEOUT).expect("three scans end within the timeout");
     assert_eq!(three.used(), one.used() * 3, "one budget pays for all three");
     assert_eq!(three.regions(), one.regions() * 3);
+}
+
+/// A right-triangle prism: the hypotenuse is a diagonal face, so an
+/// axis-aligned split cannot peel the fixture off it in one cut.
+fn wedge() -> Vec<Triangle> {
+    let s = 2.0;
+    let top = 10.0;
+    let (a, b, c) = (p(0.0, 0.0, 0.0), p(s, 0.0, 0.0), p(0.0, s, 0.0));
+    let (d, e, f) = (p(0.0, 0.0, top), p(s, 0.0, top), p(0.0, s, top));
+    vec![
+        Triangle::new(a, c, b),
+        Triangle::new(d, e, f),
+        Triangle::new(a, b, e),
+        Triangle::new(a, e, d),
+        Triangle::new(a, d, f),
+        Triangle::new(a, f, c),
+        Triangle::new(b, c, f),
+        Triangle::new(b, f, e),
+    ]
+}
+
+/// A jaw that crosses the diagonal, so the scan has to split to measure it.
+fn close_jaw() -> (FixtureMesh, FixtureBox) {
+    let (lo, hi) = (p(0.70, 0.70, 2.0), p(1.60, 1.60, 8.0));
+    let mesh = FixtureMesh::build(&boxes(&[(lo, hi)])).expect("jaw");
+    (mesh, FixtureBox { min: lo, max: hi })
+}
+
+fn far_feeds(n: usize) -> Vec<Move> {
+    (0..n)
+        .map(|i| {
+            let y = 40.0 + f64::from(i as u32) * 0.25;
+            Move::new(MoveKind::Feed, Point3::new(0.0, y, 1.0), Point3::new(0.2, y, 1.0), Some(200.0))
+        })
+        .collect()
+}
+
+fn jaw_body(feeds: usize) -> Body {
+    let mut body = Body::on_mesh(Dexel::block(0.0, 0.0, 2.0, 2.0, 10.0, 0.5).expect("grid"), &wedge());
+    let moves = far_feeds(feeds);
+    simulate(&mut body.dex, &[SimOp { moves: &moves, radius: 0.15, ball: false, cone: None, corner: None }])
+        .expect("far cuts");
+    body
+}
+
+fn scan_jaw(body: &Body, mesh: &FixtureMesh, b: &FixtureBox, total: u64) -> (Option<f64>, ScanWork) {
+    let (tx, rx) = mpsc::channel();
+    let mesh = mesh.clone();
+    let b = *b;
+    let body = body.clone();
+    std::thread::spawn(move || {
+        let mut work = ScanWork::new(total);
+        let mut visits = u64::MAX;
+        let found = boundary_mesh_penetration_within(&body, &b, &mesh, 0.01, &mut visits, None, &mut work);
+        let _ = tx.send((found, work));
+    });
+    rx.recv_timeout(SCAN_TIMEOUT).expect("the jaw scan ends within its timeout")
+}
+
+/// #7307. The jaw crosses the wedge, so the hold scan splits. The feeds
+/// sit far up +Y and never meet the jaw. Three full reads of those feeds
+/// cannot pay every region when each region reads every feed: that budget
+/// stops spent (`regions: 4`, nothing left). A full budget reports the
+/// 6 mm hit in 6 regions and 552 units (6 × 80 cuts plus the mesh).
+#[test]
+fn a_diagonal_jaw_is_judged_without_reading_every_far_cut() {
+    const FEEDS: usize = 80;
+    const BUDGET: u64 = 3 * 80;
+    let body = jaw_body(FEEDS);
+    let (mesh, b) = close_jaw();
+    let (found, work) = scan_jaw(&body, &mesh, &b, BUDGET);
+    assert!(!work.spent(), "three full reads judge the jaw: {work:?}");
+    assert_eq!(found, Some(6.0), "the jaw stands 6 mm into the wedge");
+    assert!(work.regions() > 1, "the diagonal still splits: {work:?}");
+    assert!(
+        work.used() < u64::try_from(FEEDS).unwrap() * work.regions(),
+        "a region does not read the far feeds: {work:?}"
+    );
+}
+
+/// #7307. A region that no cut reaches still costs work. A stock with
+/// cuts, all far from the fixture, must spend an empty budget at once:
+/// a free region would let the scan split without end and say "clear".
+#[test]
+fn a_region_that_meets_no_cut_still_costs_work() {
+    let body = jaw_body(80);
+    let (mesh, b) = close_jaw();
+    let (_, none) = scan_jaw(&body, &mesh, &b, 0);
+    assert!(none.spent() && none.used() == 0, "mesh path: {none:?}");
+    let mut work = ScanWork::new(0);
+    let _ = boundary_box_penetration_within(&body, &b, None, &mut work);
+    assert!(work.spent() && work.used() == 0, "box path: {work:?}");
+    let mut work = ScanWork::new(SCAN_WORK_BUDGET);
+    let _ = boundary_box_penetration_within(&body, &b, None, &mut work);
+    assert!(!work.spent() && work.used() >= work.regions(), "each region pays one or more: {work:?}");
 }

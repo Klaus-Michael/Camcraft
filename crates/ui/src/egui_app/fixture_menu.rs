@@ -8,7 +8,8 @@
 //! (`TagFixture`, `UntagFixture`, `ImportFixtureDialog`) - one undo unit
 //! each, never a world poke. #5952: the kit's Browser draws the menu
 //! (`browser_menu`); this file says which rows there are and queues the
-//! picked one.
+//! picked one. #7697: a tool row's "Delete" left with the Browser's tool
+//! rows; the tool library window's editor deletes a document tool now.
 //! Provenance: our own menu over our own commands; no HSMWorks material
 //! consulted.
 
@@ -131,15 +132,6 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
                 ),
             ]
         }
-        TreeMenuTarget::Tool { name, .. } => {
-            if model::find_by_name(w, name).and_then(|e| model::tool_of(w, &e)).is_none() {
-                return Vec::new();
-            }
-            vec![
-                ("Tool".to_owned(), None),
-                ("Delete".to_owned(), Some(CommandKind::DeleteTool(name.clone()))),
-            ]
-        }
         TreeMenuTarget::Fixtures(s) => vec![
             ("Fixtures".to_owned(), None),
             ("Import fixture…".to_owned(), Some(CommandKind::ImportFixtureDialog)),
@@ -163,15 +155,14 @@ pub(super) fn refused(state: &State, cmd: &CommandKind) -> Option<&'static str> 
     state.browser_build.then(|| crate::browser_files::refusal(cmd, false)).flatten()
 }
 
-/// A decision row: a tool's Delete, and "Stop using as fixture" (it leaves
-/// the workholding and the fixture collision check). The kit's first Enter
-/// picks the first live row, so a decision there must not run on it: its
+/// A decision row: "Stop using as fixture" (it leaves the workholding and
+/// the fixture collision check). The kit's first Enter picks the first live
+/// row, so a decision there must not run on it: its
 /// item is a submenu whose first child is a harmless "Cancel" (the kit puts
 /// the child cursor on the first child) and whose second child, the text
 /// returned here, runs it. Enter on the row only opens the submenu.
 pub(super) fn decision(target: &TreeMenuTarget, cmd: &CommandKind) -> Option<String> {
     match (target, cmd) {
-        (TreeMenuTarget::Tool { name, .. }, CommandKind::DeleteTool(_)) => Some(format!("Confirm delete {name}")),
         (TreeMenuTarget::Model { name, .. }, CommandKind::UntagFixture(_)) => Some(format!("Confirm stop using {name} as fixture")),
         _ => None,
     }

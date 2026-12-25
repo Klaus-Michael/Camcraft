@@ -3,6 +3,7 @@
 //! the pick itself) builds again. crates/ui/AGENTS.md, "Frame cost".
 //! Provenance: our own unit tests; no vendor material consulted.
 
+use camcraft_app::testkit;
 use std::sync::Arc;
 
 use camcraft_app::geometry::{Point3, cube};
@@ -16,8 +17,8 @@ use crate::state::State;
 /// A state with one cube model "Part" and its first face row-hovered.
 fn hovered_cube() -> State {
     let mut st = State::new();
-    let part = model::spawn(&st.world, "Part");
-    model::set_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets);
+    let part = testkit::model(&st.world, "Part");
+    testkit::land_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets);
     let features = model::features_of(&st.world, &part).expect("cube features");
     let fid = features.faces.first().expect("a face").id;
     st.geo_hover_drawn = Some(GeoSel { entity: "Part".into(), feature: FeatureSel::Face(fid) });
@@ -84,7 +85,7 @@ fn highlight_rebuilds_when_the_facets_are_replaced() {
     let before = resolved_row_hover(&st);
     assert!(!before.polylines.is_empty());
     let part = model::find_by_name(&st.world, "Part").expect("Part");
-    model::set_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(30.0, 7.0, 3.0)).facets);
+    testkit::land_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(30.0, 7.0, 3.0)).facets);
     let after = resolved_row_hover(&st);
     assert_eq!(row_hover_builds(&st), 2, "a re-meshed body builds again");
     assert!(!Arc::ptr_eq(&before, &after), "the old outline is never served for the new mesh");

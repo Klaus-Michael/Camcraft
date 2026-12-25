@@ -3,6 +3,7 @@
 
 use camcraft_cl::cl::Move;
 
+use super::compared::{Compared, Quantity};
 use super::flatten::{flatten, seg_dist_xy, to_arr};
 use super::matcher_holes::{HoleWalk, Holes};
 use super::report::{Finding, RuleId};
@@ -113,8 +114,8 @@ pub(crate) fn plan_match(ctx: &mut Ctx<'_>, space: &Space<'_>, out: &mut MatchOu
                     holes.compare_unit(ctx, space, section, r, op, out);
                 } else {
                     let low = pts.iter().map(|q| q[2]).fold(p[2], f64::min);
-                    let what = miss_message(ctx, space, &mut cache, &make, p, low, cursor.0);
-                    out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what));
+                    let (what, compared) = miss_message(ctx, space, &mut cache, &make, p, low, cursor.0);
+                    out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
                 }
             }
         }
@@ -150,7 +151,8 @@ fn inside_envelopes(ctx: &mut Ctx<'_>, space: &Space<'_>, p: [f64; 3], cursor: u
     })
 }
 
-/// The message of a read point that matches no plan cut. When it matches in XY only, name both depths.
+/// The message of a read point that matches no plan cut. When it matches in XY only, name both depths
+/// and give them as data.
 fn miss_message(
     ctx: &mut Ctx<'_>,
     space: &Space<'_>,
@@ -159,10 +161,10 @@ fn miss_message(
     p: [f64; 3],
     low: f64,
     cursor: usize,
-) -> String {
+) -> (String, Option<Compared>) {
     let n = space.cuts.len();
     if cursor >= n {
-        return format!("cuts at {}; the plan has no cut left here", fmt_p(p));
+        return (format!("cuts at {}; the plan has no cut left here", fmt_p(p)), None);
     }
     cache.trim(cursor);
     let end = window_end(cursor, n);
@@ -177,12 +179,14 @@ fn miss_message(
         if xy {
             let op = space.cuts.get(j).and_then(|c| space.op(c.op));
             let name = op.map_or("", |o| o.name.as_str());
-            let planned = op
-                .and_then(|o| o.pass_depths.iter().copied().min_by(|a, b| (a - low).abs().total_cmp(&(b - low).abs())))
+            let pass = op
+                .and_then(|o| o.pass_depths.iter().copied().min_by(|a, b| (a - low).abs().total_cmp(&(b - low).abs())));
+            let planned = pass
                 .map_or_else(|| "no planned pass".to_string(), |z| format!("the plan's pass is at Z{z:.3}"));
-            return format!("cuts at Z{low:.3}; {planned} ({name})");
+            let compared = pass.and_then(|z| Compared::mm(Quantity::PassDepth, z, low));
+            return (format!("cuts at Z{low:.3}; {planned} ({name})"), compared);
         }
     }
     let name = space.cuts.get(cursor).and_then(|c| space.op(c.op)).map_or("", |o| o.name.as_str());
-    format!("cuts off the plan at {} ({name})", fmt_p(p))
+    (format!("cuts off the plan at {} ({name})", fmt_p(p)), None)
 }

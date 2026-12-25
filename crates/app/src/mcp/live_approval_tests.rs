@@ -51,9 +51,15 @@ fn a_gated_call_opens_one_request_and_tells_the_caller_what_to_do() {
     let path = at("a.camproj");
     let said = text(a.gate(&line(1, "save_project", &save(&path)), &WIN, now));
     assert!(said.contains("approval pending"), "{said}");
+    assert!(said.contains("in the CamCraft window"), "{said}");
+    assert!(said.contains("\"Approve save_project?\""), "{said}");
     assert!(said.contains(&path), "{said}");
     assert!(said.contains("Nothing was written"), "{said}");
-    assert!(said.contains("send this same call again"), "{said}");
+    assert!(said.contains("Approve it there, then send the same call again with the same arguments"), "{said}");
+    assert!(
+        said.contains(&format!("covers that one call and expires after {} s", LIFETIME.as_secs())),
+        "{said}"
+    );
     let request = a.pending().expect("the window has a request");
     assert_eq!(request.tool(), "save_project");
     assert_eq!(request.target(), Some(path.as_str()));
@@ -216,10 +222,25 @@ fn a_notification_or_malformed_call_opens_no_request() {
 fn when_another_prompt_covers_the_window_no_request_is_opened() {
     let mut a = LiveApproval::default();
     let busy = Window { can_ask: false, ..WIN };
-    let said = text(a.gate(&line(1, "save_project", &save(&at("a.camproj"))), &busy, Instant::now()));
+    let call = line(1, "save_project", &save(&at("a.camproj")));
+    let said = text(a.gate(&call, &busy, Instant::now()));
     assert!(said.contains("approval unavailable") && said.contains("no approval request is pending"), "{said}");
+    assert!(said.contains("Close the open CamCraft dialog first, then retry"), "{said}");
+    assert!(!said.contains("waiting for approval in the CamCraft window"), "{said}");
+    assert!(!said.contains("\"Approve save_project?\""), "{said}");
     assert!(said.contains("File > Save As"), "the window's own way is named: {said}");
     assert!(a.pending().is_none());
+
+    // Even if a request was already opened before another dialog covered it,
+    // retrying while covered reports the blocked-dialog refusal rather than
+    // claiming it is waiting cleanly in the window.
+    let now = Instant::now();
+    let opened = text(a.gate(&call, &WIN, now));
+    assert!(opened.contains("waiting for approval in the CamCraft window"), "{opened}");
+    let covered = text(a.gate(&call, &busy, now));
+    assert!(covered.contains("approval unavailable"), "{covered}");
+    assert!(covered.contains("Close the open CamCraft dialog first, then retry"), "{covered}");
+    assert!(!covered.contains("waiting for approval in the CamCraft window"), "{covered}");
 }
 
 #[test]
@@ -262,6 +283,31 @@ fn only_the_approved_call_writes_its_file() {
     assert!(run(&mut a, &mut history, 3, &two), "the approved path runs");
     assert!(two.exists() && !one.exists(), "only the approved path was written");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_grant_is_refused_when_the_resolved_target_changes_after_approval() {
+    let dir_a = std::env::temp_dir().join(format!("camcraft-8343-a-{}", std::process::id()));
+    let dir_b = std::env::temp_dir().join(format!("camcraft-8343-b-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir_a);
+    let _ = std::fs::remove_dir_all(&dir_b);
+    std::fs::create_dir_all(&dir_a).expect("dir_a");
+    std::fs::create_dir_all(&dir_b).expect("dir_b");
+    let mut a = LiveApproval::default();
+    let now = Instant::now();
+    let call = line(1, "save_project", &save("out.camproj"));
+    let win_a = Window { document: None, base: Some(&dir_a), can_ask: true };
+    let win_b = Window { document: None, base: Some(&dir_b), can_ask: true };
+    let pending = text(a.gate(&call, &win_a, now));
+    assert!(pending.contains("approval pending"), "{pending}");
+    assert!(click(&mut a, None, now));
+    // Same raw path text, different resolved target: must refuse and consume grant.
+    let refused = text(a.gate(&call, &win_b, now));
+    assert!(refused.contains("resolved target path changed"), "{refused}");
+    let again = text(a.gate(&call, &win_a, now));
+    assert!(again.contains("approval pending"), "grant must have been consumed: {again}");
+    let _ = std::fs::remove_dir_all(&dir_a);
+    let _ = std::fs::remove_dir_all(&dir_b);
 }
 
 #[path = "live_approval_paths_tests.rs"]

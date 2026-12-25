@@ -326,3 +326,58 @@ fn add_material_is_one_undo_step() {
     h.run_steps(2);
     assert_eq!(tool(&h, &name), before, "one undo restores the tool");
 }
+
+#[test]
+fn the_three_recipe_menu_buttons_take_keyboard_picks() {
+    let mut h = shell_harness();
+    let name = mill(&mut h, Vec::new());
+    let brass = CuttingRow::plain(Some(WorkMaterial::Brass), 8000.0, 1200.0);
+    let other = other_mill(&mut h, vec![brass]);
+    set_material(&mut h, Some(WorkMaterial::Aluminium6061));
+    open_in_window(&mut h, &name);
+    click_window_button(&mut h, TAB);
+    let history = h.state().state.history.done_len();
+    let before = tool(&h, &name);
+    let focus = |h: &mut H, label| {
+        library_window(h).get_by_role_and_label(Role::Button, label).focus();
+        h.run_steps(2);
+    };
+    let press = |h: &mut H, key| {
+        h.key_press(key);
+        h.run_steps(3);
+    };
+
+    focus(&mut h, ADD);
+    press(&mut h, Key::Tab);
+    assert!(library_window(&h).get_by_role_and_label(Role::Button, SUGGEST).is_focused());
+    press(&mut h, Key::Space);
+    let stock = format!("{STAR} {}", WorkMaterial::Aluminium6061.label());
+    assert!(h.query_by_role_and_label(Role::Button, &stock).is_some());
+    press(&mut h, Key::ArrowDown);
+    press(&mut h, Key::Enter);
+    assert!(row_of(&draft(&mut h).cutting, WorkMaterial::Aluminium6061).is_some());
+
+    focus(&mut h, ADD);
+    press(&mut h, Key::Enter);
+    press(&mut h, Key::Home);
+    press(&mut h, Key::ArrowDown);
+    press(&mut h, Key::ArrowUp);
+    press(&mut h, Key::Enter);
+    assert!(row_of(&draft(&mut h).cutting, WorkMaterial::MildSteel).is_some(), "Add picks the first available material");
+
+    let copy_rows = |h: &H| h.query_all_by_role_and_label(Role::Button, &other).count();
+    let visible_tools = copy_rows(&h);
+    focus(&mut h, COPY);
+    press(&mut h, Key::Space);
+    assert_eq!(copy_rows(&h), visible_tools + 1, "the menu adds one choice for the source tool");
+    press(&mut h, Key::Escape);
+    assert_eq!(copy_rows(&h), visible_tools, "Escape closes the Copy menu");
+    assert!(row_of(&draft(&mut h).cutting, WorkMaterial::Brass).is_none(), "Escape makes no copy");
+    focus(&mut h, COPY);
+    press(&mut h, Key::Enter);
+    press(&mut h, Key::Home);
+    press(&mut h, Key::Enter);
+    assert_eq!(row_of(&draft(&mut h).cutting, WorkMaterial::Brass), Some(brass));
+    assert_eq!(tool(&h, &name), before);
+    assert_eq!(h.state().state.history.done_len(), history, "menu picks only edit the draft");
+}

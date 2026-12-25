@@ -257,3 +257,52 @@ fn a_still_scene_shares_the_cached_path_lines() {
     drop((first, second));
     assert_eq!(std::sync::Arc::strong_count(&cached), unshared, "a dropped scene lets go of them");
 }
+
+#[test]
+fn replacing_a_warning_changes_the_mark_and_the_path_colour_once() {
+    use camcraft_app::verify::Warning;
+
+    let mut state = state_with_large_path();
+    select(&mut state, Some("Face1"));
+    let w = &state.world;
+    let e = model::find_by_name(w, "Face1").expect("op");
+    let path = model::toolpath_of(w, &e).expect("path").path;
+    let put = |at| {
+        e.entity_view(w).set(Toolpath::new(path.clone(), vec![Warning::Gouge { at }]));
+    };
+    put(1);
+    let before = super::toolpath_overlay(&state);
+    let (lines, arms) = builds(&state);
+    // Neither the signature of the moves nor the warning count changes.
+    put(3);
+    let after = super::toolpath_overlay(&state);
+    assert_ne!(before.lines.flat(), after.lines.flat());
+    assert_ne!(before.marks.flat(), after.marks.flat());
+    assert_eq!(after.lines.flat(), fresh(&state));
+    assert_eq!(toolpath_lines(&state), after.lines.flat());
+    assert_eq!(builds(&state), (lines + 1, arms));
+}
+
+#[test]
+fn the_move_key_follows_a_new_move_kind_at_the_same_length() {
+    use camcraft_app::cl::{Move, MoveKind};
+    use super::shown_move_kinds;
+
+    let mut state = state_with_large_path();
+    select(&mut state, Some("Face1"));
+    let w = &state.world;
+    let e = model::find_by_name(w, "Face1").expect("op");
+    let mut path = model::toolpath_of(w, &e).expect("path").path;
+    path.moves = vec![Move::new(MoveKind::Feed, Point3::ZERO, Point3::new(0.0, 0.0, -5.0), Some(100.0))];
+    e.entity_view(w).set(Toolpath::new(path.clone(), vec![]));
+    let _ = super::toolpath_overlay(&state);
+    assert_eq!(shown_move_kinds(&state), [MoveKind::Feed]);
+    path.moves[0].kind = MoveKind::Plunge;
+    e.entity_view(w).set(Toolpath::new(path, vec![]));
+    // The key must be right even before the next scene replaces the Feed lines.
+    assert_eq!(shown_move_kinds(&state), [MoveKind::Plunge]);
+    let _ = super::toolpath_overlay(&state);
+    let (kinds, costs) = crate::frame_cost::record(|| shown_move_kinds(&state));
+    assert_eq!(kinds, [MoveKind::Plunge]);
+    assert!(!costs.iter().any(|c| c.name == "view/move_kinds.build"), "a still key walked the moves");
+}

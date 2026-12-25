@@ -99,7 +99,7 @@ pub fn rotate_about_axis(
         );
     }
     let breaks = map_breaks(tp, &r, &mut notes);
-    checked(Toolpath { moves, notes, breaks, skipped: tp.skipped, ..Toolpath::default() })
+    checked(Toolpath { moves, notes, breaks, skipped: tp.skipped, lost: tp.lost.clone(), ..Toolpath::default() })
 }
 
 fn distance(a: Point3, b: Point3) -> f64 {

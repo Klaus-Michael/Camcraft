@@ -34,11 +34,11 @@ pub(super) const TOOLS: &[Tool] = &[
 ];
 
 fn view(env: &Env, name: &str) -> Result<Value, String> {
-    let e = model::find_by_name(&env.world, name).ok_or_else(|| format!("no tool named '{name}'"))?;
-    if model::tool_of(&env.world, &e).is_none() {
+    let e = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("no tool named '{name}'"))?;
+    if model::tool_of(env.session.world(), &e).is_none() {
         return Err(format!("'{name}' is not a tool"));
     }
-    let Some(body) = tool_body::body_of(&env.world, &e) else {
+    let Some(body) = tool_body::body_of(env.session.world(), &e) else {
         return Ok(json!({ "tool": name, "body": null }));
     };
     let v3 = |a: [f64; 3]| json!([fnum(a[0]), fnum(a[1]), fnum(a[2])]);
@@ -98,11 +98,11 @@ fn set_body(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(v) => Some(v.as_f64().ok_or("\"tip_offset\" must be a number (mm)")?),
     };
     let (cmd, aligned) = match (axis, offset) {
-        (Some(axis), Some(offset)) => (SetToolBody::from_file(&env.world, name, path, axis, offset).map_err(cmd_err)?, "numeric"),
-        (None, None) => (SetToolBody::from_step_auto(&env.world, name, path).map_err(cmd_err)?, "ISO 13399 coordinate systems"),
+        (Some(axis), Some(offset)) => (SetToolBody::from_file(env.session.world(), name, path, axis, offset).map_err(cmd_err)?, "numeric"),
+        (None, None) => (SetToolBody::from_step_auto(env.session.world(), name, path).map_err(cmd_err)?, "ISO 13399 coordinate systems"),
         _ => return Err("give both \"axis\" and \"tip_offset\" for a numeric placement, or neither to align a STEP by its tool coordinate systems".to_owned()),
     };
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let mut out = view(env, name)?;
     out["placed_by"] = json!(aligned);
     Ok(out)
@@ -118,8 +118,8 @@ fn set_lathe_body(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
     let file = tool_body_file::read(path)?;
     let raw_csys = tool_body_assembly::read_csys_if_step(path)?;
     let spec = LatheBodySpec { source: file.source, facets: file.facets, place: LathePlacement { radial, along, tip }, zone };
-    let cmd = SetToolBody::lathe_with_csys(&env.world, name, spec, raw_csys).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetToolBody::lathe_with_csys(env.session.world(), name, spec, raw_csys).map_err(cmd_err)?;
+    env.session.execute(cmd);
     view(env, name)
 }
 
@@ -173,31 +173,31 @@ fn attach_piece(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         },
         (_, false, false) => PiecePlace::Csys { target_piece, target_csys, piece_csys },
     };
-    let cmd = SetToolBody::attach_piece(&env.world, name, path, place).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetToolBody::attach_piece(env.session.world(), name, path, place).map_err(cmd_err)?;
+    env.session.execute(cmd);
     view(env, name)
 }
 
 fn remove_piece(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "tool")?;
     let index = opt_usize(a, "index")?.ok_or("\"index\" is required (0-based piece index)")?;
-    let cmd = SetToolBody::remove_piece(&env.world, name, index).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetToolBody::remove_piece(env.session.world(), name, index).map_err(cmd_err)?;
+    env.session.execute(cmd);
     view(env, name)
 }
 
 fn set_zone(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "tool")?;
     let zone = zone_arg(a)?.ok_or("\"insert_zone\" is required (null clears the zone)")?;
-    let cmd = SetToolBody::insert_zone(&env.world, name, zone).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetToolBody::insert_zone(env.session.world(), name, zone).map_err(cmd_err)?;
+    env.session.execute(cmd);
     view(env, name)
 }
 
 fn clear_body(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "tool")?;
-    let cmd = SetToolBody::new(&env.world, name, None).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetToolBody::new(env.session.world(), name, None).map_err(cmd_err)?;
+    env.session.execute(cmd);
     view(env, name)
 }
 

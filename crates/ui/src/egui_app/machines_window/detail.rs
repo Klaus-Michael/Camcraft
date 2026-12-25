@@ -37,6 +37,7 @@ pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row, why: Option<&str>) 
     for g in &e.groups {
         section(ui, ("machine-sheet", &g.title), &g.title, true, |ui| {
             for (label, value) in &g.rows {
+                let value = if label == "Kind" { row.kind_label.as_deref().unwrap_or(value) } else { value };
                 value_row(ui, label, value);
             }
         });

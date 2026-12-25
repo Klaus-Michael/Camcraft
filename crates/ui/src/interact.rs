@@ -99,8 +99,8 @@ pub(crate) fn ray_at(state: &State, p: [f32; 2]) -> Option<([f64; 3], [f64; 3])>
 /// tab shows (`op_tab == 0`) or a pick collector collects (a boundary
 /// entry, a Start/Exit pick, the setup-page drafts: each is its own mode
 /// and owns the click, `pick_collectors`, #5866). On any other tab the
-/// click does nothing: the picked geometry stays and the dialog says
-/// "Picking off". Ephemeral view state derived each time from the tab and
+/// click does nothing: the picked geometry stays, and that tab draws no
+/// picking line (#7628). Ephemeral view state derived each time from the tab and
 /// the drafts; never a command (selection changes stay undoable commands).
 pub fn op_pick_locked(state: &State) -> bool {
     use crate::pick_collectors::{Gesture, owner_accepts};
@@ -147,7 +147,7 @@ pub(crate) fn feature_routed(state: &State) -> bool {
         || state.boundary_pick.is_some()
         || crate::wcs_pick::collecting(state)
         || crate::start_exit_pick::collecting(state)
-        || crate::hole_pick::collecting(state)
+        || crate::op_picks::collecting(state)
         || state.text_pick_collecting()
 }
 
@@ -187,11 +187,11 @@ fn pick_model(state: &mut State, p: [f32; 2]) {
     state.pending.push_back(CommandKind::Select(hit));
 }
 
-/// A Face/Edge pick while the Boundary group collects (M11.5 UX): Ctrl
-/// toggles the pick in or out of the target entry, Shift adds it and
-/// closes the entry around its face loop, a plain click replaces the
-/// entry's picks with this one (`boundary_draft::take_pick`). A draft
-/// write, never a command until Apply.
+/// A Face/Edge pick while the Boundary group collects (M11.5 UX): Ctrl or
+/// Shift toggles the pick in or out of the target entry, a double-click on
+/// an edge adds it and closes the entry around its face loop (#7559, as in
+/// SolidCraft), a plain click replaces the entry's picks with this one
+/// (`boundary_draft::take_pick`). A draft write, never a command until Apply.
 pub fn queue_boundary_pick(state: &mut State, pick: GeoSel, mods: Mods) {
     let Some(target) = state.boundary_pick else {
         queue_feature_pick(state, pick, mods.command || mods.shift);
@@ -201,7 +201,10 @@ pub fn queue_boundary_pick(state: &mut State, pick: GeoSel, mods: Mods) {
         *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;
     }
-    let m = crate::boundary_draft::PickMods { toggle: mods.command, close: mods.shift && !mods.command };
+    // #7559: a double-click on an edge closes the entry around its face loop.
+    // On a face it keeps the tangent band of #5890, so Ctrl still toggles it.
+    let close = mods.double && matches!(pick.feature, FeatureSel::Chain(_));
+    let m = crate::boundary_draft::PickMods { toggle: (mods.command || mods.shift) && !close, close };
     crate::boundary_draft::take_pick(state, target, pick, m);
 }
 
@@ -334,15 +337,24 @@ const COMPASS: [&str; 9] = ["NW", "N", "NE", "W", "C", "E", "SW", "S", "SE"];
 /// setup's own (setup furniture, already placed in its frame).
 pub(crate) fn anchor_reference(state: &State) -> Option<(Aabb, &'static str)> {
     let active = camcraft_app::setup::active(&state.world);
-    let stock = || model::stock_world_aabb_for(&state.world, active.as_deref()).map(|b| (b, "stock box"));
     let solid = || {
         // #1538: the parts only - a vise's corner is never G54's.
         camcraft_app::stock_fit::part_bounds(&state.world, active.as_deref()).map(|b| (b, "model bounds"))
     };
+    // #8438: a carried stock is the material that is left. When the sim
+    // cannot say, the page shows no corner rather than the raw block.
+    let stock = crate::stock_corner_cache::read(state, active.as_deref());
     if state.wcs_ui.anchor_source == 1 {
-        solid().or_else(stock)
-    } else {
-        stock().or_else(solid)
+        let fallback = match stock {
+            camcraft_app::stock_corner::Read::Box(b) => Some((b, "stock box")),
+            _ => None,
+        };
+        return solid().or(fallback);
+    }
+    match stock {
+        camcraft_app::stock_corner::Read::Box(b) => Some((b, "stock box")),
+        camcraft_app::stock_corner::Read::NoStock => solid(),
+        camcraft_app::stock_corner::Read::Unknown(_) => None,
     }
 }
 
@@ -636,7 +648,7 @@ pub(crate) fn feature_segments(
             }
         }
         FeatureSel::Chain(cid) => {
-            let Some(chain) = camcraft_app::model::resolve_chain(&features, cid) else {
+            let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &found, &features, cid) else {
                 return;
             };
             let pts = feature::chain_points(&features, &chain);
@@ -940,10 +952,10 @@ pub(crate) fn overlay_parts(
     *arrows = paths.arrows;
     *marks = paths.marks;
     out.own(time("scene/overlay.regions", || region_lines(state)));
-    out.own(time("scene/overlay.height_planes", || height_plane_lines(state)));
+    out.own(time("scene/overlay.height_planes", || crate::height_marks::lines(state)));
     // #1863: the active setup's DXF profiles on its stock top.
     out.append(time("scene/overlay.sketches", || crate::sketch_overlay::sketch_parts(state)));
-    out.own(time("scene/overlay.radial_rings", || crate::radial_view::ring_lines(state)));
+    out.share(&time("scene/overlay.height_cylinders", || crate::radial_view::drawn(state)).lines, usize::MAX);
     out.own(time("scene/overlay.envelope", || crate::work_envelope::overlay_lines(state)));
     out.own(time("scene/overlay.machine", || crate::machine_view::overlay_lines(state)));
     out.share_slice(time("scene/overlay.selection_features", || selection_feature_lines(state)));
@@ -992,6 +1004,7 @@ pub(crate) use crate::region_plane::{region_lines, shown_region_levels, shown_re
 /// Safety level (our own palette): the clearance plane everything starts
 /// above, and - Contour only - the shorter retract between passes.
 pub(crate) const CLEARANCE_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.clearance;
+#[cfg(test)]
 pub(crate) const RETRACT_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.retract;
 // The depth the stock is cut to is red, unmistakably the low water mark:
 // the `LineInks::cut` row through `overlay(Overlay::Cut)` (#4209).
@@ -1026,14 +1039,8 @@ pub(crate) fn shown_setup(state: &State) -> Option<String> {
 /// spinning Clearance visibly walks the plane before Apply commits it.
 /// No operation open (empty or unresolved name): no planes, ever.
 pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
-    if state.op_ui.name.is_empty() || state.hidden_paths.contains(&state.op_ui.name) {
+    if !crate::interact_heights::operation_shown(state) {
         return Vec::new();
-    }
-    let Some(entity) = model::find_by_name(&state.world, &state.op_ui.name) else {
-        return Vec::new();
-    };
-    if model::operation_of(&state.world, &entity).is_none() {
-        return Vec::new(); // a typed name is not an operation
     }
     let draft = &state.op_ui.params;
     let Ok(frame) = crate::height_display::frame(state) else {
@@ -1307,11 +1314,12 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
         // The flow band's heights are BALL-CENTER RADII about the stated
         // axis (#2826) - never world Z planes: a radius drawn at a Z
         // would advertise a window the band does not have. The picked
-        // chains bound it; nothing to paint here.
+        // chains bound it; `radial_view` draws the two cylinders (#8007).
         // #6462: the guided passes' heights are the same radii.
         operation::OpParams::RotaryFlow { .. } | operation::OpParams::RotaryGuided { .. } => {}
     }
-    out.retain(|p| p.z.is_finite());
+    // #8007: a height stated as a radius is a cylinder (`radial_view`), no plane.
+    out.retain(|p| p.z.is_finite() && !crate::radial_view::is_radius(draft, p.name));
     out
 }
 
@@ -1319,13 +1327,9 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
 /// stock), padded outward past the tool so a rectangle always sits clear
 /// of the material. Nothing resolvable, or a non-finite pad, leaves the
 /// planes unplaced - never a rectangle of nonsense extent.
-fn plane_rect(state: &State) -> Option<[f64; 4]> {
+pub(crate) fn plane_rect(state: &State) -> Option<[f64; 4]> {
     let b = crate::height_display::bounds(state)?;
-    let pad = model::find_by_name(&state.world, &state.op_ui.tool)
-        .and_then(|e| model::tool_of(&state.world, &e))
-        .map(|t| t.diameter)
-        .filter(|d| d.is_finite() && *d > 0.0)
-        .map_or(0.0, |d| d * 0.5 + 2.0);
+    let pad = crate::interact_heights::tool_pad(state);
     let rect = [b.min.x - pad, b.min.y - pad, b.max.x + pad, b.max.y + pad];
     rect.iter()
         .all(|v| v.is_finite())
@@ -1539,7 +1543,7 @@ fn feature_lines(state: &State, items: &[GeoSel]) -> Vec<[f32; 6]> {
                 }
             }
             FeatureSel::Chain(cid) => {
-                let Some(chain) = camcraft_app::model::resolve_chain(&features, *cid) else {
+                let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &entity, &features, *cid) else {
                     continue;
                 };
                 let pts = feature::chain_points(&features, &chain);

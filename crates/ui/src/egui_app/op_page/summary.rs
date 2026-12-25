@@ -42,10 +42,19 @@ pub(crate) fn summary(state: &State, sec: usize) -> String {
             s
         }
         SEC_GEO => {
-            let picks = match state.op_ui.geo.len() {
-                0 => "no picks".to_owned(),
-                1 => "1 pick".to_owned(),
-                n => format!("{n} picks"),
+            // #7528: the source reads as the Geometry body does
+            // (geo_page.rs), so a default source is not "no picks".
+            let ui = &state.op_ui;
+            let picks = if ui.src_kind == 1 && !ui.src_name.is_empty() {
+                format!("whole of '{}'", ui.src_name)
+            } else if ui.src_kind != 2 {
+                "whole stock contour (default)".to_owned()
+            } else {
+                match ui.geo.len() {
+                    0 => "no picks".to_owned(),
+                    1 => "1 pick".to_owned(),
+                    n => format!("{n} picks"),
+                }
             };
             let side = match side {
                 Side::Auto => "Auto",

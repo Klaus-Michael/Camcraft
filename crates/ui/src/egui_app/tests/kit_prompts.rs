@@ -218,9 +218,6 @@ fn escape_and_new_document_clear_the_machine_mode_prompt() {
     let mut h = held_machine_mode();
     h.state_mut().state.pending.push_back(CommandKind::NewDocument);
     h.run_steps(2);
-    // Seeded shell has unsaved history, so NewDocument asks first; Don't Save runs NewDocument.
-    h.get_by_label("Don't Save").click();
-    h.run_steps(2);
     assert!(h.state().state.mode_prompt.is_none(), "NewDocument retires any held mode prompt");
 }
 

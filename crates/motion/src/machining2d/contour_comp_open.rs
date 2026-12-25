@@ -39,6 +39,15 @@ pub fn open_wall_at_leave(source: &[Point2], leave: f64, tool_left: bool) -> Res
     if source.len() < 2 {
         return Err(GenError::Empty("an open contour wall needs at least two points".into()));
     }
+    if leave < -1e-9 {
+        // #7434: an undersize wall stands on the material side of the
+        // chain; that side's ride already runs in the wall's order.
+        return offset_run_side(source, -leave, !tool_left)?.ok_or_else(|| {
+            GenError::Invalid(format!(
+                "the open contour's stock-to-leave offset of {leave:.3} mm folds onto itself - choose a smaller undersize or In computer"
+            ))
+        });
+    }
     if leave <= 1e-9 {
         let mut wall = source.to_vec();
         if !tool_left {

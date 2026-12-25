@@ -1,0 +1,271 @@
+{
+  "control": "masso-g3",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 1, 2, 3, 5, 6, 7, 10) must not share a block (verified ncfacts claims, masso-g3 p.694).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G73",
+          "G80",
+          "G81",
+          "G82",
+          "G83"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G98",
+          "G99"
+        ]
+      ],
+      "id": "MASSO-G3-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 694
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91). The control alarms or keeps only one, so the program may run in the wrong mode."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G04 needs the word P (verified ncfacts claim, masso-g3 p.703).",
+      "id": "MASSO-G3-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 703
+      },
+      "suggest": [
+        {
+          "fix": "Add the dwell time as P.",
+          "trade_off": "A longer dwell costs cycle time."
+        }
+      ],
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 takes its time from the P word. Without P the dwell has no length."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G10 needs the word P (verified ncfacts claim, masso-g3 p.704).",
+      "id": "MASSO-G3-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which offset is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 704
+      },
+      "triggers": [
+        "G10"
+      ],
+      "why": "G10 sets offset data, and P says which offset (work offset or tool) is written. Without P the control does not know where the values go."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (masso-g3 p.753): G81 requires_word: R; G82 requires_word: R; G83 requires_word: R and Q.",
+      "id": "MASSO-G3-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 753
+      },
+      "suggest": [
+        {
+          "fix": "Add R with the height of the retract plane above the part.",
+          "sure": false,
+          "trade_off": "A higher R plane is safer but adds air cutting time."
+        }
+      ],
+      "triggers": [
+        "G81",
+        "G82",
+        "G83"
+      ],
+      "why": "A drilling cycle G81, G82 or G83 needs the R plane, where the feed starts, in the block that starts it. Without R the control alarms, or starts the feed at a height left from earlier."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (masso-g3 p.750): G73 requires_word: Q; G83 requires_word: R and Q.",
+      "id": "MASSO-G3-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 750
+      },
+      "suggest": [
+        {
+          "fix": "Add Q with the peck depth.",
+          "sure": false,
+          "trade_off": "Smaller pecks clear chips better but take longer."
+        }
+      ],
+      "triggers": [
+        "G73",
+        "G83"
+      ],
+      "why": "A peck drilling cycle G73 or G83 takes the depth of each peck from Q. Without Q the control alarms, or drills the hole in one plunge and can break the drill."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (masso-g3 p.764): G93 requires_word: F on every G01, G02, and G03 block; G01 in_modal_group: 1; G02 in_modal_group: 1; G03 in_modal_group: 1.",
+      "id": "MASSO-G3-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 764
+      },
+      "state": "inverse_time",
+      "suggest": [
+        {
+          "fix": "Write an F word in every feed move while G93 is on.",
+          "trade_off": "Longer program text."
+        },
+        {
+          "fix": "Switch back to feed per minute with G94 where inverse time is not needed.",
+          "sure": false,
+          "trade_off": "Moves with rotary axes may then run at a wrong surface speed."
+        }
+      ],
+      "triggers": [
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "In inverse time feed (G93) the F word is the time of each move, so every G01, G02 and G03 move needs its own F. A move without F alarms or runs at a time left from another move."
+    },
+    {
+      "codes": [
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (masso-g3 p.733): G41 conflicts_with: G18/G19 planes, Z/A/B moves, non-cutting commands; G42 conflicts_with: G18/G19 planes, Z/A/B moves, non-cutting commands; G18 in_modal_group: 2; G19 in_modal_group: 2.",
+      "id": "MASSO-G3-07",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 733
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before changing the plane.",
+          "trade_off": "Compensation cannot be used for the cuts in the other plane."
+        }
+      ],
+      "why": "Cutter compensation works in the XY plane (G17) only. Selecting G18 or G19 while G41 or G42 is on is not allowed; the control alarms or offsets the path in the wrong plane."
+    },
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (masso-g3 p.806): M06 same_block: T must precede M06; stop spindle with M05 beforehand; T same_block: T must precede M06 on the tool change line.",
+      "id": "MASSO-G3-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which tool the operation needs, so no fix can be suggested safely; write the T word before M06 on the line.",
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 806
+      },
+      "triggers": [
+        "M06"
+      ],
+      "why": "M06 changes the tool, and the T word before it on the same line says which one. Without T on the line the control does not know which tool to load, and the wrong tool can end up in the spindle."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (masso-g3 p.547): T limit: maximum 118 on MASSO G3 / G3 Touch.",
+      "id": "MASSO-G3-09",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 118,
+      "min": 0,
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 547
+      },
+      "suggest": [
+        {
+          "fix": "Use a tool number from 1 to 118.",
+          "trade_off": "The tool must be set up under that number."
+        }
+      ],
+      "why": "The tool table of the MASSO G3 has at most 118 tools. A larger or broken tool number is not accepted.",
+      "word": "T"
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (masso-g3 p.733): G41 conflicts_with: G18/G19 planes, Z/A/B moves, non-cutting commands; G42 conflicts_with: G18/G19 planes, Z/A/B moves, non-cutting commands.",
+      "id": "MASSO-G3-10",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "MASSO-Docs",
+        "page": 733
+      },
+      "state": "not_xy_plane",
+      "suggest": [
+        {
+          "fix": "Select G17 before G41 or G42.",
+          "trade_off": "Compensation cannot be used for the cuts in the other plane."
+        }
+      ],
+      "why": "Cutter compensation works in the XY plane (G17) only. Turning on G41 or G42 while G18 or G19 is the active plane is not allowed; the control alarms or offsets the path in the wrong plane."
+    }
+  ],
+  "title": "MASSO G3 control (mill, generated from ncfacts)"
+}

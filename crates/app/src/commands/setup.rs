@@ -38,6 +38,7 @@
 //!   place their stock identically, and Stale when they do not - no
 //!   forced invalidation either way.
 
+use camcraft_tools::tool_name::{Named, refusal_of};
 use flecs_ecs::prelude::World;
 
 pub mod guide;
@@ -46,8 +47,9 @@ pub use super::setup_delete::DeleteSetup;
 mod setup_op;
 pub use setup_op::SetOperationSetup;
 
-use crate::commands::{Command, CommandError};
+use crate::commands::{Command, CommandError, LoadMachine, SetSetupMachine};
 use crate::geometry::Triangle;
+use crate::machine::library::{self, MachineSource};
 use crate::model;
 use crate::schema::{Location, SetupDef, StockDef, Wcs, STOCK_NAME, LEGACY_WCS_NAMES};
 use crate::setup;
@@ -90,6 +92,16 @@ pub struct CreateSetup {
     /// #6132: document-level work offset adopted when materializing the first setup.
     prev_doc_work_offset: Option<usize>,
     materializing: bool,
+    /// The first setup uses the document mount, like a manual catalogue pick.
+    document_mount: Option<Box<LoadMachine>>,
+}
+
+/// What happened when a setup was offered the user's default machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefaultMachineOutcome {
+    Kept,
+    Applied,
+    SkippedExistingOperations,
 }
 
 impl CreateSetup {
@@ -106,6 +118,9 @@ impl CreateSetup {
             Some(n) => {
                 if n.trim().is_empty() {
                     return Err(CommandError::Invalid("setup name must not be empty".into()));
+                }
+                if let Some(why) = refusal_of(Named::Setup, n) {
+                    return Err(CommandError::Invalid(why));
                 }
                 if n.contains('/') {
                     return Err(CommandError::Invalid(
@@ -248,7 +263,34 @@ impl CreateSetup {
             prev_active: setup::stored_active(world),
             prev_doc_work_offset,
             materializing,
+            document_mount: None,
         })
+    }
+
+    /// Prepare an interactive default after normal creation has been validated.
+    /// The lookup runs only for an empty setup with no inherited machine.
+    pub fn try_default_machine(
+        &mut self,
+        world: &World,
+        find: impl FnOnce() -> Result<MachineSource, CommandError>,
+    ) -> Result<DefaultMachineOutcome, CommandError> {
+        let (path, machine) = crate::setup_mount::document_machine(world);
+        if !self.def.datum_from.is_empty() || self.def.machine.is_some() || !path.is_empty() || machine.is_some() {
+            return Ok(DefaultMachineOutcome::Kept);
+        }
+        // The first setup takes over the implicit operations, even when
+        // they are suppressed. Preserve the mount they already use.
+        if self.materializing && model::named_entities(world).into_iter().any(|(_, e)| model::is_operation(world, &e)) {
+            return Ok(DefaultMachineOutcome::SkippedExistingOperations);
+        }
+        let (path, machine) = library::read_for_assign(&find()?).map_err(CommandError::Invalid)?;
+        if self.materializing {
+            self.document_mount = Some(Box::new(LoadMachine::new(world, path, Some(machine))?));
+        } else {
+            let mount = SetSetupMachine::for_def(world, &self.name, &self.def, Some((path, Some(machine))))?;
+            mount.apply_to_def(&mut self.def);
+        }
+        Ok(DefaultMachineOutcome::Applied)
     }
 
     pub fn name(&self) -> &str {
@@ -275,6 +317,7 @@ impl Command for CreateSetup {
             e.entity_view(world).set(StockDef {
                 shape: s.shape.clone(),
             });
+            e.entity_view(world).add(crate::schema::CopiedStock);
             crate::stock_material::land_entity(world, &e, s.material);
         }
         if let Some((wname, loc, flip)) = &self.wcs {
@@ -291,11 +334,17 @@ impl Command for CreateSetup {
         if self.materializing {
             setup::set_document_work_offset(world, None);
         }
+        if let Some(mount) = &self.document_mount {
+            mount.apply(world);
+        }
         setup::set_active(world, Some(self.name.clone()));
     }
 
     fn invert(&self, world: &World) {
         setup::set_active(world, self.prev_active.clone());
+        if let Some(mount) = &self.document_mount {
+            mount.invert(world);
+        }
         if self.materializing {
             setup::set_document_work_offset(world, self.prev_doc_work_offset);
         }

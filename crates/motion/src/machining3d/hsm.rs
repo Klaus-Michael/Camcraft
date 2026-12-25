@@ -33,8 +33,8 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::entry::Entry3D;
 use crate::machining2d::{
-    ARC_FIT_TOL, GenError, PassStart, PocketParams, PocketStrategy, ProofTally, Return, Seg, adaptive_passes, choose_entry,
-    crossing_free, in_air, fit_proved, microlift_link, plan_passes, push_segs, zigzag_ringed_passes,
+    ARC_FIT_TOL, GenError, PassStart, PocketParams, PocketStrategy, ProofTally, Return, Seg, adaptive_passes_with_feeds, choose_entry,
+    crossing_free, in_air, fit_proved, microlift_link, plan_passes, push_segs, zigzag_ringed_passes, PlungeLaw,
     SeamWrap,
 };
 use super::level_side::{fallback_rings, ring_level, side_rings, start_side};
@@ -92,6 +92,7 @@ impl Seam {
 pub(super) struct LevelPlan {
     pub passes: Vec<Vec<Point2>>,
     pub joins: Vec<Option<Return>>,
+    pub feed_scales: Vec<f64>,
     pub arcs: Option<Vec<Vec<Seg>>>,
     pub helix_r: f64,
     /// The HSM plan planned this level: a pass it reached by no microlift
@@ -107,7 +108,7 @@ pub(super) struct LevelPlan {
 
 impl LevelPlan {
     pub(super) fn rings(passes: Vec<Vec<Point2>>, helix_r: f64) -> Self {
-        Self { passes, joins: Vec::new(), arcs: None, helix_r, hsm: false, air_entry: false }
+        Self { passes, joins: Vec::new(), feed_scales: Vec::new(), arcs: None, helix_r, hsm: false, air_entry: false }
     }
 
     /// The level's params: the entry's helix narrowed to the bore the
@@ -197,10 +198,13 @@ pub(super) fn plan_level(
     {
         return rings_named(b, center, p, &format!("adaptive: {why}"), &what);
     }
+    // Total operation wall height so tall thin ribs/webs plan thin-wall-aware at every Z level.
+    let wall_h = Some((p.top_z - p.bottom_z).max(p.stepdown).max(0.0));
+    let thin_stock = if seam.is_some() { None } else { stock };
     // On the wrap a hard planner refusal (no room for an entry, ...)
     // costs the level, not the op: rings cut it, said by name - the
     // planar ladder keeps the refusal it always had.
-    let (passes, notes, s, room, joins) = match (adaptive_passes(center, &pp, &what, false, if seam.is_some() { None } else { stock }), seam) {
+    let ((passes, notes, s, room, joins), feed_scales) = match (adaptive_passes_with_feeds(center, &pp, &what, false, thin_stock, wall_h), seam) {
         (Ok(planned), _) => planned,
         (Err(e), Some(_)) => return rings_named(b, center, p, &format!("adaptive: the HSM planner refused ({e})"), &what),
         (Err(e), None) => return Err(e),
@@ -228,11 +232,19 @@ pub(super) fn plan_level(
     let mut proof = ProofTally::default();
     let runs: Vec<Vec<Seg>> = passes.iter().map(|w| fit_proved(w, ARC_FIT_TOL * 0.25, center, &mut proof)).collect();
     let start = passes.first().and_then(|w| w.first()).map_or(Point3::new(0.0, 0.0, hop_z), |e| Point3::new(e.x, e.y, hop_z));
+    // The microlift fallback's plunge law (the review of #8527): the
+    // full tool disc at the lead proved against the moves posted, and
+    // the dive as the plain join descends - at the plunge feed. The
+    // planning trial only reads the Feed moves, so its descent is the
+    // level's own axial plunge.
+    let land = |pb: &PathBuilder, e: Point2| crate::plunge_law::disc_into_solid(pb, e, z, p.material_top(), p.tool_diameter * 0.5);
+    let descend = |pb: &mut PathBuilder, e: Point2| pb.push(MoveKind::Plunge, Point3::new(e.x, e.y, z), Some(p.plunge_feed));
+    let law = PlungeLaw { land: &land, descend: &descend };
     let (_, runs) = crossing_free(start, &passes, runs, &mut proof, |bb, runs| {
         for (pi, (pass, segs)) in passes.iter().zip(runs).enumerate() {
             let Some(&e) = pass.first() else { continue };
             match joins.get(pi) {
-                Some(Some(ret)) if pi > 0 => microlift_link(bb, ret, z, hop_z, p.feed),
+                Some(Some(ret)) if pi > 0 => microlift_link(bb, ret, z, hop_z, p.feed, &law),
                 _ => {
                     let at = bb.at();
                     bb.push(MoveKind::Rapid, Point3::new(at.x, at.y, hop_z), None);
@@ -240,7 +252,7 @@ pub(super) fn plan_level(
                     bb.push(MoveKind::Plunge, Point3::new(e.x, e.y, z), Some(p.plunge_feed));
                 }
             }
-            push_segs(bb, segs, z, p.feed);
+            push_segs(bb, segs, z, p.feed * feed_scales.get(pi).copied().unwrap_or(1.0).clamp(0.1, 1.0));
         }
     });
     if let Some(n) = proof.note() {
@@ -250,7 +262,7 @@ pub(super) fn plan_level(
         }
     }
     let air_entry = air_start(stock, seam, &passes, p.tool_diameter * 0.5);
-    Ok(LevelPlan { passes, joins, arcs: Some(runs), helix_r, hsm: true, air_entry })
+    Ok(LevelPlan { passes, joins, feed_scales, arcs: Some(runs), helix_r, hsm: true, air_entry })
 }
 
 /// Issue #1950: an air plan's first pass starts outside the stock; the
@@ -318,8 +330,11 @@ fn narrowed_helix(center: &Region, pp: &PocketParams) -> Option<String> {
 }
 
 /// The microlift return onto the next pass's start at plane `z`.
-pub(super) fn microlift(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: f64) {
-    microlift_link(b, ret, z, hop_z, feed);
+/// `law` is the caller's plain-join descent and landing proof (the
+/// review of #8527): the 3-D ladder builds it from the level's own
+/// dive law.
+pub(super) fn microlift(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: f64, law: &PlungeLaw) {
+    microlift_link(b, ret, z, hop_z, feed, law);
 }
 
 #[cfg(test)]

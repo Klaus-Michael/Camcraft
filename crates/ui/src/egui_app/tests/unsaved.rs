@@ -1,14 +1,13 @@
 //! #107's frame tests: a Quit (the window X and Ctrl+Q both queue one)
-//! or a New over unsaved changes raises the Save / Don't Save / Cancel
-//! prompt instead of discarding the document, and each answer does what
-//! it says - Cancel and a failed save keep the app open. #144 adds the
+//! or a document close over unsaved changes raises the Save / Don't Save /
+//! Cancel prompt instead of discarding the document, and each answer does
+//! what it says - Cancel and a failed save keep the app open. New preserves
+//! the dirty document in its own tab. #144 adds the
 //! OS quit (macOS Cmd+Q / app-menu Quit) routed through the same guard.
 //! Provenance: our own tests, specced from the egui_kittest vendored
 //! sources; no HSMWorks material involved.
 
 use super::*;
-use crate::unsaved::UnsavedChoice;
-
 fn temp_project(tag: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("camcraft-unsaved-{tag}-{}.camproj", std::process::id()))
 }
@@ -83,30 +82,30 @@ fn save_from_the_prompt_saves_then_quits_and_a_failed_save_stays_open() {
 }
 
 #[test]
-fn new_over_unsaved_changes_asks_and_a_clean_document_never_does() {
+fn new_over_unsaved_changes_opens_a_tab_and_keeps_the_old_document() {
     let mut harness = shell_harness();
+    let old = harness.state().state.document_id();
     harness.state_mut().state.pending.push_back(CommandKind::NewDocument);
+    harness.run();
+    let st = &harness.state().state;
+    assert!(model::find_by_name(&st.world, "Contour1").is_none(), "the new tab is blank");
+    assert!(st.unsaved_prompt.is_none(), "New does not ask to discard a document");
+    assert_eq!(st.status, "new document");
+    assert!(!st.history.is_dirty());
+    assert_eq!(st.window_title(), "CamCraft - Untitled");
+    assert_eq!(st.document_count(), 2);
+    assert!(
+        st.document_summaries()
+            .iter()
+            .any(|document| document.id == old && document.dirty),
+        "the old dirty project stays parked"
+    );
+    harness.state_mut().state.activate_document(old);
     harness.run();
     assert!(
         model::find_by_name(&harness.state().state.world, "Contour1").is_some(),
-        "New over unsaved work waits for the answer"
+        "switching back restores the old World"
     );
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
-    harness.run();
-    let st = &harness.state().state;
-    assert!(model::find_by_name(&st.world, "Contour1").is_none(), "Don't Save discarded");
-    assert_eq!(st.status, "new document");
-    assert!(!st.history.is_dirty(), "a new document is clean");
-    assert_eq!(st.window_title(), "CamCraft - Untitled");
-
-    // Clean: Quit goes straight through, no prompt.
-    quit(&mut harness);
-    let st = &harness.state().state;
-    assert!(st.unsaved_prompt.is_none() && st.request_quit, "a clean close never asks");
 }
 
 #[test]

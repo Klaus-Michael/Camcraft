@@ -298,7 +298,7 @@ fn finish_parallel() -> OpParams {
         pass_start: camcraft_app::machining2d::PassStart::Auto,
         stepover: Some(2.0),
         tolerance: 0.05,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: None,
         top_z: Height::fixed(10.0),
@@ -314,6 +314,7 @@ fn finish_parallel() -> OpParams {
         pencil_reference: None,
         fill_openings: None,
         waterlines: true,
+        holder_tilt: None,
         stepdown: None,
         picks: Default::default(),
         boundary_pass: false,
@@ -355,12 +356,8 @@ fn the_finish_family_clips_its_path_to_the_boundary() {
 /// for the ramp (a 5 degree ramp on an 8 mm centre area) refuses by
 /// name, as before.
 ///
-/// #5618 / #5983: with the steep-wall waterlines on, the guard's forced
-/// ramp retry also asks for a ring entry ramp on the slab's vertical
-/// walls; the generator refuses that ramp (the contact normal is
-/// horizontal), and a refused ring ramp refuses the whole finish by name
-/// (`refused_waterline_entry.rs`). The row re-entry ramps are pinned
-/// with the waterlines off, where no ring ramp is asked for.
+/// #8417: with certified ring ramps on vertical walls, waterlines on
+/// (the default) now also succeeds and ramps its clipped row re-entries.
 #[test]
 fn a_clipped_finish_with_a_non_centre_cutting_ball_ramps_its_re_entries_or_refuses_by_name() {
     use camcraft_app::tools::Tool;
@@ -378,16 +375,6 @@ fn a_clipped_finish_with_a_non_centre_cutting_ball_ramps_its_re_entries_or_refus
     let area = AreaControls { containment: Some(Containment::Inside), ..Default::default() };
     let mut o = op(SrcRef::Entity("part".into()), finish_parallel(), area);
     o.tool = "NC".into();
-    // Waterlines on: the refused ring ramp of the forced retry refuses the finish by name.
-    let err = run(&world, &o).expect_err("a refused ring entry ramp is never postable");
-    assert!(
-        err.contains(CENTER_CUT_REFUSAL) && err.contains("ramp entry at z") && err.contains("refused"),
-        "{err}"
-    );
-    // Waterlines off: the clipped rows ramp their re-entries.
-    if let OpParams::Finish3D { waterlines, .. } = &mut o.params {
-        *waterlines = false;
-    }
     let (t, warnings) = operation::generate(&world, &o, "").expect("the clipped finish ramps in");
     let solid = Solid { top: 12.0, footprint: None };
     assert_eq!(first_solid_plunge(&t, 3.0, &solid), None, "no re-entry plunges into the stock: {:?}", t.notes);

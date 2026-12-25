@@ -90,7 +90,8 @@ pub(super) fn generate(
         _ => cutter.neck_r,
     };
     let params = params_of(op, cutter, heights.clearance, heights.retract, bottom);
-    machining2d::undercut_with_entry_neck(op.a, op.b, &params, entry_neck_r)
+    // #8135: only the head within the declared material sets the stepover limit.
+    machining2d::undercut_in_material(op.a, op.b, &params, entry_neck_r, heights.top.map(|top| top - bottom))
 }
 
 /// The slot's footprint: the band of the authored width about the

@@ -61,7 +61,7 @@ pub(super) const CONFINE_TOL: f64 = 2e-3;
 pub const REST_MAX: f64 = 0.25;
 
 /// ... when it is more than this share.
-const REST_NOTE: f64 = 0.005;
+pub(super) const REST_NOTE: f64 = 0.005;
 
 /// Clear `region` with trochoidal loops (see the module law). `p` is the
 /// Trochoidal parameters exposed under 2D Adaptive when `Method = Trochoidal`

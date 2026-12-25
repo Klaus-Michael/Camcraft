@@ -44,6 +44,18 @@ use std::sync::{Arc, Mutex};
 /// The largest data file read (a hostile-input cap): the biggest shipped
 /// post script is far below it.
 pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
+/// Byte limit for user tool, holder, fixture and component library files.
+/// These hold meshes: one fixture has up to 2,000,000 facets, at about 200
+/// bytes each. The writers check the same limit ([`check_written_size`]).
+pub const MAX_LIBRARY_BYTES: u64 = 1 << 30;
+/// Byte limit for project files (`.camproj`), the limit of a model file.
+/// A project holds each facet of its models, at about 380 bytes each. The
+/// save checks the same limit ([`check_written_size`]).
+pub const MAX_PROJECT_BYTES: u64 = 4 << 30;
+/// Maximum files inspected in one folder scan.
+pub const MAX_SCAN_FILES: usize = 256;
+/// Maximum cumulative bytes read across one folder scan.
+pub const MAX_SCAN_BYTES: u64 = 32 * 1024 * 1024;
 
 /// The profile folder of a cargo build tree that holds `exe_dir`, or
 /// `None` for an installed exe. Cargo has two layouts (#2316):
@@ -248,6 +260,19 @@ pub enum RegularFileReadError {
 /// # Errors
 /// Refuses non-regular files, files exceeding the limit, and I/O failures.
 pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, RegularFileReadError> {
+    read_regular(path, max_bytes, FinalLink::Refuse)
+}
+
+/// What a bounded read does with a symbolic link at the end of the path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FinalLink {
+    /// A path that a tool call gives.
+    Refuse,
+    /// A path that the user selected: a library or a project can be a link.
+    Follow,
+}
+
+fn read_regular(path: &Path, max_bytes: u64, link: FinalLink) -> Result<Vec<u8>, RegularFileReadError> {
     let check = |metadata: Metadata| {
         if !metadata.is_file() {
             Err(RegularFileReadError::NotRegular)
@@ -258,7 +283,7 @@ pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
         }
     };
     check(fs::metadata(path)?)?;
-    let file = open_for_bounded_read(path)?;
+    let file = open_for_bounded_read(path, link)?;
     check(file.metadata()?)?;
 
     let mut bytes = Vec::new();
@@ -269,17 +294,58 @@ pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
     Ok(bytes)
 }
 
+/// Read a regular file up to `max_bytes`. A symbolic link is followed, as
+/// `std::fs::read` does. Each error names `path` and keeps its `ErrorKind`.
+pub fn read_bounded_bytes(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+    read_regular(path, max_bytes, FinalLink::Follow).map_err(|err| match err {
+        RegularFileReadError::TooLarge => io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} exceeds the {max_bytes} byte limit", path.display()),
+        ),
+        RegularFileReadError::NotRegular => io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} must name a regular file", path.display()),
+        ),
+        RegularFileReadError::Io(e) => io::Error::new(e.kind(), format!("{}: {e}", path.display())),
+    })
+}
+
+/// Read a UTF-8 regular file up to `max_bytes`, refusing oversized or non-regular files by name.
+pub fn read_bounded_text(path: &Path, max_bytes: u64) -> io::Result<String> {
+    let bytes = read_bounded_bytes(path, max_bytes)?;
+    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", path.display())))
+}
+
+/// Refuse to write `len` bytes to `path` when the read limit of that file
+/// is `max_bytes`: a file that CamCraft writes must open again (#8341).
+/// Call it before the old file is touched.
+pub fn check_written_size(path: &Path, len: usize, max_bytes: u64) -> io::Result<()> {
+    if u64::try_from(len).unwrap_or(u64::MAX) > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "{} not written: {len} bytes exceed the {max_bytes} byte limit, and the file would not open again",
+                path.display()
+            ),
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]
-fn open_for_bounded_read(path: &Path) -> io::Result<File> {
+fn open_for_bounded_read(path: &Path, link: FinalLink) -> io::Result<File> {
     use rustix::fs::{Mode, OFlags, open};
 
     // A FIFO substituted after the metadata check must not wait for a writer.
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::NOCTTY;
+    let mut flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY;
+    if link == FinalLink::Refuse {
+        flags |= OFlags::NOFOLLOW;
+    }
     Ok(File::from(open(path, flags, Mode::empty())?))
 }
 
 #[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
-fn open_for_bounded_read(path: &Path) -> io::Result<File> {
+fn open_for_bounded_read(path: &Path, _link: FinalLink) -> io::Result<File> {
     File::open(path)
 }
 

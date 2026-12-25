@@ -2,8 +2,9 @@
 //! neighbouring passes at the grid stations, on the ball centres and
 //! on the PART.
 //!
-//! The centre gap (normal to each pass) holds the cusp only where the
-//! ground between the passes is flat or convex under the ball: the
+//! The centre gap (normal to each pass) keeps the cusp near `h` (the
+//! small-cusp form, #5907) only where the ground between the passes
+//! is flat or convex under the ball: the
 //! scallop law `step = sqrt(8 r h)` is flat ground's. Where the ground
 //! folds concavely ACROSS the passes - a steep screw's twisted flats
 //! are saddles, about 2.4 mm across at mid-flat on the #6462 screw -

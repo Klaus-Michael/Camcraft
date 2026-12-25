@@ -10,8 +10,11 @@
 
 use std::io::Read;
 use std::path::PathBuf;
+use std::time::Duration;
 
-use camcraft_kernel::solidcraft::hex_digest;
+use camcraft_kernel::KernelError;
+use camcraft_kernel::solidcore_impl::SolidcoreKernel;
+use camcraft_kernel::solidcraft::{hex_digest, import_solidcraft};
 use serde_json::Value;
 
 pub const SAMPLE: &str = "solidcraft_for_beginners.sc";
@@ -170,5 +173,103 @@ impl Parts {
 
     pub fn build(&self) -> Vec<u8> {
         zip(&self.entries)
+    }
+}
+
+/// Expected outcome for one deterministic mutation case (#7824).
+#[derive(Clone, Copy)]
+pub enum DamagedOutcome {
+    /// Import must fail cleanly with a non-panic diagnostic containing `want`.
+    Refused(&'static str),
+    /// Import is expected to succeed for the stated reason.
+    Accepted(&'static str),
+}
+
+/// Runs every `(case, bytes, expected)` mutation under a time bound and
+/// asserts zero panics, zero hangs, exact expected outcomes, and exact
+/// accepted/refused totals.
+pub fn assert_damaged_outcomes(
+    label: &str,
+    cases: Vec<(String, Vec<u8>, DamagedOutcome)>,
+    require_error_tag: Option<&'static str>,
+    want_accepted: usize,
+    want_refused: usize,
+) {
+    let limit = Duration::from_secs(120);
+    let total = cases.len();
+    let tag = require_error_tag.map(str::to_owned);
+    let outcome = crate::step_util::bounded_cancel(label, limit, move |stop| {
+        let (mut accepted, mut refused_count) = (0usize, 0usize);
+        let mut panic_cases: Vec<String> = Vec::new();
+        for (case, bytes, want) in &cases {
+            let mut k = SolidcoreKernel::default();
+            match (import_solidcraft(&mut k, bytes, stop), *want) {
+                (Ok(imp), DamagedOutcome::Accepted(_)) => {
+                    if imp.solid.name != "Body1"
+                        || !(imp.solid.measure.volume > 0.0 && imp.solid.measure.volume.is_finite())
+                    {
+                        return Err(format!(
+                            "{case}: accepted solid is invalid: '{}' (vol={})",
+                            imp.solid.name, imp.solid.measure.volume
+                        ));
+                    }
+                    accepted += 1;
+                }
+                (Ok(imp), DamagedOutcome::Refused(expected)) => {
+                    return Err(format!(
+                        "{case}: imported '{}' instead of refusing ({expected})",
+                        imp.solid.name
+                    ));
+                }
+                (Err(e), want) => {
+                    let msg = e.to_string();
+                    if msg.to_ascii_lowercase().contains("panic")
+                        || matches!(e, KernelError::Failed { .. } | KernelError::TimedOut { .. })
+                    {
+                        panic_cases.push(format!("{case}: {msg}"));
+                    } else {
+                        match want {
+                            DamagedOutcome::Refused(expected) => {
+                                if msg.trim().is_empty() || !msg.contains(expected) {
+                                    return Err(format!("{case}: '{msg}' missing '{expected}'"));
+                                }
+                                if let Some(t) = tag.as_deref()
+                                    && !msg.contains(t)
+                                {
+                                    return Err(format!("{case}: '{msg}' missing '{t}'"));
+                                }
+                                refused_count += 1;
+                            }
+                            DamagedOutcome::Accepted(reason) => {
+                                return Err(format!(
+                                    "{case}: refused ({msg}) instead of accepting ({reason})"
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            if stop.is_cancelled() {
+                return Err(format!("time bound reached at {case}"));
+            }
+        }
+        Ok((accepted, refused_count, panic_cases))
+    });
+    match outcome {
+        Ok((accepted, refused_count, panic_cases)) => {
+            assert_eq!(
+                panic_cases.len(),
+                0,
+                "{label}: caught panics or failures: {panic_cases:?}"
+            );
+            assert_eq!(accepted, want_accepted, "{label}: accepted count mismatch");
+            assert_eq!(refused_count, want_refused, "{label}: refused count mismatch");
+            assert_eq!(
+                accepted + refused_count,
+                total,
+                "{label}: case count mismatch"
+            );
+        }
+        Err(e) => panic!("{e}"),
     }
 }

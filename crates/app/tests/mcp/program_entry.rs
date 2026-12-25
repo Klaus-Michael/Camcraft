@@ -7,6 +7,10 @@
 use super::{tmp_dir, Client};
 use serde_json::json;
 
+// #6133: suppressing an operation, the other way out of the program.
+#[path = "op_suppress.rs"]
+mod op_suppress;
+
 #[test]
 fn add_edit_undo_and_post_program_entries_and_after_action() {
     let mut c = Client::new();

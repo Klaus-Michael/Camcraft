@@ -26,6 +26,8 @@ pub(super) struct Values {
     updates: bool,
     toolbar: Option<Vec<String>>,
     mapping: Option<String>,
+    /// #7558: the four wheel settings.
+    wheel: camcraft_app::prefs::WheelPrefs,
     cadmpeg: Option<String>,
     notice: Option<String>,
 }
@@ -46,6 +48,7 @@ pub(super) fn values(h: &H) -> Values {
         updates: st.check_for_updates,
         toolbar: st.viewport_toolbar.clone(),
         mapping: st.mouse_mapping.clone(),
+        wheel: st.wheel.clone(),
         cadmpeg: st.cadmpeg_path(),
         notice: st.update_available.as_ref().map(|r| r.version.clone()),
     }
@@ -115,6 +118,8 @@ fn change_every_page(h: &mut H, dir: &std::path::Path) {
     h.run_steps(3);
     tab(h, Section::Navigation);
     pick(h, MOUSE_MAPPING, nav_presets::preset(Some("fusion")).label);
+    // #7558: the three wheel checkboxes and the speed slider.
+    super::navigation_page::wheel_edits(h);
     tab(h, Section::Updates);
     h.get_by_label(settings::CHECK_FOR_UPDATES).click();
     h.run_steps(2);
@@ -160,6 +165,7 @@ fn cancel_puts_every_setting_back_and_writes_nothing() {
         ("updates", changed.updates == before.updates),
         ("toolbar", changed.toolbar == before.toolbar),
         ("mapping", changed.mapping == before.mapping),
+        ("wheel", changed.wheel == before.wheel),
         ("cadmpeg", changed.cadmpeg == before.cadmpeg),
         ("notice", changed.notice == before.notice),
     ] {

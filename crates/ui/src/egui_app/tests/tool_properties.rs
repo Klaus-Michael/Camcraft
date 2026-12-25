@@ -13,10 +13,9 @@ use crate::egui_app::tool_summary::EDIT_IN_LIBRARY;
 const TOOL: &str = "EM-0600-4FL";
 
 fn select_tool(h: &mut Harness<'static, ShellUi>) {
-    super::super::super::browser_pane::click(
-        &mut h.state_mut().state,
-        panes::Leaf::Tool(TOOL.into()),
-    );
+    // #7697: the Browser no longer lists tools; the tool's Properties page
+    // is reached by name.
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(TOOL.into()));
     h.run_steps(3);
 }
 

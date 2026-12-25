@@ -16,7 +16,7 @@ fn shell(theme: &str) -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
     h.run_steps(3);
-    crate::egui_app::browser_pane::click(&mut h.state_mut().state, panes::Leaf::Tool(TOOL.into()));
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(TOOL.into()));
     h.run_steps(3);
     h
 }

@@ -22,9 +22,10 @@ fn heights_of(ty: OpType, stage: bool) -> Harness<'static, ShellUi> {
     let mut harness = shell_harness();
     let cur = harness.state().state.op_ui.params.clone();
     let mut next = crate::operations::retype(&cur, kind(ty));
-    if let (true, OpParams::Face { top_z, stepdown, .. }) = (stage, &mut next) {
-        *top_z = Some(Height::fixed(5.0));
-        *stepdown = Some(2.0);
+    // A new Face is staged (#7910): state both cases, never the default.
+    if let OpParams::Face { top_z, stepdown, .. } = &mut next {
+        *top_z = stage.then_some(Height::fixed(5.0));
+        *stepdown = stage.then_some(2.0);
     }
     harness.state_mut().state.op_ui.params = next;
     let heights = super::super::op_tabs::SECTIONS.iter().position(|s| *s == "Heights");

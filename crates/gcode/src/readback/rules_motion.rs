@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use camcraft_cl::cl::{Move, MoveKind};
 
 use super::check::{Cancelled, OpContext, StockBox};
+use super::compared::{Compared, Quantity};
 use super::flatten::{to_arr, Z_EPS};
 use super::matcher::MatchOut;
 use super::rapid_path::{seg_rect_dist_xy, RapidAt, RapidPath};
@@ -292,13 +293,13 @@ fn clearance(ctx: &Ctx<'_>, space: &Space<'_>, r: &Rapid, out: &mut MotionOut) {
         return;
     }
     let Some(plan) = space.op(r.op) else { return };
-    let (floor, which) = match r.prev {
-        Some(p) if p == r.op => (plan.retract_z, "retract"),
-        _ => (plan.clearance_z, "clearance"),
+    let (floor, which, quantity) = match r.prev {
+        Some(p) if p == r.op => (plan.retract_z, "retract", Quantity::RetractHeight),
+        _ => (plan.clearance_z, "clearance", Quantity::ClearanceHeight),
     };
     let low = r.low();
     if low.is_nan() || low < floor - ctx.tol {
         let what = format!("travels at Z{low:.3}, below the {which} height Z{floor:.3} ({})", plan.name);
-        push_once(out, ctx.finding(RuleId::Clearance, r.line, &what));
+        push_once(out, ctx.finding(RuleId::Clearance, r.line, &what).with(Compared::mm(quantity, floor, low)));
     }
 }

@@ -20,6 +20,10 @@ Use public machine-tool specification sheets, manuals, and controller references
 
 Do not commit vendor manuals, scans, screenshots, copied vendor `.mch`/`.cps` files, or substantial copied prose/tables unless an explicit license permits it. Create an original CamCraft definition and post from cited facts and public standards; do not adapt a vendor file or template. If a relevant fact is not published or its reuse status is unclear, mark it unknown and ask the maintainer to resolve the evidence gap rather than guessing.
 
+### The published-specification table (#7285)
+
+[`testdata/machine-specs/published.json`](../testdata/machine-specs/published.json) holds one record for each value a maker publishes: model, variant, quantity, the value with its unit as printed, and the source (document title, edition or date, page or section, public URL). The test in [`machine_specs_cases.rs`](../crates/post/tests/post_engine/machine_specs_cases.rs) compares it with the shipped `.mch` files at the printed precision and lists each bound file that has no stroke or spindle housing while the table has one. To add a machine: add its sources, bind its file and variant under `machines`, and add rows only for values you read yourself on the cited page of a public maker document (no reseller pages, forum posts, login-only documents, post processors or vendor machine files; no copied text or tables). A disagreement that an open issue tracks goes in `OPEN_GAPS` in that test with the issue number; it is removed when the issue is fixed.
+
 ## Current `.mch` format and registration seams
 
 Start with [`assets/machines/AGENTS.md`](../assets/machines/AGENTS.md) and the original examples [`vmc.mch`](../assets/machines/vmc.mch) and [`lathe.mch`](../assets/machines/lathe.mch). The reader consumes JSON with these established areas:

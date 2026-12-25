@@ -19,6 +19,7 @@ use egui::{Id, Rect, Ui};
 use solidcraft_ui_kit::toast::{self, Action, Extras, Lead, NoticeLifetime, Place};
 
 use crate::egui_app::{status_alert, update_notice};
+use crate::post_job::{CHECKING, WAITING};
 use crate::state::State;
 
 /// How long an ordinary status message stays.
@@ -105,7 +106,9 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
     // While an import runs its progress row says what an ordinary status
     // would; the standing post refusal's own status is told by its toast.
     let refusal_said = state.post_refusal.as_ref().is_some_and(|r| st.text == camcraft_app::post_refusal_note::status_line(&r.reason));
-    let quiet = (!st.alert && state.import_in_progress()) || refusal_said;
+    // #7054: so does the post's card, for the post's own line.
+    let post_said = state.post_jobs.busy() && [CHECKING, WAITING].contains(&st.text.as_str());
+    let quiet = (!st.alert && state.import_in_progress()) || refusal_said || post_said;
     let shown = if st.text.is_empty() || st.closed || st.expired || quiet {
         None
     } else {

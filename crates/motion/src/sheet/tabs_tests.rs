@@ -249,3 +249,7 @@ fn a_suppression_that_names_no_automatic_tab_is_refused_by_name() {
         assert!(w.contains("plasma profile: ") && w.contains(word), "wanted '{word}': {w}");
     }
 }
+
+// #5319: the tab marks and their parity with each sheet kind's cut.
+#[path = "tabs_marks_tests.rs"]
+mod marks;

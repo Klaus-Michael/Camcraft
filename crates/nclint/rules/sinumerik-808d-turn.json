@@ -1,0 +1,274 @@
+{
+  "control": "sinumerik-808d-turn",
+  "keywords": [
+    "NORM",
+    "KONT",
+    "KONTC",
+    "KONTT"
+  ],
+  "rule": [
+    {
+      "codes": [
+        "G04"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.106): G4 same_block: requires separate block; G4 same_block: must be in separate block.",
+      "id": "SINUMERIK-808D-TURN-01",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 106
+      },
+      "why": "A dwell G4 must have its own block: no other G code may share it."
+    },
+    {
+      "any_of": [
+        "F",
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.106): G4 requires_word: F or S.",
+      "id": "SINUMERIK-808D-TURN-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 106
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G4 needs its duration: F in seconds or S in spindle turns."
+    },
+    {
+      "codes": [
+        "G74",
+        "G75"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.306): G74 same_block: must be in separate block; G75 same_block: must be in separate block.",
+      "id": "SINUMERIK-808D-TURN-03",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 306
+      },
+      "why": "The reference point approach G74 and the fixed point approach G75 must have their own block."
+    },
+    {
+      "fact": "G codes of one modal group (groups 1, 2, 6, 7, 8, 9, 10, 12, 13, 14, 15, 18, 47) must not share a block (verified ncfacts claims, sinumerik-808d-turn p.305).",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G33",
+          "G34",
+          "G35",
+          "G331",
+          "G332"
+        ],
+        [
+          "G4",
+          "G74",
+          "G75"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59",
+          "G500"
+        ],
+        [
+          "G53",
+          "G153"
+        ],
+        [
+          "G60",
+          "G64"
+        ],
+        [
+          "G601",
+          "G602"
+        ],
+        [
+          "G70",
+          "G71",
+          "G700",
+          "G710"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95",
+          "G96",
+          "G97"
+        ],
+        [
+          "G450",
+          "G451"
+        ],
+        [
+          "G290",
+          "G291"
+        ]
+      ],
+      "id": "SINUMERIK-808D-TURN-04",
+      "kind": "same_group",
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 305
+      },
+      "why": "A block may hold at most one G code of each group; two of one group contradict each other (for example G96 and G97)."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.128): M limit: max 5 M functions per block; M limit: maximum 5 M functions per block.",
+      "id": "SINUMERIK-808D-TURN-05",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 5,
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 128
+      },
+      "why": "A block may hold at most five M functions."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.124): G41 same_block: G0 or G1; G42 same_block: G0 or G1; G40 same_block: G0 or G1.",
+      "id": "SINUMERIK-808D-TURN-06",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 124
+      },
+      "state": "arc_motion",
+      "why": "Tool nose radius compensation can only be turned on or off in a straight move, with G0 or G1 active. Only a warning: a G1 in a block with an assignment such as CHF= is not read."
+    },
+    {
+      "any_of": [
+        "I",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.101): G34 requires_word: I or K, F; G35 requires_word: I or K, F.",
+      "id": "SINUMERIK-808D-TURN-07",
+      "kind": "requires_word",
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 101
+      },
+      "triggers": [
+        "G34",
+        "G35"
+      ],
+      "why": "The variable-lead threads G34 and G35 need the starting lead in an I (X) or K (Z) word."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.101): G34 requires_word: I or K, F; G35 requires_word: I or K, F.",
+      "id": "SINUMERIK-808D-TURN-08",
+      "kind": "requires_word",
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 101
+      },
+      "triggers": [
+        "G34",
+        "G35"
+      ],
+      "why": "In a G34 or G35 block the F word is the change of the lead, not the feed rate, so the block needs its own F."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.310): T limit: 1 to 32000 unsigned integer.",
+      "id": "SINUMERIK-808D-TURN-09",
+      "integer": true,
+      "kind": "word_range",
+      "max": 32000,
+      "min": 0,
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 310
+      },
+      "why": "A tool number T is a whole number of at most 32000. T0 is not flagged.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.304): D limit: 0 to 9 unsigned integer.",
+      "id": "SINUMERIK-808D-TURN-10",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9,
+      "min": 0,
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 304
+      },
+      "why": "A tool has at most nine offset records, D1 to D9; D0 turns the offset off.",
+      "word": "D"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.304): F limit: 0.001 to 99999.999; F limit: 0.001 to 99999.999; F limit: 0.001 to 99999.999.",
+      "id": "SINUMERIK-808D-TURN-11",
+      "kind": "word_range",
+      "max": 99999.999,
+      "min": 0.001,
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 304
+      },
+      "why": "An F word (feed rate, dwell time, or the lead change of G34/G35) must be between 0.001 and 99999.999.",
+      "word": "F"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.309): N limit: 0 to 99999999 unsigned integer.",
+      "id": "SINUMERIK-808D-TURN-12",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 309
+      },
+      "why": "A block number N is a whole number of at most eight digits.",
+      "word": "N"
+    },
+    {
+      "codes": [
+        "M02",
+        "M30",
+        "M17"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-808d-turn p.308): M30 is_a: end of main program; M2 note: returns from subroutine and interrupts G64; M17 is_a: end of subroutine.",
+      "id": "SINUMERIK-808D-TURN-13",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "6FC5398-5DP10-0BA7",
+        "page": 308
+      },
+      "why": "A main program ends with M30 or M2 and a subroutine with M17. Only a warning: a subroutine may end with RET, which this check does not read."
+    }
+  ],
+  "title": "Siemens Sinumerik 808D ADVANCED (lathe, generated from ncfacts)"
+}

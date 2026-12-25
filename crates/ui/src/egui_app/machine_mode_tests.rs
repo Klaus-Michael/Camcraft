@@ -81,8 +81,8 @@ fn a_mode_switch_over_operations_asks_flags_the_misfits_and_undoes() {
     machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
     assert!(state.pending.is_empty(), "nothing mounts before the answer");
     let held = state.mode_prompt.clone().expect("the tab asks first");
-    assert_eq!(held.unfit, vec!["Contour1".to_owned()]);
-    assert_eq!(held.post.as_deref(), Some("Fanuc"));
+    assert_eq!(held.facts.unfit, vec!["Contour1".to_owned()]);
+    assert_eq!(held.facts.post.as_deref(), Some("Fanuc"));
     assert_eq!(held.question(), "Switch the document to Wire EDM (Sodick ALC400G)?");
     assert_eq!(
         held.findings(),
@@ -144,7 +144,7 @@ fn a_mode_switch_on_one_setup_ignores_unrelated_setups_and_part_in_spindle() {
     machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
     let held = state.mode_prompt.clone().expect("Setup2 now has an op, so it asks");
     assert_eq!(held.question(), "Switch Setup2 to Wire EDM (Sodick ALC400G)?");
-    assert_eq!(held.unfit, vec!["Drill1".to_owned()]);
+    assert_eq!(held.facts.unfit, vec!["Drill1".to_owned()]);
     run(&mut state, CommandKind::ResolveMachineMode(false));
 
     // A part-in-spindle setup answers through its own door and is not flagged as unfit.
@@ -153,7 +153,7 @@ fn a_mode_switch_on_one_setup_ignores_unrelated_setups_and_part_in_spindle() {
     state.history.execute(&state.world, pis);
     machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
     let held = state.mode_prompt.clone().expect("Setup2 still asks over its operation");
-    assert!(held.unfit.is_empty(), "part-in-spindle setup is not flagged in unfit: {:?}", held.unfit);
+    assert!(held.facts.unfit.is_empty(), "part-in-spindle setup is not flagged in unfit: {:?}", held.facts.unfit);
     run(&mut state, CommandKind::ResolveMachineMode(false));
 
     // Setup1 becomes active again: Contour1 misfits WireEdm, and Feeds warning skips a misfit.
@@ -201,4 +201,21 @@ fn plasma_cutting_mode_shows_the_plasma_profile_and_switching_back_restores_the_
     assert_eq!(machine::kind_of(&state.world), Kind::Plasma, "one undo: back to plasma");
     run(&mut state, CommandKind::Undo);
     assert_eq!(machine::kind_of(&state.world), Kind::Mill, "two undos: back to the mill");
+}
+
+#[test]
+fn a_kind_with_no_mode_row_says_so_in_the_status_line() {
+    // #6885: no mode switches to a waterjet, so the reading is `None`. The tab
+    // used to do nothing at all; it now names the gap and mounts nothing - a
+    // click that silently changes nothing is the failure this pins.
+    let mut state = State::new();
+    machine_modes::set_machine_mode(&mut state, Kind::Waterjet);
+    assert!(state.mode_prompt.is_none(), "there is no machine to ask about");
+    assert!(state.pending.is_empty(), "nothing mounts");
+    let status = state.status.to_string();
+    assert!(
+        status.contains("waterjet cutting") && status.contains("no built-in machine ships"),
+        "the status line names the gap: {status}"
+    );
+    assert_eq!(machine::kind_of(&state.world), Kind::Mill, "the mill stays");
 }

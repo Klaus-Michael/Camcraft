@@ -103,6 +103,7 @@ fn params(top: f64, stepdown: f64) -> ContourParams {
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -217,7 +218,7 @@ fn picked(x: f64, y: f64) -> Result<Toolpath, String> {
     stack(&mut f, &[(40.0, 10.0), (10.0, 30.0)]);
     let top_reg = slice::slice(&f, 30.0 - 1e-3).expect("top slice");
     let mut p = params(30.0, 5.0);
-    p.picks = PathPicks { start: vec![PathPick::xy(Point2::new(x, y))], exit: Vec::new() };
+    p.picks = PathPicks { start: vec![PathPick::xy(Point2::new(x, y))], exit: Vec::new(), tabs: Vec::new() };
     contour_whole_bodies(&top_reg, &f, &[], &p).map_err(|e| e.to_string())
 }
 

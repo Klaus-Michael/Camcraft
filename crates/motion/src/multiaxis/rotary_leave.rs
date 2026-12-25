@@ -18,6 +18,10 @@
 //! `s = 0` calls the kind unchanged: the program is the same bit for
 //! bit. A negative or non-finite `s` is refused.
 //!
+//! "Do not touch" (#7407) rides the same plan: the `_avoiding` entries
+//! trim the grown-ball program, read by [`grown_keepout`], before the
+//! tips are laid down.
+//!
 //! Provenance: the offset-surface / grown-ball equivalence of a ball
 //! end mill from public CAM literature (tool-centre offset surfaces,
 //! e.g. Choi & Jerard, "Sculptured Surface Machining"); our own
@@ -29,6 +33,7 @@ use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::tools::Tool;
+use crate::verify::AvoidSpec;
 
 use super::axis::Axis;
 use super::radial::RadialHeights;
@@ -65,14 +70,43 @@ pub fn leave_note(kind: &str, s: f64) -> String {
 }
 
 /// The real ball grown by `s`: the tool the planner and the guards read.
+/// The whole stack grows with it (#7985): the flute stands `s` longer
+/// over the tip that stands `s` lower, so its top stays where the real
+/// one is, and the shank and holder are `s` wider (each when stated). The lead column
+/// (`rotary_lead::Body`) is their one reader in these kernels; the kernels
+/// state `s` to it (`Body::leaving`), so it reads each flat foot `s` lower
+/// as the grown solid's stands: the grown radii alone leave a face less
+/// than `s` under a wide band's foot unread (#8018's second review).
 pub(super) fn grown(tool: &Tool, s: f64) -> Tool {
     let mut t = tool.clone();
     t.diameter += 2.0 * s;
+    for (v, by) in [(&mut t.flute_len, s), (&mut t.shank_d, 2.0 * s), (&mut t.holder_d, 2.0 * s)] {
+        if *v > 0.0 {
+            *v += by;
+        }
+    }
     // No rotary kernel reads the corner radius today (an equivalent
     // mutant); it grows with the radius so the grown tool stays a true
     // ball for any reader that later tells a ball by it.
     t.corner_r += s;
     t
+}
+
+/// `avoid` as the grown tool reads it (#7407 with #7409). The spec's
+/// clearance already carries the allowance (the app's `spec_of`), and
+/// the kernel builds its keep-out from the grown ball `r + s` on the
+/// very centres the real ball will stand on. Each keep-out distance is
+/// a tool radius plus the clearance, so the grown tool - ball, flute
+/// top and shank each `s` larger - at the clearance less `s` keeps
+/// exactly what the real tool keeps at the stated one: `s` is counted
+/// once. A clearance under `s` (no caller of ours) stops at 0, which
+/// only keeps the tool further off.
+pub(super) fn grown_keepout(avoid: &AvoidSpec, s: f64) -> AvoidSpec {
+    let mut a = avoid.clone();
+    a.clearance = (avoid.clearance - s).max(0.0);
+    a.cutter.flute_len += s;
+    a.cutter.shank_radius += s;
+    a
 }
 
 /// A refusal of the grown-ball plan, with the allowance named, so a
@@ -126,7 +160,7 @@ pub fn lay_down(kind: &str, path: &mut Toolpath, s: f64) -> Result<(), GenError>
 }
 
 /// Plans with the grown ball, lays the tips down and states the note.
-fn with_leave(kind: &str, s: f64, run: impl FnOnce() -> Result<Toolpath, GenError>) -> Result<Toolpath, GenError> {
+pub(super) fn with_leave(kind: &str, s: f64, run: impl FnOnce() -> Result<Toolpath, GenError>) -> Result<Toolpath, GenError> {
     let mut path = run().map_err(|e| named(kind, s, e))?;
     lay_down(kind, &mut path, s)?;
     path.notes.push(leave_note(kind, s));
@@ -156,7 +190,9 @@ pub fn rotary_flow_leave(
         stepover: Some(p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance))),
         ..*p
     };
-    with_leave(KIND, s, || super::rotary_flow(chains, facets, ax, &q, c))
+    // The leads read the grown tool's flat feet `s` lower (#8018).
+    let none = || GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into());
+    with_leave(KIND, s, || super::rotary_flow::flow_core(chains, facets, None, ax, &q, c, None, (None, s))?.ok_or_else(none))
 }
 
 /// [`super::rotary_guided`] leaving `s` mm on the part (#7409).
@@ -168,10 +204,22 @@ pub fn rotary_guided_leave(
     c: &AxisControl,
     s: f64,
 ) -> Result<Toolpath, GenError> {
+    rotary_guided_leave_avoiding(guides, (facets, ax), p, (c, None), s)
+}
+
+/// [`rotary_guided_leave`] kept clear of the "Do not touch" items
+/// `avoid` (#7407): the real tool keeps the spec's clearance.
+pub fn rotary_guided_leave_avoiding(
+    guides: &[Vec<Point3>],
+    (facets, ax): (&[Triangle], &Axis),
+    p: &RotaryGuidedParams<'_>,
+    (c, avoid): (&AxisControl, Option<&AvoidSpec>),
+    s: f64,
+) -> Result<Toolpath, GenError> {
     const KIND: &str = "Rotary Guided";
     check_leave(KIND, s)?;
     if s == 0.0 {
-        return super::rotary_guided(guides, facets, ax, p, c);
+        return super::rotary_guided_avoiding(guides, (facets, ax), p, (c, avoid));
     }
     let r = validate_numbers_as(KIND, &p.flow())?;
     let tool = grown(p.tool, s);
@@ -180,7 +228,28 @@ pub fn rotary_guided_leave(
         stepover: Some(p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance))),
         ..*p
     };
-    with_leave(KIND, s, || super::rotary_guided(guides, facets, ax, &q, c))
+    let keep = avoid.map(|a| grown_keepout(a, s));
+    with_leave(KIND, s, || super::rotary_avoid::guided_avoiding(guides, (facets, ax), &q, (c, keep.as_ref()), s))
+}
+
+/// Rotary Parallel's params for the ball grown by `s` (above 0).
+pub(super) fn grown_finish(p: &Finish3DParams, s: f64) -> Result<Finish3DParams, GenError> {
+    // #7409 review: the pass spacing is the REAL ball's. A stated
+    // stepover at or past its diameter (or a tolerance at or past half
+    // its radius) leaves uncut ground under it, however wide the grown
+    // ball is - refused before growth, as at 0.
+    crate::finishing3d::scallop_ceiling(p)?;
+    // The raster's own spacing law is `√(8·r·tol)` scaled by the
+    // slope, read off `tool_diameter`: with no stated stepover the
+    // budget shrinks by `r / (r + s)`, so the grown ball spaces its
+    // passes as the real ball does (the cusp is the real ball's). A
+    // tighter budget only plans finer.
+    let r = p.tool_diameter * 0.5;
+    let tolerance = match p.stepover {
+        None if r > 0.0 => p.tolerance * r / (r + s),
+        _ => p.tolerance,
+    };
+    Ok(Finish3DParams { tool_diameter: p.tool_diameter + 2.0 * s, tolerance, ..*p })
 }
 
 /// [`super::rotary_parallel_over_stated`] leaving `s` mm on the part
@@ -196,35 +265,40 @@ pub fn rotary_parallel_leave(
     radial: RadialHeights,
     s: f64,
 ) -> Result<Toolpath, GenError> {
+    rotary_parallel_leave_avoiding(facets, stock, picked, ax, p, c, radial, (s, None))
+}
+
+/// [`rotary_parallel_leave`] kept clear of the "Do not touch" items
+/// `avoid` (#7407): the real tool keeps the spec's clearance.
+#[allow(clippy::too_many_arguments)]
+pub fn rotary_parallel_leave_avoiding(
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    picked: Option<&[Triangle]>,
+    ax: Axis,
+    p: &Finish3DParams,
+    c: &AxisControl,
+    radial: RadialHeights,
+    (s, avoid): (f64, Option<&AvoidSpec>),
+) -> Result<Toolpath, GenError> {
     const KIND: &str = "Rotary Parallel";
     check_leave(KIND, s)?;
     if s == 0.0 {
-        return super::rotary_parallel_over_stated(facets, stock, picked, ax, p, c, radial);
+        return super::rotary_parallel_over_stated_avoiding(facets, stock, picked, ax, p, c, radial, avoid);
     }
-    // #7409 review: the pass spacing is the REAL ball's. A stated
-    // stepover at or past its diameter (or a tolerance at or past half
-    // its radius) leaves uncut ground under it, however wide the grown
-    // ball is - refused before growth, as at 0.
-    crate::finishing3d::scallop_ceiling(p)?;
+    let q = grown_finish(p, s)?;
     // The stated band, read as at 0 (its own refusals by name).
     let band = super::radial_band::band_window(&radial, KIND)?;
-    // The raster's own spacing law is `√(8·r·tol)` scaled by the
-    // slope, read off `tool_diameter`: with no stated stepover the
-    // budget shrinks by `r / (r + s)`, so the grown ball spaces its
-    // passes as the real ball does (the cusp is the real ball's). A
-    // tighter budget only plans finer.
     let r = p.tool_diameter * 0.5;
-    let tolerance = match p.stepover {
-        None if r > 0.0 => p.tolerance * r / (r + s),
-        _ => p.tolerance,
-    };
-    let q = Finish3DParams { tool_diameter: p.tool_diameter + 2.0 * s, tolerance, ..*p };
     // The band trim reads the grown tip, `s` under the real one: the
     // band it is handed stands `s` lower, so the real tips keep to the
     // stated band. The emitted cut is then judged against that band.
     let lower = |v: f64| (v - s).max(0.0);
     let trimmed = RadialHeights { top: radial.top.map(lower), bottom: radial.bottom.map(lower), ..radial };
-    let path = with_leave(KIND, s, || super::rotary_parallel_over_stated(facets, stock, picked, ax, &q, c, trimmed))?;
+    let keep = avoid.map(|a| grown_keepout(a, s));
+    let path = with_leave(KIND, s, || {
+        super::rotary_parallel_over_stated_avoiding(facets, stock, picked, ax, &q, c, trimmed, keep.as_ref())
+    })?;
     match band {
         Some(b) => held_in_band(KIND, &path, (&ax, r, p.tolerance), b).map(|()| path),
         None => Ok(path),
@@ -280,6 +354,31 @@ mod tests {
         };
         let (a, b, c) = (Point3::new(0.0, 0.0, 20.0), Point3::new(0.0, 0.0, t), Point3::new(5.0, 0.0, t));
         Toolpath::new(vec![m(MoveKind::Plunge, a, b), m(MoveKind::Feed, b, c), m(MoveKind::Feed, c, c), m(MoveKind::Plunge, c, a)])
+    }
+
+    /// #7407 with #7409: the grown ball at the clearance less the
+    /// allowance keeps each distance the real tool keeps at the spec's
+    /// clearance - the allowance is counted once. A clearance under the
+    /// allowance never keeps less.
+    #[test]
+    fn the_grown_tool_keeps_what_the_real_tool_keeps() {
+        use crate::tools::ToolGeom;
+        use crate::verify::{AvoidItem, Cutter};
+        let g = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 4.0, shank_len: 25.0, holder_radius: 10.0, holder_len: 20.0 };
+        let tri = Triangle::new(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0));
+        let item = AvoidItem { label: "a".into(), tris: vec![tri], edges: Vec::new() };
+        let spec = |clearance: f64| AvoidSpec { items: vec![item.clone()], cutter: Cutter::flat(&g), clearance };
+        let law = |a: &AvoidSpec, r: f64| super::super::rotary_keepout::Keepout::of(a, r, &|t| t.to_vec()).map(|k| k.law());
+        let (r, s) = (3.0, 1.0);
+        let (Some(real), Some(grown)) = (law(&spec(1.5), r), law(&grown_keepout(&spec(1.5), s), r + s)) else { panic!("an item is protected") };
+        let same = |a: &[f64; 4], b: &[f64; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-12);
+        assert!(same(&real, &[4.5 + crate::verify::AVOID_PAD, 27.0, 5.5, 25.0]), "{real:?}");
+        assert!(same(&grown, &real), "the ball reach, the flute top, the shank gap and the shank length: {grown:?} vs {real:?}");
+        let (thin, wide) = (law(&spec(0.4), r), law(&grown_keepout(&spec(0.4), s), r + s));
+        let (Some(thin), Some(wide)) = (thin, wide) else { panic!("an item is protected") };
+        assert!(thin.iter().zip(wide).all(|(a, b)| b >= *a), "a clearance under the allowance keeps no less: {thin:?} vs {wide:?}");
+        assert!((wide[0] - (r + s + crate::verify::AVOID_PAD)).abs() < 1e-12, "{wide:?}");
+        assert!(grown_keepout(&spec(0.4), s).clearance == 0.0, "the copy's clearance stops at 0, never negative");
     }
 
     #[test]

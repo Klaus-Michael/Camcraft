@@ -11,6 +11,8 @@
 
 #[path = "../../kernel/tests/thread_util/mod.rs"]
 mod thread_util;
+#[path = "thread_plug/crossing.rs"]
+mod crossing;
 #[path = "thread_plug/fixture.rs"]
 mod fixture;
 #[path = "thread_plug/post.rs"]

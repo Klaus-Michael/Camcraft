@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::f64::consts::TAU;
 use std::fmt::{Display, Write as _};
 
-use super::Units;
+use crate::drawing::Units;
 use super::entities::{circle_range, coordinate, layer_name};
 use super::types::{Document, DxfError, Limits, Primitive, error};
 

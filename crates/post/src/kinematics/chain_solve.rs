@@ -9,7 +9,7 @@
 //! angle; the positive tilt angle; the smaller absolute turn angle.
 
 use super::chain::RotaryChain;
-use super::math::normalize_finite;
+use super::math::{cross, dot, norm, normalize_finite};
 use super::orient::{orient_candidates, tool_axis_in_part};
 use super::position::{machine_xyz, tip_from_xyz};
 use super::types::KinematicsError;
@@ -22,6 +22,8 @@ const TRAVEL_EPS_DEG: f64 = 1e-9;
 const LINEAR_EPS_MM: f64 = 1e-9;
 /// Costs within this count as a tie (deg).
 const TIE_EPS: f64 = 1e-9;
+/// A pole pose's tool axis meets the pole tolerance within this (rad).
+const POLE_AXIS_EPS_RAD: f64 = 1e-12;
 
 /// A solved machine pose.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -123,21 +125,28 @@ impl ChainSolver {
         let u = normalize_finite(axis, "part tool axis")?;
         let turn = self.chain.turn_index();
         let tilt = 1 - turn;
+        // At the pole the turn is free: it keeps the modal angle, or the nearest angle in travel.
+        // The tilt is solved for that held turn. A pose that still misses the pole tolerance (the
+        // tilt cannot correct a miss along its own axis) is refused in the loop below.
         let hold_cmd = self.modal.map_or(0.0, |m| m[turn]);
+        let hold_cmd = self.chain.rotaries[turn].travel.map_or(hold_cmd, |(lo, hi)| hold_cmd.clamp(lo, hi));
         let cands = orient_candidates(&self.chain, u, self.phi_of(turn, hold_cmd))?;
 
         let reference = self.modal.unwrap_or([0.0, 0.0]);
         let mut best: Option<(ChainPose, f64)> = None;
         let mut rotary_err: Option<KinematicsError> = None;
         let mut linear_err: Option<KinematicsError> = None;
+        let mut pole_err: Option<KinematicsError> = None;
+        // A held turn moved into travel can leave a tool axis that no tilt brings within the pole
+        // tolerance. Such a pose is refused, never posted.
+        let pole_allowed = self.chain.pole_sin_tol.asin() + POLE_AXIS_EPS_RAD;
 
         for cand in &cands {
             let mut per_axis: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
             for i in 0..2 {
                 let r = &self.chain.rotaries[i];
                 per_axis[i] = if cand.at_pole && i == turn {
-                    // At the pole the turn is free: keep the hold, or the nearest angle in travel.
-                    vec![r.travel.map_or(hold_cmd, |(lo, hi)| hold_cmd.clamp(lo, hi))]
+                    vec![hold_cmd]
                 } else {
                     turns(self.command_of(i, cand.phi[i]), r.travel, self.modal.map(|m| m[i]))
                 };
@@ -157,6 +166,22 @@ impl ChainSolver {
                 for &c1 in &per_axis[1] {
                     let angles = [c0, c1];
                     let phi = [self.phi_of(0, c0), self.phi_of(1, c1)];
+                    if cand.at_pole {
+                        let got = tool_axis_in_part(&self.chain, phi);
+                        let miss = norm(cross(got, u)).atan2(dot(got, u));
+                        if miss.is_nan() || miss > pole_allowed {
+                            pole_err.get_or_insert(KinematicsError::UnreachableOrientation {
+                                axis_name: self.chain.rotaries[turn].letter.clone(),
+                                reason: format!(
+                                    "at the pole the held angle {:.6} deg leaves the tool axis \
+                                     {miss:.9} rad from the target, above the pole tolerance \
+                                     {pole_allowed:.9} rad",
+                                    angles[turn]
+                                ),
+                            });
+                            continue;
+                        }
+                    }
                     let xyz = machine_xyz(&self.chain, phi, tip, tool_length);
                     if let Some(err) = self.linear_problem(xyz) {
                         linear_err.get_or_insert(err);
@@ -189,7 +214,7 @@ impl ChainSolver {
                 self.modal = Some(pose.angles);
                 Ok(pose)
             }
-            None => Err(linear_err.or(rotary_err).unwrap_or(KinematicsError::UnreachableOrientation {
+            None => Err(linear_err.or(rotary_err).or(pole_err).unwrap_or(KinematicsError::UnreachableOrientation {
                 axis_name: self.chain.rotaries[tilt].letter.clone(),
                 reason: "no solution of the tool axis".to_owned(),
             })),

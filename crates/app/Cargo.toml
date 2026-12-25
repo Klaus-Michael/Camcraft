@@ -45,6 +45,11 @@ keyring = { workspace = true }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-time = { workspace = true }
 
+[features]
+# #6895: `camcraft_app::testkit` - test documents for the crates above
+# app. Turned on by their [dev-dependencies] only, never in a release build.
+testkit = []
+
 [dev-dependencies]
 tempfile = "3"
 
@@ -180,6 +185,9 @@ name = "pocket3d_hsm"
 name = "pocket_pass_start"
 
 [[test]]
+name = "select_all_filter"
+
+[[test]]
 name = "shoulder_adaptive"
 
 [[test]]
@@ -217,3 +225,6 @@ name = "turning"
 
 [[test]]
 name = "world_init_race"
+
+[[test]]
+name = "i18n_prefs"

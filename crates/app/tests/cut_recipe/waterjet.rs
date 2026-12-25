@@ -71,6 +71,7 @@ fn waterjet_recipe(tabs: Option<JetTabsOp>) -> CutRecipe {
             picks: Default::default(),
             finish: Default::default(),
             leads: Default::default(),
+            rules: Default::default(),
         }),
     }
 }

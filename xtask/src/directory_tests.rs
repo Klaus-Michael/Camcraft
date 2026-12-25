@@ -92,8 +92,14 @@ fn single(f: &Fixture, name: &str, binary: Option<&str>, exact: bool) -> Plan {
     .expect("single plan")
 }
 
+/// The cargo args of the steps that run tests: the clippy step of a quick plan (#7702) is pinned by
+/// `quick_lints_the_crates_the_diff_touches_with_d_warnings`, not by each selection assertion here.
 fn args(p: &Plan) -> Vec<String> {
-    p.steps.iter().map(|s| s.args.join(" ")).collect()
+    p.steps
+        .iter()
+        .filter(|s| s.args.first().is_none_or(|a| a != "clippy"))
+        .map(|s| s.args.join(" "))
+        .collect()
 }
 
 #[test]
@@ -312,7 +318,7 @@ fn directory_plans_execute_one_real_cargo_test_not_zero() {
         false,
         false,
     );
-    assert_eq!(quick.steps.len(), 1);
+    assert_eq!(quick.steps.len(), 2, "the suite step and the clippy step (#7702)");
     run_step(&f.0, &quick.steps[0], 1);
     let named = single(&f, "cases::nested::changed", Some("group"), true);
     assert_eq!(named.steps.len(), 1);

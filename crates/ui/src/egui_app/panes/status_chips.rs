@@ -24,6 +24,23 @@ pub(crate) fn texts(state: &State) -> [(String, &'static str); 3] {
     ]
 }
 
+/// The word of the experimental chip (#8179).
+pub(crate) const EXPERIMENTAL: &str = "experimental";
+
+/// The chip's hover text: what the word means and how to leave it.
+const EXPERIMENTAL_TIP: &str =
+    "The V2 path planner (DEBUGGING V2 PATHS) made the path of the selected operation; it is not posted";
+
+/// "experimental" when the selected operation's path on record is a V2
+/// path (#8179): the app's one test (`planner_choice::is_v2_path`), the
+/// same that holds the post, so each kind that V2 plans shows it.
+#[must_use]
+pub(crate) fn experimental(state: &State) -> Option<&'static str> {
+    let crate::state::UiTarget::Operation(name) = state.pane_target() else { return None };
+    let entity = camcraft_app::model::find_by_name(&state.world, &name)?;
+    camcraft_app::operation::planner_choice::is_v2_path(&state.world, &entity).then_some(EXPERIMENTAL)
+}
+
 /// The post chip: the post's name, and (#5489) a mismatch flag when that
 /// post does not serve the document's machine, so a mode switch never
 /// leaves a mill post looking right on an EDM.
@@ -43,12 +60,12 @@ fn post_text(label: &str) -> String {
     if tail.is_empty() { "custom post".to_owned() } else { tail.to_owned() }
 }
 
-fn chip(ui: &mut Ui, text: &str, what: &str, pal: &Tokens) -> Response {
+fn chip(ui: &mut Ui, text: &str, what: &str, ink: egui::Color32) -> Response {
     Frame::new()
-        .stroke(Stroke::new(1.0, pal.text_dim.gamma_multiply(0.5)))
+        .stroke(Stroke::new(1.0, ink.gamma_multiply(0.5)))
         .corner_radius(8.0)
         .inner_margin(Margin::symmetric(8, 1))
-        .show(ui, |ui| ui.label(RichText::new(text).color(pal.text_dim).small()))
+        .show(ui, |ui| ui.label(RichText::new(text).color(ink).small()))
         .response
         .on_hover_text(what)
 }
@@ -57,7 +74,11 @@ fn chip(ui: &mut Ui, text: &str, what: &str, pal: &Tokens) -> Response {
 /// post from the left.
 pub(super) fn show(ui: &mut Ui, state: &State, pal: &Tokens) {
     for (text, what) in texts(state).iter().rev() {
-        chip(ui, text, what, pal);
+        chip(ui, text, what, pal.text_dim);
+    }
+    // #8179: left of the units chip, only while the selected path is V2.
+    if let Some(word) = experimental(state) {
+        chip(ui, word, EXPERIMENTAL_TIP, pal.accent);
     }
 }
 

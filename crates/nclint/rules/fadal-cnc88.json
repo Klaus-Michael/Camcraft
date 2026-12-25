@@ -1,0 +1,233 @@
+{
+  "control": "fadal-cnc88",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups A, C, D, M) must not share a block (verified ncfacts claims, fadal-cnc88 p.3).",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3"
+        ],
+        [
+          "G15",
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G20",
+          "G21"
+        ]
+      ],
+      "id": "FADAL-CNC88-01",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 1",
+        "page": 3
+      },
+      "why": "Two G codes of one modal group in a block contradict each other (for example G0 and G1, or G17 and G18); only one of them can be meant."
+    },
+    {
+      "codes": [
+        "G28",
+        "G29"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.14): G28 conflicts_with: cutter radius compensation (CRC); G29 conflicts_with: cutter radius compensation (CRC).",
+      "id": "FADAL-CNC88-02",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 14
+      },
+      "state": "cutter_comp",
+      "why": "G28 and G29 cannot run while cutter radius compensation G41/G42 is on; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.14): G92 conflicts_with: CRC mode.",
+      "id": "FADAL-CNC88-03",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 14
+      },
+      "state": "cutter_comp",
+      "why": "G92 belongs before cutter radius compensation is switched on, or after G40 has cancelled it."
+    },
+    {
+      "codes": [
+        "G68"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.24): G68 conflicts_with: CRC active.",
+      "id": "FADAL-CNC88-04",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 3",
+        "page": 24
+      },
+      "state": "cutter_comp",
+      "why": "Coordinate rotation G68 cannot start while cutter radius compensation is on; switch compensation on after G68."
+    },
+    {
+      "codes": [
+        "G53"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.16): G53 conflicts_with: any other G code on same line.",
+      "id": "FADAL-CNC88-05",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 16
+      },
+      "why": "G53 (machine coordinates) must be the only G code of its block."
+    },
+    {
+      "codes": [
+        "G31"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.14): G31 conflicts_with: CRC, mirror image, rotation, drill cycles.",
+      "id": "FADAL-CNC88-06",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 14
+      },
+      "state": "cutter_comp",
+      "why": "The skip function G31 cannot run while cutter radius compensation is on; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G31"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.14): G31 conflicts_with: CRC, mirror image, rotation, drill cycles.",
+      "id": "FADAL-CNC88-07",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 14
+      },
+      "state": "canned_cycle",
+      "why": "The skip function G31 cannot run while a drilling cycle is active; cancel the cycle with G80 first."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.27): M3 conflicts_with: M4 on same line; M4 conflicts_with: M3 on same line.",
+      "groups": [
+        [
+          "M3",
+          "M4"
+        ]
+      ],
+      "id": "FADAL-CNC88-08",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 27
+      },
+      "why": "M3 and M4 in one block ask the spindle to turn both ways; the control stops with a spindle reversal error."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.4): G8 conflicts_with: G41 or G42 on same line.",
+      "groups": [
+        [
+          "G8",
+          "G41"
+        ],
+        [
+          "G8",
+          "G42"
+        ]
+      ],
+      "id": "FADAL-CNC88-09",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 3",
+        "page": 4
+      },
+      "why": "G8 (no feed ramps) must not share a block with G41 or G42."
+    },
+    {
+      "codes": [
+        "M6"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.6): M6 note: does not cancel CRC; G40 note: required before M6 when CRC active.",
+      "id": "FADAL-CNC88-10",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 6
+      },
+      "state": "cutter_comp",
+      "why": "A tool change M6 does not cancel cutter radius compensation; put G40 in an earlier block than M6."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.21): M6 note: only M3, M4, or M5 allowed on same line.",
+      "groups": [
+        [
+          "M6",
+          "M7"
+        ],
+        [
+          "M6",
+          "M8"
+        ],
+        [
+          "M6",
+          "M9"
+        ],
+        [
+          "M6",
+          "M19"
+        ],
+        [
+          "M6",
+          "M30"
+        ]
+      ],
+      "id": "FADAL-CNC88-11",
+      "kind": "same_group",
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 21
+      },
+      "why": "Only M3, M4 or M5 may share a block with the tool change M6; put any other M code in a block of its own."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.17): M limit: 2 digit value maximum.",
+      "id": "FADAL-CNC88-12",
+      "kind": "word_range",
+      "max": 99.9,
+      "min": -99,
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 17
+      },
+      "why": "An M code has two digits at most on this control; a larger number is an error.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fadal-cnc88 p.15): O limit: 1 to 9999.",
+      "id": "FADAL-CNC88-13",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "Fadal User Manual 2003 Section 10",
+        "page": 15
+      },
+      "why": "A program number O is a whole number from 1 to 9999.",
+      "word": "O"
+    }
+  ],
+  "title": "Fadal CNC 88 (generated from ncfacts)"
+}

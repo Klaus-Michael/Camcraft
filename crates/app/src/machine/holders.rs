@@ -23,10 +23,14 @@ pub fn parse_mch(text: &str) -> Result<Machine, String> {
 }
 
 /// Every refusal the tooling keys of a `.mch`'s JSON earn, as
-/// (key, rule), judged against the holder library.
+/// (key, rule), judged against the holder library - the tool station's
+/// `default_coolant` included (#3124), as `tooling_refusal` judges a
+/// stored machine.
 #[must_use]
 pub fn tooling_refusals(v: &serde_json::Value) -> Vec<(String, String)> {
-    camcraft_post::machine::tooling_refusals(v, Some(&holder_lookup))
+    let mut out = camcraft_post::machine::tooling_refusals(v, Some(&holder_lookup));
+    out.extend(camcraft_post::machine::default_coolant_refusal(v));
+    out
 }
 
 /// Why a stored machine's tooling keys cannot be meant, by key.

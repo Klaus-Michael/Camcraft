@@ -1,0 +1,349 @@
+{
+  "control": "fanuc-0id",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0id p.1082): O limit: program number must be between 1 and 9999; O limit: 1 to 9999.",
+      "id": "FANUC-0ID-01",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 1082
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole program number from 1 to 9999.",
+          "trade_off": "It must not clash with a program number that is already on the control."
+        }
+      ],
+      "why": "The control takes program numbers from 1 to 9999 as whole numbers. Another number gives an alarm and the program does not load.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0id p.197): N limit: 1 to 99999 (up to 5 digits).",
+      "id": "FANUC-0ID-02",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 1,
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 197
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole sequence number from 1 to 99999, or leave the N words out.",
+          "trade_off": "Sequence numbers only help to find a block; none are needed to run."
+        }
+      ],
+      "why": "A sequence number has up to five digits and is from 1 to 99999. A larger number, a fraction or N0 is not a valid sequence number.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0id p.138): S same_block: only one S code allowed per block.",
+      "id": "FANUC-0ID-03",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "S",
+      "max": 1,
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 138
+      },
+      "suggest": [
+        {
+          "fix": "Keep one S word in the block and write the other speed in its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block takes one S code only. A second S word in the same block is not read as a second speed."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0id p.167): T same_block: at most one T-code per block.",
+      "id": "FANUC-0ID-04",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 167
+      },
+      "suggest": [
+        {
+          "fix": "Keep one T word in the block and write the other tool in its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block takes one T code only. A second T word in the same block is not read as a second tool."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0id p.187): M same_block: normally 1 per block, up to 3.",
+      "id": "FANUC-0ID-05",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 3,
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 187
+      },
+      "suggest": [
+        {
+          "fix": "Split the M codes over two blocks.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "A block normally takes one M code, and up to three where the machine builder has allowed it. A block with four or more M codes is not run as written."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G65/G66 needs the word P (verified ncfacts claim, fanuc-0id p.260).",
+      "id": "FANUC-0ID-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which macro should run, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 260
+      },
+      "triggers": [
+        "G65",
+        "G66"
+      ],
+      "why": "The macro call G65 and the modal macro call G66 name the macro by the word P (its program number). Without P the control cannot find the macro and raises an alarm."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "G05.1 needs the word Q (verified ncfacts claim, fanuc-0id p.302).",
+      "id": "FANUC-0ID-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "The right mode depends on the machine and the job, so no fix can be suggested safely; add the Q word.",
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 302
+      },
+      "triggers": [
+        "G05.1"
+      ],
+      "why": "G05.1 switches a smoothing or contour mode on or off with the word Q. Without Q the control has no mode to set."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G08 needs the word P (verified ncfacts claim, fanuc-0id p.302).",
+      "id": "FANUC-0ID-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "The right state depends on the machine and the job, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 302
+      },
+      "triggers": [
+        "G08"
+      ],
+      "why": "G08 switches advanced preview control on or off with the word P. Without P the control has no state to set."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M96 needs the word P (verified ncfacts claim, fanuc-0id p.289).",
+      "id": "FANUC-0ID-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which interrupt program should run, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 289
+      },
+      "triggers": [
+        "M96"
+      ],
+      "why": "M96 enables a custom macro interrupt and names the interrupt program with the word P. Without P the control does not know which program to run."
+    },
+    {
+      "codes": [
+        "G05.1",
+        "G07.1",
+        "G08",
+        "G50.2",
+        "G51.2"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0id p.302): G05.1 same_block: must be commanded in a separate block; G07.1 same_block: must be commanded in a standalone block; G08 same_block: must be commanded in a separate block; G51.2 same_block: G51.2 and G50.2 must be commanded in standalone blocks.",
+      "id": "FANUC-0ID-10",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 302
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G code to its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "These codes must be commanded in a block of their own. A second G code in the block is not run as the program means it, and the control may alarm."
+    },
+    {
+      "codes": [
+        "G20",
+        "G21"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0id p.132): G20 same_block: must appear alone at start of program; G21 same_block: must appear alone at start of program.",
+      "id": "FANUC-0ID-11",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "severity": "warning",
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 132
+      },
+      "suggest": [
+        {
+          "fix": "Write G20 or G21 alone in the first block and the other codes in the next block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The unit code G20 or G21 stands alone in the first block of a program. With other G codes in the block the control may keep the old unit."
+    },
+    {
+      "fact": "G codes of one modal group (groups 02, 03, 06, 07, 11, 12, 13, 14, 15, 16, 17, 19, 22) must not share a block (verified ncfacts claims, fanuc-0id p.60).",
+      "groups": [
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G66",
+          "G67"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G62",
+          "G63",
+          "G64"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G15",
+          "G16"
+        ],
+        [
+          "G40.1",
+          "G41.1",
+          "G42.1"
+        ],
+        [
+          "G50.1",
+          "G51.1"
+        ]
+      ],
+      "id": "FANUC-0ID-12",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 60
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode has to be set in a block of its own if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91, or G41 and G42). The control does not take both, so the program may run in a mode you did not mean."
+    },
+    {
+      "codes": [
+        "G31"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0id p.1080): G31 conflicts_with: active modal group 07 cutter compensation.",
+      "id": "FANUC-0ID-13",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 1080
+      },
+      "state": "cutter_comp",
+      "suggest": [
+        {
+          "fix": "Cancel compensation with G40 before the skip move.",
+          "trade_off": "Two more blocks and a new lead-in move."
+        }
+      ],
+      "why": "The skip move G31 must not be commanded while cutter compensation is on. The control raises an alarm."
+    },
+    {
+      "codes": [
+        "G27",
+        "G30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0id p.1080): canned-cycle conflicts_with: reference return G27 through G30; G27 is_a: reference position return check command; G30 is_a: return to 2nd, 3rd, or 4th reference position.",
+      "id": "FANUC-0ID-14",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "B-64304GE/02",
+        "page": 1080
+      },
+      "state": "canned_cycle",
+      "suggest": [
+        {
+          "fix": "Cancel the cycle with G80 before the reference command.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The reference return commands G27 and G30 must not be commanded while a drilling cycle is active. The control raises an alarm."
+    }
+  ],
+  "title": "FANUC Series 0i-D (lathe and machining centre) (generated from ncfacts)"
+}

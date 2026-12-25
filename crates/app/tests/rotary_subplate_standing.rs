@@ -14,6 +14,8 @@
 //! check_stated), app::posting (index_swing, stated figure),
 //! app::commands::setup (datum transfer of nose_to_axis).
 
+#[path = "common/moved_fixture.rs"]
+mod moved_fixture;
 use camcraft_app::accessory::{Accessory, subplate};
 use camcraft_app::commands::{
     AccessoryPlacement, AddTool, CreateOperation, CreateSetup, DeleteFixture, GenerateOperation, History,
@@ -184,6 +186,7 @@ fn a_subplate_left_up_after_its_plate_went_still_counts_the_height() {
     let p = plate_in(&world, &mut h, None);
     let s = subplate_at(&world, &mut h, None, table_top(&world, None));
     h.execute(&world, ok(PlaceOnPlate::new(&world, &s, &p, on_dowels(), 0.0), "place"));
+    moved_fixture::confirm(&world, &mut h, "FLAT");
     assert_eq!(swing_lines(&world).len(), 1, "the linked stack is refused");
     h.execute(&world, ok(DeleteFixture::new(&world, &p), "delete the plate"));
     // Unlinked, but still 20 mm up: the rise does not drop back to 19.05.
@@ -222,6 +225,7 @@ fn a_stated_figure_never_loosens_the_check_past_the_machine_or_the_stack() {
     let p = plate_in(&world, &mut h, None);
     let s = subplate_at(&world, &mut h, None, table_top(&world, None));
     h.execute(&world, ok(PlaceOnPlate::new(&world, &s, &p, on_dowels(), 0.0), "place"));
+    moved_fixture::confirm(&world, &mut h, "FLAT");
     // Above the machine's own bare-table figure: refused by name.
     h.execute(&world, ok(SetSetupNoseToAxis::new(&world, "Setup1", Some(NOSE + 100.0)), "stated"));
     let lines = swing_lines(&world);
@@ -264,6 +268,7 @@ fn a_transferred_stated_figure_is_rechecked_against_the_new_setup_s_stack() {
     let s2 = subplate_at(&world, &mut h, Some("Setup2"), table_top(&world, Some("Setup2")));
     h.execute(&world, ok(PlaceOnPlate::new(&world, &s2, &p, on_dowels(), 0.0), "place"));
     h.execute(&world, ok(SetOperationSetup::new(&world, "FLAT", Some("Setup2")), "move the op"));
+    moved_fixture::confirm(&world, &mut h, "FLAT");
     let lines = swing_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].contains(&format!("stated nose_to_axis {:.3} mm exceeds the machine's", NOSE - SUB_T)), "{}", lines[0]);

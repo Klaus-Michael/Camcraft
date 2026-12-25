@@ -373,11 +373,11 @@ fn home_shift(nodes: &[AssemblyNode], k: usize, parent: usize, port: &str) -> Re
     Ok(Some(stop))
 }
 
-/// Is `port` of `parent` a plain or Weldon bore that takes a shank?
+/// Is `port` of `parent` a bore or chuck that takes a shank?
 fn shank_bore(nodes: &[AssemblyNode], parent: usize, port: &str) -> bool {
     matches!(
         nodes[parent].component.kind(),
-        ComponentKind::AdaptiveItem { csw: ConnectionCode::Cylindrical { .. } | ConnectionCode::Weldon { .. }, .. }
+        ComponentKind::AdaptiveItem { csw: ConnectionCode::Cylindrical { .. } | ConnectionCode::Weldon { .. } | ConnectionCode::DrillChuck { .. }, .. }
             if port == crate::component::ADAPTIVE_PORT
     )
 }

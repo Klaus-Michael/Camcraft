@@ -39,7 +39,7 @@ fn sunk_passes(d: f64) -> Toolpath {
         .iter()
         .map(|&y| Move::new(MoveKind::Feed, Point3::new(-2.0, y, -d), Point3::new(2.0, y, -d), Some(600.0)))
         .collect();
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// The lattice cell of the scan on a plate of half side `half`.

@@ -28,7 +28,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::wire::Listener;
 
@@ -132,14 +132,9 @@ pub fn token_proof(token: &str, nonce: &str, role: &str) -> String {
     format!("{:016x}", siphash24(k0, k1, msg.as_bytes()))
 }
 
-/// A random 64-bit nonce for the hello handshake.
-#[must_use]
-pub fn new_nonce() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    format!("{:016x}", nanos ^ (u128::from(std::process::id()) << 32))
-}
+#[path = "link_challenge.rs"]
+mod challenge;
+pub use challenge::{challenge_line, combined_nonce, hello_line_with_challenge, hello_matches_challenge, new_nonce};
 
 /// Pure deterministic SipHash-2-4 for token proof (#3874).
 fn siphash24(k0: u64, k1: u64, msg: &[u8]) -> u64 {
@@ -179,36 +174,6 @@ fn siphash24(k0: u64, k1: u64, msg: &[u8]) -> u64 {
         v2 = v2.wrapping_add(v1); v1 = v1.rotate_left(17); v1 ^= v2; v2 = v2.rotate_left(32);
     }
     v0 ^ v1 ^ v2 ^ v3
-}
-
-/// The first line a client sends with mutual token proof (#3874).
-#[must_use]
-pub fn hello_line(token: &str, nonce: &str) -> String {
-    json!({
-        "camcraft_link": FORMAT,
-        "token_proof": token_proof(token, nonce, "client"),
-        "nonce": nonce
-    }).to_string()
-}
-
-/// Whether a first line is the hello with this token. Returns the server proof if valid.
-#[must_use]
-pub fn hello_matches(line: &[u8], token: &str) -> Option<String> {
-    let Ok(v) = serde_json::from_slice::<Value>(line) else { return None };
-    if v.get("camcraft_link").and_then(Value::as_u64) != Some(u64::from(FORMAT)) {
-        return None;
-    }
-    let nonce = v.get("nonce").and_then(Value::as_str).unwrap_or("");
-    if let Some(proof) = v.get("token_proof").and_then(Value::as_str)
-        && constant_time_eq(proof.as_bytes(), token_proof(token, nonce, "client").as_bytes())
-    {
-        return Some(token_proof(token, nonce, "server"));
-    } else if let Some(got) = v.get("token").and_then(Value::as_str)
-        && constant_time_eq(got.as_bytes(), token.as_bytes())
-    {
-        return Some(token_proof(token, nonce, "server"));
-    }
-    None
 }
 
 /// A window's registration: its discovery file (and socket file), removed

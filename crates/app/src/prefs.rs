@@ -46,8 +46,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-
+use crate::prefs_disk::{OnDisk, ThemeOnDisk};
 use crate::schema::{ColorVision, ThemeRef};
 
 // #6717: the 3D mouse keys of the file, split out (the repo's sibling-file
@@ -55,10 +54,7 @@ use crate::schema::{ColorVision, ThemeRef};
 #[path = "prefs_spacemouse.rs"]
 mod prefs_spacemouse;
 
-// #877: the theme and colour-vision keys of the file, split out the same
-// way (the 400-line law; prefs.rs grew past it with #6717's keys).
-#[path = "prefs_theme.rs"]
-mod prefs_theme;
+pub use crate::prefs_library::LibraryPrefs;
 
 /// The preferences file's name inside the config folder.
 pub const FILE_NAME: &str = "prefs.json";
@@ -72,6 +68,9 @@ pub const FORMAT: &str = "camcraft-prefs/1";
 pub struct SessionPrefs {
     pub theme: ThemeRef,
     pub color_vision: ColorVision,
+    /// #6570: the favourites and defaults of the libraries (kept in the
+    /// file, never in a document).
+    pub library: LibraryPrefs,
 }
 
 /// What the user chose for the screen.
@@ -94,6 +93,9 @@ pub struct ViewPrefs {
     pub check_for_updates: bool,
     /// #3030: show the optional tip on the start page (not in a project).
     pub show_start_tip: bool,
+    /// #7552: reopen the last open saved project at startup when no file
+    /// is passed on the command line. On by default.
+    pub reopen_last_project: bool,
     /// #2428: UTC Unix timestamp (seconds) of the last startup update check.
     pub last_update_check_utc: Option<u64>,
     /// #3812: external MCP servers; each is off until the person enables it.
@@ -110,9 +112,13 @@ pub struct ViewPrefs {
     /// #7549: the mouse mapping's id, as the UI crate names them. `None`:
     /// the default mapping. The UI crate checks the id when it reads it.
     pub mouse_mapping: Option<String>,
+    /// #7558: the mouse wheel settings of Settings > Navigation.
+    pub wheel: WheelPrefs,
     /// #6721: after a linked model's file changes and is imported again,
     /// regenerate the operations that the update left Stale. Off by default.
     pub regenerate_linked: bool,
+    /// #6570: the favourites and defaults of the machine and post libraries.
+    pub library: LibraryPrefs,
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds in place of the old planners (v1). Off by default.
     pub debug_v2_paths: bool,
@@ -124,6 +130,18 @@ pub struct ViewPrefs {
     pub space_mouse_speed: f32,
     /// #6717: invert each of the six cap axes (X, Y, Z, Rx, Ry, Rz).
     pub space_mouse_invert: [bool; 6],
+    /// #7534: "DEBUG Operation graph" - the hidden read-only stage graph pane.
+    /// Off by default; the pane is not built while it is off.
+    pub debug_op_graph: bool,
+    /// #853 Part 2: the interface language, a BCP 47 tag (`en`, `zh-CN` ...).
+    /// `None`: follow the system locale. A malformed tag is refused by name
+    /// and keeps the rest of the file. A deliberate pick sets
+    /// `language_pinned` and is written back; an environment override
+    /// (`CAMCRAFT_LANG`) never erases a stored tag.
+    pub language: Option<String>,
+    /// #853 Part 2: true when the person deliberately picked a language.
+    /// An unrelated save never clears it; an environment override never sets it.
+    pub language_pinned: bool,
 }
 
 impl Default for ViewPrefs {
@@ -137,88 +155,47 @@ impl Default for ViewPrefs {
             component_library_dir: None,
             check_for_updates: true,
             show_start_tip: true,
+            reopen_last_project: true,
             last_update_check_utc: None,
             external_mcp_servers: Vec::new(),
             external_mcp_servers_stated: None,
             viewport_toolbar: None,
             mouse_mapping: None,
+            wheel: WheelPrefs::default(),
             regenerate_linked: false,
+            library: LibraryPrefs::default(),
             debug_v2_paths: false,
             space_mouse_enabled: true,
             space_mouse_roll: true,
             space_mouse_speed: 1.0,
             space_mouse_invert: [false; 6],
+            debug_op_graph: false,
+            language: None,
+            language_pinned: false,
         }
     }
 }
 
-/// The file layout. Unknown keys are ignored so a newer build's file
-/// still reads; an absent key is that preference's default.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct OnDisk {
-    format: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    theme: Option<prefs_theme::ThemeOnDisk>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    color_vision: Option<String>,
-    /// #889: written only when false (holders left out of an import).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    import_tool_holders: Option<bool>,
-    /// #1945: written only when true (offline-only AI chat).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    ai_offline_only: Option<bool>,
-    /// #1873: written only when set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    cadmpeg_path: Option<String>,
-    /// #5396: written only when set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    component_library_dir: Option<String>,
-    /// #2428: written only when false (update checks default to on).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    check_for_updates: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    show_start_tip: Option<bool>,
-    /// #2428: written only when set (epoch seconds).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    last_update_check_utc: Option<serde_json::Value>,
-    /// #3812: written only when there is one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    external_mcp_servers: Option<serde_json::Value>,
-    /// #5892: written only when the person changed the toolbar.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    viewport_toolbar: Option<Vec<String>>,
-    /// #7549: written only when the person chose a mouse mapping.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    mouse_mapping: Option<String>,
-    /// #6721: written only when true (regenerate after a linked change).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    regenerate_linked_models: Option<bool>,
-    /// #7382: written only when true (the v2 path planner).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    debug_v2_paths: Option<bool>,
-    /// #6717: written only when false (the 3D mouse is on by default).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    space_mouse_enabled: Option<bool>,
-    /// #6717: written only when false (roll is on by default).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    space_mouse_roll: Option<bool>,
-    /// #6717: written only when it is not the default 1.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    space_mouse_speed: Option<f32>,
-    /// #6717: written only when an axis is inverted, as a list.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    space_mouse_invert: Option<Vec<bool>>,
+fn vision_word(c: ColorVision) -> &'static str {
+    match c {
+        ColorVision::Off => "off",
+        ColorVision::Protan => "protan",
+        ColorVision::Deutan => "deutan",
+        ColorVision::Tritan => "tritan",
+    }
 }
 
 impl ViewPrefs {
     /// The file text: our own `camcraft-prefs/1` JSON.
     #[must_use]
     pub fn to_json(&self) -> String {
-        // The theme and colour-vision keys live in `prefs_theme` (the
-        // 400-line split); the rest of the file is spelled here.
-        let theme = prefs_theme::theme_to_disk(&self.theme);
-        let color_vision = prefs_theme::color_vision_to_disk(self.color_vision);
+        let theme = match &self.theme {
+            ThemeRef::Dark => None,
+            ThemeRef::Named(n) => Some(ThemeOnDisk::Named(n.clone())),
+            ThemeRef::File(p) => Some(ThemeOnDisk::File(p.clone())),
+        };
+        let color_vision =
+            (self.color_vision != ColorVision::Off).then(|| vision_word(self.color_vision).to_owned());
         let skip_tool_holders = self.skip_tool_holders;
         let import_tool_holders = skip_tool_holders.then_some(false);
         let ai_offline_only = self.ai_offline_only.then_some(true);
@@ -239,6 +216,7 @@ impl ViewPrefs {
             component_library_dir: self.component_library_dir.clone(),
             check_for_updates,
             show_start_tip: (!self.show_start_tip).then_some(false),
+            reopen_last_project: (!self.reopen_last_project).then_some(false),
             last_update_check_utc,
             external_mcp_servers: crate::prefs_mcp::to_value(
                 &self.external_mcp_servers,
@@ -246,12 +224,17 @@ impl ViewPrefs {
             ),
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
+            wheel: self.wheel.clone().clamped(),
             regenerate_linked_models: self.regenerate_linked.then_some(true),
+            library: self.library.to_disk(),
             debug_v2_paths: self.debug_v2_paths.then_some(true),
             space_mouse_enabled,
             space_mouse_roll,
             space_mouse_speed,
             space_mouse_invert,
+            debug_op_graph: self.debug_op_graph.then_some(true),
+            language: self.language.clone(),
+            language_pinned: self.language_pinned.then_some(true),
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
             tracing::warn!("preferences not serialised: {e}");
@@ -268,8 +251,28 @@ impl ViewPrefs {
             return Err(format!("format '{}' is not {FORMAT}", disk.format));
         }
         let mut notes = Vec::new();
-        let theme = prefs_theme::theme_from_disk(disk.theme, &mut notes);
-        let color_vision = prefs_theme::color_vision_from_disk(disk.color_vision.as_deref(), &mut notes);
+        let theme = match disk.theme {
+            None => ThemeRef::Dark,
+            Some(ThemeOnDisk::File(p)) => ThemeRef::File(p),
+            Some(ThemeOnDisk::Named(n)) if n == "dark" => ThemeRef::Dark,
+            Some(ThemeOnDisk::Named(n)) if crate::commands::theme::is_builtin(&n) => {
+                ThemeRef::Named(n)
+            }
+            Some(ThemeOnDisk::Named(n)) => {
+                notes.push(format!("theme '{n}' is not a built-in - using dark"));
+                ThemeRef::Dark
+            }
+        };
+        let color_vision = match disk.color_vision.as_deref() {
+            None => ColorVision::Off,
+            Some(w) => match ColorVision::ALL.into_iter().find(|c| vision_word(*c) == w) {
+                Some(c) => c,
+                None => {
+                    notes.push(format!("colour-vision mode '{w}' is not known - using off"));
+                    ColorVision::Off
+                }
+            },
+        };
         let skip_tool_holders = disk.import_tool_holders == Some(false);
         let ai_offline_only = disk.ai_offline_only == Some(true);
         // #1873: a blank path is "not set", never a program named "".
@@ -294,6 +297,15 @@ impl ViewPrefs {
                 }
             },
         };
+        // #853 Part 2: a malformed language tag is a status note, not an
+        // unreadable preferences file. The stated text is kept so the file is
+        // never silently rewritten; `camcraft_i18n::Lang::from_tag` then
+        // refuses an unknown tag when the language is applied.
+        if let Some(tag) = disk.language.as_deref()
+            && !is_bcp47_like(tag)
+        {
+            notes.push(format!("language '{tag}' is not a BCP 47 tag - following the system locale"));
+        }
         let external_mcp_servers_stated = disk.external_mcp_servers.filter(|v| !v.is_null());
         let external_mcp_servers = crate::prefs_mcp::from_value(external_mcp_servers_stated.clone(), &mut notes);
         // #6717: a bad 3D mouse value falls back to its default, named.
@@ -310,21 +322,39 @@ impl ViewPrefs {
                 component_library_dir,
                 check_for_updates,
                 show_start_tip: disk.show_start_tip != Some(false),
+                reopen_last_project: disk.reopen_last_project != Some(false),
                 last_update_check_utc,
                 external_mcp_servers,
                 external_mcp_servers_stated,
                 viewport_toolbar: disk.viewport_toolbar,
                 mouse_mapping: disk.mouse_mapping.filter(|id| !id.trim().is_empty()),
+                wheel: disk.wheel.clamped(),
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
+                library: LibraryPrefs::from_disk(disk.library),
                 debug_v2_paths: disk.debug_v2_paths == Some(true),
                 space_mouse_enabled,
                 space_mouse_roll,
                 space_mouse_speed,
                 space_mouse_invert,
+                debug_op_graph: disk.debug_op_graph == Some(true),
+                language: disk.language.clone(),
+                language_pinned: disk.language_pinned == Some(true),
             },
             notes,
         ))
     }
+}
+
+/// A BCP 47 tag (or a POSIX locale with a codeset/modifier) contains only
+/// ASCII letters, digits and the tag separators; anything else is a malformed
+/// tag. The app layer keeps this syntax-only check so it needs no dependency
+/// on `camcraft-i18n`.
+fn is_bcp47_like(tag: &str) -> bool {
+    let tag = tag.trim();
+    !tag.is_empty()
+        && tag.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@')
+        })
 }
 
 /// This process's preferences file, if a config folder resolves.
@@ -377,3 +407,4 @@ pub use crate::prefs_setups::{
     PanelSetups, SETUP_NAME_MAX, SETUPS_FILE_NAME, SETUPS_FORMAT, SavedSetup, load_setups,
     save_setups, setup_name, setups_path,
 };
+pub use crate::prefs_wheel::{WheelPrefs, clamp_wheel_speed};

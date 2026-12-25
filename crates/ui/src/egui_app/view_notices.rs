@@ -1,6 +1,7 @@
 //! #5955: what the shell tells over the view, on SolidCraft's kit. At the
 //! top centre, the progress card: one kit `progress_action` row for a
 //! running generation and one for a running import, each with its Cancel.
+//! Along the bottom, the card of a post that is checked (#7054).
 //! At the bottom right, the kit toasts in one column: a refused post (no
 //! lifetime, no close), the status message (a few seconds, or until closed
 //! when it is a refusal) and an available update. The status strip keeps
@@ -13,6 +14,7 @@ use egui::{Id, Pos2, Rect, Ui};
 
 use crate::state::State;
 
+pub(super) mod post_card;
 mod progress_card;
 mod toasts;
 
@@ -42,7 +44,12 @@ pub(super) fn paint(ui: &mut Ui, view: Rect, hud_bar: Option<Rect>, tools: usize
     let mut rects = Vec::new();
     rects.extend(progress_card::paint(ui, view, state));
     let bottom = if free_bottom.is_finite() { free_bottom.clamp(view.top(), view.bottom()) } else { view.bottom() };
-    let free = Rect::from_min_max(view.min, egui::pos2(view.right(), bottom - GAP)).shrink2(egui::vec2(GAP, 0.0));
+    let mut free = Rect::from_min_max(view.min, egui::pos2(view.right(), bottom - GAP)).shrink2(egui::vec2(GAP, 0.0));
+    // The post's card is along the bottom; the toasts go above it.
+    if let Some(card) = post_card::paint(ui, free, state) {
+        free.max.y = card.top() - GAP;
+        rects.push(card);
+    }
     rects.extend(toasts::paint(ui, free, state));
     ui.ctx().data_mut(|d| d.insert_temp(rects_id(), rects));
 }

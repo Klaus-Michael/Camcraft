@@ -7,14 +7,14 @@
 use camcraft_geometry::geometry::units::Unit;
 use camcraft_tools::cutting::ToolMaterial;
 use camcraft_tools::tool_table::{
-    ToolTableExportRow, ToolTableFormat, detect_format, export_controller_table,
-    parse_controller_table, parse_unit,
+    RowGauge, ToolTableExportRow, ToolTableFormat, detect_format, export_controller_table, parse_controller_table, parse_unit,
 };
 use camcraft_tools::tools::{Tool, ToolKind};
 use std::path::Path;
 
 #[path = "tool_table/tips.rs"]
 mod tips; // #3372: tip-formed chamfer mills and form mills
+#[path = "tool_table/gauge.rs"] mod gauge; // #8035: a holder whose gauge length is unknown
 
 const PATHPILOT_SAMPLE: &str = "\
 Mill Tool Table,2026-11-18 19:09:05 - v1,This must be the first row - do not edit\r\n\
@@ -97,7 +97,7 @@ Tool number,Description,Z offset,Diameter,Z offset wear,Diameter wear,Max RPM\n\
     lathe.diameter = 12.0;
     let err = export_controller_table(
         ToolTableFormat::PathPilot,
-        &[ToolTableExportRow { number: 1, name: "Turn1", tool: &lathe, gauge_len: None }],
+        &[ToolTableExportRow { number: 1, name: "Turn1", tool: &lathe, gauge: RowGauge::Stored }],
         Unit::Inches,
     )
     .unwrap_err();
@@ -187,11 +187,12 @@ fn hurco_export_roundtrips_and_escapes_xml_without_control_state() {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     };
     tool.catalog.vendor = Some("A & B <Carbide>".into());
     let text = export_controller_table(
         ToolTableFormat::Hurco,
-        &[ToolTableExportRow { number: 12, name: "1/2\" EM & More", tool: &tool, gauge_len: Some(110.25) }],
+        &[ToolTableExportRow { number: 12, name: "1/2\" EM & More", tool: &tool, gauge: RowGauge::Known(110.25) }],
         Unit::Millimeters,
     )
     .expect("export");
@@ -251,7 +252,7 @@ Tool number,Description,Z offset,Diameter,Z offset wear,Diameter wear,Max RPM\n\
         .expect("neutral-name end mill").remove(0).tool;
     let export = |tool: &Tool| export_controller_table(
         ToolTableFormat::PathPilot,
-        &[ToolTableExportRow { number: 1, name: "Finisher", tool, gauge_len: None }],
+        &[ToolTableExportRow { number: 1, name: "Finisher", tool, gauge: RowGauge::Stored }],
         Unit::Millimeters,
     );
     let text = export(&tool).expect("matching end mill geometry");
@@ -342,7 +343,7 @@ fn hurco_refuses_left_hand_tap_export_and_roundtrips_right_hand() {
         .expect("fine-pitch tap").remove(0).tool;
     let export = |tool: &Tool| export_controller_table(
         ToolTableFormat::Hurco,
-        &[ToolTableExportRow { number: 17, name: "Fine Tap", tool, gauge_len: None }],
+        &[ToolTableExportRow { number: 17, name: "Fine Tap", tool, gauge: RowGauge::Stored }],
         Unit::Millimeters,
     );
     let exported = export(&tap).expect("right-hand tap export");
@@ -377,7 +378,7 @@ fn hurco_refuses_non_center_cutting_exports_and_preserves_supported_roundtrips()
             assert!(tool.why_not_sane().is_none(), "fixture must be sane: {name}");
             let result = export_controller_table(
                 ToolTableFormat::Hurco,
-                &[ToolTableExportRow { number: 17, name: &name, tool: &tool, gauge_len: None }],
+                &[ToolTableExportRow { number: 17, name: &name, tool: &tool, gauge: RowGauge::Stored }],
                 Unit::Millimeters,
             );
             if !center_cutting && kind != ToolKind::EndMill {
@@ -405,7 +406,7 @@ fn hurco_refuses_lossy_holder_diameter_and_preserves_inferred_roundtrips() {
 
     let export = |name: &str, tool: &Tool, unit: Unit| export_controller_table(
         ToolTableFormat::Hurco,
-        &[ToolTableExportRow { number: 3, name, tool, gauge_len: None }],
+        &[ToolTableExportRow { number: 3, name, tool, gauge: RowGauge::Stored }],
         unit,
     );
 
@@ -438,7 +439,7 @@ fn hurco_refuses_boring_bar_with_positive_nose_radius_and_roundtrips_zero() {
 
     let export = |name: &str, tool: &Tool| export_controller_table(
         ToolTableFormat::Hurco,
-        &[ToolTableExportRow { number: 6, name, tool, gauge_len: None }],
+        &[ToolTableExportRow { number: 6, name, tool, gauge: RowGauge::Stored }],
         Unit::Millimeters,
     );
 

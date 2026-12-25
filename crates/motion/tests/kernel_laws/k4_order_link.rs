@@ -14,7 +14,7 @@ use super::common::law_measure::{Readings, measure};
 use super::fixture::{R, STEP, TOP, Z, parts, planned_deg, spec_round, stock};
 use camcraft_motion::cl::{MoveKind, PathBuilder, Toolpath};
 use camcraft_motion::geometry::Point3;
-use camcraft_motion::geo2d::{Point2, Region};
+use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::kernel_emit::{EmitFeeds, EmitHeights, Emitted, emit_plan};
 use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights};
 use camcraft_pathkernel::guide::{GuideChoice, GuidePlanner, RingPlanner, RingRef, RingsChoice};
@@ -37,6 +37,10 @@ pub struct Left(pub Region, pub Region);
 impl StockRead for Left {
     fn material_at(&self, p: Point2) -> Option<bool> {
         Some(self.0.contains(p) && !self.1.contains(p))
+    }
+    /// The boundary of the stock less the part lies on the two boundaries.
+    fn boundary(&self) -> Vec<&Loop> {
+        self.0.loops().iter().chain(self.1.loops()).collect()
     }
 }
 
@@ -69,7 +73,10 @@ pub fn kernel_plan_with(part: &Region, side: StartSide, load: Load) -> (Plan, Li
     let curves = controlled.as_ref().and_then(Verdict::out).map_or(ordered.curves(), |c| c.set().curves());
     let cuts: Vec<Cut> = curves.iter().map(|c| Cut::new(c.clone(), None).unwrap()).collect();
     // The heights of the entry stage are along the plane normal above the level.
-    let stage = EntryStage::new(Heights::new(TOP - Z, 1.0, CLEARANCE - Z).unwrap(), ArcChoice::new(R, 90.0).unwrap(), 0.01).unwrap();
+    // Chords within the fit tolerance 0.005 (design 4.6): the converter
+    // writes the exact helix arcs only where the proved chords run within
+    // it (#7438, `kernel_emit::entry_arcs`).
+    let stage = EntryStage::new(Heights::new(TOP - Z, 1.0, CLEARANCE - Z).unwrap(), ArcChoice::new(R, 90.0).unwrap(), 0.005).unwrap();
     let choice = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap();
     let cleared = Region::empty();
     let mut tally = LinkTally::default();
@@ -104,7 +111,7 @@ pub fn kernel_plan_with(part: &Region, side: StartSide, load: Load) -> (Plan, Li
 /// The plan made into a toolpath by the converter.
 pub fn convert(plan: &Plan) -> Emitted {
     let h = EmitHeights::new(CLEARANCE, TOP).unwrap();
-    let f = EmitFeeds::new(1000.0, 300.0).unwrap();
+    let f = EmitFeeds::new(1000.0, 300.0, 300.0).unwrap();
     emit_plan(plan, WorkPlane::setup_xy(Z).unwrap(), h, f).unwrap()
 }
 
@@ -260,10 +267,16 @@ const CROSSINGS: [(&str, &str, usize); 4] = [
 /// the disc of the flat circle (0 before a1; `worst` moved from 173 to
 /// 180, `over` from 3507 to 3484 on the disc and from 2587 to 2564 on the
 /// dog bone). The load limit of the entry is step a5 of #4895.
+/// #7438 (#4895 a7): the converter writes the flat circle as two G3 arcs,
+/// so its full-width stretch is one feed (3 chords before, at the entry
+/// chord tolerance 0.01; 4 chords at 0.005), at the same place; `over`
+/// moved from 3484 to 3461 on the disc and from 2564 to 2541 on the dog
+/// bone, `worst` stays 180, and the entry reads as a helix (arcs), not a
+/// ramp (chords).
 const FULL_WIDTH: [(&str, &str, usize, usize); 4] = [
-    ("disc", "Inside", 3, 0),
+    ("disc", "Inside", 1, 0),
     ("disc", "Outside", 0, 0),
-    ("dog bone", "Inside", 3, 0),
+    ("dog bone", "Inside", 1, 0),
     ("dog bone", "Outside", 1, 1),
 ];
 

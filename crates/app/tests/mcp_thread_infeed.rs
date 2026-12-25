@@ -159,3 +159,25 @@ fn thread_infeed_refuses_bad_fields_and_values_without_changing_the_plan() {
         assert!(why.contains("P1") && why.to_ascii_lowercase().contains("thread"), "{why}");
     }
 }
+
+/// #5565 (review 6430117984): the taper rides the MCP plan like the other
+/// fields - read back, one undo step, and a bad taper (too steep, or too
+/// small for the program's 6 decimals) refused by name, the plan unchanged.
+#[test]
+fn thread_infeed_taper_reads_back_undoes_and_refuses_bad_values() {
+    let mut c = Client::thread();
+    let before = c.plan();
+    assert_eq!(before["taper"], 0.0, "a straight thread shows its taper");
+    let changed = c.ok("set_thread_infeed", json!({ "name": "TH1", "infeed_plan": { "taper": -0.0625 } }))["infeed_plan"].clone();
+    assert_eq!(changed["taper"], -0.0625);
+    assert_eq!(c.plan(), changed);
+    c.ok("undo", json!({}));
+    assert_eq!(c.plan(), before);
+    c.ok("redo", json!({}));
+    assert_eq!(c.plan()["taper"], -0.0625);
+    for (bad, says) in [(1.0, "too steep"), (1e-7, "too small")] {
+        let why = c.refused("set_thread_infeed", json!({ "name": "TH1", "infeed_plan": { "taper": bad } }));
+        assert!(why.contains("taper") && why.contains(says), "{bad}: {why}");
+        assert_eq!(c.plan(), changed, "a refusal changes nothing");
+    }
+}

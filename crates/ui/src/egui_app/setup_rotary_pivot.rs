@@ -13,7 +13,8 @@
 //! Provenance: our own page law over `camcraft_app::posting::swing_pivot`;
 //! no vendor material consulted.
 
-use egui::{Id, RichText, Ui};
+use egui::{Id, Ui};
+use solidcraft_ui_kit::{StatusTone, Text, section as kit_section, status_line, text};
 
 use camcraft_app::machine::Machine;
 use camcraft_app::posting::swing_pivot;
@@ -56,12 +57,15 @@ pub(crate) fn field_name(axis: &str) -> String {
 
 /// The rows, for setup `ctx` (`None` - the implicit context) on machine `m`.
 pub(super) fn rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &Machine) {
+    kit_section(ui, ("rotary-pivot-section", ctx), PIVOT, true, |ui| rows_in(ui, state, ctx, m));
+}
+
+fn rows_in(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &Machine) {
     let needed = swing_pivot::needed(m);
-    ui.label(RichText::new(PIVOT).strong()).on_hover_text(HELP);
     let Some(name) = ctx else {
-        ui.label(RichText::new(NO_SETUP).weak());
+        text(ui, NO_SETUP, Text::Note("pivot-no-setup"));
         if needed {
-            ui.label(RichText::new(NEEDED).weak());
+            text(ui, NEEDED, Text::Note("pivot-needed"));
         }
         return;
     };
@@ -71,18 +75,18 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &Machin
         state.pending.push_back(CommandKind::SetupWcsFromPivot { setup: name.to_owned(), value });
     };
     let mut on = stated.is_some();
-    if ui.checkbox(&mut on, STATE_PIVOT).on_hover_text(HELP).changed() {
+    if super::layout::checkbox(ui, &mut on, STATE_PIVOT).on_hover_text(HELP).changed() {
         ui.data_mut(|d| d.remove::<String>(refusal));
         send(state, on.then_some([0.0; 3]));
     }
     let Some(v) = stated else {
         ui.data_mut(|d| d.remove::<String>(refusal));
         if needed {
-            ui.colored_label(ui.visuals().error_fg_color, NOT_STATED);
-            ui.label(RichText::new(NEEDED).weak());
+            status_line(ui, NOT_STATED, StatusTone::Error);
+            text(ui, NEEDED, Text::Note("pivot-needed"));
         } else {
-            ui.label(RichText::new(NOT_STATED).weak());
-            ui.label(RichText::new(NOT_NEEDED).weak());
+            text(ui, NOT_STATED, Text::Note("pivot-not-stated"));
+            text(ui, NOT_NEEDED, Text::Note("pivot-not-needed"));
         }
         return;
     };
@@ -101,9 +105,9 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &Machin
         }
     }
     if let Some(why) = ui.data(|d| d.get_temp::<String>(refusal)) {
-        ui.colored_label(ui.visuals().error_fg_color, why);
+        status_line(ui, &why, StatusTone::Error);
     }
     if v == [0.0; 3] {
-        ui.label(RichText::new(ON_PIVOT).weak());
+        text(ui, ON_PIVOT, Text::Note("pivot-on"));
     }
 }

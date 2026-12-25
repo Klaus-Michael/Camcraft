@@ -49,6 +49,7 @@ pub(super) fn params(count: u32) -> ContourParams {
         links: Links::PLANAR,
         picks: PathPicks::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

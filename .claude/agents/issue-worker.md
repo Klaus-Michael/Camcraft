@@ -39,3 +39,8 @@ step 0 of the skill says: an open PR with `conflicts` or
 `needs-rework` that is not in work, and that is a PR of this agent (its `Agent:` line) or a PR whose owner record (`Dispatcher:` line, `issue-claims` `references/ownership.md`) names the dispatcher of this agent, and whose owner agent has ended or released the record (the account query is only a search), comes before a new issue, except a PR
 under **Waits on a different agent** (`docs/process/issues.md`). A PR of each
 other author agent stays under **Take over**.
+
+A subagent worker does the issue that its brief names and takes nothing from
+the list of reviews and audits: it runs no `coor` command. Only a worker that
+is a session with `coor`, and that picks its own work, takes the next review
+or audit from the list before a new issue (`agent-startup` skill, step 8).

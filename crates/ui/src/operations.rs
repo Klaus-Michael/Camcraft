@@ -48,58 +48,11 @@ pub fn side_names() -> &'static [&'static str] {
     &["Auto", "Inside", "Outside"]
 }
 
-/// The Cycle combo's labels, in `CycleChoice` index order (M1.6). Auto
-/// again sits beside the explicit choices - and it is the tool that
-/// answers for it ([`camcraft_app::drilling::auto_kind`]: a tap cycle
-/// for a tap, a boring cycle for a bore, depth-vs-diameter otherwise),
-/// so the note next to the combo reads from the op's tool, not a guess.
-pub fn cycle_names() -> &'static [&'static str] {
-    &[
-        "Auto", "Spot", "Drill", "Peck", "Tap (rigid)", "Bore", "Back bore", "Tap (floating holder)",
-        "Ream (feed in, feed out)", "Fine bore (oriented stop, shift)", "Deep peck (full retract)", "Spot to diameter",
-    ]
-}
-
-/// Combo index for a cycle choice - the inverse of what picking names.
-pub(crate) fn cycle_index(c: &camcraft_app::drilling::CycleChoice) -> usize {
-    use camcraft_app::drilling::CycleChoice as C;
-    match c {
-        C::Auto => 0,
-        C::Spot => 1,
-        C::Drill => 2,
-        C::Peck => 3,
-        C::Tap => 4,
-        C::FloatingTap => 7,
-        C::Bore => 5,
-        C::BackBore => 6,
-        C::Ream => 8,
-        C::FineBore { .. } => 9,
-        C::Deep => 10, C::SpotTo { .. } => 11,
-    }
-}
-
-/// The cycle a combo index picks - the inverse of [`cycle_index`]. An
-/// index outside the list reads as Auto, never as a neighbouring cycle.
-pub(crate) fn cycle_from_index(i: usize) -> camcraft_app::drilling::CycleChoice {
-    use camcraft_app::drilling::CycleChoice as C;
-    match i {
-        1 => C::Spot,
-        2 => C::Drill,
-        3 => C::Peck,
-        4 => C::Tap,
-        5 => C::Bore,
-        6 => C::BackBore,
-        7 => C::FloatingTap,
-        8 => C::Ream,
-        // #1445: a fine bore has no default shift. The pick states none
-        // (zero); the page's two shift fields state it, and Apply refuses
-        // the cycle by name while it is zero.
-        9 => C::FineBore { shift_x_um: 0, shift_y_um: 0 },
-        10 => C::Deep, // #2443: appended so older indices stay
-        11 => C::SpotTo { mouth_um: 0 }, // #897: no default mouth; the page's field states it, zero is refused
-        _ => C::Auto,
-    }
-}
+// The Cycle combo's labels and its index law (#3482: in a sibling file).
+#[path = "operations_cycle.rs"]
+mod cycle_combo;
+pub use cycle_combo::cycle_names;
+pub(crate) use cycle_combo::{cycle_from_index, cycle_index};
 
 /// The row-2 caption: under `Fixed` the number *is* the world z, so do
 /// not call it an offset from something (and under the other references
@@ -261,9 +214,8 @@ pub(crate) fn unresolved_note(
 /// the planes the user actually points at - the complaint this replaces
 /// was an "arbitrary bottom" computed from the stock. Carried-over
 /// heights keep the reference they were saved with. Nothing resolves to
-/// a `top - 5.0` anymore; Face cuts one skim at the stock top (`cut_z`
-/// is a single plane, so a deeper reference would cut through the whole
-/// stock in the default op - the same safe z retype produced before).
+/// a `top - 5.0` anymore; Face steps from the stock top down to the part
+/// top (#7910).
 ///
 /// Test-only pointer (#6882) to the retype law (M9.1), `retype_params`:
 /// the quick-add reaches it through `seed_params` and the retype menu
@@ -410,15 +362,17 @@ mod height_row_tests {
                 "rapids stage above the stock",
             );
         }
-        let OpParams::Face { cut_z, top_z, .. } = quick_params(0) else {
+        // #7910: a Face ends where they start, and stages from the stock top.
+        let OpParams::Face { cut_z, top_z, stepdown, .. } = quick_params(0) else {
             panic!("kind 0 is a Face");
         };
         assert_eq!(
-            cut_z.reference,
-            HeightReference::TopOfStock,
-            "a fresh face skims the stock top - a Bottom default would cut through everything",
+            cut_z,
+            Height::of(HeightReference::TopOfModel, 0.0),
+            "a fresh face ends on the part top - a Bottom default would cut through everything",
         );
-        assert!(top_z.is_none(), "staging is opt-in, never a surprise default");
+        assert!(top_z.is_none(), "no Top Z: the first level stands one stepdown under the stock top");
+        assert_eq!(stepdown, Some(0.5), "a thick layer never comes off in one pass");
     }
 
     #[test]

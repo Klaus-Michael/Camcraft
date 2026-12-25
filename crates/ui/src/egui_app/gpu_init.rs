@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use egui_wgpu::wgpu;
+use egui_wgpu::wgpu::wgt::WgpuHasDisplayHandle;
+use winit::event_loop::OwnedDisplayHandle;
 use winit::window::Window;
 
 use super::gpu;
@@ -35,11 +37,37 @@ pub struct Bring<T> {
 
 type Key = (String, u32, u32, &'static str);
 
+/// The instance a window is brought up with (#8320). On Linux and the other
+/// X11 / Wayland systems GLES presents to a window only when the instance
+/// holds the display connection (wgpu 30, `InstanceDescriptor::display`);
+/// without it EGL's surfaceless platform is taken, which has no window
+/// configs. Windows and macOS get no handle, as before.
+fn instance_descriptor(backends: wgpu::Backends, display: impl WgpuHasDisplayHandle) -> wgpu::InstanceDescriptor {
+    let desc = wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() };
+    if cfg!(all(unix, not(target_vendor = "apple"), not(target_os = "android"))) {
+        desc.with_display_handle(Box::new(display))
+    } else {
+        desc
+    }
+}
+
+/// Open an instance with the display (`open(true)`); if that panics, open it
+/// without (`open(false)`), as before #8320. With the display GLES opens
+/// EGL's X11 or Wayland display, and khronos-egl panics when a driver gives
+/// neither a display nor an error (seen with NVIDIA's EGL on Xvfb).
+fn open_or_without_display<T>(label: &str, open: impl Fn(bool) -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open(true))).unwrap_or_else(|_| {
+        diag_warn!("gpu: {label}: opening the GPU with the window's display panicked - retrying without it");
+        open(false)
+    })
+}
+
 /// Bring the window's GPU up, or refuse naming every adapter tried and
 /// why each failed (plus every adapter skipped). `want` is the `--gpu` /
 /// `CAMCRAFT_GPU` substring. `build` makes the caller's GPU objects on a
 /// candidate device; if it fails, that adapter fails and the next is tried.
-pub fn bring_up<T, F>(window: &Arc<Window>, pick: &gpu::GpuPick, want: Option<&str>, mut build: F) -> Result<Bring<T>, String>
+/// `display` is the event loop's own display handle (see [`instance_descriptor`]).
+pub fn bring_up<T, F>(window: &Arc<Window>, display: OwnedDisplayHandle, pick: &gpu::GpuPick, want: Option<&str>, mut build: F) -> Result<Bring<T>, String>
 where
     F: FnMut(&wgpu::Device, &wgpu::Queue, &wgpu::SurfaceConfiguration) -> Result<T, String>,
 {
@@ -54,9 +82,12 @@ where
         }
     }
     for (label, backends) in gpu::attempts(pick) {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends,
-            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        let instance = open_or_without_display(label, |with| {
+            wgpu::Instance::new(if with {
+                instance_descriptor(backends, display.clone())
+            } else {
+                wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() }
+            })
         });
         // SAFETY: the shell keeps `window` alive in its own field and drops
         // the surface first (its field-order note); the handle stays valid.
@@ -118,6 +149,9 @@ where
                         config.present_mode,
                         config.alpha_mode
                     );
+                    if let Some(note) = gpu_select::backend_fallback_note(pick, desc.backend) {
+                        diag_warn!("{note}");
+                    }
                     if want.is_none()
                         && cfg!(target_os = "linux")
                         && let Some(hint) = gpu_select::multi_gpu_hint(desc, &descs)
@@ -240,3 +274,7 @@ fn test_frame(surface: &wgpu::Surface<'static>, device: &wgpu::Device, queue: &w
     queue.present(st);
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "gpu_init_tests.rs"]
+mod tests;

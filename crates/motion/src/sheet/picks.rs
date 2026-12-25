@@ -25,9 +25,9 @@ use crate::sheet::Voice;
 /// ends at the seam. The application's door says the same words.
 pub const EXIT_WITH_CONTROL_COMP: &str = "an exit point is not taken with control compensation (G41/G42) yet - the programmed contour ends at its start; clear the exit point or compensate in the computer";
 
-/// How far (in kerf widths) a pick may sit from the profile it lands on:
-/// the 2D contour's measure (#1448), one and a half tool diameters.
-pub const PICK_REACH_KERFS: f64 = 1.5;
+/// How far (in kerf widths) a pick may sit from the profile it lands on;
+/// shared by the sheet kinds (#5052), so it lives in `sheet::rules_lay`.
+pub use crate::sheet::rules_lay::PICK_REACH_KERFS;
 
 /// A matched pick: the point as the user gave it (the refusals name it)
 /// and its projection on the profile of its contour.

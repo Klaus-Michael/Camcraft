@@ -8,6 +8,8 @@ pub use camcraft_cl::cl;
 // #5855: the program's membership, shared by the post and `verify`.
 pub mod active_program;
 pub mod cli;
+pub mod cli_exports;
+mod cli_run;
 pub mod cli_skill;
 pub mod cli_ui;
 pub mod clock;
@@ -18,6 +20,7 @@ pub mod cutting;
 // #7211: the depth a pass bites in the stock ahead, for the power gate.
 pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
+pub mod chip_pair;
 pub mod cutting_rows;
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
@@ -26,9 +29,13 @@ pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
+// #6896: the export writers that the UI and MCP share.
+pub mod export_files;
 // #7054: the document copy a post runs on off the window's thread.
 pub mod document_copy;
 pub mod fixture;
+pub use camcraft_post::kinematics::turning_chain as fixture_chain;
+pub mod fixture_clearance;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
 // #339 slice 6: the user fixture library file.
@@ -38,13 +45,24 @@ pub mod component_library;
 pub mod step_source;
 // #6374: the modeled threads that a STEP import found.
 pub mod modeled_threads;
+pub mod thread_holes;
+pub mod detect_threads_cmd;
+pub mod thread_callouts;
+pub mod thread_callouts_cmd;
+pub mod thread_callout_ops;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
+pub mod fixture_housing;
 pub mod fixture_locate;
 pub mod fixture_struck;
+pub mod fixture_turning;
 pub mod fixture_view;
+// #8305: the machined stock that a fit stands on, and the vise on it.
+pub mod held_stock;
+pub mod vise_grip;
+pub mod seat_check;
 pub mod vise;
 pub mod vise_fit;
 pub mod accessory;
@@ -66,6 +84,9 @@ pub use camcraft_motion::pathkernel;
 pub mod jobs;
 pub mod logging;
 pub mod machine;
+// #6885: the ribbon's mode table and the mode-switch findings, one home
+// for the UI prompt and MCP `load_machine`.
+pub mod machine_modes;
 // #25: deviation classes on the machined mesh.
 pub mod machined_classes;
 pub mod mcp;
@@ -91,14 +112,19 @@ pub mod op_time;
 mod op_time_memo;
 pub mod program_time;
 pub mod pick;
+pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #6896 (partial): the post orchestration that `cam.post` and the UI's post
+// in the window share; the background post job does not use it yet.
+pub mod post_run;
 // #5859: the read-back of a posted program as structured findings.
 pub mod posting_readback;
 // #2070: the user post store and the read-only post preview service.
 pub mod post_preview;
 pub mod post_store;
+pub use camcraft_post::post_library;
 // #6239: the line on the old NC file in a post refusal.
 pub mod post_refusal_note;
 // #6126: a long warning list of a blocked post, grouped.
@@ -149,11 +175,18 @@ pub mod raster;
 // #877: the theme and colour-vision mode, kept per user (not per project).
 pub mod prefs;
 mod prefs_setups;
+mod prefs_library;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
+// #7558: the mouse wheel settings of prefs.json.
+mod prefs_wheel;
+// #7947: the serde layout of prefs.json, split from prefs.rs.
+mod prefs_disk;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
 pub mod update_check;
 pub mod recent;
+// #7552: the last open project, recorded for the next start.
+pub mod reopen;
 pub mod rest;
 pub mod ribbon;
 pub mod rotary_stack;
@@ -175,6 +208,8 @@ pub use camcraft_geometry::sketch_edit;
 pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
+// #5146: the drawing types the sketch and profile code holds, for app and ui callers.
+pub use camcraft_geometry::drawing;
 pub mod sketch;
 // #4476: hole patterns on the stock - the door of MCP and the Stock page.
 pub mod hole_pattern_op;
@@ -209,6 +244,10 @@ pub mod part_in_spindle;
 pub mod setup_sheet;
 // #320: a setup's stock source - its own, or what the setup before leaves.
 pub mod setup_stock;
+// #8438: the box a stock corner is read from (material left, not the raw block).
+pub mod stock_corner;
+// #8078: an own stock that is a copy, and that its source stock outgrew.
+pub mod setup_stock_copy;
 // #406: the incoming stock's sheet for the viewport.
 pub mod setup_stock_view;
 // #406 (hand check of #519): the incoming stock closed into a block.
@@ -226,6 +265,7 @@ pub mod stock_material;
 pub mod stock_fit;
 // #1094: the geometry fingerprint a raw-stock-only mark is checked by.
 pub mod stock_print;
+pub mod sim_job;
 pub mod stock_export;
 // #561: a square stock keeps its allowance round a located part.
 pub mod stock_follow;
@@ -239,12 +279,15 @@ pub mod tool_picker_inputs;
 pub mod tool_table;
 pub mod tool_list;
 pub mod tool_list_export;
+pub mod tool_holder_read;
 // #221: the number a tool posts as, and the clash law.
 pub mod tool_numbers;
 mod tool_reservations;
 pub use camcraft_tools::tools;
 // #894: the thread mills' form constants, sanity law and pitch door.
 pub use camcraft_tools::thread_mill;
+// #5564: clean-room ISO metric and ASME B1.1 unified screw-thread library.
+pub use camcraft_tools::thread_library;
 // #1444: the undercut cutters' record law and profile.
 pub use camcraft_tools::undercut;
 // #630: the lathe tool orientation code (LinuxCNC 1-9) and its control point.
@@ -304,6 +347,10 @@ pub mod sim_tool_body;
 pub use camcraft_sim::machine_view as sim_machine_view;
 // #1038: a lathe-held body drawn as modelled in the holder law's frame.
 pub mod sim_lathe_body;
+// #6895: test documents for the crates above app (feature `testkit`).
+#[cfg(any(test, feature = "testkit"))]
+pub mod testkit;
+pub mod request;
 pub mod units;
 pub use camcraft_sim::verify;
 // #645: the viewport view preferences (#727's name toggle), per user.

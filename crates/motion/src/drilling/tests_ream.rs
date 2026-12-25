@@ -34,7 +34,7 @@ fn ream_params<'a>(tool: &'a crate::tools::Tool, holes: &'a [Hole]) -> CyclePara
         feed: 500.0,
         plunge_feed: 100.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 

@@ -14,18 +14,18 @@ The key `open_areas` sets how many areas are active at one time, and it is 1 tod
 
 | Order | Area | Status | Issues in milestones | Parked |
 |---|---|---|---|---|
-| 1 | Path kernel and 2D milling | active | 160 | 18 |
-| 2 | Safe G-code for the common controls | next | 57 | 8 |
-| 3 | Simulation and verify that tell the truth | later | 56 | 24 |
-| 4 | Finish a job in the app: import, setup, workspace | later | 67 | 24 |
-| 5 | 3D pocket and finish | later | 59 | 5 |
-| 6 | Turning and mill-turn | later | 40 | 2 |
-| 7 | Sheet cutting, nesting and EDM | later | 62 | 21 |
-| 8 | Multi-axis and rotary | later | 69 | 13 |
-| 9 | More machines and posts | later | 30 | 5 |
-| 10 | MCP, scripting and AI | later | 22 | 5 |
-| 11 | Release, CI and process | later | 57 | 18 |
-| | **Total** | | **679** | **143** |
+| 1 | Path kernel and 2D milling | active | 283 | 18 |
+| 2 | Safe G-code for the common controls | next | 68 | 8 |
+| 3 | Simulation and verify that tell the truth | later | 63 | 24 |
+| 4 | Finish a job in the app: import, setup, workspace | later | 117 | 27 |
+| 5 | 3D pocket and finish | later | 45 | 5 |
+| 6 | Turning and mill-turn | later | 28 | 2 |
+| 7 | Sheet cutting, nesting and EDM | later | 57 | 21 |
+| 8 | Multi-axis and rotary | later | 58 | 13 |
+| 9 | More machines and posts | later | 31 | 5 |
+| 10 | MCP, scripting and AI | later | 27 | 5 |
+| 11 | Release, CI and process | later | 77 | 19 |
+| | **Total** | | **854** | **147** |
 
 "Issues in milestones" counts every issue listed in an area's milestones, including the "In review" milestone.
 
@@ -33,7 +33,9 @@ The key `open_areas` sets how many areas are active at one time, and it is 1 tod
 
 Status: **active**. Target: 80%.
 
-This area makes correct, gouge-free toolpaths for everyday 2D and 2.5D jobs. The jobs are Pocket, Contour, Face, Drill, Slot, Chamfer, Bore and Thread. It also builds the path kernel that every later area waits on. First, land the in-review kernel and entry fixes. Then close the open 2D safety defects. Next, unblock the refusals that users hit. Last, move the 2D operations onto the kernel.
+This area makes correct, gouge-free toolpaths for everyday 2D and 2.5D jobs, on one path kernel (Pathplanner V2, #4023). The jobs are Pocket, Contour, Face, Drill, Slot, Chamfer, Bore and Thread. The order changed on 2026-12-22. First, land the fixes that are in review. Then do the V2 steps 1 to 10: land the V2 work that is in review, wire V2 through the application, give 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset each feature of today, move the other phase-1 kinds, then move each other family. The open 2D safety defects and the refusals of the old planners come after these steps. Each open P1 and P2 is still picked first. A V2 path stays behind DEBUGGING V2 PATHS, which is off by default. A V2 path is not posted until the maintainer switches its kind.
+
+**Path kernel V2 order, all families.** The maintainer decided on 2026-12-22 that the V2 work of all families is in this area (record on #4023). Step 1: the V2 work in review. Step 2: application wiring. Step 3: the four kinds of #4895. Step 4: the other 2D phase-1 kinds. Step 5: 3D Pocket. Step 6: Drill, Probe, Center Punch and the sheet profiles. Step 7: turning. Step 8: 3D Finish and Deburr. Step 9: wire and sinker EDM. Step 10: multi-axis and rotary. Each step is one milestone below.
 
 **Why here.** A machinist buys a CAM program for 2D pockets, contours and holes first. A gouge or a wrong plunge here hurts the most users. The path kernel (#4023, #4878 to #4881) blocks the 3D, lathe, multi-axis and sheet areas. It must land before any of those areas.
 
@@ -53,29 +55,89 @@ Goal: Merge the fixes that already wait on side branches, safety first; their me
 
 Issues: #4555, #4615, #4636, #4556, #4557, #4629, #4648, #4652, #4800, #4619, #4679, #4745, #4852, #5003, #5608, #5611, #5612, #5641, #5671, #5781, #5826, #4879, #4714, #4715, #5603, #1449, #3325, #3868, #3933, #4308, #4444, #4718, #4878, #3753, #4634, #4801, #4819, #4881, #5035
 
+### Path kernel V2, step 1: land the V2 work that is in review
+
+Goal: Merge the open V2 pull requests in the order of their stacks, each with its counted review: the guides and recipes of #4895 step c and the finish step (#7689, #7701, #7709, #7718); the kernel stage fixes; 2D Contour outside and conventional (#8051, #8176); then 2D Pocket (#7797) and 2D Adaptive (#7894) on V2 with their first feature slices (#7952, #7957). #5332 is closed without a merge; what is missing comes in small PRs.
+
+Issues: #4895, #7613, #7378, #7646, #7656, #7753, #7783, #7941, #7990, #7944, #7775, #7786, #7798, #7796, #7793
+
+### Path kernel V2, step 2: V2 wired through the application
+
+Goal: A V2 path is handled correctly in each layer, for each kind that V2 plans now or later: one parity table for the features of each kind (#8186), the experimental mark in the status line and the operation list (#8179), no path of the other planner shown as current (#8181), planner choice and planner report on MCP, CLI and script (#8180), one file set for each operation (#4880), and the post-merge gate inside its time limit with the kernel tests (#4883, #4743). The post hold on app, script, CLI and MCP is on main already; #8193 adds one test for each route. #8193, #8194 and #8195 come from the comparison of side/path-kernel with main (#5332 does not merge).
+
+Issues: #8186, #8179, #8193, #8181, #8180, #8194, #8195, #4880, #7710, #4883, #4743, #7382
+
+### Path kernel V2, step 3: 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset with each feature of today
+
+Goal: Each feature that the old planner of these four kinds has works on V2 or is refused by name with an issue: first 2D Contour (#7778, #7780, #7782, #8182 to #8185, #7928, #7537), then 2D Pocket (#7790 to #7792, #7794, #7795, #7945, #7494, #7438), then 2D Adaptive (#7799 to #7802; the old-planner defects #7374 to #7376 close as fixed by the core, #7377 stays P1), then 2D Offset (#4884). The two-planner comparison test reads each feature. The three controls of #4895 pass as law tests. Then the maintainer has the readings to decide the switch of each kind.
+
+Issues: #4023, #4886, #7778, #7780, #7782, #8182, #8183, #8184, #8185, #7928, #7537, #7790, #7791, #7792, #7794, #7795, #7945, #7494, #7438, #7799, #7800, #7801, #7802, #7377, #7374, #7375, #7376, #4884, #3750, #3752, #3754, #3756, #4574, #4610, #5356, #4558, #4241, #4260, #4236, #4760
+
+### Path kernel V2, step 4: the other 2D phase-1 kinds
+
+Goal: One kind at a time, in this order: Face, Circular, Bore, Thread, Trace, Engrave, 2D Chamfer, V-Carve, Slot, Trochoidal slot, Slot Undercut. Each kind: record the baseline (on main for each kind), add the recipe behind DEBUGGING V2 PATHS, add the kind to the two-planner comparison test, file one issue for each refused feature group. 3D Pocket (#4887) is step 5.
+
+Issues: #4885, #4888, #4889, #4890, #4891, #4892, #4893, #4894, #4896, #4897, #4898
+
+### Path kernel V2, step 5: 3D Pocket
+
+Goal: 3D Pocket planned on the kernel behind DEBUGGING V2 PATHS, with the reach judge of the old side, each feature of today or a refusal by name, and the two-planner comparison test.
+
+Issues: #4887
+
+### Path kernel V2, step 6a: Drill, Probe and Center Punch
+
+Goal: Point sites, cycle steps and cycle linking in the kernel, then axial Drill, Probe and Center Punch behind the planner choice. The baseline and the safety matrix (#4946) come first.
+
+Issues: #4946, #4947, #4948, #4949, #4950, #8187
+
+### Path kernel V2, step 6b: sheet profiles (plasma, waterjet, laser)
+
+Goal: First the baseline and the safety matrix (#4907), then the kerf, containment, process-off travel and pierce stages (#4908 to #4911), then Plasma, Waterjet and Laser Profile behind the planner choice. #4914 (Laser Profile) waits for #4081 (the Laser Profile operation), which is in sheet-edm-m3.
+
+Issues: #4907, #4908, #4909, #4910, #4911, #4912, #4913, #4914
+
+### Path kernel V2, step 7: turning
+
+Goal: First the lathe Z-X plan and the list of the 12 turning kinds on the switch (#4934), then the nose offset (#4938), then one kind at a time, in the order of the blocked-by links: Profile Finish, Profile Rough, Facing, Groove, Chamfer, Taper and Multi-Pass, Parting, Boring, Threading, Form, the start and exit picks, and the live-tooling cross Drill.
+
+Issues: #4934, #4938, #4936, #4935, #4937, #4939, #4940, #4941, #4942, #4944, #4945, #4943, #4951
+
+### Path kernel V2, step 8: 3D Finish and Deburr
+
+Goal: First the baseline and the safety matrix (#4953), then the ball contact (#4954), then each guide stage with its recipes: Waterline, Parallel and its family, Pencil and Corner, Flow, Geodesic, then Deburr.
+
+Issues: #4953, #4954, #4955, #4956, #4957, #4958, #4959, #4960, #4961, #4962, #4963, #4964, #4965, #4966, #4968, #4969, #4970, #4971, #4972
+
+### Path kernel V2, step 9: wire and sinker EDM
+
+Goal: First the checked motion contracts for EDM and multi-axis (#4915), then vertical and tapered Wire Contour, Sinker Burn and Sinker Side Burn, off by default.
+
+Issues: #4915, #4916, #4917, #4918, #4919
+
+### Path kernel V2, step 10: multi-axis and rotary
+
+Goal: First the oriented links and tool sweeps (#4920), then 5-axis Contour, Parallel and Flow, Multi-Axis Contour, Swarf and Advanced Swarf, the rotary kinds with Rotary Guided (#8188), Multi-Axis Rough and Multi-Axis Deburr, off by default.
+
+Issues: #4920, #4921, #4922, #4923, #4924, #4925, #4926, #4927, #4928, #4929, #4930, #4931, #4932, #8188
+
 ### 2D safety defects
 
 Goal: No open 2D defect can post a gouge, a plunge into solid or a wrong depth.
 
-Issues: #5640, #5730, #5784, #5821, #3323, #5619, #5613, #3926, #2032, #4559, #4570, #4272, #4300, #3292, #1929, #2269
+Issues: #5640, #5730, #5784, #5821, #3323, #5619, #5613, #3926, #2032, #4559, #4570, #4272, #4300, #3292, #1929, #2269, #6233, #6234, #6382, #6780, #6853, #7840
 
 ### 2D jobs a user cannot finish
 
 Goal: Legal 2D jobs that are refused today generate and post.
 
-Issues: #5811, #4324, #2734, #5621, #2108, #3702, #2884, #2912, #987
-
-### 2D operations on the path kernel
-
-Goal: First #5332 (side branch sync to main), then the K0 revision 3 design PR (boundary field, distance field, hairpin turns), then #4895 milestone a (helix, flat circle, morphing spiral, finish: controls 1 and 2), milestone b (edge-walking fronts, #7378: control 3) and milestone c (offset rings and zigzag rows), each in its own PR; then each 2D operation planned on the kernel behind the setting. The old-planner defects #7374 to #7376 close as fixed by the core; #7377 stays P1; #7382 is the v1/v2 planner switch.
-
-Issues: #5332, #4895, #7378, #7382, #7377, #7374, #7375, #7376, #4023, #4880, #4743, #4883, #4574, #4610, #5356, #4558, #4241, #4260, #4236, #4760, #3750, #3752, #3754, #3756, #4884, #4885, #4886, #4888, #4889, #4890, #4891, #4892, #4893, #4894, #4896, #4897, #4898, #4946, #4947, #4948, #4949, #4950
+Issues: #5811, #4324, #2734, #5621, #2108, #3702, #2884, #2912, #987, #6869
 
 ### 2D quality and owed polish
 
 Goal: Wrong-direction and wasteful paths fixed, owed review notes and tests closed.
 
-Issues: #3237, #5605, #897, #5776, #5606, #2672, #2674, #3397, #4131, #5568, #3366, #2562, #3821, #3697, #2759, #1010, #1570, #1523, #2645, #3282, #4669, #2635, #2930, #4668, #2768, #4667, #2539, #2673, #4659, #2658, #2494, #1448, #3327, #3934, #2753, #3570, #3581, #3594, #3527, #3705, #3696, #3685, #3734, #3867, #4309, #4311, #3238, #1132, #2325, #3482, #2832, #4476, #4990, #5319, #5370, #5371, #3042, #3433, #3555, #4676, #2771
+Issues: #3237, #5605, #897, #5776, #5606, #2672, #2674, #3397, #4131, #5568, #3366, #2562, #3821, #3697, #2759, #1010, #1570, #1523, #2645, #3282, #4669, #2635, #2930, #4668, #2768, #4667, #2539, #2673, #4659, #2658, #2494, #1448, #3327, #3934, #2753, #3570, #3581, #3594, #3527, #3705, #3696, #3685, #3734, #3867, #4309, #4311, #3238, #1132, #2325, #3482, #2832, #4476, #4990, #5319, #5370, #5371, #3042, #3433, #3555, #4676, #2771, #5857, #5872, #6386, #7853, #7860, #7863, #7882
 
 ### Parked (area 1)
 
@@ -105,25 +167,25 @@ The posts that ship today write correct, guarded G-code. They are Haas, Fanuc, M
 
 Goal: Merge the post and machine-limit fixes that wait on side branches.
 
-Issues: #5767, #5774, #5800, #5614, #5762, #1979, #5172, #5595
+Issues: #5767, #5774, #5800, #5614, #5762, #1979, #5172, #5595, #5841, #7820
 
 ### Post safety and read-back
 
 Goal: Posted programs are checked against the toolpath and no shipped post writes an unsafe word.
 
-Issues: #5594, #5763, #5764, #5765, #5761, #5749, #5817, #4372, #3364, #3321, #4225, #4095, #4344, #4531, #4661, #4350, #4663, #5674, #3491, #3463, #4675, #3063, #2603, #3095, #3498
+Issues: #5594, #5763, #5764, #5765, #5761, #5749, #5817, #4372, #3364, #3321, #4225, #4095, #4344, #4531, #4661, #4350, #4663, #5674, #3491, #3463, #4675, #3063, #2603, #3095, #3498, #5852, #7821
 
 ### Legal jobs the common posts refuse
 
 Goal: Ordinary words and cycles that the shipped posts refuse today are written.
 
-Issues: #4291, #976, #2886, #4345, #4519, #5315, #5320
+Issues: #4291, #976, #2886, #4345, #4519, #5315, #5320, #5855
 
 ### Post quality and cleanup
 
 Goal: Clean, stable output and the internal post cleanups.
 
-Issues: #3124, #3454, #5790, #2520, #5367, #3565, #3530, #4313, #2725, #3291, #1978, #5801, #5215, #924, #2322, #2949, #4130
+Issues: #3124, #3454, #5790, #2520, #5367, #3565, #3530, #4313, #2725, #3291, #1978, #5801, #5215, #924, #2322, #2949, #4130, #5884, #6385, #7850, #7851, #7855, #7856
 
 ### Parked (area 2)
 
@@ -159,19 +221,19 @@ Issues: #5448, #5698, #5447, #4698, #2902, #5455, #5747, #5769, #5616, #5741, #4
 
 Goal: Every open case where verify says ok on unsafe motion is closed.
 
-Issues: #5770, #5773, #5775, #5449, #4855, #2153, #2846, #1565, #4124, #895, #3607, #3529
+Issues: #5770, #5773, #5775, #5449, #4855, #2153, #2846, #1565, #4124, #895, #3607, #3529, #5854, #5873
 
 ### False refusals
 
 Goal: Safe programs that verify refuses today pass.
 
-Issues: #5645, #5622, #5766, #5798, #5695, #5637, #4784, #4785, #5082, #5365, #1041, #3919, #4465
+Issues: #5645, #5622, #5766, #5798, #5695, #5637, #4784, #4785, #5082, #5365, #1041, #3919, #4465, #5878
 
 ### Clearer verdicts and speed
 
 Goal: Messages name the operation and cause; playback and slicing stop stalling.
 
-Issues: #5690, #4812, #5760, #2193, #3593, #3600, #3722, #808
+Issues: #5690, #4812, #5760, #2193, #3593, #3600, #3722, #808, #5859, #6716, #7858, #7861
 
 ### External NC playback and machine models
 
@@ -207,31 +269,31 @@ A user imports a STEP, DXF or native CAD model. The user sets up the machine and
 
 Goal: Merge the revD pieces, measure tool, i18n parts and guide pages that wait on side branches.
 
-Issues: #5176, #5502, #5504, #5506, #5545, #5547, #5706, #5707, #5553, #4255, #4256, #1511
+Issues: #5176, #5502, #5504, #5506, #5545, #5547, #5706, #5707, #5553, #4255, #4256, #1511, #7822
 
 ### Dead ends and unsafe UI
 
 Goal: No UI path loses the post, the file or the command a user needs.
 
-Issues: #5489, #2909, #2903, #5493, #3252, #3659, #5792, #4200, #1437, #4274, #5787
+Issues: #5489, #2909, #2903, #5493, #3252, #3659, #5792, #4200, #1437, #4274, #5787, #5866, #6077, #5886, #6366, #6629, #6520, #6877, #6878, #6880, #6881, #6882, #6884, #6885, #6887, #6888, #6889, #6890, #6891, #6892, #6893, #6894, #6896, #6897, #6875, #7002, #7859, #7862, #7864
 
 ### Model import
 
 Goal: STEP, DXF, SVG and native CAD files come in with clear refusals and one unit rule.
 
-Issues: #1875, #1876, #4831, #1592, #2733, #2721, #2722, #2723, #5144, #5145, #5146, #5147, #5148, #5149, #5143
+Issues: #1875, #1876, #4831, #1592, #2733, #2721, #2722, #2723, #5144, #5145, #5146, #5147, #5148, #5149, #5143, #5856, #5863, #6374
 
 ### revD workspace and theme
 
 Goal: The redesigned workspace and theme tokens replace the old layout.
 
-Issues: #4245, #655, #1122, #3393, #5501, #5507, #2514, #5508, #5525, #4577, #1677, #4209, #4485, #2039, #2067, #4479, #5574, #4566, #3025, #2500, #2501, #2507, #1998, #1323, #5548
+Issues: #4245, #655, #1122, #3393, #5501, #5507, #2514, #5508, #5525, #4577, #1677, #4209, #4485, #2039, #2067, #4479, #5574, #4566, #3025, #2500, #2501, #2507, #1998, #1323, #5548, #5860, #5861, #5862, #5867, #5933, #5889, #6387, #6365, #6367, #6369, #6370, #6371, #6372, #7814, #7815, #7817, #7841
 
 ### User guide current
 
 Goal: The guide describes what ships and names no closed issue as open.
 
-Issues: #5656, #4861, #5667, #3076
+Issues: #5656, #4861, #5667, #3076, #6368
 
 ### Parked (area 4)
 
@@ -243,9 +305,9 @@ Issues: #5656, #4861, #5667, #3076
 
 Status: **later**. Target: 80%.
 
-3D Pocket (rings and Adaptive) and 3D Finish (waterline, parallel, scallop and the other kinds) rough and finish mould and part surfaces. They must do this without plunges, silent fallbacks or unreported rest stock. Then they move onto the path kernel.
+3D Pocket (rings and Adaptive) and 3D Finish (waterline, parallel, scallop and the other kinds) rough and finish mould and part surfaces. They must do this without plunges, silent fallbacks or unreported rest stock. The path kernel work of this family is in area 1 since 2026-12-22.
 
-**Why here.** 3D work is the first breadth step a mill shop needs after 2D. It depends on the kernel, the posts and verify being right. Its kernel wave (#4887, #4953 to #4972) waits on the area 1 foundation.
+**Why here.** 3D work is the first breadth step a mill shop needs after 2D. It depends on the kernel, the posts and verify being right. The path kernel work of this family is in area 1 since 2026-12-22.
 
 **Exit criteria**
 
@@ -278,13 +340,7 @@ Issues: #5617, #5678, #5442, #1950, #3902, #1892
 
 Goal: Fewer extra levels and laps, logged fallbacks, faster finishing.
 
-Issues: #5445, #5446, #3621, #3877, #1851, #6, #3624, #3634, #2467, #5591, #3511, #3512, #4671, #2743, #3760, #2371
-
-### 3D on the path kernel
-
-Goal: 3D Pocket and each 3D Finish kind planned on the kernel behind the setting.
-
-Issues: #4887, #4953, #4954, #4955, #4956, #4957, #4958, #4959, #4960, #4961, #4962, #4963, #4964, #4965, #4966, #4968, #4969, #4970, #4971, #4972
+Issues: #5445, #5446, #3621, #3877, #1851, #6, #3624, #3634, #2467, #5591, #3511, #3512, #4671, #2743, #3760, #2371, #5837, #5864, #5865, #5875, #5907, #7854
 
 ### Parked (area 5)
 
@@ -294,7 +350,7 @@ Issues: #4887, #4953, #4954, #4955, #4956, #4957, #4958, #4959, #4960, #4961, #4
 
 Status: **later**. Target: 80%.
 
-Lathe jobs cover face, turn, groove, bore, thread and part-off. They post verified code for Tormach, LinuxCNC and Fanuc lathes. Part-in-spindle and sub-spindle setups can be programmed without hand edits. Turning moves onto the kernel.
+Lathe jobs cover face, turn, groove, bore, thread and part-off. They post verified code for Tormach, LinuxCNC and Fanuc lathes. Part-in-spindle and sub-spindle setups can be programmed without hand edits. The path kernel work of this family is in area 1 since 2026-12-22.
 
 **Why here.** Turning is the second machine family most shops own. It needs its own posts and tool models. It reuses the core. Its unverified G76 and collet checks are safety items. So it comes before the advanced areas.
 
@@ -323,13 +379,7 @@ Issues: #4599, #3643, #612, #3481, #4229, #5555, #3410, #4487, #5566, #3407, #33
 
 Goal: Insert shapes, thread data and lathe examples.
 
-Issues: #4351, #892, #893, #5564, #5565, #1039, #1468, #3201, #5828, #2470, #2226, #3434, #1906
-
-### Turning on the path kernel
-
-Goal: Each turning kind planned on the kernel behind the setting.
-
-Issues: #4934, #4935, #4936, #4937, #4938, #4939, #4940, #4941, #4942, #4943, #4944, #4945, #4951
+Issues: #4351, #892, #893, #5564, #5565, #1039, #1468, #3201, #5828, #2470, #2226, #3434, #1906, #6383
 
 ### Parked (area 6)
 
@@ -341,7 +391,7 @@ Status: **later**. Target: 80%.
 
 The area covers plasma, laser and waterjet profiles. It covers nesting of many parts on a sheet. It covers wire and sinker EDM posts. Those posts must accept the ordinary words of their controls.
 
-**Why here.** Profile cutting and EDM serve a separate set of shops. The mill core must be right first. Its kernel sheet recipes (#4907 to #4914) wait on the area 1 foundation.
+**Why here.** Profile cutting and EDM serve a separate set of shops. The mill core must be right first. Its kernel sheet recipes (#4907 to #4914) are in area 1 since 2026-12-22.
 
 **Exit criteria**
 
@@ -376,11 +426,11 @@ Goal: Many parts in one job, nested on sheets with grain.
 
 Issues: #4578, #2160, #2163, #2161, #2166, #2398, #4579, #4725, #4987
 
-### Sheet quality and kernel recipes
+### Sheet quality
 
-Goal: Lead rules, job reports, wire healing and the sheet recipes on the kernel.
+Goal: Lead rules, job reports and wire healing. The sheet recipes on the path kernel (#4907 to #4914) are in area pathkernel-2d since 2026-12-22.
 
-Issues: #4590, #1884, #3047, #4589, #4595, #5052, #5053, #5054, #5107, #5318, #5060, #5102, #1905, #2873, #2695, #2696, #2692, #3842, #2703, #3179, #3183, #3218, #3613, #3983, #2871, #4907, #4908, #4909, #4910, #4911, #4912, #4913, #4914
+Issues: #4590, #1884, #3047, #4589, #4595, #5052, #5053, #5054, #5107, #5318, #5060, #5102, #1905, #2873, #2695, #2696, #2692, #3842, #2703, #3179, #3183, #3218, #3613, #3983, #2871, #5858, #6384, #7811
 
 ### Parked (area 7)
 
@@ -390,7 +440,7 @@ Issues: #4590, #1884, #3047, #4589, #4595, #5052, #5053, #5054, #5107, #5318, #5
 
 Status: **later**. Target: 80%.
 
-3+2 indexing, 4th-axis rotary strategies, 5-axis contour and swarf, and multi-axis deburr must generate, verify and post. They must work on the common trunnion and rotary machines. Then they move onto the kernel.
+3+2 indexing, 4th-axis rotary strategies, 5-axis contour and swarf, and multi-axis deburr must generate, verify and post. They must work on the common trunnion and rotary machines. The path kernel work of this family is in area 1 since 2026-12-22.
 
 **Why here.** Multi-axis is the advanced tier. It has fewer buyers and the hardest checks. It leans on every earlier area. Its open safety items are taken at once through the P1 exception. These are the kinematics mismatch, and the deburr that cuts 28 percent and says ok.
 
@@ -413,25 +463,19 @@ Issues: #5643, #5584, #1973, #5330, #5313
 
 Goal: Kinematics, travel and read-back checks hold for rotary and 5-axis output.
 
-Issues: #1969, #5636, #5013, #4604, #4665, #904, #1986, #4653
+Issues: #1969, #5636, #5013, #4604, #4665, #904, #1986, #4653, #7372
 
 ### Multi-axis jobs a user cannot finish
 
 Goal: Deburr, rotary and 3+2 jobs that are refused today generate and post.
 
-Issues: #5602, #1984, #5777, #5312, #5823, #5810, #5635, #5638, #3568, #2851, #2852, #5794, #5793, #5797, #3330, #1052, #2772, #3649, #5325, #4597, #3591, #2224, #5435, #5436, #5437
+Issues: #5602, #1984, #5777, #5312, #5823, #5810, #5635, #5638, #3568, #2851, #2852, #5794, #5793, #5797, #3330, #1052, #2772, #3649, #5325, #4597, #3591, #2224, #5435, #5436, #5437, #6076, #7522, #7839
 
 ### Multi-axis quality
 
 Goal: Fewer air cuts, clearer notes, pinned tests.
 
-Issues: #5009, #3658, #763, #5216, #5585, #5465, #5666, #2495, #3067, #3123, #3580, #3794, #4618
-
-### Multi-axis and EDM on the path kernel
-
-Goal: EDM, 5-axis, swarf, rotary and deburr migrated to the kernel, off by default.
-
-Issues: #4915, #4916, #4917, #4918, #4919, #4920, #4921, #4922, #4923, #4924, #4925, #4926, #4927, #4928, #4929, #4930, #4931, #4932
+Issues: #5009, #3658, #763, #5216, #5585, #5465, #5666, #2495, #3067, #3123, #3580, #3794, #4618, #6919, #7852, #7857
 
 ### Parked (area 8)
 
@@ -457,7 +501,7 @@ This area adds new posts and machine files. They cover controls that have none t
 
 Goal: Okuma, Brother, Hurco, Haas pre-NGC, Fagor and ProtoTRAK users can post.
 
-Issues: #1964, #1975, #1980, #2573, #4113, #4647, #5410, #5554, #5559, #5576
+Issues: #1964, #1975, #1980, #2573, #4113, #4647, #5410, #5554, #5559, #5576, #7518
 
 ### Routers, hobby and sheet machines
 
@@ -502,7 +546,7 @@ Issues: #5409, #5772
 
 Goal: Agents can do what the UI does.
 
-Issues: #1877, #1887, #3484, #3817, #5234, #5802, #5224, #5302, #3164
+Issues: #1877, #1887, #3484, #3817, #5234, #5802, #5224, #5302, #3164, #6876, #6879, #6883, #6898, #7842
 
 ### Scripting
 
@@ -542,25 +586,25 @@ Release packaging must install on every platform. Gates must be fast and must no
 
 Goal: Merge the cut-speed, merge-train and process fixes that wait on side branches.
 
-Issues: #5153, #5344, #5346, #5720, #5648, #5279, #5368, #5420, #5480
+Issues: #5153, #5344, #5346, #5720, #5648, #5279, #5368, #5420, #5480, #5844
 
 ### Red gates and broken releases
 
 Goal: Release files and gates are green and honest.
 
-Issues: #5832, #5833, #4730, #5727, #5655, #3601, #1690, #3163
+Issues: #5832, #5833, #4730, #5727, #5655, #3601, #1690, #3163, #5836, #6084, #7765, #7749, #7812, #7813, #7823, #7824, #7825, #7866
 
 ### Build and test speed
 
 Goal: Shorter quick, batch and release gates.
 
-Issues: #2908, #3557, #3320, #3427, #3429, #5263, #3430, #3432, #3493, #900, #3191, #3190, #925, #929
+Issues: #2908, #3557, #3320, #3427, #3429, #5263, #3430, #3432, #3493, #900, #3191, #3190, #925, #929, #5868, #7764
 
 ### Cut and process rules
 
 Goal: Cuts reuse gate results; the review and merge rules match the skills.
 
-Issues: #5345, #5347, #5133, #3835, #3836, #3764, #3400, #5249, #5207, #5416, #5280, #5282, #5276, #5277, #5278, #1414, #3461, #4678, #5303, #5630, #5740, #5744, #5780, #3436, #3437, #4660
+Issues: #5345, #5347, #5133, #3835, #3836, #3764, #3400, #5249, #5207, #5416, #5280, #5282, #5276, #5277, #5278, #1414, #3461, #4678, #5303, #5630, #5740, #5744, #5780, #3436, #3437, #4660, #5835, #5839, #5851, #6886, #6895, #7348, #6638
 
 ### Parked (area 11)
 

@@ -28,7 +28,8 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
         let made = ctx.straight_lead(c);
         let Some(lead) = ctx.checked(EntryKind::Predrilled, made) else { continue };
         let (approach, descent) = (vec![ctx.above(c)?], vec![ctx.at_depth(c)?]);
-        let made = Entry::led(EntryKind::Predrilled, approach, descent, lead, Proof::InHole(h), ctx.choice, ctx.tool());
+        let made = Entry::led(EntryKind::Predrilled, approach, descent, lead, Proof::InHole(h), ctx.choice, ctx.tool())
+            .and_then(|e| ctx.feeds_in_level(e));
         if let Some(e) = ctx.checked(EntryKind::Predrilled, made) {
             return Ok(Some(e));
         }

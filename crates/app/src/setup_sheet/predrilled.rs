@@ -41,6 +41,8 @@ struct Drilled {
     x: f64,
     y: f64,
     bottom: f64,
+    /// Cot of the drill's point half angle: below `bottom + r cot` the hole narrows (0: a square floor).
+    cot: f64,
     diameter: f64,
     by: String,
     tool: String,
@@ -83,11 +85,17 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         if op.params.kind() != OpType::Drill || setup::effective(world, op.setup.as_deref()).as_ref() != target {
             continue;
         }
-        let Some((diameter, lift)) = model::find_by_name(world, &op.tool)
+        let Some((diameter, lift, cot)) = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
-            .and_then(|t| crate::rest::credit::of(&t, &op.params))
-            .map(|c| (c.radius * 2.0, c.lift))
-            .filter(|(d, _)| d.is_finite() && *d > 0.0)
+            .and_then(|t| crate::rest::credit::of(&t, &op.params).map(|c| (t, c)))
+            .map(|(t, c)| {
+                let lift = c.lift + c.corner.filter(|&n| n > c.radius * crate::rest::pilots::STANDARD_POINT_COT).unwrap_or(0.0);
+                // The generator's point (`rest::pilots::drills_ahead`): the tool's own, else the standard one;
+                // a flat face or a nose floor has none here.
+                let cot = if c.flat_bottom || c.corner.is_some() { 0.0 } else { crate::rest::credit::point_cot(&t).unwrap_or(crate::rest::pilots::STANDARD_POINT_COT) };
+                (c.radius * 2.0, lift, cot)
+            })
+            .filter(|(d, _, _)| d.is_finite() && *d > 0.0)
         else {
             continue;
         };
@@ -96,10 +104,17 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         };
         let by = model::operation_label(world, &n, &e);
         for d in descents(&path.path.moves) {
-            out.push(Drilled { x: d.x, y: d.y, bottom: d.z + lift, diameter, by: by.clone(), tool: op.tool.clone() });
+            out.push(Drilled { x: d.x, y: d.y, bottom: d.z + lift, cot, diameter, by: by.clone(), tool: op.tool.clone() });
         }
     }
     out
+}
+
+/// Whether the hole takes a tool of diameter `tool_d` down to the entry's depth: wide enough, and the
+/// point cone cleared at the tool's radius - the generator's own limit (`operation::cone_floor`).
+fn is_open(h: &Drilled, d: &Descent, tool_d: f64) -> bool {
+    let need = tool_d * 0.5 + crate::operation::ENTRY_CLEARANCE;
+    h.diameter >= tool_d && crate::operation::cone_floor(h.bottom, need, h.cot) <= d.z + 1e-6
 }
 
 /// The hole that the entry `d` of a tool of diameter `tool_d` goes down:
@@ -109,7 +124,7 @@ fn hole_of<'a>(holes: &'a [Drilled], d: &Descent, tool_d: f64) -> Option<&'a Dri
     let widest = |open: bool| {
         holes
             .iter()
-            .filter(|h| same(h.x, h.y, d.x, d.y) && (!open || (h.diameter >= tool_d && h.bottom <= d.z + 1e-6)))
+            .filter(|h| same(h.x, h.y, d.x, d.y) && (!open || is_open(h, d, tool_d)))
             .fold(None::<&Drilled>, |best, h| if best.is_some_and(|b| b.diameter >= h.diameter) { best } else { Some(h) })
     };
     widest(true).or_else(|| widest(false))
@@ -166,5 +181,87 @@ pub(super) fn render_predrilled(
             h.by,
             h.tool,
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+    use crate::drilling::{CycleChoice, Hole};
+    use crate::geo2d::Point2;
+    use crate::geometry::{Point3, cube};
+    use crate::operation::{Height, SrcRef};
+    use crate::schema::Location;
+    use crate::stock::StockShape;
+    use crate::tools::{Tool, ToolKind, catalog};
+
+    fn drill_op(radius: f64, floor_z: f64) -> OpParams {
+        OpParams::Drill {
+            break_through: None,
+            break_through_from: Default::default(),
+            clearance_z: Height::fixed(35.0),
+            retract_z: None,
+            top_z: Height::fixed(20.0),
+            bottom_z: Some(Height::fixed(floor_z)),
+            cycle: CycleChoice::Auto,
+            peck: 0.0,
+            dwell: 0.0,
+            feed: 100.0,
+            plunge_feed: 50.0,
+            holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: 20.0, floor_z, through: false, stepped: false }],
+            cross: vec![],
+            picks: Default::default(), deep_peck: None,
+        }
+    }
+
+    /// #8382: a pointed drill's hole is full width only above `tip + r cot` (the generator's limit); below
+    /// that the sheet must pick the hole that is open (a flat-faced drill's), not the wider pointed one.
+    #[test]
+    fn a_pointed_drills_hole_is_not_open_at_full_width_down_to_its_tip() {
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("Part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 2.0))));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
+        let base = catalog().into_iter().find(|(n, _)| *n == "DR-0800").map(|(_, t)| t).expect("catalog drill");
+        let pointed = Tool { diameter: 8.0, shank_d: 8.0, flute_len: 20.0, tip_angle: 118.0, ..base.clone() };
+        let flat = Tool { diameter: 6.0, shank_d: 6.0, flute_len: 20.0, tip_angle: 180.0, ..base };
+        for (op, name, tool, radius) in [("A", "P8", pointed, 4.0), ("B", "F6", flat, 3.0)] {
+            h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+            h.execute(&world, CreateOperation::new(&world, op, name, SrcRef::Entity("Part".into()), drill_op(radius, 16.0)).expect("create"));
+            h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
+        }
+        let holes = drilled_ahead(&world, "NEXT", None);
+        assert_eq!(holes.len(), 2);
+        // A D5 tool entering at the tip's own depth: r 2.5 + 0.1 clearance, the cone is clear only from 16 + 2.6 cot 59 deg = 17.56.
+        let at = |z: f64| Descent { x: 0.0, y: 0.0, z };
+        assert_eq!(hole_of(&holes, &at(16.0), 5.0).map(|h| h.diameter), Some(6.0), "the pointed hole is not open at the tip");
+        assert_eq!(hole_of(&holes, &at(17.0), 5.0).map(|h| h.diameter), Some(6.0), "nor inside its cone");
+        assert_eq!(hole_of(&holes, &at(17.6), 5.0).map(|h| h.diameter), Some(8.0), "open above the cone");
+    }
+
+    #[test]
+    fn a_boring_bar_nose_past_the_standard_point_raises_the_predrilled_floor() {
+        for (nose, want_bottom) in [(0.0, 16.0), (2.0, 16.0), (3.0, 19.0), (4.0, 20.0), (4.5, 20.5)] {
+            let world = crate::world::new_world();
+            let mut h = History::default();
+            h.execute(&world, ImportModel::from_mesh("Part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 2.0))));
+            h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
+            let base = catalog().into_iter().find(|(n, _)| *n == "DR-0800").map(|(_, t)| t).expect("catalog drill");
+            // A boring bar needs air on its axis down to its lowest point (#7547): a D1 drill as deep as the
+            // bar opens it first. The bar's floor outside r 0.5 is its own.
+            let d1 = Tool { diameter: 1.0, shank_d: 1.0, flute_len: 20.0, ..base.clone() };
+            h.execute(&world, AddTool::new(&world, "D1", d1).expect("drill tool"));
+            let bar = Tool { kind: ToolKind::Bore, nose_radius: nose, tip_angle: 0.0, diameter: 8.0, shank_d: 8.0, flute_len: 20.0, ..base };
+            h.execute(&world, AddTool::new(&world, "BAR", bar).expect("bar tool"));
+            for (op, tool, radius) in [("A", "D1", 0.5), ("B", "BAR", 4.0)] {
+                h.execute(&world, CreateOperation::new(&world, op, tool, SrcRef::Entity("Part".into()), drill_op(radius, 16.0)).expect("create"));
+                h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
+            }
+            let holes = drilled_ahead(&world, "NEXT", None);
+            assert_eq!(holes.len(), 2, "nose {nose}");
+            assert!((holes[1].diameter - 8.0).abs() < 1e-9, "nose {nose}: the bar's hole comes second");
+            assert!((holes[1].bottom - want_bottom).abs() < 1e-9, "nose {nose}: got {}, want {want_bottom}", holes[1].bottom);
+        }
     }
 }

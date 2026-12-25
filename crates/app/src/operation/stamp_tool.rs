@@ -16,12 +16,20 @@ use super::OpParams;
 
 /// Write the tool named `tool_name` into `h`. `None` when the tool is
 /// gone - an unresolvable digest is never equal to a stored one.
-pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
+pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     h.write(tool_name.as_bytes());
     h.write_u8(0xff);
     let tool_entity = model::find_by_name(world, tool_name)?;
     let tool = model::tool_of(world, &tool_entity)?;
+    // #8143: the spindle speed that posts is the setup's row's. Every spinning op on a tool
+    // that has rows digests it, always (not only where it differs from the tool's own speed), so
+    // a moved material, row or document reads out of date. A tool with no rows posts its own
+    // speed, which no stamp read before: those stamps stand, and the chip check judges the pair.
+    if crate::posting::spins_spindle(tool.kind) && !tool.cutting.is_empty() {
+        h.write_u8(0xa8);
+        w(h, crate::cutting_rows::rpm_in(world, setup, &tool));
+    }
     h.write_u8(match tool.kind {
         crate::tools::ToolKind::EndMill => 0,
         crate::tools::ToolKind::BallNose => 1,
@@ -89,7 +97,7 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         // the law above keeps their stamps without a one-time churn.
         crate::tools::ToolKind::Tap => {
             w(h, tool.pitch);
-            w(h, tool.rpm);
+            w(h, crate::cutting_rows::rpm_in(world, setup, &tool)); // #8143: the setup's row speed
         }
         crate::tools::ToolKind::Groove => w(h, tool.width),
         // The electrode's Y size is its face (#541); a body electrode's
@@ -217,6 +225,13 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
             }
             None => h.write_u8(0),
         }
+    }
+    // #5447: the ramp law's verdict is cached with the path and reads the
+    // tool's maximum ramp angle, so stating, changing or clearing it marks
+    // the tool's ops stale; bytes only when stated, so no digest moves.
+    if let Some(a) = tool.catalog.max_ramp_deg {
+        h.write_u8(0xCD);
+        w(h, a);
     }
     // #368: a modelled body's envelope - bytes only when there is one,
     // so no digest without a body moves.

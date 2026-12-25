@@ -15,14 +15,16 @@
 //! rigid-transform composition T(c) R T(-c). The constant-on-screen ring is
 //! the usual CAD gizmo convention. No vendor material consulted.
 
+use camcraft_app::commands::ModelGroupTransformPlan;
 use camcraft_app::geometry::{Point3, quat_from_axis_angle, quat_rotate_point};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align;
 use flecs_ecs::prelude::Entity;
 
 use crate::interact::{project_uv, ray_at};
-use crate::move_drag::{self, aspect, one_part, px_per_mm, shown_center, to_px};
-use crate::state::{CommandKind, State};
+use crate::move_drag::{self, aspect, px_per_mm, to_px};
+use crate::state::{CommandKind, ModelGroupAction, State};
+use crate::transform_target;
 
 /// The ring radius on screen, logical px, whatever the zoom.
 pub(crate) const RING_PX: f64 = 60.0;
@@ -42,6 +44,8 @@ const AXES: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 pub struct TurnDrag {
     /// The part being turned.
     pub name: String,
+    /// Exact group plan captured at press; `None` is the one-model target.
+    pub group: Option<ModelGroupTransformPlan>,
     /// 0 = X, 1 = Y, 2 = Z of the shown (active setup's) frame.
     pub axis: usize,
     /// The ring centre at press, shown frame: the pivot.
@@ -74,6 +78,7 @@ pub(crate) struct Rings {
     pub name: String,
     pub center: [f64; 3],
     pub radius: f64,
+    pub group: Option<ModelGroupTransformPlan>,
 }
 
 /// The rings, or None when nothing may be turned (Rotate off, no single
@@ -82,13 +87,19 @@ pub(crate) fn rings(state: &State) -> Option<Rings> {
     if !state.rotate_handles {
         return None;
     }
-    let (name, entity) = one_part(state)?;
+    let target = transform_target::grabbable(state)?;
+    let name = target.name().to_owned();
     let center = match state.body_turn.as_ref().filter(|d| d.name == name) {
         Some(d) => d.center,
-        None => shown_center(state, &entity)?,
+        None => target.center(),
     };
     let radius = RING_PX / px_per_mm(state, center)?;
-    Some(Rings { name, center, radius })
+    Some(Rings {
+        name,
+        center,
+        radius,
+        group: target.group_plan().cloned(),
+    })
 }
 
 /// Each ring as a closed polyline in logical px: (axis, points). A point
@@ -220,7 +231,15 @@ pub(crate) fn press(state: &mut State, p: [f32; 2]) -> bool {
     // a press within the hit tolerance of the pivot.
     let min_r = hold_radius(state, r.center).unwrap_or(f64::INFINITY);
     let last = plane_angle(state, p, r.center, axis, min_r).unwrap_or(ring_phi);
-    state.body_turn = Some(TurnDrag { name: r.name, axis, center: r.center, last, raw_angle: 0.0, angle: 0.0 });
+    state.body_turn = Some(TurnDrag {
+        name: r.name,
+        group: r.group,
+        axis,
+        center: r.center,
+        last,
+        raw_angle: 0.0,
+        angle: 0.0,
+    });
     crate::egui_app::viewport_bar::controls::sync_turn_drag(state, axis, 0.0);
     true
 }
@@ -272,7 +291,20 @@ pub(crate) fn release(state: &mut State) {
     let Some(d) = state.body_turn.take() else { return };
     if d.angle.is_finite() && d.angle.abs() > MIN_TURN_RAD {
         crate::egui_app::viewport_bar::controls::sync_turn_drag(state, d.axis, d.angle);
-        state.pending.push_back(CommandKind::TurnModelBy { name: d.name, axis: d.axis, angle_rad: d.angle });
+        match d.group {
+            Some(group) => state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::TurnBy {
+                    group,
+                    axis: d.axis,
+                    angle_rad: d.angle,
+                },
+            )),
+            None => state.pending.push_back(CommandKind::TurnModelBy {
+                name: d.name,
+                axis: d.axis,
+                angle_rad: d.angle,
+            }),
+        }
     } else {
         crate::egui_app::viewport_bar::controls::clear_live_draft(state, false);
     }
@@ -287,9 +319,8 @@ pub(crate) fn cancel(state: &mut State) -> bool {
     had
 }
 
-/// The shown-frame rigid turn by `angle` about `axis` through `center`.
-fn turn_about(center: [f64; 3], axis: usize, angle: f64) -> Location {
-    let rot = quat_from_axis_angle(axis, angle);
+/// The shown-frame rigid turn by `rot` through `center`.
+fn turn_about(center: [f64; 3], rot: [f64; 4]) -> Location {
     let c = Point3::new(center[0], center[1], center[2]);
     let rc = quat_rotate_point(rot, c);
     Location { pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z), rot }
@@ -299,7 +330,15 @@ fn turn_about(center: [f64; 3], axis: usize, angle: f64) -> Location {
 /// apply it after the part's shown pose.
 #[must_use]
 pub(crate) fn preview_turn(state: &State, name: &str) -> Option<Location> {
-    state.body_turn.as_ref().filter(|d| d.name == name).map(|d| turn_about(d.center, d.axis, d.angle))
+    state
+        .body_turn
+        .as_ref()
+        .filter(|drag| {
+            drag.group
+                .as_ref()
+                .map_or(drag.name == name, |group| group.members().iter().any(|member| member == name))
+        })
+        .map(|drag| turn_about(drag.center, quat_from_axis_angle(drag.axis, drag.angle)))
 }
 
 /// The bar's readout while turning: "Turn about Z: +30.0°".
@@ -318,17 +357,24 @@ pub(crate) fn shown_angle(rad: f64) -> String {
 /// The placement the drain applies: the part's shown pose turned by
 /// `angle` about shown `axis` through its bounding-box centre, brought back
 /// into the document frame (an aligned setup shows the part turned).
-#[must_use]
-pub(crate) fn document_target(state: &State, entity: &Entity, axis: usize, angle: f64) -> Option<Location> {
-    if axis > 2 || !angle.is_finite() {
-        return None;
-    }
-    let center = shown_center(state, entity)?;
-    let shown = setup_align::view_pose(&state.world, entity)?;
-    let next = setup_align::compose(turn_about(center, axis, angle), shown);
-    let doc = match setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
+///
+/// The angle law is `commands::about_axis` (#6884): the axis-angle builder
+/// substitutes the identity for a NaN angle, which would turn the part onto
+/// its shown pose - refused here by name instead, and `MoveModel` refuses a
+/// non-finite target pose.
+pub(crate) fn document_target(
+    state: &State,
+    entity: &Entity,
+    axis: usize,
+    angle: f64,
+) -> Result<Location, camcraft_app::commands::CommandError> {
+    let rot = camcraft_app::commands::about_axis(axis, angle)?;
+    let centre_why = || camcraft_app::commands::CommandError::Needs("select one shown part to turn".into());
+    let center = move_drag::shown_center(state, entity).ok_or_else(centre_why)?;
+    let shown = setup_align::view_pose(&state.world, entity).ok_or_else(centre_why)?;
+    let next = setup_align::compose(turn_about(center, rot), shown);
+    Ok(match setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
         Some(a) if setup_align::is_part(&state.world, entity) => setup_align::compose(setup_align::inverse(a), next),
         _ => next,
-    };
-    [doc.pos.x, doc.pos.y, doc.pos.z].iter().chain(doc.rot.iter()).all(|v| v.is_finite()).then_some(doc)
+    })
 }

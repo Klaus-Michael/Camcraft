@@ -137,35 +137,48 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             entry,
             helix_radius,
             optimal_load, method, troch, blend_turns, blend_radius,
-            rest: _, // #1446: no rows on this page yet; the draft keeps the value
+            rest,
             corner_relief,
             tilt,
             pass_start, picks: _,
-        } => roughing2d_pane(
-            ui,
-            world,
-            op_ctx.as_deref(),
-            u,
-            tab,
-            "adaptive",
-            stepover,
-            stock_to_leave,
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            stepdown,
-            feed,
-            plunge_feed,
-            climb,
-            entry,
-            helix_radius,
-            Some(optimal_load), Some((method, troch)),
-            links, (blend_turns, blend_radius),
-            corner_relief,
-            tilt,
-            Some(pass_start),
-        ),
+        } => {
+            // #2884: the values the rest group reads, copied before the
+            // pane reborrows the fields into its call.
+            let (method_v, blend_v, relief_v, tilted_v) =
+                (*method, *blend_turns, !corner_relief.is_off(), tilt.is_some());
+            roughing2d_pane(
+                ui,
+                world,
+                op_ctx.as_deref(),
+                u,
+                tab,
+                "adaptive",
+                stepover,
+                stock_to_leave,
+                clearance_z,
+                retract_z,
+                top_z,
+                bottom_z,
+                stepdown,
+                feed,
+                plunge_feed,
+                climb,
+                entry,
+                helix_radius,
+                Some(optimal_load), Some((method, troch)),
+                links, (blend_turns, blend_radius),
+                corner_relief,
+                tilt,
+                Some(pass_start),
+            );
+            if tab == SEC_PASSES {
+                // #2884: the rest group rides the Passes tab, under the
+                // pane rows, as the Pocket's does.
+                super::super::rest_adaptive_page::rest_group(
+                    ui, u, method_v, blend_v, relief_v, tilted_v, rest,
+                );
+            }
+        }
         OpParams::Offset2D {
             links,
             stepover,

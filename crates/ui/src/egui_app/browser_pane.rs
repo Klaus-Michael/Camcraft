@@ -23,7 +23,9 @@ use crate::viewport::ProjectionMode;
 use super::browser_kit::{self, Act};
 use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
-use super::layout::{Look, Seg, choice_line, kit_segments};
+use super::layout::{
+    Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu_compact, kit_segments, shelf_popup,
+};
 use super::theme::{Tokens, clamp};
 
 #[path = "cut_recipe_dialog.rs"]
@@ -31,6 +33,7 @@ pub(super) mod cut_recipe_dialog;
 
 /// The browser pane.
 pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
+    shelf_popup::sync(ui.ctx(), state);
     // One compact chrome row: the view
     // switches behind a door, and the two whole-tree gestures beside
     // it. The tree starts right under it instead of under five rows
@@ -42,19 +45,23 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
             clamp::range(pal.tree_pad_y, clamp::SPACING).round() as i8,
         ))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let _ = egui::containers::menu::MenuButton::new("View")
-                    .ui(ui, |ui| view_menu(ui, state));
-                ui.separator();
-                if ui
-                    .button("Expand all")
+            // Wrap the chrome at the visible pane edge so the tree below
+            // keeps its trailing eyes and actions inside the pane.
+            fit_to_pane(ui);
+            ui.horizontal_wrapped(|ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                // #6302: View, Expand all and Collapse all stay on one row at
+                // the default pane width: a short door and a small gap.
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.spacing_mut().button_padding.x = 3.0;
+                let _ = kit_menu_compact(ui, "browser_view_door", "View", |ui| view_menu(ui, state));
+                if solidcraft_ui_kit::button(ui, "Expand all", solidcraft_ui_kit::Button::Normal)
                     .on_hover_text("Open the Setup, Models and Tools sections")
                     .clicked()
                 {
                     state.set_browser_open(true);
                 }
-                if ui
-                    .button("Collapse all")
+                if solidcraft_ui_kit::button(ui, "Collapse all", solidcraft_ui_kit::Button::Normal)
                     .on_hover_text("Close the Setup, Models and Tools sections")
                     .clicked()
                 {
@@ -63,6 +70,18 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
             });
         });
     ui.add_space(2.0);
+    ui.scope(|ui| {
+        fit_to_pane(ui);
+        tree(ui, state, pal, icons);
+    });
+}
+
+fn fit_to_pane(ui: &mut Ui) {
+    let room = (ui.clip_rect().right() - ui.cursor().left()).min(ui.available_width()).max(0.0);
+    ui.set_max_width(room);
+}
+
+fn tree(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     let (rows, leaves) = browser_rows(state);
     let setups = op_setups(state, &leaves);
     // The kit's menus read the state while the kit holds the Browser's own
@@ -84,7 +103,7 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         // Wrap inside the card width, not the scroll area's virtual width.
         ui.scope(|ui| {
             ui.set_max_width(pane.width());
-            super::first_steps::guide(ui);
+            super::first_steps::guide(ui, state);
         });
     }
 }
@@ -182,25 +201,25 @@ pub(super) fn focus(state: &mut State, name: &str) {
 /// The View door's contents: the same switches the inline block used to
 /// show, now one click behind the header.
 fn view_menu(ui: &mut Ui, state: &mut State) {
-    if ui.button("Tool library…").clicked() {
+    if button(ui, "Tool library…").clicked() {
         actions::target(state, UiTarget::Tool(String::new()));
-        ui.close();
+        close_view_door(ui);
     }
     // #6570: machine selection and setup are in their own window.
-    if ui.button("Machines…").clicked() {
+    if button(ui, "Machines…").clicked() {
         let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
         state.open_machines_window(&setup);
-        ui.close();
+        close_view_door(ui);
     }
     ui.separator();
-    ui.checkbox(&mut state.show_world_axes, "Show world origin axes");
+    checkbox(ui, &mut state.show_world_axes, "Show world origin axes");
     // #4494: "Show origin names" (#645) is a per-user setting now, in the
     // Settings window's Graphics section; the door links to it.
     if super::settings_moved::link(ui, state, super::settings_moved::LINK_ORIGIN_NAMES, super::settings_window::Section::Graphics) {
-        ui.close();
+        close_view_door(ui);
     }
     let mut show_all_paths = state.show_all_paths;
-    if ui.checkbox(&mut show_all_paths, "Show all toolpaths").changed() {
+    if checkbox(ui, &mut show_all_paths, "Show all toolpaths").changed() {
         if show_all_paths {
             state.show_all_toolpaths();
         } else {
@@ -208,10 +227,10 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
         }
     }
     // #6571: post selection and setup are in their own window.
-    if ui.button("Post process…").clicked() {
+    if button(ui, "Post process…").clicked() {
         let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
         state.open_post_window(&setup);
-        ui.close();
+        close_view_door(ui);
     }
     // #1567: the machine's work envelope. Enabled only with a machine
     // mounted; the tooltip says why nothing is drawn when its travel
@@ -222,18 +241,18 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     } else {
         "Mount a machine on the active setup to show its work envelope.".to_owned()
     };
-    ui.add_enabled(mounted, egui::Checkbox::new(&mut state.show_work_envelope, "Show work envelope"))
+    ui.add_enabled_ui(mounted, |ui| kit_checkbox(ui, &mut state.show_work_envelope, "Show work envelope")).inner
         .on_hover_text(tip)
         .on_disabled_hover_text("Mount a machine on the active setup to show its work envelope.");
     // #2632: the operator-side arrow of the envelope. View state too.
     let envelope_on = mounted && state.show_work_envelope;
-    ui.add_enabled(envelope_on, egui::Checkbox::new(&mut state.show_operator_side, crate::operator_side::SWITCH))
+    ui.add_enabled_ui(envelope_on, |ui| kit_checkbox(ui, &mut state.show_operator_side, crate::operator_side::SWITCH)).inner
         .on_hover_text(crate::operator_side::TIP)
         .on_disabled_hover_text(crate::operator_side::TIP_OFF);
     // #6868: the generated model of the mounted 3-axis mill. View state
     // too; a machine with no picture disables the box and names why.
     let (can_show, tip) = crate::machine_view::switch(state);
-    ui.add_enabled(can_show, egui::Checkbox::new(&mut state.show_machine, crate::machine_view::LABEL))
+    ui.add_enabled_ui(can_show, |ui| kit_checkbox(ui, &mut state.show_machine, crate::machine_view::LABEL)).inner
         .on_hover_text(&tip)
         .on_disabled_hover_text(tip);
     // The display mode moved to the viewport's Display menu (#2818).
@@ -243,8 +262,18 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     choice_line(ui, false, |ui| {
         ui.label("Projection");
         let opts = [Seg::new(ProjectionMode::Perspective, "Perspective"), Seg::new(ProjectionMode::Orthographic, "Ortho")];
+        // A nested dropdown would replace the View popup. Give the
+        // segments their full width at the current theme's font size.
+        let padding = solidcraft_theme::Tokens::get().space_16;
+        let width = opts.iter().map(|o| solidcraft_ui_kit::ContentWidth::name(ui, o.label) + padding).sum();
+        ui.set_min_width(width);
         kit_segments(ui, "Projection", &mut state.cam.projection, &opts, Look::Inline);
     });
+}
+
+fn close_view_door(ui: &mut Ui) {
+    ui.close();
+    ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
 }
 
 fn ctx(name: &str) -> Option<&str> {
@@ -273,7 +302,7 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
     match leaf {
         // A section header folds through the kit (`click_folds`).
         Leaf::Section | Leaf::Parent(_) => {}
-        // Target-only, like the Tool rows: browsing setups never arms Del.
+        // Target-only: browsing setups never arms Del.
         Leaf::Setups => actions::target(state, UiTarget::Setups),
         Leaf::Setup(name) => actions::target(state, UiTarget::SetupNode(name, SetupPage::Settings)),
         Leaf::Stock(s) => {
@@ -312,8 +341,6 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
             actions::target(state, UiTarget::Stock);
             state.pending.push_back(CommandKind::Select(Some(n)));
         }
-        // Target only: no Select, so browsing tools never arms Del.
-        Leaf::Tool(n) => actions::target(state, UiTarget::Tool(n)),
         Leaf::Op(n) => {
             actions::target(state, UiTarget::Operation(n.clone()));
             state.pending.push_back(CommandKind::Select(Some(n)));

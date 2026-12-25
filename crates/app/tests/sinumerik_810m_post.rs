@@ -104,7 +104,7 @@ fn build_air_cut_world(spindle_rpm: f64) -> World {
         plunge_feed: 180.0,
         holes,
         cross: Vec::new(),
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     h.execute(&world, CreateOperation::new(&world, "Peck Pair", "5MM DRILL", SrcRef::Stock, drill).expect("drill"));
     h.execute(&world, GenerateOperation::new(&world, "Peck Pair").expect("gen drill"));

@@ -1,0 +1,276 @@
+{
+  "continuation": "$",
+  "control": "okuma-osp-7000l",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G04 needs the word F (verified ncfacts claim, okuma-osp-7000l p.11).",
+      "id": "OKUMA-OSP-7000L-01",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "NUMAC-OSP-7000L-LATHE",
+        "page": 11
+      },
+      "suggest": [
+        {
+          "fix": "Give the dwell time with F, for example `G04 F1.`.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G04"
+      ],
+      "why": "On this control the dwell time of G04 is given with F (seconds). A G04 without F has no dwell time, and a P or X word for it, as on other controls, is not read as the dwell."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-7000l p.12): G02 conflicts_with: L combined with I or K; G03 conflicts_with: L combined with I or K.",
+      "first": [
+        "L"
+      ],
+      "id": "OKUMA-OSP-7000L-02",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "K"
+      ],
+      "source": {
+        "doc": "NUMAC-OSP-7000L-LATHE",
+        "page": 12
+      },
+      "suggest": [
+        {
+          "fix": "Keep L for a radius arc, or I and K for a centre arc, and remove the other.",
+          "trade_off": "The end point words of the block are not changed."
+        }
+      ],
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "why": "An arc is given either by its radius L or by its centre I and K, not by both. With both in one block the control alarms or uses one of them, and the arc may not be the one you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-7000l p.192): G33 conflicts_with: A and I commanded together.",
+      "first": [
+        "A"
+      ],
+      "id": "OKUMA-OSP-7000L-03",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I"
+      ],
+      "source": {
+        "doc": "YORK-CNC501-OKUMA-OSP",
+        "page": 192
+      },
+      "suggest": [
+        {
+          "fix": "Keep A or I for the taper and remove the other.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G33"
+      ],
+      "why": "A thread taper is given either by the angle A or by the radius difference I, not by both. With both in one G33 block the thread taper is not defined."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-7000l p.192): G33 conflicts_with: K combined with I or A.",
+      "first": [
+        "K"
+      ],
+      "id": "OKUMA-OSP-7000L-04",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "A"
+      ],
+      "source": {
+        "doc": "YORK-CNC501-OKUMA-OSP",
+        "page": 192
+      },
+      "suggest": [
+        {
+          "fix": "Cut the tapered thread without K, or the shifted thread without a taper.",
+          "trade_off": "A shifted tapered thread needs another way to program it."
+        }
+      ],
+      "triggers": [
+        "G33"
+      ],
+      "why": "The start point shift K of G33 cannot be used with a taper (I or A). The control does not cut the thread you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-7000l p.181): G71 conflicts_with: A and I commanded together.",
+      "first": [
+        "A"
+      ],
+      "id": "OKUMA-OSP-7000L-05",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "I"
+      ],
+      "source": {
+        "doc": "YORK-CNC501-OKUMA-OSP",
+        "page": 181
+      },
+      "suggest": [
+        {
+          "fix": "Keep A or I for the taper and remove the other.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G71"
+      ],
+      "why": "In the G71 threading cycle a taper is given either by A or by I, not by both. With both, the taper of the thread is not defined."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "G74 needs the word X (verified ncfacts claim, okuma-osp-7000l p.168).",
+      "id": "OKUMA-OSP-7000L-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "YORK-CNC501-OKUMA-OSP",
+        "page": 168
+      },
+      "suggest": [
+        {
+          "fix": "Write the X position in the G74 block, X0 for a centre hole.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G74"
+      ],
+      "why": "The G74 cycle needs X in its block, also X0 for drilling on the centre line, even when the tool is already there. Without X the cycle alarms."
+    },
+    {
+      "any_of": [
+        "X"
+      ],
+      "fact": "G77 needs the word X (verified ncfacts claim, okuma-osp-7000l p.171).",
+      "id": "OKUMA-OSP-7000L-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "YORK-CNC501-OKUMA-OSP",
+        "page": 171
+      },
+      "suggest": [
+        {
+          "fix": "Write the X position in the G77 block.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G77"
+      ],
+      "why": "The G77 cycle needs X in its block, also X0, even when the tool is already there. Without X the cycle alarms."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-7000l p.134): G75 same_block: must contain only one dimension word, X or Z.",
+      "first": [
+        "X"
+      ],
+      "id": "OKUMA-OSP-7000L-08",
+      "impact": "will_fail",
+      "kind": "words_together",
+      "second": [
+        "Z"
+      ],
+      "source": {
+        "doc": "YORK-CNC501-OKUMA-OSP",
+        "page": 134
+      },
+      "suggest": [
+        {
+          "fix": "Give only the X or only the Z end point in the G75 block.",
+          "trade_off": "A move on both axes needs its own block."
+        }
+      ],
+      "triggers": [
+        "G75"
+      ],
+      "why": "A G75 chamfer block moves along one axis only. With both X and Z the control alarms."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "G85/G86 needs the word D (verified ncfacts claim, okuma-osp-7000l p.145).",
+      "id": "OKUMA-OSP-7000L-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "positive": true,
+      "source": {
+        "doc": "YORK-CNC501-OKUMA-OSP",
+        "page": 145
+      },
+      "suggest": [
+        {
+          "fix": "Give the depth of cut per pass with D, for example `D2.`.",
+          "trade_off": "None."
+        }
+      ],
+      "triggers": [
+        "G85",
+        "G86"
+      ],
+      "why": "The LAP roughing cycles G85 and G86 need a positive depth of cut D. Without it the cycle has no pass depth and alarms."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-7000l p.199): O limit: O plus 4 digits (number) or letter + 3 alphanumerics (name); O limit: up to 4 alphanumeric characters.",
+      "id": "OKUMA-OSP-7000L-10",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "YORK-CNC501-OKUMA-OSP",
+        "page": 199
+      },
+      "suggest": [
+        {
+          "fix": "Give the program a number from 0 to 9999.",
+          "trade_off": "Calls of this program must use the new name."
+        }
+      ],
+      "why": "A numeric program name on this control has at most four digits. A longer number is not accepted.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp-7000l p.88): N limit: up to 4 trailing alphanumeric characters.",
+      "id": "OKUMA-OSP-7000L-11",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "YORK-CNC501-OKUMA-OSP",
+        "page": 88
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 9999, or leave the N words out.",
+          "trade_off": "Jumps and LAP calls that name a sequence must be changed too."
+        }
+      ],
+      "why": "A numeric sequence name on this control has at most four digits. A longer number is not accepted.",
+      "word": "N"
+    }
+  ],
+  "title": "Okuma OSP-7000L lathe control (generated from ncfacts)"
+}

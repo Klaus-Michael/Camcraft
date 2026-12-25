@@ -223,7 +223,7 @@ impl Machine<'_> {
             entry_z: lattice(d.surface_z),
             peck: lattice(d.peck),
             dwell: d.dwell,
-            first_move,
+            first_move, deep: None,
         });
         Ok(())
     }

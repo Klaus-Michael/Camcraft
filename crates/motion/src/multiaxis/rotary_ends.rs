@@ -125,7 +125,7 @@ pub(super) fn clip(base: &Toolpath, w: &Window) -> Toolpath {
         }
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     path
 }
 

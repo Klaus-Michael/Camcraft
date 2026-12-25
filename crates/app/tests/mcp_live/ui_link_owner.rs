@@ -92,15 +92,19 @@ fn a_false_server_that_proves_the_token_gets_no_tool_call_when_the_window_has_en
 
     let false_server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept");
+        let server_nonce = "owner-test-nonce";
+        writeln!(stream, "{}", link::challenge_line(server_nonce)).expect("challenge");
+        stream.flush().expect("flush");
         let mut reader = std::io::BufReader::new(stream.try_clone().expect("clone"));
         let mut line = String::new();
         reader.read_line(&mut line).expect("read hello");
         let hello: Value = serde_json::from_str(line.trim()).expect("hello json");
         let nonce = hello["nonce"].as_str().expect("nonce").to_owned();
+        let full = link::combined_nonce(&nonce, server_nonce);
         // The window ends during the hello; the false server answers with
         // the proof that it computes from the token in the file.
         release_lock(lock);
-        writeln!(stream, "{}", link::hello_ok(&link::token_proof(TOKEN, &nonce, "server"))).expect("answer");
+        writeln!(stream, "{}", link::hello_ok(&link::token_proof(TOKEN, &full, "server"))).expect("answer");
         stream.flush().expect("flush");
         line.clear();
         let n = reader.read_line(&mut line).unwrap_or(0);

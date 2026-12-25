@@ -181,7 +181,9 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 infeed_plan,
-                hand, picks: _
+                hand,
+                thread_spec: _,
+                picks: _,
             } => {
                 w(h, *tolerance);
                 wh(h, *clearance_z);
@@ -218,6 +220,13 @@ impl OpParams {
                         h.write_u8(0xDA);
                         h.write_u8(infeed_plan.starts);
                     }
+                    // #5565: the taper moves every pass - bytes only for
+                    // a tapered thread, so every earlier plan's digest is
+                    // unchanged.
+                    if infeed_plan.taper != 0.0 {
+                        h.write_u8(0xDC);
+                        w(h, infeed_plan.taper);
+                    }
                     for v in [infeed_plan.flank_angle, infeed_plan.min_depth, infeed_plan.finish_allowance] {
                         w(h, v);
                     }
@@ -230,6 +239,9 @@ impl OpParams {
                     crate::cl::ThreadHand::Right => 0xA1,
                     crate::cl::ThreadHand::Left => 0xA2,
                 });
+                // #5564: `thread_spec` is selection and reference-diameter
+                // metadata; `pitch` and `depth` above carry the path-moving
+                // numbers, so editing reference diameters does not stale the path.
             }
             // The contour rides (M5.2 stage E, tags 25-27): each
             // promise-number MOVES the verdict's window or the ride

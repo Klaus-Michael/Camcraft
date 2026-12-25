@@ -5,7 +5,7 @@
 //! the only post that read-back reads today (#2227); every other post is "not checked".
 
 use camcraft_gcode::readback::{
-    check, plan_op, CheckInput, ExpectedPlan, Limits, OpContext, OpFacts, PlanFrame, Report, Status, Unit,
+    check, plan_op, CheckInput, Compared, ExpectedPlan, Limits, OpContext, OpFacts, PlanFrame, Report, Status, Unit,
 };
 use camcraft_gcode::{KlartextOptions, ParseOptions};
 use flecs_ecs::prelude::World;
@@ -75,6 +75,8 @@ pub struct ReadbackRow {
     pub line: Option<usize>,
     /// The finding, or for `NotChecked` the reason.
     pub message: String,
+    /// The planned and the posted value, when the finding compares such a pair; else `None`.
+    pub compared: Option<Compared>,
 }
 
 /// The read-back of one posted program.
@@ -92,7 +94,7 @@ impl ReadbackView {
     /// A read-back that did not run, for one reason. It is never "passed".
     #[must_use]
     pub fn not_checked(reason: impl Into<String>) -> Self {
-        let row = ReadbackRow { rule: NOT_RUN_RULE.into(), severity: Severity::NotChecked, line: None, message: reason.into() };
+        let row = ReadbackRow { rule: NOT_RUN_RULE.into(), severity: Severity::NotChecked, line: None, message: reason.into(), compared: None };
         Self { verdict: Verdict::NotChecked, blocks_post: false, rows: vec![row], more: 0 }
     }
 
@@ -107,6 +109,7 @@ impl ReadbackView {
                 severity: Severity::Error,
                 line: Some(f.line),
                 message: f.message.clone(),
+                compared: f.compared.clone(),
             })
             .collect();
         let mut any_passed = false;
@@ -117,7 +120,7 @@ impl ReadbackView {
                 Status::Fail => {}
                 Status::NotChecked(why) => {
                     any_unjudged = true;
-                    rows.push(ReadbackRow { rule: c.rule.id().to_owned(), severity: Severity::NotChecked, line: None, message: why.clone() });
+                    rows.push(ReadbackRow { rule: c.rule.id().to_owned(), severity: Severity::NotChecked, line: None, message: why.clone(), compared: None });
                 }
             }
         }
@@ -142,7 +145,7 @@ impl ReadbackView {
         let rows: Vec<Value> = self
             .rows
             .iter()
-            .map(|r| json!({ "rule": r.rule, "severity": r.severity.word(), "line": r.line, "message": r.message }))
+            .map(|r| json!({ "rule": r.rule, "severity": r.severity.word(), "line": r.line, "message": r.message, "compared": compared::to_json(r.compared.as_ref()) }))
             .collect();
         json!({ "verdict": self.verdict.word(), "blocks_post": self.blocks_post, "findings": rows, "more": self.more })
     }
@@ -277,6 +280,7 @@ pub fn readback_of_files(world: &World, files: &[posting::PostedMount]) -> Readb
     }
 }
 
+mod compared;
 mod given;
 mod skips;
 
@@ -301,7 +305,7 @@ mod tests {
 
     #[test]
     fn a_finding_is_a_row_with_its_rule_and_line_and_fails_the_read_back() {
-        let f = Finding { rule: RuleId::PlanMatch, line: 14, message: "X10; Y20 is off the plan".into() };
+        let f = Finding { rule: RuleId::PlanMatch, line: 14, message: "X10; Y20 is off the plan".into(), compared: None };
         let mut st = all(&Status::Pass);
         st[4] = Status::Fail;
         let v = ReadbackView::from_report(&report(st, vec![f]));
@@ -316,7 +320,7 @@ mod tests {
 
     #[test]
     fn findings_without_a_failed_check_never_read_as_passed() {
-        let f = Finding { rule: RuleId::Coverage, line: 3, message: "a cut is missing".into() };
+        let f = Finding { rule: RuleId::Coverage, line: 3, message: "a cut is missing".into(), compared: None };
         let v = ReadbackView::from_report(&report(all(&Status::Pass), vec![f]));
         assert_eq!(v.verdict, Verdict::Failed);
         assert!(v.blocks_post);

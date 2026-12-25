@@ -5,6 +5,7 @@
 #[path = "../ac_trunnion_support/mod.rs"]
 mod ac_trunnion_support;
 
+mod a_turn_short; // #8085: which machines post a turn about X the short way
 mod ab_air_cut_kit; // the TR210 air-cut tester kit (#5315)
 mod ab_probe_armed; // a touch probe armed through every move, the solved A B section in G93 G31
 mod ab_trunnion_frame; // a turned or shifted setup's section through that pass
@@ -18,8 +19,14 @@ mod ac_trunnion_pass;
 mod ac_trunnion_pass_entry;
 mod ac_trunnion_pass_gates;
 mod ac_trunnion_path_safety;
+mod cold_start; // a machinist's tool change and restart rules for a trunnion mill (coldStart, toolChangeXY)
 mod doosan_lone_x_sign;
 mod g93_feed;
+mod fluidnc_a; // #8076: the FluidNC post writes the same A, line for line
+mod horizontal_ab_kit; // #7522: the horizontal A-swivel / B-rotary air-cut kit (MMS2 five-axis mill)
+mod horizontal_ab_limits; // #7522: its A travel and its endless B
+mod grbl_indexed_a; // #8076: the Grbl 1.1 post's indexed A about X
+mod grbl_turning_a; // #8076: the Grbl 1.1 post's turning A (G93)
 mod linuxcnc_rotary_a; // #6743: the LinuxCNC post's A about X, indexed and wrapped
 mod mach4_trunnion;
 mod opening_rotary_pose;

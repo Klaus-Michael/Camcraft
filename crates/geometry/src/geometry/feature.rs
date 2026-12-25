@@ -43,17 +43,20 @@
 //! (integer overflow on absurd input) become [`FaceKind::Degenerate`]
 //! faces, never wrong planes. No panics on any input.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 use crate::geometry::Triangle;
 
+mod band;
+use band::smooth_band;
 mod g1_seam;
+pub use g1_seam::{SourceSides, source_sides};
 mod contact;
 mod trail;
 mod runs;
-pub use runs::{RUN_LENGTH_RATIO, edge_runs, lone_edge_runs, resolve_chain, run_containing, run_of_edges};
+pub use runs::{RUN_LENGTH_RATIO, chain_index, chain_index_in, edge_runs, edge_runs_in, lone_edge_runs, resolve_chain, resolve_chain_in, run_containing, run_of_edges};
 mod vertex;
 pub use vertex::{VertexId, corner_verts, resolve_vertex, vertex_id, vertex_ids};
 mod names;
@@ -321,6 +324,9 @@ pub struct TopEdge {
     pub kind: EdgeKind,
     pub facets: [u32; 3],
     pub n_facets: u32,
+    /// Two facets with exact normals whose oriented bend passes
+    /// [`CREASE_DEG`] (the weld's own test, #6930). False when unknown.
+    pub sharp: bool,
 }
 
 /// Topology of one mesh, in the entity's local frame. Deterministic for a
@@ -526,6 +532,7 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
                     kind: EdgeKind::NonManifold,
                     facets: e.facets,
                     n_facets: e.count,
+                    sharp: false,
                 });
             }
             continue;
@@ -542,13 +549,9 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
         for &fi in &face_ids {
             boundary[fi as usize].push((a, b));
         }
-        edges.push(TopEdge {
-            a,
-            b,
-            kind,
-            facets: e.facets,
-            n_facets: e.count,
-        });
+        let geom = |k: usize| geoms.get(*e.facets.get(k)? as usize).filter(|g| g.raw.is_some_and(|n| int_norm_sq(n) > 0.0));
+        let sharp = e.count == 2 && geom(0).zip(geom(1)).is_some_and(|(g0, g1)| !smooth_join(g0, g1));
+        edges.push(TopEdge { a, b, kind, facets: e.facets, n_facets: e.count, sharp });
     }
 
     // Ring-walk every face boundary, then id every face.
@@ -568,9 +571,9 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
     }
 }
 
-/// Content digest for the `model::features_of` cache: sorted per-facet
-/// corner keys (order-free), so a STEP re-import of the same geometry
-/// keeps its cache entry and its face ids.
+/// Order-free content digest: sorted per-facet corner keys. It says that two
+/// meshes hold the same triangles, not that they hold them in the same order
+/// (#8488): it is no key for a cache that names facets by position.
 #[must_use]
 pub fn digest_of(facets: &[Triangle]) -> u64 {
     let mut digs: Vec<u64> = Vec::with_capacity(facets.len());
@@ -1269,6 +1272,13 @@ pub struct Chain {
 /// [`features_of_facets`].
 #[must_use]
 pub fn chains(features: &Features) -> Vec<Chain> {
+    chains_in(features, None)
+}
+
+/// [`chains`] with the source faces of each pickable crease inside one
+/// welded patch (#6930), ascending by edge; see [`SourceSides`].
+#[must_use]
+pub fn chains_in(features: &Features, sides: Option<&[SourceSides]>) -> Vec<Chain> {
     let n = features.edges.len();
     if n == 0 {
         return Vec::new();
@@ -1355,7 +1365,8 @@ pub fn chains(features: &Features) -> Vec<Chain> {
     // The G1 seam rule (#2209): a smooth crease between two curved
     // patches has no face in common along it, so join its pieces here.
     let mut seam: HashMap<(u32, u32), u32> = HashMap::new();
-    for (v, a, b) in g1_seam::seam_joins(features, &incident, &lattice) {
+    let inner = g1_seam::inner_lines(features, sides);
+    for (v, a, b) in g1_seam::seam_joins(features, sides, &incident, &lattice) {
         union(&mut parent, a, b);
         seam.insert((v, a), b);
         seam.insert((v, b), a);
@@ -1395,6 +1406,7 @@ pub fn chains(features: &Features) -> Vec<Chain> {
             es: &es,
             adj: &adj,
             seam: &seam,
+            inner: &inner,
             slot: es.iter().enumerate().map(|(k, &e)| (e, k)).collect(),
         };
         let mut used = vec![false; es.len()];
@@ -1530,57 +1542,6 @@ fn other_end(e: &TopEdge, v: u32) -> u32 {
 
 fn shares_face(a: &[u32], b: &[u32]) -> bool {
     a.iter().any(|x| b.contains(x))
-}
-
-/// The smooth-band rule (see [`chains`]): two edges chain when they both
-/// bound one CLOSED ring of a shared face and every facet flanking either
-/// edge outside that face sits in one pre-split smooth patch. A rim edge
-/// with nothing flanking it is a sheet boundary - no band, no merge; that
-/// is the documented coarse-sheet limit, unchanged. Box walls flank in
-/// different patches (90° apart beats [`CREASE_DEG`]), so corners stay
-/// split. All lookups go through the `facet_*` tables by index - stale or
-/// truncated features can only refuse the rule, never misjoin.
-fn smooth_band(
-    features: &Features,
-    eloops: &HashMap<(u32, u32), Vec<(u32, u32)>>,
-    ea: &TopEdge,
-    eb: &TopEdge,
-) -> bool {
-    let rings = |e: &TopEdge| {
-        let key = if e.a <= e.b { (e.a, e.b) } else { (e.b, e.a) };
-        eloops.get(&key)
-    };
-    let (Some(ra), Some(rb)) = (rings(ea), rings(eb)) else {
-        return false;
-    };
-    // Try every shared ring: an edge pair may bound rings of several
-    // faces (a prism rim edge sits in both the top ring and its wall
-    // strip's), and whichever one carries the band decides.
-    for &(fi, _) in ra.iter().filter(|x| rb.contains(x)) {
-        let flank_patch = |e: &TopEdge| -> Option<u32> {
-            let mut root: Option<u32> = None;
-            for &f in e.facets.iter().take((e.n_facets as usize).min(3)) {
-                let t = f as usize;
-                if features.facet_face.get(t).copied() == Some(fi) {
-                    continue; // the shared face's own facet is not a flank
-                }
-                let r = features.facet_patch.get(t).copied()?;
-                if let Some(x) = root
-                    && x != r
-                {
-                    return None; // flanks split into separate patches
-                }
-                root = Some(r);
-            }
-            root
-        };
-        if let (Some(pa), Some(pb)) = (flank_patch(ea), flank_patch(eb))
-            && pa == pb
-        {
-            return true;
-        }
-    }
-    false
 }
 
 /// Directed turn test at `q`: incoming `pa -> q`, outgoing `q -> pb`.

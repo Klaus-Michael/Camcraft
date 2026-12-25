@@ -13,9 +13,11 @@
 //! #5892: so does the floating viewport toolbar's button list (command-table ids).
 //! #6721: so does the linked-model regenerate choice (`view_prefs/regenerate_linked.rs`).
 //! #7382: so does the planner choice (`view_prefs/debug_v2_paths.rs`).
+//! #7754: and one job under both planners (`view_prefs/planner_compare.rs`).
+//! #8186: and the V2 parity table of each phase-1 kind (`view_prefs/v2_parity.rs`).
 //!
-//! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::commands (theme, color_vision),
-//! app::operation (planner_choice).
+//! Gate map (M4.4): covers app::prefs, app::prefs_disk, app::prefs_mcp, app::prefs_wheel, app::commands (theme, color_vision),
+//! app::operation (planner_choice, generate/v2 dispatch).
 
 use std::path::PathBuf;
 
@@ -26,8 +28,11 @@ use camcraft_app::world::new_world as world;
 
 #[path = "view_prefs/regenerate_linked.rs"]
 mod regenerate_linked;
-#[path = "view_prefs/debug_v2_paths.rs"]
-mod debug_v2_paths;
+#[path = "view_prefs/library_marks.rs"] mod library_marks;
+#[path = "view_prefs/debug_v2_paths.rs"] mod debug_v2_paths;
+#[path = "view_prefs/planner_compare.rs"] mod planner_compare;
+#[path = "view_prefs/planner_compare_slot.rs"] mod planner_compare_slot;
+#[path = "view_prefs/v2_parity.rs"] mod v2_parity;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {
@@ -400,4 +405,48 @@ fn an_installed_builtin_theme_is_picked_and_restored() {
     let (p, note) = prefs::load(&path);
     assert_eq!(p.theme, ThemeRef::Named("test-kit-theme".into()));
     assert_eq!(note, None);
+}
+
+/// #7558: the wheel settings write no key while every value is the default.
+#[test]
+fn wheel_settings_at_their_defaults_write_no_key() {
+    let json = prefs::ViewPrefs::default().to_json();
+    assert!(!json.contains("\"wheel\""), "default wheel settings write no key: {json}");
+}
+
+/// #7558: a file without the "wheel" key reads the wheel defaults.
+#[test]
+fn an_old_prefs_file_reads_the_wheel_defaults() {
+    let text = r#"{"format": "camcraft-prefs/1", "mouseMapping": "camcraft"}"#;
+    let (p, _) = prefs::ViewPrefs::from_json(text).expect("an old file reads");
+    assert!(!p.wheel.zoom_reverse);
+    assert!(p.wheel.zoom_to_cursor);
+    assert_eq!(p.wheel.wheel_zoom_speed, 1.0);
+    assert!(p.wheel.smooth_wheel_zoom);
+}
+
+/// #7558: non-default wheel settings are written and read back.
+#[test]
+fn wheel_settings_round_trip() {
+    let p = prefs::ViewPrefs {
+        wheel: prefs::WheelPrefs { zoom_reverse: true, zoom_to_cursor: false, wheel_zoom_speed: 2.5, smooth_wheel_zoom: false },
+        ..prefs::ViewPrefs::default()
+    };
+    let json = p.to_json();
+    assert!(json.contains("\"wheel\""), "a changed wheel writes its key: {json}");
+    let (back, notes) = prefs::ViewPrefs::from_json(&json).expect("reads back");
+    assert!(notes.is_empty());
+    assert_eq!(back.wheel, p.wheel);
+}
+
+/// #7558: a speed outside 0.25 to 4.0 is clamped when read, and a partial
+/// "wheel" object fills its missing keys from the defaults.
+#[test]
+fn a_bad_wheel_speed_is_clamped() {
+    for (raw, want) in [("0", 0.25), ("-1", 0.25), ("100", 4.0)] {
+        let text = format!(r#"{{"format": "camcraft-prefs/1", "wheel": {{"wheelZoomSpeed": {raw}}}}}"#);
+        let (p, _) = prefs::ViewPrefs::from_json(&text).expect("reads");
+        assert_eq!(p.wheel.wheel_zoom_speed, want, "speed {raw}");
+        assert!(p.wheel.zoom_to_cursor && p.wheel.smooth_wheel_zoom && !p.wheel.zoom_reverse, "missing keys take the defaults");
+    }
 }

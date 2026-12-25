@@ -35,6 +35,7 @@ pub use camcraft_sim::chuck::{ColletChuck, JawChuck};
 pub mod chuck;
 pub mod jaw;
 pub mod mesh;
+pub mod nest;
 pub mod subplate;
 
 const IN: f64 = 25.4;
@@ -288,7 +289,7 @@ impl Accessory {
                 }
                 Ok(())
             }
-            Self::SoftJaw { width, spec, .. } => spec.check(what, *width),
+            Self::SoftJaw { width, height, thickness, spec } => spec.check(what, *width, *height, *thickness),
             Self::RotarySubplate { .. } => subplate::check(self),
             Self::ThreeJawChuck(c) => c.check(what, 3),
             Self::FourJawChuck(c) => c.check(what, 4),

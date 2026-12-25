@@ -13,6 +13,10 @@ winresource = { version = "0.1", default-features = false }
 
 [dependencies]
 camcraft-app = { workspace = true }
+# #853 Part 2: the language picker and the font seam read `camcraft_i18n::lang()`
+# and `camcraft_i18n::Lang`. Only `camcraft-ui` rebuilds when `camcraft-i18n`
+# changes; `camcraft-app` does not see it.
+camcraft-i18n = { workspace = true }
 # #2620: the headless device policy (`headless_gpu`) lives in the compute
 # seam crate, so the renderer and the GPU kernels share one adapter choice.
 camcraft-gpu = { workspace = true }
@@ -51,6 +55,9 @@ image = { workspace = true }
 # viewport.rs and the renderer agree on types without a second dep line.
 egui = { workspace = true }
 egui-wgpu = { workspace = true }
+# #7534: the Operation graph pane draws its stages in an egui-snarl node
+# editor (MIT OR Apache-2.0). Only this crate uses it.
+egui-snarl = { workspace = true }
 # Theme files (M6.1 B): the camcraft-theme/1 reader walks serde_json
 # Values directly - every refusal names the key it tripped on, which a
 # derived deserializer's error soup cannot promise.
@@ -106,6 +113,9 @@ wasm-bindgen-futures = { workspace = true }
 objc2 = { workspace = true }
 
 [dev-dependencies]
+# #6895: UI tests build documents through camcraft_app::testkit, never
+# through the world-writing app helpers.
+camcraft-app = { workspace = true, features = ["testkit"] }
 # egui's own test harness, for the frame tests in the lib (egui_app) -
 # the point is to run the SAME shell_layout code the window runs.
 egui_kittest = { workspace = true }

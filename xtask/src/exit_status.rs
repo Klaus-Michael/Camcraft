@@ -65,6 +65,56 @@ pub fn note(code: i32, log: &str) -> String {
     }
 }
 
+/// The note of a red build whose log says cargo could not compile (#7295). A red run names the first
+/// rustc error line, or the signal that killed the process, so it is not only the words `compile error`.
+pub fn compile_note(log: &str, code: i32) -> String {
+    if let Some(line) = first_rustc_line(log) {
+        return format!("compile error: {}", clip(line));
+    }
+    if let Some(how) = log.lines().rev().find_map(|l| l.strip_prefix(STOPPED)) {
+        return format!("compile error ({})", clip(how.trim()));
+    }
+    if let Some(line) = log.lines().map(str::trim).find(|l| l.contains("signal:")) {
+        return format!("compile error ({})", clip(line));
+    }
+    format!("compile error (no rustc error line, exit {code})")
+}
+
+/// The first rustc diagnostic line, not cargo's `could not compile` summary and not the watchdog line.
+fn first_rustc_line(log: &str) -> Option<&str> {
+    log.lines().map(str::trim).find(|l| {
+        (l.starts_with("error[") || (l.starts_with("error:") && !l.starts_with("error: could not compile")))
+            && !l.starts_with("error: gate watchdog:")
+            && !l.starts_with("error: gate:")
+    })
+}
+
+/// The first error-level `rendered` diagnostic in cargo's JSON messages (#7295). `None` when there is none.
+pub fn first_rendered_error(messages: &str) -> Option<String> {
+    for line in messages.lines() {
+        let Some(m) = crate::json::parse(line.trim()) else { continue };
+        if m.text("reason") != Some("compiler-message") {
+            continue;
+        }
+        let Some(message) = m.get("message") else { continue };
+        if message.text("level") != Some("error") {
+            continue;
+        }
+        if let Some(rendered) = message.text("rendered").map(str::trim).filter(|s| !s.is_empty()) {
+            return Some(rendered.to_string());
+        }
+    }
+    None
+}
+
+/// At most 200 characters, so a gate row stays one line.
+fn clip(s: &str) -> String {
+    match s.char_indices().nth(200) {
+        Some((i, _)) => format!("{}…", &s[..i]),
+        None => s.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,5 +187,86 @@ mod tests {
         let log = "running 8 tests\ntest a ... ok\ngate: the test executable stopped: killed by signal 11 (SIGSEGV)\n";
         assert_eq!(note(-1, log), "exit -1 (killed by signal 11 (SIGSEGV))");
         assert_eq!(note(-1, "running 8 tests\ntest a ... ok\n"), "exit -1");
+    }
+
+    #[test]
+    fn a_compile_failure_names_the_rustc_line_or_the_signal() {
+        let rustc = "error[E0308]: mismatched types\n  --> src/lib.rs:3:5\nerror: could not compile `camcraft-app` (lib) due to 1 previous error\n";
+        assert_eq!(compile_note(rustc, 101), "compile error: error[E0308]: mismatched types");
+        let killed = "error: could not compile `camcraft-app`\nCaused by:\n  process didn't exit successfully: rustc (signal: 9, SIGKILL: kill)\n";
+        assert_eq!(compile_note(killed, 101), "compile error (process didn't exit successfully: rustc (signal: 9, SIGKILL: kill))");
+        let stopped = "error: could not compile `camcraft-app`\ngate: the test executable stopped: killed by signal 9 (SIGKILL)\n";
+        assert_eq!(compile_note(stopped, -1), "compile error (killed by signal 9 (SIGKILL))");
+        assert_eq!(compile_note("error: could not compile `x`\n", 101), "compile error (no rustc error line, exit 101)");
+        let json = "{\"reason\":\"compiler-message\",\"message\":{\"level\":\"warning\",\"rendered\":\"warning: unused\"}}\n{\"reason\":\"compiler-message\",\"message\":{\"level\":\"error\",\"rendered\":\"error[E0425]: cannot find value `x`\\n\"}}\n";
+        assert_eq!(first_rendered_error(json).as_deref(), Some("error[E0425]: cannot find value `x`"));
+        assert_eq!(first_rendered_error("not json\n").as_deref(), None);
+    }
+
+    /// The pin of #7295: a recording build whose stderr is only cargo's summary copies the rustc
+    /// error out of the JSON into the log, and the gate note names that line.
+    #[cfg(unix)]
+    #[test]
+    fn a_json_only_rustc_error_is_copied_into_the_build_log() {
+        let dir = temp_dir("7295-json");
+        let log_path = dir.join("step.log");
+        let json_path = dir.join("step.json");
+        let script = "printf '%s\n' '{\"reason\":\"compiler-message\",\"message\":{\"level\":\"error\",\"rendered\":\"error[E0308]: mismatched types\\n\"}}'; echo 'error: could not compile `fixture`' >&2; exit 101";
+        let (code, json, stalled) = crate::direct::cargo(
+            "sh",
+            Vec::new(),
+            &["-c".into(), script.into()],
+            &dir,
+            std::fs::File::create(&log_path).expect("log"),
+            Some(&json_path),
+            std::time::Duration::from_secs(30),
+        )
+        .expect("cargo");
+        let text = std::fs::read_to_string(&log_path).expect("read");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, 101, "{text}");
+        assert!(!stalled);
+        assert!(json.is_some());
+        assert!(text.contains("error[E0308]: mismatched types"), "{text}");
+        assert!(text.contains("gate: rustc error from the build JSON:"), "{text}");
+        let note = crate::exec::read_log(&text, code).expect("note");
+        assert_eq!(note, "compile error: error[E0308]: mismatched types");
+    }
+
+    /// The pin of #7295: a build process that a signal kills names that signal in the log.
+    #[cfg(unix)]
+    #[test]
+    fn a_build_killed_by_a_signal_names_that_signal_in_the_log() {
+        let dir = temp_dir("7295-signal");
+        let log_path = dir.join("step.log");
+        let (code, _, stalled) = crate::direct::cargo(
+            "sh",
+            Vec::new(),
+            &["-c".into(), "echo 'error: could not compile `fixture`' >&2; kill -KILL $$".into()],
+            &dir,
+            std::fs::File::create(&log_path).expect("log"),
+            None,
+            std::time::Duration::from_secs(30),
+        )
+        .expect("cargo");
+        let text = std::fs::read_to_string(&log_path).expect("read");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_ne!(code, 0, "{text}");
+        assert!(!stalled);
+        assert!(text.contains("killed by signal 9 (SIGKILL)"), "{text}");
+        let note = crate::exec::read_log(&text, code).expect("note");
+        assert!(note.contains("SIGKILL"), "{note}");
+    }
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let base = std::env::temp_dir();
+        (0..1000)
+            .map(|n| base.join(format!("camcraft-xtask-{name}-{}-{n}", std::process::id())))
+            .find(|d| match std::fs::create_dir(d) {
+                Ok(()) => true,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
+                Err(e) => panic!("temp dir {}: {e}", d.display()),
+            })
+            .expect("a free temp dir")
     }
 }

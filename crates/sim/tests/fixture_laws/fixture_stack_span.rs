@@ -81,9 +81,9 @@ fn an_upright_retract_beside_a_tall_bolt_names_the_holder() {
     let b = [bolt()];
     let axis = RotaryAxis { origin: p(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] };
     for wh in [
-        Workholding { turning: &b, fixed: &[], axis: None },
-        Workholding { turning: &[], fixed: &b, axis: None },
-        Workholding { turning: &[], fixed: &b, axis: Some(axis) },
+        Workholding { a_turn_short: false, turning: &b, fixed: &[], axis: None , chain: None},
+        Workholding { a_turn_short: false, turning: &[], fixed: &b, axis: None , chain: None},
+        Workholding { a_turn_short: false, turning: &[], fixed: &b, axis: Some(axis) , chain: None},
     ] {
         assert_eq!(rapids_vs_workholding(&path, &tool(), &wh, None), hit(FixturePart::Holder));
     }
@@ -154,7 +154,7 @@ fn a_ramp_judges_the_holder_top_at_its_high_end() {
     let arm = bx(p(35.0, -5.0, 100.0), p(45.0, 5.0, 120.0));
     assert_eq!(bands_vs_fixtures(&path, &tool(), &[arm], None, 0.01), hit(FixturePart::Holder));
     let a = [arm];
-    let wh = Workholding { turning: &a, fixed: &[], axis: None };
+    let wh = Workholding { a_turn_short: false, turning: &a, fixed: &[], axis: None , chain: None};
     assert_eq!(bands_vs_workholding(&path, &tool(), &wh, None, 0.01), hit(FixturePart::Holder));
     // Run it the other way (descending): the same move, the same span.
     let down = feed(p(40.0, 0.0, 40.0), p(0.0, 0.0, 0.0));

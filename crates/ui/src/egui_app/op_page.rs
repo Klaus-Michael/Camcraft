@@ -61,13 +61,13 @@ const BAND: &str = "op_page";
 /// The empty state of the properties pane when nothing is targeted and
 /// nothing is selected (M9.1): the kind comes from the button you
 /// pressed, so this page points at the doors that press it.
-pub(super) fn no_operation_page(ui: &mut Ui) {
+pub(super) fn no_operation_page(ui: &mut Ui, state: &mut State) {
     ui.add_space(8.0);
     ui.heading("No operation selected");
     ui.add_space(4.0);
     list_row(ui, "Select an operation in the browser to edit its parameters, or create a new one.");
     ui.add_space(10.0);
-    super::first_steps::guide(ui);
+    super::first_steps::guide(ui, state);
     ui.add_space(4.0);
     list_row(ui, "Create an operation from the ribbon (2D, 3D, Drill, or Multi-axis).");
     list_row(ui, "Pick geometry, adjust parameters, then Generate and Simulate.");
@@ -77,6 +77,7 @@ pub(super) fn no_operation_page(ui: &mut Ui) {
 
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     state.sync_ops_ui();
+    super::issues_card::refusal_field::pump(ui.ctx(), state, name); // #6442: a Show field click
     // #7202: this page answers an open field search; a field that never
     // took the focus is named.
     if let Some(field) = super::layout::field_find::on_page(ui.ctx(), name) {
@@ -185,6 +186,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
             // #3325: the closed-loop kinds type the loop cut first and last.
             super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
             super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
+            super::offset_pick_rows::circular_groups(ui, u, &mut state.op_ui.params);
             super::start_exit_rows::not_taken_groups(ui, kind);
             // #3331: a turning kind's picks, typed in the lathe (Z, X) plane.
             super::turning_start_exit_rows::meridian_groups(ui, state.units(), &mut state.op_ui.params);
@@ -297,7 +299,7 @@ fn status(ui: &mut Ui, state: &mut State, target: &str) {
 /// Migration warning banner for un-carriable parameters dropped on open (#1517).
 pub(super) fn needs_review_banner(ui: &mut Ui, state: &mut State, target: &str) {
     let notes = model::find_by_name(&state.world, target)
-        .map(|e| model::operation_meta_of(&state.world, &e).needs_review)
+        .map(|e| camcraft_app::commands::turn_places::review_notes(&state.world, &e))
         .unwrap_or_default();
     if notes.is_empty() {
         return;

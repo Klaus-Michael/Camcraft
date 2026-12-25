@@ -1,0 +1,71 @@
+{
+  "control": "prototrak",
+  "rule": [
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (prototrak p.151): G16 takes_word: D.",
+      "id": "PROTOTRAK-01",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "25049",
+        "page": 151
+      },
+      "triggers": [
+        "G16"
+      ],
+      "why": "G16 selects a vertical plane by its angle from the X axis, in a D word. Only a warning: no claim says that the word must be there."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (prototrak p.151): M98 takes_word: P.",
+      "id": "PROTOTRAK-02",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "25049",
+        "page": 151
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "The subroutine call M98 takes its target block from a P word. Only a warning: no claim says that the word must be there."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (prototrak p.151): M79 takes_word: P; M79 is_a: sends SWI 'O' (ASCII 79) command.",
+      "id": "PROTOTRAK-03",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "25049",
+        "page": 151
+      },
+      "triggers": [
+        "M79"
+      ],
+      "why": "M79 sends the value of its P word to the control. Only a warning: no claim says that the word must be there."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (prototrak p.121): tool-table limit: tool numbers 1 to 99; T word_meaning: tool number selection.",
+      "id": "PROTOTRAK-04",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99,
+      "min": 0,
+      "source": {
+        "doc": "25049",
+        "page": 121
+      },
+      "why": "The tool table holds the tools 1 to 99. T0 is not flagged, because no claim is about it.",
+      "word": "T"
+    }
+  ],
+  "title": "ProtoTRAK SMX, G-code files .GCD only (generated from ncfacts)"
+}

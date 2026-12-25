@@ -44,7 +44,7 @@ pub(super) const OWN_MILL: &str = r#"{
 pub(super) fn mount(st: &State, name: &str) {
     let text = posting::builtin_machine_text(name).expect("the shipped machine reads");
     let m = machine::parse_mch(text).expect("the shipped machine parses");
-    machine::set(&st.world, &posting::builtin_path(name), Some(&m));
+    camcraft_app::testkit::machine(&st.world, &posting::builtin_path(name), Some(&m));
 }
 
 /// Write `text` as a machine file of this test and mount it from there.
@@ -52,7 +52,7 @@ pub(super) fn mount_text(st: &State, tag: &str, text: &str) -> std::path::PathBu
     let path = std::env::temp_dir().join(format!("camcraft-6868-{tag}-{}.mch", std::process::id()));
     std::fs::write(&path, text).expect("the machine file is written");
     let m = machine::parse_mch(text).expect("the machine parses");
-    machine::set(&st.world, path.to_str().expect("a path"), Some(&m));
+    camcraft_app::testkit::machine(&st.world, path.to_str().expect("a path"), Some(&m));
     path
 }
 
@@ -104,7 +104,7 @@ fn assert_disabled(h: &mut Harness<'static, ShellUi>, reason: &str) -> String {
 #[test]
 fn the_box_is_disabled_without_a_machine() {
     let mut h = shell_harness();
-    machine::set(&h.state().state.world, "", None);
+    camcraft_app::testkit::machine(&h.state().state.world, "", None);
     assert_eq!(machine_view::problem(&h.state().state), Some(Problem::NoMachine));
     let tip = assert_disabled(&mut h, TIP_NO_MACHINE);
     assert_eq!(tip, TIP_NO_MACHINE);
@@ -299,7 +299,7 @@ fn a_machine_the_generator_cannot_build_disables_the_box_with_its_reason() {
     // A mount whose file is gone: the part tree is not known.
     let mut h = shell_harness();
     let m = machine::parse_mch(posting::builtin_machine_text(MILL).expect("reads")).expect("parses");
-    machine::set(&h.state().state.world, "gone-6868.mch", Some(&m));
+    camcraft_app::testkit::machine(&h.state().state.world, "gone-6868.mch", Some(&m));
     assert_disabled(&mut h, "the machine file gone-6868.mch cannot be read");
 }
 
@@ -344,5 +344,16 @@ fn each_shipped_machine_is_drawn_on_the_floor_or_names_its_reason() {
         assert!(placed.iter().all(|p| p.kind != BodyKind::ToolEnvelope), "{name}: no tool envelope");
         drawn.push(*name);
     }
-    assert_eq!(drawn, ["VMC 3-axis", MILL], "the shipped 3-axis mills that state each size");
+    assert_eq!(
+        drawn,
+        [
+            "VMC 3-axis",
+            "Tormach PCNC 770",
+            "Tormach PCNC 770 (Series 3)",
+            "Tormach PCNC 1100 (Series I)",
+            "Tormach PCNC 1100 (Series II)",
+            MILL,
+        ],
+        "the shipped 3-axis mills that state each size"
+    );
 }

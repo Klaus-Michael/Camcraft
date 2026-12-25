@@ -95,6 +95,15 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - name: The runner list is allowed
         id: check
         shell: bash
@@ -160,6 +169,15 @@ jobs:
           # The verdict job needs the same tested tip from every lane.
           git rev-parse HEAD > lane-tip.txt
           echo "release/v$VERSION at $(git rev-parse HEAD), split point $split, version $ver, lane $(( ${{ strategy.job-index }} + 1 ))/${{ strategy.job-total }}"
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - name: Release gate tier (no pixel snapshots)
         shell: bash
         # The UI suites open windows: under a runner service with no display
@@ -220,6 +238,15 @@ jobs:
         with:
           pattern: cut-lane-*
           path: lanes
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - name: One verdict from the lanes
         if: ${{ !inputs.dry_run }}
         shell: bash

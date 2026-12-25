@@ -32,7 +32,7 @@ use crate::schema::{LEGACY_WCS_NAMES, Location, STOCK_NAME, Sketch};
 use crate::sketch;
 use crate::sketch_data::{SketchData, SketchError};
 use crate::units::Unit;
-use camcraft_geometry::dxf;
+use camcraft_geometry::{dxf, drawing};
 
 /// What the caller states for an import; the default states nothing.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -56,7 +56,7 @@ impl ImportDxf {
     /// Read and check `path` now, for `setup` (`None`: the active setup).
     pub fn new(world: &World, setup: Option<&str>, path: &Path, options: &DxfOptions) -> Result<Self, CommandError> {
         check_extension(path)?;
-        let cap = u64::try_from(dxf::Limits::default().max_bytes).unwrap_or(u64::MAX);
+        let cap = u64::try_from(drawing::ImportLimits::default().max_bytes).unwrap_or(u64::MAX);
         let read_err = |e: std::io::Error| CommandError::Dxf(format!("cannot read {}: {e}", path.display()));
         if std::fs::metadata(path).map_err(read_err)?.len() > cap {
             return Err(CommandError::Dxf(format!("{} is larger than the {cap} byte limit", path.display())));
@@ -98,8 +98,8 @@ impl ImportDxf {
         }
         let doc = dxf::parse(data).map_err(|e| CommandError::Dxf(e.to_string()))?;
         let unit = options.units.map(|u| match u {
-            Unit::Millimeters => dxf::Unit::Millimeters,
-            Unit::Inches => dxf::Unit::Inches,
+            Unit::Millimeters => drawing::Unit::Millimeters,
+            Unit::Inches => drawing::Unit::Inches,
         });
         let data = SketchData::from_dxf(doc, unit, options.join_tolerance).map_err(|e| match e {
             SketchError::MissingUnits { width, height } => CommandError::DxfUnitsMissing { width, height },

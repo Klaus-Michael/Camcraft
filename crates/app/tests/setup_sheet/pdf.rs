@@ -2,7 +2,8 @@
 //! of each setup; the numbered steps are an option, come from the project
 //! data (tool, work offset, operations), and a setup with no such data gets
 //! none and no invented step; the run steps keep the program order when a
-//! tool comes back, and leave out a suppressed operation; the MCP tool
+//! tool comes back, and leave out a suppressed operation, as the operation
+//! table, the tool list and the times do (#8818); the MCP tool
 //! writes the same bytes and refuses an unwriteable path by name. The
 //! writer's own file-structure test is with the writer
 //! (`crates/post/tests/post_engine/text_pdf.rs`).
@@ -17,7 +18,9 @@ use camcraft_app::commands::{
 };
 use camcraft_app::mcp::Server;
 use camcraft_app::operation::SrcRef;
-use camcraft_app::setup_sheet::pdf::render_pdf;
+use camcraft_app::program_time;
+use camcraft_app::setup_sheet::{self, pdf::render_pdf};
+use camcraft_app::tool_list;
 use camcraft_app::world::new_world;
 
 use super::{add_tool, at, create_face, face_params, run, two_setup_world};
@@ -149,6 +152,70 @@ fn a_suppressed_operation_gets_no_step() {
     assert!(loads[0].starts_with("Load tool EM-0400-2FL:"), "{d}");
     run(&world, &mut history, EditOperationParams::with_suppressed(&world, "Gone", false), "unsuppress");
     assert_eq!(steps_of_setup1(&text(&render_pdf(&world, true)), "Run ").len(), 2);
+}
+
+/// The lines of the section that starts with `head`, up to the blank line
+/// after it.
+fn section<'a>(sheet: &'a str, head: &str) -> Vec<&'a str> {
+    let lines: Vec<&str> = sheet.lines().skip_while(|l| !l.starts_with(head)).take_while(|l| !l.is_empty()).collect();
+    assert!(!lines.is_empty(), "no section {head}:\n{sheet}");
+    lines
+}
+
+/// Setup1's part of the PDF as plain lines: each shown string without its
+/// PDF operator and escapes.
+fn setup1_of_pdf(world: &World) -> String {
+    let pdf = text(&render_pdf(world, true));
+    let from = pdf.find("(SETUP SHEET - Setup1").expect("Setup1 section");
+    let to = pdf.find("(SETUP SHEET - Setup2").expect("Setup2 section");
+    let shown = pdf[from..to].lines().filter_map(|l| l.strip_prefix('(')?.strip_suffix(") '"));
+    shown.map(|l| l.replace("\\(", "(").replace("\\)", ")") + "\n").collect()
+}
+
+#[test]
+fn a_suppressed_operation_leaves_the_table_the_tool_list_and_the_times() {
+    // #8818: the steps left the suppressed operation out, the table and
+    // the tool list did not. Each section is judged on its own, on the
+    // text sheet and on the PDF.
+    let (world, mut history) = two_setup_world();
+    run(&world, &mut history, ActivateSetup::new(&world, Some("Setup1")), "Setup1 active");
+    add_tool(&world, &mut history, "EM-0600-4FL");
+    face_with(&world, &mut history, "Kept", "EM-0400-2FL");
+    face_with(&world, &mut history, "Gone", "EM-0600-4FL");
+    let sheet = |w: &World| setup_sheet::render(w, Some("Setup1")).expect("sheet");
+    let before = sheet(&world);
+    for head in ["OPERATIONS", "TOOL LIST", "CUTTING TIME"] {
+        let s = section(&before, head).join("\n");
+        assert!(s.contains("Gone") && s.contains("EM-0600-4FL"), "{s}");
+    }
+    run(&world, &mut history, EditOperationParams::with_suppressed(&world, "Gone", true), "suppress");
+    let total = setup_sheet::minutes(tool_list::setup_minutes(&world, Some("Setup1")));
+    let pdf = setup1_of_pdf(&world);
+    for sheet in [sheet(&world), pdf.clone()] {
+        for head in ["OPERATIONS", "TOOL LIST", "CUTTING TIME"] {
+            let s = section(&sheet, head).join("\n");
+            assert!(s.contains("Kept") && s.contains("EM-0400-2FL"), "{s}");
+            assert!(!s.contains("Gone") && !s.contains("EM-0600-4FL"), "{s}");
+        }
+        let list = section(&sheet, "TOOL LIST").join("\n");
+        assert!(list.contains("TOTAL: 1 tool(s)") && list.ends_with(&format!(", {total}")), "{list}");
+        let times = section(&sheet, "CUTTING TIME").join("\n");
+        assert!(times.contains(&format!("TOTAL {total} min")), "{times}");
+    }
+    let steps = section(&pdf, "STEPS FOR A NEW OPERATOR").join("\n");
+    assert_eq!((steps.matches("Load tool ").count(), steps.matches(". Run ").count()), (1, 1), "{steps}");
+    assert!(steps.contains("Load tool EM-0400-2FL:") && steps.contains("Run Kept with tool EM-0400-2FL."), "{steps}");
+
+    // The numbers behind the two sections, to the same program.
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-6 * a.max(b).max(1.0);
+    let (rows, time) = (tool_list::for_setup(&world, Some("Setup1")), program_time::for_setup(&world, Some("Setup1")));
+    let sum = |f: fn(&tool_list::ToolRow) -> f64| rows.iter().map(f).sum::<f64>();
+    assert!(near(sum(|r| r.cut_mm), time.feed_mm()) && near(sum(|r| r.rapid_mm), time.rapid_mm()), "{rows:?} {time:?}");
+    assert!(near(sum(|r| r.minutes) * 60.0, time.total_s()), "{rows:?} {time:?}");
+    assert_eq!(rows.iter().map(|r| r.changes).sum::<usize>(), time.tool_changes);
+
+    run(&world, &mut history, EditOperationParams::with_suppressed(&world, "Gone", false), "unsuppress");
+    assert_eq!(sheet(&world), before, "active again, the sheet is as it was");
 }
 
 #[test]

@@ -3,7 +3,8 @@
 //! with the operation's name under it. A press or a drag on the bar moves
 //! the playhead to the time under the pointer; a click on a name moves it
 //! to that operation's start and pauses there (as the op steps do,
-//! #2608). The spans come from the cached operation starts
+//! #2608). A hover names the operation and its time (`hover`, #7889).
+//! The spans come from the cached operation starts
 //! (`sim_steps::cached_op_starts`), so a still frame walks no segment.
 //! The playhead is immediate-mode view state (AGENTS.md), never a command.
 //! Provenance: our own timeline control; nothing from vendor material.
@@ -12,6 +13,8 @@ use egui::{Align2, FontId, Rect, Sense, Stroke, Ui, WidgetInfo, pos2};
 
 use camcraft_app::sim::{OpStarts, Script};
 
+use super::hover;
+use super::tools::{self, CardTools};
 use crate::egui_app::theme::Tokens;
 use crate::state::Sim;
 
@@ -19,7 +22,7 @@ use crate::state::Sim;
 pub(crate) const SCRUB_NAME: &str = "Simulation time";
 
 /// The longest time the clock shows: 99 h 59 min 59 s.
-const CLOCK_MAX: f64 = 359_999.0;
+pub(crate) const CLOCK_MAX: f64 = 359_999.0;
 
 /// One operation run on the timeline: its index in the script's `ops`,
 /// its name and its window in program seconds.
@@ -132,16 +135,19 @@ pub(crate) fn segment_tip(name: &str) -> String {
 
 /// Where the timeline draws: the bar and the row of names under it.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Rows {
+pub(crate) struct Rows<'a> {
     pub bar: Rect,
     pub names: Rect,
     /// False in a narrow card: the names are dropped, the bar stays.
     pub show_names: bool,
+    /// #7968: the tools of the script and their change marks, from the
+    /// cache.
+    pub tools: &'a CardTools,
 }
 
 /// Draw the timeline and apply a press, a drag or a click on it. `held`
 /// is true while the stock removal is calculated: the playhead stays.
-pub(crate) fn draw(ui: &mut Ui, rows: Rows, sim: &mut Sim, sc: &Script, starts: &OpStarts, held: bool, pal: &Tokens) {
+pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, starts: &OpStarts, held: bool, pal: &Tokens) {
     let total = sc.total.max(0.0);
     let (left, width) = (rows.bar.left(), rows.bar.width());
     let id = egui::Id::unique("sim-timeline");
@@ -195,6 +201,7 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows, sim: &mut Sim, sc: &Script, starts: 
             }
         }
     });
+    hover::bar_tip(&resp, sc, starts, rows);
     let gap = pal.item_spacing_x / 2.0;
     let round = rows.bar.height() / 2.0;
     let font = FontId::proportional(pal.font_caption);
@@ -212,7 +219,7 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows, sim: &mut Sim, sc: &Script, starts: 
         if rows.show_names {
             let cell = Rect::from_min_max(pos2(x0, rows.names.top()), pos2(x1.max(x0), rows.names.bottom()));
             let here = t >= span.start && (t < span.end || (i + 1 == starts.as_slice().len()));
-            let tip = segment_tip(span.name);
+            let tip = tools::segment_tip(span.name, rows.tools.tools.get(span.op).and_then(Option::as_ref));
             let name = ui.add_enabled_ui(!held, |ui| ui.interact(cell, id.with(("op", i)), Sense::click())).inner;
             name.widget_info(|| WidgetInfo::labeled(egui::Role::Button, !held, span.name));
             ui.ctx().accesskit_node_builder(name.id, |b| b.set_description(tip.as_str()));
@@ -221,7 +228,8 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows, sim: &mut Sim, sc: &Script, starts: 
                 let clip = cell.intersect(ui.clip_rect());
                 ui.painter().with_clip_rect(clip).text(pos2(track.left(), cell.center().y), Align2::LEFT_CENTER, span.name, font.clone(), ink);
             }
-            if name.on_hover_text(tip.as_str()).clicked() && !held {
+            let name = name.on_hover_ui(|ui| hover::tip_lines(ui, &[&tip, &hover::time_line(&span)]));
+            if name.clicked() && !held {
                 go = Some(span.start);
             }
         }
@@ -230,6 +238,7 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows, sim: &mut Sim, sc: &Script, starts: 
         sim.t = start;
         sim.playing = false;
     }
+    tools::draw_marks(ui, rows, total, pal);
     // The playhead: a line across the bar with a knob on top.
     let x = x_of(sim.t, total, left, width);
     let reach = rows.bar.height();

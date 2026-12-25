@@ -2,10 +2,13 @@
 resolver = "3"
 members = ["crates/app", "crates/cl", "crates/gcode", "crates/motion", "crates/post", "crates/sim",
   "crates/simview", "crates/tools", "crates/ui", "crates/ui-kit", "crates/geometry", "crates/kernel", "crates/gpu",
-  "crates/pathkernel", "crates/i18n", "xtask"]
+  "crates/pathkernel", "crates/i18n", "crates/nclint", "xtask"]
+# Third-party code in vendor/ is a path dependency, not a CamCraft member
+# (no workspace lints, tests or gates run on it).
+exclude = ["vendor"]
 
 [workspace.package]
-version = "0.32.0"
+version = "0.33.0"
 edition = "2024"
 rust-version = "1.95"
 
@@ -23,6 +26,7 @@ camcraft-gpu = { path = "crates/gpu" }
 # #853: interface languages; no runtime dependencies by design.
 camcraft-i18n = { path = "crates/i18n" }
 camcraft-ui-kit = { path = "crates/ui-kit" }
+camcraft-nclint = { path = "crates/nclint" }
 
 # ECS - alpha bindings, hard-pinned; expect churn on bumps.
 # flecs_alerts is NOT optional: flecs_ecs_sys 0.2.1's bindings.rs references
@@ -90,6 +94,14 @@ egui = { version = "=0.37.0", features = ["default_fonts", "monochrome_emoji_fon
 egui-winit = "=0.37.0"
 egui-wgpu = "=0.37.0"
 egui_kittest = { version = "=0.37.0", features = ["wgpu", "snapshot"] }
+# #7534: the node editor of the "Operation graph" pane (the maintainer's
+# word on #7534, comment 7853434117). egui-snarl 0.13.0 is vendored in
+# vendor/egui-snarl (third-party, MIT OR Apache-2.0; changes in its
+# PATCHES.md) so that it builds on the patched egui of [patch.crates-io]
+# below and never pulls a second egui. Pure Rust, no build.rs. Adds only
+# egui-snarl and egui-scale to the lock (ahash, slab and smallvec were
+# already in it).
+egui-snarl = { path = "vendor/egui-snarl" }
 # wasm32 only (#31): the browser shell. eframe's web runner owns the canvas,
 # the DOM events and the awaited GPU start-up; wasm-bindgen exports the
 # start function and wasm-bindgen-futures runs the awaits on the browser's
@@ -159,3 +171,33 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 1
 debug = false
+
+# The eight calculation crates are built at opt-level 1 in dev and test
+# builds (#7764): their tests run about twice as fast. debug-assertions and
+# overflow-checks are NOT set here: they stay at the dev default (on), so an
+# integer overflow still panics. camcraft-app and camcraft-ui at opt-level 1
+# gave no gain and stay at opt-level 0. Cost: a rebuild after an edit in one
+# of these crates is about one minute longer.
+[profile.dev.package.camcraft-geometry]
+opt-level = 1
+
+[profile.dev.package.camcraft-motion]
+opt-level = 1
+
+[profile.dev.package.camcraft-sim]
+opt-level = 1
+
+[profile.dev.package.camcraft-pathkernel]
+opt-level = 1
+
+[profile.dev.package.camcraft-kernel]
+opt-level = 1
+
+[profile.dev.package.camcraft-tools]
+opt-level = 1
+
+[profile.dev.package.camcraft-gcode]
+opt-level = 1
+
+[profile.dev.package.camcraft-post]
+opt-level = 1

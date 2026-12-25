@@ -92,7 +92,7 @@ fn preview_post_runs_a_script_on_a_sample_and_writes_no_file() {
     let program = got["program"].as_str().expect("program");
     assert!(program.starts_with('%'), "{program}");
     assert!(program.lines().filter(|l| *l == "G1").count() > 4, "a contour has feed moves: {program}");
-    assert!(got["warnings"].as_array().is_some_and(|w| w.iter().any(|m| m == "hello")), "{got}");
+    assert!(got["warnings"].as_array().is_some_and(|w| w.iter().any(|m| m == "[script message] hello")), "{got}");
     assert_eq!(got["swallowed"], json!(0));
     assert_eq!(std::fs::read_dir(dir.path()).map(Iterator::count).unwrap_or(0), 0, "a preview writes no file");
 

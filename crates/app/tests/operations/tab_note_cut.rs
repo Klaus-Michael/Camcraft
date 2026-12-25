@@ -12,7 +12,7 @@
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::ImportModel;
 use camcraft_app::geometry::{Point3, cube, feature};
-use camcraft_app::machining2d::{Side, TABS_HELD_NOTE};
+use camcraft_app::machining2d::{Side, TAB_LEAD_OUT, TABS_HELD_NOTE};
 use camcraft_app::model;
 use camcraft_app::operation::{self, DoNotTouch, FeatureSel, GeoSel, Height, OpParams, SrcRef};
 use flecs_ecs::prelude::World;
@@ -115,8 +115,9 @@ fn a_ring_its_tabs_fill_is_held_whole_and_no_note_says_none_are_cut() {
 }
 
 /// The control: the block's outline, picked by its bottom face and cut from the outside down to Bottom Z 12. Its four
-/// tabs fit, and its last level, under the tab top Z13, is cut between them. No note names tabs: Bottom Z is over
-/// the stock's bottom (no raised tab), and the tabs are cut.
+/// tabs fit, and its last level, under the tab top Z13, is cut between them. No note says that a tab is raised or that
+/// none is cut: Bottom Z is over the stock's bottom, and the tabs are cut. The one tab note is that of #8369: the
+/// tabbed level has no lead-out.
 #[test]
 fn a_picked_outline_cut_under_the_tab_top_carries_its_tabs() {
     let (world, _h) = world();
@@ -138,5 +139,6 @@ fn a_picked_outline_cut_under_the_tab_top_carries_its_tabs() {
     let (t, warns) = operation::generate(&world, &o, "").expect("the contour generates");
     assert!(warns.is_empty(), "{warns:?}\n{:?}", t.notes);
     assert!(feeds(&t).iter().any(|(a, b)| a.z.max(b.z) < 13.0 - 1e-6), "a cut under the tab top");
-    assert!(!t.notes.iter().any(|n| n.starts_with("tabs:")), "{:?}", t.notes);
+    let tabs: Vec<&String> = t.notes.iter().filter(|n| n.starts_with("tabs:")).collect();
+    assert_eq!(tabs, [TAB_LEAD_OUT], "{:?}", t.notes);
 }

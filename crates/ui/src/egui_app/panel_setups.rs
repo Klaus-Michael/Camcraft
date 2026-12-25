@@ -88,7 +88,7 @@ fn body(ui: &mut egui::Ui, state: &mut State) {
     ui.separator();
     let mut auto = state.panel_setups.auto_load;
     if ui
-        .checkbox(&mut auto, "Load the last setup when CamCraft starts")
+        .checkbox(&mut auto, "Open with the panels as they were at the last close")
         .changed()
     {
         state.set_setup_auto_load(auto);

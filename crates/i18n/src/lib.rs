@@ -339,13 +339,24 @@ fn system_lang_from(get: impl Fn(&str) -> Option<String>) -> Lang {
 /// the language, or follow the system locale when it is absent. An unreadable
 /// or unknown value is logged by the caller and the system locale applies.
 pub fn init_from_env() -> Lang {
-    let wanted = std::env::var("CAMCRAFT_LANG").ok();
-    match wanted.as_deref().and_then(Lang::from_tag) {
+    init_from(std::env::var("CAMCRAFT_LANG").ok().as_deref())
+}
+
+/// The override seam: apply a tag exactly as `CAMCRAFT_LANG` would, so a host
+/// can pose an override without mutating the process environment (tests) or
+/// re-resolve "follow the system locale" for a restore. `Some(tag)` this build
+/// speaks pins the language and sets the override flag; `None`, or an unshipped
+/// tag, follows the system locale and clears it.
+pub fn init_from(tag: Option<&str>) -> Lang {
+    match tag.and_then(Lang::from_tag) {
         Some(l) => {
             FROM_ENV.with(|c| c.set(true));
             set_lang(l)
         }
-        None => set_lang(system_lang()),
+        None => {
+            FROM_ENV.with(|c| c.set(false));
+            set_lang(system_lang())
+        }
     }
 }
 

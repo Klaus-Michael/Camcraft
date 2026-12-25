@@ -222,6 +222,7 @@ pub struct MoveLine {
 }
 
 /// Mapping between emitted `cl::Move` indices and 1-based NC source line numbers.
+/// Entries follow execution order. With subprograms the lines can repeat or go backwards.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LineMap {
     pub entries: Vec<MoveLine>,

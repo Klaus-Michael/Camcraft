@@ -29,7 +29,8 @@ const ARC: usize = 3;
 /// The row's buttons: its remove button and its "+".
 const ACTIONS: usize = 4;
 
-/// The table's width: about the side view's below it (`tool_profile_page`).
+/// The table's narrowest width: about the side view's below it
+/// (`tool_profile_page`). #7413: it fills a wider column.
 const WIDTH: f32 = 280.0;
 /// The point number column: two digits and the cell's insets.
 const NUMBER_W: f32 = 28.0;
@@ -269,12 +270,11 @@ pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut [SpunPoint], u: Unit, editab
     }
     let ctl = ui.spacing().interact_size.y + ui.spacing().item_spacing.x * 2.0;
     let mut src = Points { pts: &*pts, u, editable, ctl, insert: None, remove: None };
-    // The view column of the shape window has the side view's width; the
-    // kit table fills the width it is given, so it gets that width (the
-    // column itself has none left over). #2007: every row stays in view;
-    // the page scrolls, not the table (the kit rows are taller).
+    // The kit table fills the width it is given: #7413, the whole width of
+    // its column, never less than the side view's. #2007: every row stays
+    // in view; the page scrolls, not the table (the kit rows are taller).
     let out = ui
-        .allocate_ui(egui::vec2(WIDTH, 0.0), |ui| {
+        .allocate_ui(egui::vec2(ui.available_width().max(WIDTH), 0.0), |ui| {
             let note = format!("in {}: height from the tip, radius from the axis; arc 0 is a line", u.suffix());
             ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
             if let Some(why) = refused(&ctx, id) {

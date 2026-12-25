@@ -59,15 +59,16 @@ fn the_interface_plate_tiles_its_facets_and_keeps_its_cylinders() {
     assert!(b["faces_by_surface"]["cylinder"].as_u64().is_some_and(|n| n > 0), "the plate has cylinder faces: {b}");
     assert_eq!(b["vertex_check"], json!("ok"), "every vertex lies on its face: {b}");
     assert_eq!(b["bodies"].as_array().map(Vec::len), Some(1), "{b}");
-    // #6594 (O4): the plate's line and circle edges carry a measured gap,
-    // under the 0.01 mm that the file states for each of them.
+    // #6594 (O4): the plate's line and circle edges carry a measured gap.
+    // The circles are exact, and their bound is not the file's 0.01 mm. Some
+    // lines end at vertices up to 0.0065 mm off them, and the gap says so.
     let g = &b["edge_gap_mm"];
     let all = &g["all"];
     assert_eq!(all["measured"].as_u64().zip(all["not_measured"].as_u64()).map(|(m, n)| m + n), b["edges"].as_u64(), "{g}");
-    for kind in ["line", "circle"] {
+    for (kind, least, most) in [("line", 0.005, 0.007), ("circle", 0.0, 0.000_2)] {
         let row = &g["by_curve"][kind];
         assert!(row["measured"].as_u64().is_some_and(|n| n > 0), "{kind}: {g}");
-        assert!(row["max"].as_f64().is_some_and(|m| (0.0..0.01).contains(&m)), "{kind}: {g}");
+        assert!(row["max"].as_f64().is_some_and(|m| (least..most).contains(&m)), "{kind}: {g}");
     }
 }
 

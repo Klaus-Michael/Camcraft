@@ -1,0 +1,288 @@
+{
+  "control": "gsk-218m",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03, 04, 05, 06, 07, 08, 10, 11, 12, 13, 14, 15, 16) must not share a block (verified ncfacts claims, gsk-218m p.30).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G43",
+          "G44",
+          "G49"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G15",
+          "G16"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G61",
+          "G62",
+          "G63",
+          "G64"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G12",
+          "G13"
+        ]
+      ],
+      "id": "GSK-218M-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "GSK218M-ProgOp",
+        "page": 30
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91). The control does not refuse the block, but only one of them takes effect, so the program may run in a mode you did not mean."
+    },
+    {
+      "codes": [
+        "G10"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-218m p.42): G10 same_block: must be commanded alone in its own block.",
+      "id": "GSK-218M-02",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "GSK218M-ProgOp",
+        "page": 42
+      },
+      "suggest": [
+        {
+          "fix": "Move the other G codes to a block of their own before or after G10.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Data setting G10 must stand alone: no other G code in its block. With another G code the control alarms or sets the data in a mode you did not mean."
+    },
+    {
+      "codes": [
+        "G20",
+        "G21"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-218m p.30): G20 same_block: must be commanded alone at program start before coordinate setting; G21 same_block: must be commanded alone at program start before coordinate setting.",
+      "id": "GSK-218M-03",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "GSK218M-ProgOp",
+        "page": 30
+      },
+      "suggest": [
+        {
+          "fix": "Put G20 or G21 alone in a block at the start of the program.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "The unit codes G20 (inch) and G21 (metric) are written alone in a block at the start of the program. With another G code in the block the control may not switch the unit before the other code runs, and every later value is read in the wrong unit."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-218m p.104): G41 conflicts_with: G02/G03 during cutter compensation startup; G42 conflicts_with: G02/G03 during cutter compensation startup.",
+      "id": "GSK-218M-04",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "GSK218M-ProgOp",
+        "page": 104
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Make the block with G41 or G42 a G00 or G01 move.",
+          "trade_off": "The lead-in must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Cutter compensation G41/G42 is started with a straight move. Starting it in an arc mode (G02 or G03) is not allowed; the control alarms or offsets the arc wrongly."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-218m p.32): G51 conflicts_with: group 00 G codes in the same block; G68 conflicts_with: group 00 G codes in the same block; G27 in_modal_group: 00; G28 in_modal_group: 00; G29 in_modal_group: 00; G30 in_modal_group: 00; G53 in_modal_group: 00; G92 in_modal_group: 00.",
+      "groups": [
+        [
+          "G51",
+          "G27"
+        ],
+        [
+          "G51",
+          "G28"
+        ],
+        [
+          "G51",
+          "G29"
+        ],
+        [
+          "G51",
+          "G30"
+        ],
+        [
+          "G51",
+          "G53"
+        ],
+        [
+          "G51",
+          "G92"
+        ],
+        [
+          "G68",
+          "G27"
+        ],
+        [
+          "G68",
+          "G28"
+        ],
+        [
+          "G68",
+          "G29"
+        ],
+        [
+          "G68",
+          "G30"
+        ],
+        [
+          "G68",
+          "G53"
+        ],
+        [
+          "G68",
+          "G92"
+        ]
+      ],
+      "id": "GSK-218M-05",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "GSK218M-ProgOp",
+        "page": 32
+      },
+      "suggest": [
+        {
+          "fix": "Put the group 00 code in its own block before G51 or G68.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Scaling G51 and rotation G68 must not share a block with a group 00 code such as a reference return (G27 to G30), a machine-coordinate move (G53) or a coordinate setting (G92). The control alarms, or the return or the setting runs in the scaled or rotated frame."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-218m p.138): M limit: 1 M code per block (up to 3 if parameter 33#7 enabled).",
+      "id": "GSK-218M-06",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 3,
+      "source": {
+        "doc": "GSK218M-ProgOp",
+        "page": 138
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M codes to their own blocks.",
+          "trade_off": "One more block; the commands run one after the other, not together."
+        }
+      ],
+      "why": "The control takes one M code in a block, or up to three when a machine parameter allows it. More than three M codes in a block are never accepted."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-218m p.21): T limit: 0 to 9999.",
+      "id": "GSK-218M-07",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "GSK218M-ProgOp",
+        "page": 21
+      },
+      "suggest": [
+        {
+          "fix": "Use a tool number from 0 to 9999.",
+          "trade_off": "The tool must be set up under that number."
+        }
+      ],
+      "why": "Tool numbers on this control are whole numbers from 0 to 9999. A larger or broken number is not accepted.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (gsk-218m p.21): N limit: 0 to 99999.",
+      "id": "GSK-218M-08",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 0,
+      "source": {
+        "doc": "GSK218M-ProgOp",
+        "page": 21
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 99999, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers from 0 to 99999. A larger or broken number is not accepted.",
+      "word": "N"
+    }
+  ],
+  "title": "GSK 218M milling control (generated from ncfacts)"
+}

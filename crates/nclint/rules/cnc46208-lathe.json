@@ -1,0 +1,219 @@
+{
+  "control": "cnc46208-lathe",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 03) must not share a block (verified ncfacts claims, cnc46208-lathe p.25).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G32",
+          "G33",
+          "G90",
+          "G92",
+          "G94"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G98",
+          "G99"
+        ]
+      ],
+      "id": "CNC46208-LATHE-01",
+      "impact": "unsafe",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 25
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other. This control keeps the last one and drops the other without a message, so a move may run at rapid instead of feed, or the spindle in the wrong speed mode."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (cnc46208-lathe p.13): M same_block: one valid M code per block; last wins.",
+      "id": "CNC46208-LATHE-02",
+      "impact": "will_fail",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 1,
+      "severity": "warning",
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 13
+      },
+      "suggest": [
+        {
+          "fix": "Move the extra M code to its own block.",
+          "trade_off": "One more block; the commands run one after the other, not together."
+        }
+      ],
+      "why": "The control takes one M code in a block and keeps the last one. The others are dropped without a message, so a spindle or coolant command may not happen."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (cnc46208-lathe p.24): T same_block: one valid T code per block; last wins.",
+      "id": "CNC46208-LATHE-03",
+      "impact": "unsafe",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "no_safe_suggestion": "Only the programmer knows which tool is meant, so no fix can be suggested safely; keep one T word in the block.",
+      "severity": "warning",
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 24
+      },
+      "why": "The control takes one T code in a block and keeps the last one. The other is dropped without a message, so the program may run with a tool or offset other than the one you meant."
+    },
+    {
+      "any_of": [
+        "P",
+        "X"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cnc46208-lathe p.30): G04 requires_word: P or X.",
+      "id": "CNC46208-LATHE-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 30
+      },
+      "suggest": [
+        {
+          "fix": "Add the dwell time as P or X.",
+          "trade_off": "A longer dwell costs cycle time."
+        }
+      ],
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 needs its time, given with P or X. Without one the dwell has no length."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M98 needs the word P (verified ncfacts claim, cnc46208-lathe p.14).",
+      "id": "CNC46208-LATHE-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which subprogram is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 14
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "A subprogram call M98 needs P with the number of the subprogram. Without P the control does not know which program to run."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M88/M89 needs the word P (verified ncfacts claim, cnc46208-lathe p.18).",
+      "id": "CNC46208-LATHE-06",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which pin is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 18
+      },
+      "triggers": [
+        "M88",
+        "M89"
+      ],
+      "why": "M88 checks an input pin and M89 switches an output pin; P names the pin. Without P the control does not know which pin is meant."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cnc46208-lathe p.56): G70 requires_word: P, Q.",
+      "id": "CNC46208-LATHE-07",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the block numbers of the contour, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 56
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "The finishing cycle G70 needs P, the number of the first block of the contour. Without P the control does not know where the contour starts."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (cnc46208-lathe p.56): G70 requires_word: P, Q.",
+      "id": "CNC46208-LATHE-08",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the block numbers of the contour, so no fix can be suggested safely; add the Q word.",
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 56
+      },
+      "triggers": [
+        "G70"
+      ],
+      "why": "The finishing cycle G70 needs Q, the number of the last block of the contour. Without Q the control does not know where the contour ends."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (cnc46208-lathe p.11): N limit: 0000 to 9999 (leading zeros optional).",
+      "id": "CNC46208-LATHE-09",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 11
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 0 to 9999, or leave the N words out.",
+          "trade_off": "Calls such as G70 P/Q that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers from 0 to 9999. A larger or broken number is not accepted.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (cnc46208-lathe p.11): O limit: 0000 to 9999 (leading zeros required).",
+      "id": "CNC46208-LATHE-10",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "CNC46208-Lathe-PM",
+        "page": 11
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole program number from 0000 to 9999, written with four digits.",
+          "trade_off": "Must not clash with a program that is already on the control."
+        }
+      ],
+      "why": "Program numbers on this control are whole numbers from 0 to 9999. Another number cannot be stored.",
+      "word": "O"
+    }
+  ],
+  "title": "CNC46208 lathe control system (generated from ncfacts)"
+}

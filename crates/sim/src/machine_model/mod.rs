@@ -258,6 +258,17 @@ impl MachineModel {
         self.table_part
     }
 
+    /// Where the origin of the frame of part `part` is in the machine
+    /// frame for `values` (as [`MachineModel::pose`] takes them), with a
+    /// body on that part or not.
+    ///
+    /// # Errors
+    /// The refusal of [`MachineModel::pose`], or a part that is not in the chain.
+    pub fn part_origin(&self, part: usize, values: &[(&str, f64)]) -> Result<[f64; 3], String> {
+        let stated = pose::joint_values(&self.links, &self.drives, values)?;
+        pose::frames(&self.links, stated)?.get(part).map(|f| f.apply([0.0; 3])).ok_or_else(|| format!("machine model: pose: part {part} is not in the chain"))
+    }
+
     /// The bodies in the machine frame for `values`. On a generated
     /// model: one `(part id, axis value)` for each linear part (mm) and
     /// each rotary part (degrees). On a URDF model: one `(axis letter,

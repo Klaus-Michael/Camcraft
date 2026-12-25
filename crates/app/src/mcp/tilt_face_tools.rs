@@ -42,8 +42,8 @@ fn s_set_tilt_from_face() -> Value {
 
 fn set_tilt_from_face(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     let mut params = op.params.clone();
     let kind = params.kind();
     let Some(slot) = params.tilt_slot() else {
@@ -56,7 +56,7 @@ fn set_tilt_from_face(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         None => Value::Null,
     };
     let picks = picks_of(env, Some(&face), "face")?;
-    let got = crate::pick::tilt_from_face(&env.world, op.setup.as_deref(), &picks)?;
+    let got = crate::pick::tilt_from_face(env.session.world(), op.setup.as_deref(), &picks)?;
     let before = slot.unwrap_or(Tilt { basis_version: CURRENT_TILT_BASIS, a_deg: 0.0, b_deg: 0.0, origin: [0.0; 3] });
     let tilt = Tilt { a_deg: got.a_deg, b_deg: got.b_deg, ..before };
     *slot = Some(tilt);

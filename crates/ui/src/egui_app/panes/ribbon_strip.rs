@@ -97,7 +97,7 @@ pub fn ribbon(
         p.rect(rect, r, pal.ink, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
     }
     let base = ui.scope_id().with("ribbon");
-    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
+    let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
     // Opening an operation selects the tab of its family (view state); a
     // door that is open stands on its own tab.
     let op = state.op_ui.name.clone();
@@ -209,7 +209,7 @@ fn doors(ui: &mut Ui, state: &mut State, pal: &Tokens, base: egui::Id, drawn: &R
                 state.ribbon_view_open = false;
             }
             Some(button) => {
-                let rows = view_rows_of(button, body, pal);
+                let rows = view_rows_of(button, body, pal, state.debug_op_graph);
                 layout::view_drop(ui, state, pal, base.with("view-drop"), button, &rows);
             }
         }

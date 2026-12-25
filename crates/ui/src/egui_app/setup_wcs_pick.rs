@@ -109,4 +109,17 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
             }),
         }
     }
+    let mut probe_wcs = camcraft_app::commands::SetSetupProbeWorkOffset::is_enabled(&state.world, setup);
+    if ui
+        .checkbox(&mut probe_wcs, "Probe work offset")
+        .on_hover_text(
+            "Add or remove a leading Probe operation for this setup's work offset (G54-G59).",
+        )
+        .changed()
+    {
+        state.pending.push_back(CommandKind::SetSetupProbeWorkOffset {
+            setup: setup.map(str::to_owned),
+            enabled: probe_wcs,
+        });
+    }
 }

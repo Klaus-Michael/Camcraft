@@ -8,6 +8,17 @@ use clipper2_rust::{Path64, Point64};
 
 use super::{COORD_LIMIT, GeoError, Point2, SCALE, quantize};
 
+#[cfg(test)]
+thread_local! {
+    /// Edges read by the parity tests on this thread (#7121); the tests read it.
+    pub(super) static EDGE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn read_edge() {
+    EDGE_READS.with(|c| c.set(c.get() + 1));
+}
+
 /// One closed boundary, an ordered ring of points. Orientation is not part
 /// of the contract: `Region` interprets its loops by even-odd parity, and
 /// `Region::new` normalizes whatever it is handed.
@@ -78,6 +89,8 @@ impl Loop {
         let mut inside = false;
         let n = self.pts.len();
         for i in 0..n {
+            #[cfg(test)]
+            read_edge();
             let a = self.pts[i];
             let b = self.pts[(i + 1) % n];
             let (ylo, yhi) = if a.y <= b.y { (a.y, b.y) } else { (b.y, a.y) };
@@ -89,6 +102,69 @@ impl Loop {
             }
         }
         inside
+    }
+
+    /// Whether [`Self::contains_xy`] holds every point of `pts` (#7121).
+    /// The same answer as `pts.iter().all(|p| self.contains_xy(*p))`, by one
+    /// Y sweep: a point reads only the edges whose half-open span holds its
+    /// Y, the only edges that can flip its parity, with the same `x_at`
+    /// operands in the same order. A slicer section nests a long hole loop
+    /// in a long outer loop, and the edge-by-edge reading cost the product
+    /// of their lengths. The first point is read the plain way: a loop
+    /// that is not nested is refused there, as before.
+    pub(super) fn holds_all(&self, pts: &[Point2]) -> bool {
+        let Some(&first) = pts.first() else {
+            return true;
+        };
+        if !self.contains_xy(first) {
+            return false;
+        }
+        let n = self.pts.len();
+        let edge = |i: usize| (self.pts[i], self.pts[(i + 1) % n]);
+        // The edges that can cross, by the low end of their span. A NaN or
+        // level span holds no Y and never flips a parity.
+        let mut by_lo: Vec<(f64, f64, usize)> = (0..n)
+            .filter_map(|i| {
+                #[cfg(test)]
+                read_edge();
+                let (a, b) = edge(i);
+                let (ylo, yhi) = if a.y <= b.y { (a.y, b.y) } else { (b.y, a.y) };
+                (ylo < yhi).then_some((ylo, yhi, i))
+            })
+            .collect();
+        by_lo.sort_by(|p, q| p.0.total_cmp(&q.0));
+        // A NaN Y holds in no span: `contains_xy` reads it outside.
+        if pts.iter().any(|p| p.y.is_nan()) {
+            return false;
+        }
+        let mut order: Vec<Point2> = pts.to_vec();
+        order.sort_by(|p, q| p.y.total_cmp(&q.y));
+        let mut active: Vec<(f64, usize)> = Vec::new();
+        let mut next = 0usize;
+        for p in order {
+            while let Some(&(ylo, yhi, i)) = by_lo.get(next) {
+                if ylo > p.y {
+                    break;
+                }
+                active.push((yhi, i));
+                next += 1;
+            }
+            active.retain(|&(yhi, _)| p.y < yhi);
+            let mut inside = false;
+            for &(_, i) in &active {
+                #[cfg(test)]
+                read_edge();
+                let (a, b) = edge(i);
+                let x_at = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
+                if p.x < x_at {
+                    inside = !inside;
+                }
+            }
+            if !inside {
+                return false;
+            }
+        }
+        true
     }
 
     pub(super) fn to_path64(&self) -> Result<Path64, GeoError> {

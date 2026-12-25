@@ -260,5 +260,5 @@ pub fn form_warnings_excess(
     // crown standing off the floor's edges must rest out loud even
     // where the window never sees the skin it cannot reach.
     let crest = pts.iter().map(|&(_, r)| r).fold(0.0f64, f64::max);
-    revolve::judge(&pts, moves, (tol, excess), 0.0, true, Some(crest))
+    revolve::judge(&pts, moves, (tol, excess), 0.0, true, (Some(crest), 0.0))
 }

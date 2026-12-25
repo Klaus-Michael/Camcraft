@@ -50,7 +50,7 @@ fn world_with(model: &str, tool: &str) -> (World, History, String) {
     let mut h = History::default();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(model);
     let imp = ImportModel::new(&path).expect("import the fixture");
-    let name = imp.name.clone();
+    let name = imp.name().to_string();
     h.execute(&world, imp);
     let t = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog tool");
     h.execute(&world, AddTool::new(&world, tool, t).expect("add tool"));

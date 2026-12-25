@@ -49,7 +49,7 @@ pub(super) struct Cursor {
 }
 
 impl Cursor {
-    fn last(&self) -> Result<Point3, GenError> {
+    pub(super) fn last(&self) -> Result<Point3, GenError> {
         self.prev_last
             .ok_or_else(|| GenError::Invalid("Rotary Flow lost the last pass's end".into()))
     }
@@ -69,7 +69,8 @@ pub(super) fn emit_family(
     notes: &mut Vec<String>,
     air: Option<&Air<'_>>,
 ) -> Result<(), GenError> {
-    // A seam ramp joins whole passes: it never runs under the span split.
+    // A seam ramp joins whole passes: under a stepdown the spiral styles
+    // are `rotary_flow_wind::emit_lap_wind`'s, never this span split.
     let spiral = f.spiral && air.is_none();
     let mut cut_in_band = false;
     for (e, centers) in band.iter().enumerate() {
@@ -106,7 +107,11 @@ pub(super) fn emit_family(
                 ld.retract(emit, last, f.hop)?;
                 ld.link(emit, last, span, f.hop)?;
             }
+            let n0 = emit.count();
             ld.pass(emit, span)?;
+            if let Some(a) = air {
+                a.record(span, n0, emit.count()); // #7574: the level's cut chords
+            }
             cur.prev_last = span.last().copied();
             cut_in_band = true;
         }
@@ -133,7 +138,6 @@ fn seam(
 ) -> Result<(), GenError> {
     let last = cur.last()?;
     let i_prev = f.start + e - 1;
-    let k = f.k;
     match seam_link(
         f.ax, f.basis, f.facets, f.boxes, f.a, f.b, i_prev, f.count,
         (forward[e - 1], forward[e]), f.cell, f.r, f.tol_chord, f.drop,
@@ -147,29 +151,38 @@ fn seam(
             // diagonal, within the closure dust for the
             // tail ramp): the pass continues the chain.
             if depth_capped {
-                notes.push(format!(
-                    "Rotary Flow: the spiral seam between passes {} and {} of band \
-                 {} reached the chord depth cap at tolerance {} mm - \
-                 check the picks",
-                    e,
-                    e + 1,
-                    k + 1,
-                    f.tol_chord
-                ));
+                notes.push(seam_depth_note(f, e));
             }
-            emit.pass(&ramp)?;
+            emit.ramp(&ramp)?; // #7342: the joined pass's turn
         }
         SeamLink::Hop { why } => {
-            notes.push(format!(
-                "Rotary Flow: the spiral seam between passes {} and {} of band {} \
-             cannot stay on the surface ({why}) - it takes the retract hop",
-                e,
-                e + 1,
-                k + 1
-            ));
+            notes.push(seam_hop_note(f, e, &why));
             ld.retract(emit, last, f.hop)?;
             ld.link(emit, last, centers, f.hop)?;
         }
     }
     Ok(())
+}
+
+/// The note of the seam after pass `e` (1-based) at the chord depth cap.
+pub(super) fn seam_depth_note(f: &Family<'_>, e: usize) -> String {
+    format!(
+        "Rotary Flow: the spiral seam between passes {} and {} of band {} reached the chord depth cap at \
+         tolerance {} mm - check the picks",
+        e,
+        e + 1,
+        f.k + 1,
+        f.tol_chord
+    )
+}
+
+/// The note of the seam after pass `e` (1-based) that takes the hop.
+pub(super) fn seam_hop_note(f: &Family<'_>, e: usize, why: &str) -> String {
+    format!(
+        "Rotary Flow: the spiral seam between passes {} and {} of band {} cannot stay on the surface ({why}) - \
+         it takes the retract hop",
+        e,
+        e + 1,
+        f.k + 1
+    )
 }

@@ -1,0 +1,251 @@
+{
+  "control": "sinumerik-810m",
+  "rule": [
+    {
+      "codes": [
+        "G04"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.86): G04 same_block: no other functions allowed in dwell block.",
+      "id": "SINUMERIK-810M-01",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 86
+      },
+      "why": "The dwell G4 must occupy its own block: no other function may share it."
+    },
+    {
+      "any_of": [
+        "X",
+        "F",
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.86): G04 requires_word: X, F, or S.",
+      "id": "SINUMERIK-810M-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 86
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "The dwell G4 needs its duration: X or F in seconds, S in spindle revolutions."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.223): G00 in_modal_group: G0; G01 in_modal_group: G0; G02 in_modal_group: G0; G03 in_modal_group: G0; G06 in_modal_group: G0; G10 in_modal_group: G0; G33 in_modal_group: G0; G36 in_modal_group: G0.",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G06",
+          "G10",
+          "G11",
+          "G12",
+          "G13",
+          "G33",
+          "G34",
+          "G35",
+          "G36"
+        ]
+      ],
+      "id": "SINUMERIK-810M-03",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 223
+      },
+      "why": "Only one G function per modal group per block: G00 to G03, G06, G10 to G13 and G33 to G36 are group G0 (interpolation)."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.223): G17 in_modal_group: G2.",
+      "groups": [
+        [
+          "G16",
+          "G17",
+          "G18",
+          "G19"
+        ]
+      ],
+      "id": "SINUMERIK-810M-04",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 223
+      },
+      "why": "Only one G function per modal group per block: G16 to G19 are group G2 (plane selection)."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.223): G40 in_modal_group: G3.",
+      "groups": [
+        [
+          "G40",
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "SINUMERIK-810M-05",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 223
+      },
+      "why": "Only one G function per modal group per block: G40 to G42 are group G3 (cutter radius compensation)."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.223): G54 in_modal_group: G5.",
+      "groups": [
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57"
+        ]
+      ],
+      "id": "SINUMERIK-810M-06",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 223
+      },
+      "why": "Only one G function per modal group per block: G54 to G57 are group G5 (settable zero offsets 1 to 4)."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.223): G70 in_modal_group: G8.",
+      "groups": [
+        [
+          "G70",
+          "G71"
+        ]
+      ],
+      "id": "SINUMERIK-810M-07",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 223
+      },
+      "why": "Only one G function per modal group per block: G70 (inch) and G71 (metric) are group G8 (dimension input)."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.224): G80 in_modal_group: G9.",
+      "groups": [
+        [
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89",
+          "L81",
+          "L82",
+          "L83",
+          "L84",
+          "L85",
+          "L86",
+          "L87",
+          "L88",
+          "L89"
+        ]
+      ],
+      "id": "SINUMERIK-810M-08",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 224
+      },
+      "why": "Only one G function per modal group per block: G80 (cancel) and the modal cycles G81 to G89, called as L81 to L89, are group G9."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.224): G90 in_modal_group: G10.",
+      "groups": [
+        [
+          "G68",
+          "G90",
+          "G91"
+        ]
+      ],
+      "id": "SINUMERIK-810M-09",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 224
+      },
+      "why": "Only one G function per modal group per block: G90 (absolute), G91 (incremental) and G68 are group G10 (dimensioning)."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.224): G94 in_modal_group: G11.",
+      "groups": [
+        [
+          "G94",
+          "G95",
+          "G96",
+          "G97",
+          "G98"
+        ]
+      ],
+      "id": "SINUMERIK-810M-10",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 224
+      },
+      "why": "Only one G function per modal group per block: G94 to G98 are group G11 (feedrate and cutting speed modes)."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.226): M02 in_modal_group: M2.",
+      "groups": [
+        [
+          "M02",
+          "M17",
+          "M30"
+        ]
+      ],
+      "id": "SINUMERIK-810M-11",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 226
+      },
+      "why": "Only one M function per modal group per block: M02 and M30 (program end) and M17 (subroutine end) are group M2."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.226): M05 in_modal_group: M3.",
+      "groups": [
+        [
+          "M03",
+          "M04",
+          "M05",
+          "M19"
+        ]
+      ],
+      "id": "SINUMERIK-810M-12",
+      "kind": "same_group",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 226
+      },
+      "why": "Only one M function per modal group per block: M03, M04, M05 and M19 are group M3 (spindle)."
+    },
+    {
+      "codes": [
+        "M02",
+        "M30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-810m p.7): M02 is_a: part program end code; M30 is_a: part program end code.",
+      "id": "SINUMERIK-810M-13",
+      "kind": "program_end",
+      "source": {
+        "doc": "SINUMERIK 810M/820M Programming (6ZB5 410-0EQ02-0BA2)",
+        "page": 7
+      },
+      "why": "A program ends with M02 or M30, placed in the final block; M17 ends only an L subroutine and returns to the caller, so it is not a program end."
+    }
+  ],
+  "title": "Siemens Sinumerik 810M (mill, generated from ncfacts)"
+}

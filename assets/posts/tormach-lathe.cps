@@ -299,7 +299,7 @@ function joinDash(parts) {
 // keyword in any case (LinuxCNC G-code manual, "Comments", "Messages",
 // "Probe Logging", "Logging", "Debug Messages"). A comment whose text
 // would open with one is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 function commentParam(name, value) {
   if (name === "SetupName") setupName = clean(value);
@@ -393,9 +393,19 @@ function onParameter(name, value) {
   else if (name === "OriginZ" && has(value)) orgZ = Number(value);
   else if (name === "SurfaceSpeed" && has(value)) sCss = Number(value);
   else if (name === "MaxSpindleSpeed" && has(value)) sMax = Number(value);
-  else if (name === "SpindleDirection") spinRev = String(value || "") === "reverse";
+  else if (name === "SpindleDirection") setDirection(String(value || "") === "reverse");
   else if (name === "ClearancePlane" && has(value)) clearZ = Number(value);
   else stockParam(name, value);
+}
+
+// #8549: M3 / M4 is written once, as the section opens. A change after
+// that would be lost, so it is refused and the running direction stands.
+function setDirection(rev) {
+  if (sectionOpen && rev !== spinRev) {
+    refuse("spindle direction change to " + (rev ? "M4" : "M3") + " inside an open section - the section's spindle runs " + (spinRev ? "M4" : "M3") + "; state the direction before the section");
+    return;
+  }
+  spinRev = rev;
 }
 
 function onSpindleSpeed() {

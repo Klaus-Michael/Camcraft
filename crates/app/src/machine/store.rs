@@ -159,8 +159,11 @@ fn publish_atomic(
     wrote
 }
 
-/// Validate, then write atomically. A refused file is not written.
+/// Validate, then write atomically. A refused file is not written, and a
+/// text over the read limit of a machine file is refused (#8341).
 pub fn save_text(path: &Path, text: &str) -> Result<(), SaveError> {
+    crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_BYTES)
+        .map_err(|e| SaveError::Io(e.to_string()))?;
     let refusals = validate_text(text);
     if !refusals.is_empty() {
         return Err(SaveError::Refused(refusals));

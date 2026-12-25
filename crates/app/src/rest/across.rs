@@ -16,6 +16,8 @@
 //!   block) - its rest starts from its own block, the side that never
 //!   assumes material gone. Extending the chain into a new blank would
 //!   read cuts that blank never had: gouge-class.
+//!   Both ask one function for the setups that the stock passes
+//!   (`stock_sim::route`, #8770), those with no operation included.
 //! - **A refused carry refuses the rest.** If the body cannot be carried
 //!   into the consumer's setup (a turn the lattice cannot hold, a lathe),
 //!   the stock that setup starts from is unknown: the rest reading is
@@ -23,6 +25,10 @@
 //! - **A single setup reads exactly as before.** With no carried boundary
 //!   the chain is the same-setup walk and no extra term is written, so
 //!   single-setup stamps and paths are bit-for-bit unchanged.
+
+#[path = "standing.rs"]
+mod standing;
+pub use standing::{clipped_digest, standing_stock};
 
 use super::ahead::{all_ahead, Ahead};
 use crate::stock_sim::carry::{self, Entry};
@@ -95,17 +101,7 @@ impl Chain {
 /// [`REST_CARRY_REFUSAL`] with the carry's own reason (naming both
 /// setups) when a boundary the chain must cross refuses.
 pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Result<Chain, String> {
-    let consumer = crate::setup::effective(world, setup);
-    let mut segments: Vec<Segment> = Vec::new();
-    for a in all_ahead(world, name, with_moves) {
-        match segments.last_mut() {
-            Some(s) if s.setup == a.setup => s.ops.push(a),
-            _ => segments.push(Segment { setup: a.setup.clone(), turn: None, ops: vec![a] }),
-        }
-    }
-    if segments.last().is_none_or(|s| s.setup != consumer) {
-        segments.push(Segment { setup: consumer, turn: None, ops: Vec::new() });
-    }
+    let mut segments = segments_of(world, name, setup, with_moves);
     // Back from the consumer: every carried boundary extends the chain,
     // the first clip or new block (#320, "Its own stock") ends it.
     let mut start = segments.len() - 1;
@@ -120,8 +116,36 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
             Err(e) => return Err(format!("{REST_CARRY_REFUSAL}: {e}")),
         }
     }
-    let segments = segments.split_off(start);
-    Ok(Chain { segments })
+    Ok(Chain { segments: segments.split_off(start) })
+}
+
+/// The program ahead of `name`, one segment for each setup that the stock
+/// passes; the last one is the consumer's. A setup with no operation has an
+/// empty segment.
+fn segments_of(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
+    passed(world, all_ahead(world, name, with_moves), crate::setup::effective(world, setup))
+}
+
+/// [`segments_of`] for the operations `ahead`, in program order.
+fn passed(world: &World, ahead: Vec<Ahead>, consumer: Option<String>) -> Vec<Segment> {
+    let mut segments: Vec<Segment> = Vec::new();
+    for a in ahead {
+        match segments.last_mut() {
+            Some(s) if s.setup == a.setup => s.ops.push(a),
+            _ => segments.push(Segment { setup: a.setup.clone(), turn: None, ops: vec![a] }),
+        }
+    }
+    if segments.last().is_none_or(|s| s.setup != consumer) {
+        segments.push(Segment { setup: consumer, turn: None, ops: Vec::new() });
+    }
+    let mut passed: Vec<Segment> = Vec::with_capacity(segments.len());
+    for s in segments {
+        let mut way = crate::stock_sim::route::route(world, passed.last().and_then(|p| p.setup.as_deref()), s.setup.as_deref());
+        way.pop();
+        passed.extend(way.into_iter().map(|setup| Segment { setup, turn: None, ops: Vec::new() }));
+        passed.push(s);
+    }
+    passed
 }
 
 /// The body the crossing chain leaves standing, in the consumer's frame:
@@ -175,10 +199,13 @@ fn sweep(world: &World, chain: &Chain, min_r: f64, through_consumer: bool) -> Re
 }
 
 /// The block a later carried setup is entered with, bounded (#319): the
-/// origin setup's stock box carried through every turn of the chain,
-/// uncut. Cuts only remove material, so the real incoming body never
-/// stands outside it - the cheap superset, read with no simulation.
-/// `None` when the chain crosses no carried boundary.
+/// origin setup's stock carried through every turn of the chain, uncut,
+/// and boxed. Cuts only remove material, so the real incoming body never
+/// stands outside it - the cheap superset, read with no simulation. A
+/// from-model stock carries its own points: off the quarter its box's
+/// empty corners, turned, stand past the turned solid (#5435), and the
+/// carry's cells could stand there too. `None` when the chain crosses no
+/// carried boundary.
 pub(super) fn carried_block(world: &World, chain: &Chain) -> Result<Option<(Point3, Point3)>, String> {
     if !chain.crosses() {
         return Ok(None);
@@ -187,21 +214,41 @@ pub(super) fn carried_block(world: &World, chain: &Chain) -> Result<Option<(Poin
     let b = crate::model::stock_world_aabb_for(world, origin.as_deref()).ok_or_else(|| {
         format!("setup '{}' has no stock to carry", origin.as_deref().unwrap_or_default())
     })?;
-    let mut pts: Vec<Point3> = (0..8)
-        .map(|i| {
-            Point3::new(
-                [b.min.x, b.max.x][(i >> 2) & 1],
-                [b.min.y, b.max.y][(i >> 1) & 1],
-                [b.min.z, b.max.z][i & 1],
-            )
-        })
-        .collect();
+    let mut pts = mesh_stock_points(world, origin.as_deref()).unwrap_or_else(|| {
+        (0..8)
+            .map(|i| {
+                Point3::new(
+                    [b.min.x, b.max.x][(i >> 2) & 1],
+                    [b.min.y, b.max.y][(i >> 1) & 1],
+                    [b.min.z, b.max.z][i & 1],
+                )
+            })
+            .collect()
+    });
     for t in chain.segments.iter().filter_map(|s| s.turn.as_ref()) {
         for p in &mut pts {
             *p = t.apply(*p);
         }
     }
     Ok(bounds_of(&pts))
+}
+
+/// A from-model stock's vertices where its setup places it - the same
+/// points [`crate::model::stock_world_aabb_for`] boxes. `None` for any
+/// other stock: a box's corners are its own, and a cylinder's facets
+/// stand inside its round.
+fn mesh_stock_points(world: &World, setup: Option<&str>) -> Option<Vec<Point3>> {
+    let e = crate::setup::stock_entity(world, setup)?;
+    if !matches!(crate::model::stock_def_of(world, &e)?, crate::stock::StockShape::FromModel { .. }) {
+        return None;
+    }
+    let loc = crate::model::transform_of(world, &e).unwrap_or_default();
+    let pts: Vec<Point3> = crate::model::facets_of(world, &e)?
+        .iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .map(|p| crate::geometry::transform_point(p, loc.pos, loc.rot))
+        .collect();
+    (!pts.is_empty()).then_some(pts)
 }
 
 /// The incoming body's own bounds (#319): the cells the carried grid
@@ -216,7 +263,12 @@ pub(super) fn carried_body_bounds(
     block: (Point3, Point3),
 ) -> Result<Option<(Bounds, Dexel)>, String> {
     let body = carried_body(world, chain, min_r, false)?;
-    let dex = &body.dex;
+    Ok(bounds_in(&body.dex, block).map(|b| (b, body.dex.clone())))
+}
+
+/// The cells of `dex` that hold material, boxed and clamped to `block`.
+#[must_use]
+pub fn bounds_in(dex: &Dexel, block: Bounds) -> Option<Bounds> {
     // #586: the bounds read through the column seam (M7.3).
     let cols = crate::stock_sim::Columns::of_grid(dex);
     let h = cols.cell() * 0.5;
@@ -232,11 +284,11 @@ pub(super) fn carried_body_bounds(
             pts.push(Point3::new(c.x + h, c.y + h, t));
         }
     }
-    let Some((lo, hi)) = bounds_of(&pts) else { return Ok(None) };
+    let (lo, hi) = bounds_of(&pts)?;
     let (b0, b1) = block;
     let lo = Point3::new(lo.x.max(b0.x), lo.y.max(b0.y), b0.z);
     let hi = Point3::new(hi.x.min(b1.x), hi.y.min(b1.y), hi.z.min(b1.z));
-    Ok((lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z).then_some(((lo, hi), dex.clone())))
+    (lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z).then_some((lo, hi))
 }
 
 /// The axis-aligned bounds of finite points; `None` for none.
@@ -305,6 +357,14 @@ pub fn entered_body(
     let min_r = chain.ops().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
     let origin = chain.origin().unwrap_or_default().to_owned();
     carried_body(world, &chain, min_r, false).map(|b| Some((origin, b)))
+}
+
+/// #8755: does an operation of the chain ahead of `name` cut? When none does,
+/// the stock is the block itself, and its facets are exact where a grid is not.
+/// A refused carry reads `true`, so the caller meets the refusal.
+#[must_use]
+pub fn cuts_ahead(world: &World, name: &str, setup: Option<&str>) -> bool {
+    chain_of(world, name, setup, false).map_or(true, |c| c.ops().any(|a| a.cut))
 }
 
 /// #6387: does the chain ahead of `name` cross a carried boundary, or does

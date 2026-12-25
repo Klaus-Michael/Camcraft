@@ -51,6 +51,10 @@ pub struct FoundThread {
     pub hand: Option<ScanHand>,
     pub flank_deg: Option<f64>,
     pub turns: Option<f64>,
+    /// The axial widths of the root flat and of the crest flat, from the
+    /// helix fit; none in a record of a build before the replace slices.
+    pub root_width_mm: Option<f64>,
+    pub crest_width_mm: Option<f64>,
     /// What the detector saw that keeps the find from a clean straight thread.
     pub causes: Vec<String>,
     /// Class B2 (plan 6.5): why no bore can be built, or `None`.

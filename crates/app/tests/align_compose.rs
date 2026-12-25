@@ -198,3 +198,77 @@ fn a_turn_by_composes_on_a_face_lay() {
     let nan = AlignPartToSetup::turn_by(&w, "Setup1", [f64::NAN, 0.0, 0.0], TurnPivot::PartCentre);
     assert!(nan.is_err_and(|e| e.to_string().contains("finite")));
 }
+
+/// A block that does not stand on round numbers, as an imported part.
+fn odd_block() -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    let (lo, hi) = (Point3::new(-31.4159, 3.1337, -7.0), Point3::new(28.7183, 56.8537, 22.0));
+    h.execute(&world, ImportModel::from_mesh("block", cube(lo, hi)));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    (world, h)
+}
+
+/// A turn and its way back is no turn: the setup holds the part as modelled
+/// again, about each pivot, and neither the record nor the setup sheet says
+/// that the part is turned. Before, float dust in the shift kept the record.
+#[test]
+fn a_turn_and_its_way_back_is_as_modelled() {
+    for pivot in [TurnPivot::PartCentre, TurnPivot::WcsOrigin] {
+        for (what, there, back) in [
+            ("a quarter about Z and back", [0.0, 0.0, 90.0], [0.0, 0.0, -90.0]),
+            ("over X twice", [180.0, 0.0, 0.0], [180.0, 0.0, 0.0]),
+            ("over Y twice", [0.0, 180.0, 0.0], [0.0, 180.0, 0.0]),
+        ] {
+            let (w, mut h) = odd_block();
+            h.execute(&w, AlignPartToSetup::turn_by(&w, "Setup1", there, pivot).expect("there"));
+            let turned = held(&w);
+            assert!(turned.is_some(), "{what}: turned");
+            let sheet = |w: &World| camcraft_app::setup_sheet::render(w, Some("Setup1")).unwrap_or_default();
+            assert!(sheet(&w).contains("PART ALIGNMENT"), "{what}: the sheet says it");
+            h.execute(&w, AlignPartToSetup::turn_by(&w, "Setup1", back, pivot).expect("back"));
+            assert_eq!(held(&w), None, "{what}, {pivot:?}: as modelled");
+            assert!(!sheet(&w).contains("PART ALIGNMENT"), "{what}: the sheet is as before");
+            assert!(h.undo(&w));
+            assert_eq!(held(&w), turned, "{what}: undo restores the turn exactly");
+        }
+    }
+}
+
+/// A project that was saved with such dust reads as modelled too; a real
+/// shift with no turn is kept.
+#[test]
+fn a_saved_record_that_turns_and_moves_nothing_reads_as_modelled() {
+    let (w, mut h) = odd_block();
+    h.execute(&w, AlignPartToSetup::turn_by(&w, "Setup1", [0.0, 0.0, 90.0], TurnPivot::PartCentre).expect("turn"));
+    let text = camcraft_app::project::save_text(&w).expect("text");
+    let mut j: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let mut open = |pos: [f64; 3], rot: [f64; 4]| {
+        assert_eq!(write_alignment(&mut j, pos, rot), 1, "one alignment in the file");
+        let back = new_world();
+        camcraft_app::project::open(&back, &j.to_string()).expect("opens");
+        held(&back)
+    };
+    assert_eq!(open([3.5e-15, -7.1e-15, 0.0], [0.0, 0.0, 1.1e-16, 1.0]), None);
+    let moved = open([0.0, 0.01, 0.0], [0.0, 0.0, 0.0, 1.0]).expect("a shift of 0.01 mm is real");
+    assert_eq!(moved.pos.y, 0.01);
+}
+
+/// Write the pose of each `part_alignment` in `j`; how many there are.
+fn write_alignment(j: &mut serde_json::Value, pos: [f64; 3], rot: [f64; 4]) -> usize {
+    match j {
+        serde_json::Value::Object(o) => o
+            .iter_mut()
+            .map(|(k, v)| match (k.as_str(), v.as_object_mut()) {
+                ("part_alignment", Some(a)) => {
+                    a.insert("translation".into(), serde_json::json!(pos));
+                    a.insert("rotation".into(), serde_json::json!(rot));
+                    1
+                }
+                _ => write_alignment(v, pos, rot),
+            })
+            .sum(),
+        serde_json::Value::Array(a) => a.iter_mut().map(|v| write_alignment(v, pos, rot)).sum(),
+        _ => 0,
+    }
+}

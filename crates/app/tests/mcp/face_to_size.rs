@@ -13,6 +13,8 @@
 mod refusals;
 #[path = "face_to_size/indexable_mill.rs"]
 mod indexable_mill;
+#[path = "face_to_size/feeds.rs"]
+mod feeds;
 
 use camcraft_app::mcp::Server;
 
@@ -210,6 +212,8 @@ fn face_to_size_refuses_bad_numbers_by_name_and_changes_nothing() {
         (with("stepdown", json!(-1.0)), "depth per pass"),
         (with("stepover", json!(0.0)), "stepover"),
         (with("stepover", json!(12.0)), "wider than the tool"),
+        // #8127: a hair over the 10 mm cutter; the Face's own limit.
+        (with("stepover", json!(10.01)), "clears in one row (10.000 mm)"),
         (with("tool", json!("")), "tool"),
         (with("tool", json!("NO-SUCH-TOOL")), "NO-SUCH-TOOL"),
         (with("final_z", json!(-20.0)), "stock bottom"),

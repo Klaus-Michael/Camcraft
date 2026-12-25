@@ -32,8 +32,13 @@ pub(super) fn apply_area_controls(region: Region, ctx: Option<&AreaCtx>) -> Resu
 /// The seam's full answer: the region plus Face's band constraints.
 pub(super) fn apply_area_full(region: Region, ctx: Option<&AreaCtx>) -> Result<AreaApplied, GenError> {
     match ctx {
-        None => Ok(AreaApplied { region, forbidden: Vec::new(), turn: 0.0 }),
-        Some(c) => boundary::resolve(region, c),
+        None => Ok(AreaApplied { region, forbidden: Vec::new(), turn: 0.0, include_only: false }),
+        Some(c) => {
+            let own = boundary_include::finish_base(&region, c);
+            let mut applied = boundary::resolve(region, c)?;
+            applied.include_only = boundary_include::takes_nothing(own.as_ref(), &applied)?;
+            Ok(applied)
+        }
     }
 }
 
@@ -134,7 +139,7 @@ pub(super) fn whole_model_pocket(
     if *name == stock_name {
         return None;
     }
-    let stock = model::find_by_name(world, &stock_name).and_then(|e| model::world_facets(world, &e))?;
+    let stock = crate::setup_stock::effective_stock_facets(world, setup)?;
     if stock.is_empty() {
         return None;
     }
@@ -181,8 +186,7 @@ pub(super) fn stock_pocket(
     if parts.is_empty() {
         return None;
     }
-    let stock_name = crate::setup::stock_entity_name(world, setup);
-    let stock = model::find_by_name(world, &stock_name).and_then(|e| model::world_facets(world, &e))?;
+    let stock = crate::setup_stock::effective_stock_facets(world, setup)?;
     if stock.is_empty() {
         return None;
     }
@@ -267,7 +271,7 @@ pub(super) fn ladder_planes(top: f64, stock_top: Option<f64>, bottom: f64, stepd
 
 /// The same stock cap generation reads, in the cutting frame.
 pub(super) fn stock_top(world: &World, setup: Option<&str>, part: &[Triangle], part_top: f64, frame: Option<&crate::cl::TiltedFrame>) -> Option<f64> {
-    let stock = model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max));
+    let stock = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max));
     stock_top_in_frame(part, part_top, stock, frame)
 }
 

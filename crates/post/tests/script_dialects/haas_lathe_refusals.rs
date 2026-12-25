@@ -235,6 +235,7 @@ fn refuses_threading_in_g96_and_thread_feed_over_300_ipm() {
             repeat_each_depth: false,
             chip_break_dips: false,
             start_in_air: true,
+            taper: 0.0,
         }))
     };
 

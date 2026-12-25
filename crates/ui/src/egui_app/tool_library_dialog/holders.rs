@@ -22,6 +22,7 @@
 //! Provenance: our own list over our own holder library; no HSMWorks
 //! material involved.
 
+use crate::egui_app::layout::button;
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -105,6 +106,7 @@ fn user_item((r, _, _): &ComponentRow) -> Option<HolderItem> {
     }
     let (machine, tool) = super::components::sides(&r.component);
     let (from, to) = match r.component.kind() {
+        ComponentKind::AdaptiveItem { csw: ConnectionCode::DrillChuck { min_shank, max_shank }, .. } => (*min_shank, *max_shank),
         ComponentKind::AdaptiveItem { csw: ConnectionCode::Er { size }, .. } => {
             let name = format!("ER{size}");
             ER_SIZES.iter().find(|e| e.name == name).map_or((-1.0, -1.0), |e| (e.min_bore, e.max_bore))
@@ -169,6 +171,7 @@ pub(crate) fn users(state: &State) -> HashMap<String, Vec<String>> {
 /// The clamp as words: "ER32 collet", "Weldon side lock", "shrink fit".
 pub(crate) fn clamp_text(e: &HolderEntry) -> String {
     match e.clamp {
+        Clamp::DrillChuck { .. } => holder_library::DRILL_CHUCK.to_owned(),
         Clamp::Er(er) => format!("{} collet", er.name),
         Clamp::Weldon { .. } => "Weldon side lock".to_owned(),
         Clamp::Shrink { .. } => "shrink fit".to_owned(),
@@ -179,6 +182,7 @@ pub(crate) fn clamp_text(e: &HolderEntry) -> String {
 /// The shank diameters the holder takes.
 pub(crate) fn range_text(e: &HolderEntry, u: Unit) -> String {
     match e.clamp {
+        Clamp::DrillChuck { min_shank, max_shank, .. } => format!("{} – {}", units::len(min_shank, u, 2), units::len(max_shank, u, 2)),
         Clamp::Er(er) => format!("{} – {}", units::len(er.min_bore, u, 2), units::len(er.max_bore, u, 2)),
         Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => units::len(bore, u, 3),
     }
@@ -278,9 +282,9 @@ fn header_row(ui: &mut Ui, filter: &mut String, hits: &HolderHits) -> Clicks {
             filter.clear();
         }
         ui.weak(count_text(hits));
-        clicks.new = ui.button(NEW).on_hover_text("a user holder of the machine's taper, in this document, that you can edit (one undo step)").clicked();
-        clicks.import = ui.button(IMPORT).on_hover_text(IMPORT_HINT).clicked();
-        clicks.export = ui.button(EXPORT).on_hover_text(EXPORT_HINT).clicked();
+        clicks.new = button(ui, NEW).on_hover_text("a user holder of the machine's taper, in this document, that you can edit (one undo step)").clicked();
+        clicks.import = button(ui, IMPORT).on_hover_text(IMPORT_HINT).clicked();
+        clicks.export = button(ui, EXPORT).on_hover_text(EXPORT_HINT).clicked();
     });
     clicks
 }

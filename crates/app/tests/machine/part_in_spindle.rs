@@ -22,7 +22,7 @@ use camcraft_app::commands::{
 use camcraft_app::drilling::{CrossHole, CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
-use camcraft_app::machine::Machine;
+use camcraft_app::machine::{Kind, Machine};
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::part_in_spindle::{self, ApproachSide, Holding, SpindleDir, TableStation};
 use camcraft_app::schema::Location;
@@ -131,7 +131,7 @@ fn drill_at(x: f64, cross: Vec<CrossHole>) -> OpParams {
         plunge_feed: 80.0,
         holes: if cross.is_empty() { vec![hole] } else { vec![] },
         cross,
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -141,6 +141,23 @@ fn create(world: &World, name: &str, tool: &str, params: OpParams) -> Result<Cre
 
 fn gate(world: &World) -> Vec<String> {
     posting::verification_gate(world)
+}
+
+/// #8256: the window's kind is the ACTIVE setup's, in both directions. The
+/// mode is on Setup2 only, so the first setup reads mill and Setup2 lathe.
+#[test]
+fn the_active_work_kind_follows_the_active_setup() {
+    use camcraft_app::commands::ActivateSetup;
+    let empty = new_world();
+    assert_eq!(part_in_spindle::active_work_kind(&empty), part_in_spindle::work_kind(&empty, None), "no setups");
+    let (world, mut h) = mill_bar();
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    h.execute(&world, SetPartInSpindle::new(&world, "Setup2", Some(holding())).expect("mode on"));
+    for (name, kind) in [("Setup1", Kind::Mill), ("Setup2", Kind::Lathe), ("Setup1", Kind::Mill)] {
+        h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("activate"));
+        assert_eq!(part_in_spindle::active_work_kind(&world), kind, "{name} is active");
+        assert_eq!(part_in_spindle::work_kind(&world, None), Kind::Mill, "None is the first setup");
+    }
 }
 
 #[test]
@@ -334,3 +351,6 @@ mod station_words;
 
 #[path = "part_in_spindle/not_checked.rs"]
 mod not_checked;
+
+#[path = "part_in_spindle/feed_frame.rs"]
+mod feed_frame;

@@ -78,7 +78,7 @@ fn each_row_has_the_colour_of_its_move_kind() {
     // The drawn lines carry the same ink, move by move.
     let lines = crate::path_overlay::toolpath_lines(&state);
     for r in &rows {
-        assert!(lines.iter().any(|v| v[3..6] == r.rgb), "a drawn line has the {} ink", r.name);
+        assert!(lines.iter().any(|v| crate::viewport::ink_of(v) == r.rgb), "a drawn line has the {} ink", r.name);
     }
 }
 
@@ -115,4 +115,33 @@ fn the_card_sits_top_left_and_clears_the_cube_and_the_pill() {
         assert!(!card.intersects(pill), "the card {card:?} meets the Display pill");
         assert!(pane.contains(card.max), "the card stays in the pane");
     }
+}
+
+/// #8007: Rotary Flow has no height plane, only cylinders; the heights key
+/// still stands, so the move key still yields.
+#[test]
+fn the_move_key_yields_to_the_rows_of_a_cylinder() {
+    use crate::radial_view_fixture::{Bar, generate, open, params};
+    use camcraft_app::operation::OpType;
+    let mut state = open(Bar { axis: 0, at: [0.0; 3] }, true, 1.0, params(OpType::RotaryFlow));
+    generate(&mut state);
+    state.show_all_paths = true;
+    assert!(crate::interact::height_planes(&state).is_empty(), "no plane stands");
+    assert!(!hk::rows(&state).is_empty() && rows(&state).is_empty(), "the heights key has the place");
+    state.op_ui.name.clear();
+    assert!(!rows(&state).is_empty(), "with no operation open the paths' key draws");
+}
+
+/// #8695: the sample of a rapid is a dashed line, the sample of a feed and a plunge is whole, as in
+/// the view: the shapes of each row's sample, in the colour of the row.
+#[test]
+fn the_sample_of_a_rapid_is_dashed_and_the_others_are_whole() {
+    let rgb = [0.2, 0.4, 0.6];
+    let count = |kind| {
+        let shapes = swatch(&Row { kind, name: "k", rgb }, egui::pos2(0.0, 0.0));
+        assert!(shapes.iter().all(|s| matches!(s, egui::Shape::LineSegment { stroke, .. } if stroke.color == hk::rgb8(rgb))), "{kind:?}: segments in the row's ink");
+        shapes.len()
+    };
+    assert!(count(MoveKind::Rapid) >= 3, "a rapid sample is dashes");
+    assert_eq!((count(MoveKind::Feed), count(MoveKind::Plunge)), (1, 1), "a feed and a plunge are one whole line each");
 }

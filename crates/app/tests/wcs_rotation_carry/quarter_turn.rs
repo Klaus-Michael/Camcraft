@@ -68,11 +68,15 @@ fn generate(world: &World, h: &mut History, name: &str, src: SrcRef, params: OpP
     tp.warnings
 }
 
-/// A Bore whose D10 rings link at depth, on a D58 bore 20 deep in the
-/// middle of the block: the rough takes 2 a level leaving 0.3, the finish
-/// 14 a level. Its rings start on the keep-down link back to the centre, so
-/// the path touches itself exactly there.
-fn ring_bore(stepdown: f64, stock_to_leave: f64) -> OpParams {
+/// A Bore whose D10 rings link at depth, on a bore 20 deep in the middle
+/// of the block: the rough takes 2 a level leaving 0.3, the finish 14 a
+/// level. Its rings start on the keep-down link back to the centre, so the
+/// path touches itself exactly there; the ring law of #7576 refuses that
+/// return where it crosses a ring, and the tool lifts instead. At the
+/// issue's radius 29 the wall ring stands 23.7 out (rough) and 24 (finish):
+/// six rings, even; at 30.3 the wall stands 25 and 25.3 out: seven rings,
+/// odd.
+fn ring_bore(hole_radius: f64, climb: bool, stepdown: f64, stock_to_leave: f64) -> OpParams {
     OpParams::Bore {
         entry: Entry3D::Helix,
         pass_start: Default::default(),
@@ -92,20 +96,20 @@ fn ring_bore(stepdown: f64, stock_to_leave: f64) -> OpParams {
         stepdown,
         feed: 2400.0,
         plunge_feed: 800.0,
-        climb: true,
+        climb,
         tolerance: 0.01,
-        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 29.0, entry_z: 40.0, floor_z: 20.0, through: false, stepped: false }],
+        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: hole_radius, entry_z: 40.0, floor_z: 20.0, through: false, stepped: false }],
         picks: Default::default(),
     }
 }
 
 /// The rough and the finish Bore under the G54 at `origin` turned by `rot`:
 /// each op's verify warnings.
-fn ring_bores_under(origin: [f64; 3], rot: [f64; 4]) -> Vec<Vec<Warning>> {
+fn ring_bores_under(origin: [f64; 3], rot: [f64; 4], hole_radius: f64, climb: bool) -> Vec<Vec<Warning>> {
     let (world, mut h) = d10_world(origin, rot);
     [("Rough", 2.0, 0.3), ("Finish", 14.0, 0.0)]
         .into_iter()
-        .map(|(name, stepdown, leave)| generate(&world, &mut h, name, SrcRef::Stock, ring_bore(stepdown, leave)))
+        .map(|(name, stepdown, leave)| generate(&world, &mut h, name, SrcRef::Stock, ring_bore(hole_radius, climb, stepdown, leave)))
         .collect()
 }
 
@@ -116,10 +120,10 @@ fn ring_bores_under(origin: [f64; 3], rot: [f64; 4]) -> Vec<Vec<Warning>> {
 /// crossing law read as "feed moves cross in XY at shared depth".
 #[test]
 fn ring_bores_verify_the_same_under_a_quarter_turned_wcs() {
-    let unturned = ring_bores_under([0.0; 3], IDENTITY_Q);
+    let unturned = ring_bores_under([0.0; 3], IDENTITY_Q, 29.0, true);
     assert!(unturned.iter().all(|w| !w.iter().any(crossing)), "unturned: {unturned:?}");
     let turns = quarter_turns();
-    let turned: Vec<_> = turns.iter().map(|&(origin, rot)| ring_bores_under(origin, rot)).collect();
+    let turned: Vec<_> = turns.iter().map(|&(origin, rot)| ring_bores_under(origin, rot, 29.0, true)).collect();
     assert_eq!(turned, vec![unturned; turns.len()], "G54s {turns:?}");
 }
 
@@ -129,11 +133,29 @@ fn ring_bores_verify_the_same_under_a_quarter_turned_wcs() {
 /// centre; verify must still read that as the touch it is.
 #[test]
 fn ring_bores_verify_the_same_under_an_off_quarter_turned_wcs() {
-    let unturned = ring_bores_under([0.0; 3], IDENTITY_Q);
+    let unturned = ring_bores_under([0.0; 3], IDENTITY_Q, 29.0, true);
     assert!(unturned.iter().all(|w| !w.iter().any(crossing)), "unturned: {unturned:?}");
     for (origin, deg) in [([0.0; 3], 30.0), ([0.0; 3], 45.0), ([12.3, -4.56, 7.0], -17.3f64)] {
-        let turned = ring_bores_under(origin, quat_from_euler(0.0, 0.0, deg.to_radians()));
+        let turned = ring_bores_under(origin, quat_from_euler(0.0, 0.0, deg.to_radians()), 29.0, true);
         assert_eq!(turned, unturned, "G54 at {origin:?} turned {deg} degrees");
+    }
+}
+
+/// #7576 (review): the ring law's pin at an even and an odd ring count,
+/// in climb and conventional. The unturned bores verify with no crossing;
+/// a turn of 30 degrees - no exact sine - gives the same warnings as no
+/// turn, at each combination. The even count is the issue's fixture (six
+/// rings), the odd one a radius whose wall stands seven rings out.
+#[test]
+fn ring_bores_verify_the_same_at_an_even_and_an_odd_ring_count() {
+    for (radius, climb) in [(29.0, true), (29.0, false), (30.3, true), (30.3, false)] {
+        let unturned = ring_bores_under([0.0; 3], IDENTITY_Q, radius, climb);
+        assert!(
+            unturned.iter().all(|w| !w.iter().any(crossing)),
+            "radius {radius} climb {climb} unturned: {unturned:?}"
+        );
+        let turned = ring_bores_under([0.0; 3], quat_from_euler(0.0, 0.0, 30.0f64.to_radians()), radius, climb);
+        assert_eq!(turned, unturned, "radius {radius} climb {climb}");
     }
 }
 

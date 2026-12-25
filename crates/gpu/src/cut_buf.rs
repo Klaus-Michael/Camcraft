@@ -11,8 +11,8 @@ use crate::cut::{CutInput, CutItem};
 use crate::cut_gpu::{CutError, CUT_WAIT, ITEMS_PER_DISPATCH};
 use crate::probe::Compute;
 
-/// Bytes of one `Item` in `cut.wgsl` (six 16-byte rows).
-const ITEM_BYTES: u64 = 96;
+/// Bytes of one `Item` in `cut.wgsl` (twelve 16-byte rows).
+const ITEM_BYTES: u64 = 192;
 
 /// Bytes of `Params` in `cut.wgsl`.
 pub(crate) const PARAMS_BYTES: u64 = 48;
@@ -94,6 +94,14 @@ pub(crate) fn item_bytes(items: &[CutItem], bytes: u64) -> Result<Vec<u8>, Strin
             row(it.hi, 0),
             // #2628: the sizes of the other tools
             [it.cot.to_bits(), it.corner.to_bits(), it.shank.to_bits(), 0],
+            // #2628 S4: the tool axis; #2628: a turning item's hull count
+            row(f(it.axis), it.hull_n),
+            // #2628: a turning item's hull, two vertices a row
+            hull_row(&it.hull, 0),
+            hull_row(&it.hull, 2),
+            hull_row(&it.hull, 4),
+            hull_row(&it.hull, 6),
+            hull_row(&it.hull, 8),
         ];
         for w in words.iter().flatten() {
             v.extend_from_slice(&w.to_le_bytes());
@@ -101,6 +109,13 @@ pub(crate) fn item_bytes(items: &[CutItem], bytes: u64) -> Result<Vec<u8>, Strin
     }
     v.resize(bytes as usize, 0);
     Ok(v)
+}
+
+/// Vertices `k` and `k + 1` of a turning hull as one 16-byte row.
+fn hull_row(h: &[[f32; 2]; crate::cut::CUT_HULL_MAX], k: usize) -> [u32; 4] {
+    let at = |i: usize| h.get(i).copied().unwrap_or([0.0; 2]).map(f32::to_bits);
+    let (a, b) = (at(k), at(k + 1));
+    [a[0], a[1], b[0], b[1]]
 }
 
 /// The little-endian bytes of a layer (the `cs_decode` form), for the

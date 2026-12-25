@@ -5,12 +5,15 @@
 
 use super::probe::Cutter;
 use super::types::Warning;
-use crate::cl::{Move, MoveKind};
+use crate::cl::Move;
 use crate::geo2d::Point2;
-use crate::stock_sim::{check_ops, Dexel, SimOp, StockError, POSED_REFUSAL};
+use crate::stock_sim::{Dexel, SimOp, StockError};
 #[path = "nc_cut.rs"]
 mod nc_cut;
 use nc_cut::cut;
+#[path = "nc_plunge.rs"]
+mod nc_plunge;
+pub use nc_plunge::{PlungeChain, PlungeFault, PlungeTool};
 
 /// Maximum 3D stations sampled along one rapid segment before failing closed,
 /// matching `verify::rapids::MAX_STATIONS`.
@@ -41,10 +44,37 @@ struct StationBudget {
 pub struct StockRapidSection<'a> {
     pub op: SimOp<'a>,
     pub cutter: Cutter,
+    /// What the straight plunge law reads (#7967); `None` does not judge it.
+    pub plunge: Option<PlungeTool>,
+    /// Probe each feed, plunge and arc against the stock still standing (#7966).
+    pub watch_spindle: bool,
+    /// True when this section continues an open straight plunge from the
+    /// preceding section (same tool, work offset, origin and A index, #7967).
+    pub continue_plunge: bool,
 }
 
+/// Rapid warnings, plus the non-rapid moves that met stock while [`StockRapidSection::watch_spindle`].
+pub struct RapidStockOut {
+    pub warnings: Vec<(usize, Vec<Warning>)>,
+    /// (section index, move index) of a feed, plunge or arc whose flute met stock.
+    pub spindle_hits: Vec<(usize, usize)>,
+    /// (section index, move index) whose probe did not finish: the move is too long.
+    pub spindle_unjudged: Vec<(usize, usize)>,
+    /// (section index, move index) of a watched move within the grid's resolution of
+    /// standing stock: a cut thinner than a cell or a touch. Not a hit, and not clear.
+    pub spindle_near: Vec<(usize, usize)>,
+    /// The first watched move that the program's station budget (#6030) did not reach.
+    /// It and each later watched move are not judged.
+    pub spindle_spent: Option<(usize, usize)>,
+}
+
+#[path = "nc_spindle.rs"]
+mod spindle;
+
 /// Simulate every section's cuts into `dex` in program order while checking
-/// each `MoveKind::Rapid` against the stock standing immediately before it.
+/// each `MoveKind::Rapid` against the stock standing immediately before it,
+/// and each straight feed plunge by the plunge law (`nc_plunge`, #7967): a
+/// plunge at a rim that the probe cannot read is [`Warning::PlungeNotJudged`].
 ///
 /// Validates all ops upfront before mutating `dex`, matching `stock_sim::simulate`.
 /// Uses lazy slice flushing per section: since cutting only lowers `dex`, a
@@ -54,7 +84,7 @@ pub struct StockRapidSection<'a> {
 ///
 /// Operates on column heights only (`Dexel` top array) and clears `dex.history`
 /// as subtractions lower columns (does not run side-on `carry_history`).
-/// Refuses any posed move (cutting moves and rapids alike) with [`POSED_REFUSAL`].
+/// Refuses any posed move (cutting moves and rapids alike) with [`crate::stock_sim::POSED_REFUSAL`].
 /// A program that spends its column-scan budget names every later rapid
 /// [`Warning::RapidNotJudged`]: not clean, and not a stock hit.
 pub fn simulate_and_check_rapids(
@@ -63,54 +93,17 @@ pub fn simulate_and_check_rapids(
     tol: f64,
     z_tol: f64,
 ) -> Result<Vec<(usize, Vec<Warning>)>, StockError> {
-    let ops: Vec<SimOp<'_>> = sections.iter().map(|s| s.op).collect();
-    check_ops(&ops)?;
-    for (i, op) in ops.iter().enumerate() {
-        if let Some(k) = first_non_upright(op.moves) {
-            return Err(StockError::Invalid(format!("op {i} move {k}: {POSED_REFUSAL}")));
-        }
-    }
+    Ok(spindle::check(dex, sections, tol, z_tol)?.warnings)
+}
 
-    let chord_tol = (dex.cell * 0.25).max(1e-9);
-    let mut budget = StationBudget { left: PROGRAM_STATIONS, spent: false };
-    let mut out = Vec::with_capacity(sections.len());
-    for (sec_idx, section) in sections.iter().enumerate() {
-        let moves = section.op.moves;
-        let mut pending_start = 0usize;
-        let mut warns = Vec::new();
-        for (i, m) in moves.iter().enumerate() {
-            if m.kind != MoveKind::Rapid {
-                continue;
-            }
-            if budget.spent {
-                warns.push(Warning::RapidNotJudged { at: i });
-                continue;
-            }
-            let mut probe = rapid_probe(dex, m, &section.cutter, tol, z_tol, &mut budget);
-            if probe == RapidProbe::Hit && pending_start < i {
-                cut(dex, section, &moves[pending_start..i], chord_tol);
-                pending_start = i + 1;
-                probe = rapid_probe(dex, m, &section.cutter, tol, z_tol, &mut budget);
-            } else if pending_start == i {
-                pending_start = i + 1;
-            }
-            match probe {
-                RapidProbe::Clear => {}
-                RapidProbe::Hit => warns.push(Warning::RapidInStock { at: i }),
-                RapidProbe::NotJudged => warns.push(Warning::RapidNotJudged { at: i }),
-            }
-            if budget.left == 0 || probe == RapidProbe::NotJudged {
-                budget.spent = true;
-            }
-        }
-        if pending_start < moves.len() {
-            cut(dex, section, &moves[pending_start..], chord_tol);
-        }
-        if !warns.is_empty() {
-            out.push((sec_idx, warns));
-        }
-    }
-    Ok(out)
+/// The rapid check plus the stopped-spindle hits (#7966).
+pub fn simulate_stock_and_spindle(
+    dex: &mut Dexel,
+    sections: &[StockRapidSection<'_>],
+    tol: f64,
+    z_tol: f64,
+) -> Result<RapidStockOut, StockError> {
+    spindle::check(dex, sections, tol, z_tol)
 }
 
 fn first_non_upright(moves: &[Move]) -> Option<usize> {
@@ -262,7 +255,9 @@ fn disc_hits_dex(dex: &Dexel, q: Point2, z: f64, d: f64, cutter: &Cutter, z_tol:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cl::MoveKind;
     use crate::geometry::Point3;
+    use crate::stock_sim::POSED_REFUSAL;
     use crate::tools::ToolGeom;
 
     fn geom(radius: f64) -> ToolGeom {
@@ -282,7 +277,7 @@ mod tests {
     }
 
     fn run_one(dex: &mut Dexel, op: SimOp<'_>, cutter: Cutter) -> Result<Vec<(usize, Vec<Warning>)>, StockError> {
-        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter }], 0.02, 1e-6)
+        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter, plunge: None, watch_spindle: false, continue_plunge: false }], 0.02, 1e-6)
     }
 
     #[test]

@@ -305,10 +305,11 @@ pub(super) fn entry_restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from:
             Some(h) => Descent::Named(Box::new(h), format!("entry: {site} - helix entry instead")),
             None => Descent::Refused(format!("{RAMP_ENTRY_REFUSAL} - {site}, and no ramp or helix fits clear of prior cuts")),
         },
-        None => Descent::Named(
+        // #7116: down a column this level cut, then in at depth - else the plunge.
+        None => super::cut_column::entry(b, l, e, z, plane, m, &site).unwrap_or_else(|| Descent::Named(
             Box::new(Descent::Plunge(e)),
             format!("entry: {site}, and no ramp fits clear of prior cuts - plunged into material at the plunge feed"),
-        ),
+        )),
     }
 }
 
@@ -327,9 +328,26 @@ pub(super) fn substituted_dive(
     why: &str,
     tz: f64,
 ) -> Option<Point2> {
+    substituted_dive_at(b, l, e, z, m, why, tz, dive_point(l, e, m))
+}
+
+/// [`substituted_dive`] at a dive point the caller chose (`None`: the
+/// floor has no room; at the pass start) - #8368: the bore side's, proved
+/// against the column the level above opened.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn substituted_dive_at(
+    b: &mut PathBuilder,
+    l: &Lvl,
+    e: Point2,
+    z: f64,
+    m: &Motion,
+    why: &str,
+    tz: f64,
+    at: Option<Point2>,
+) -> Option<Point2> {
     let pf = m.links.approach.plunge(m.plunge_feed);
     super::entry_warn::mark_dive(b, m, why);
-    match dive_point(l, e, m) {
+    match at {
         Some(d) => {
             b.note(format!("entry: {why} - axial dive on the floor instead at ({:.3}, {:.3})", d.x, d.y));
             let cur = b.at();

@@ -9,13 +9,14 @@
 //! Gate map (M4.4): covers app::commands (tool_import), app::script (importTools).
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportMode, ImportTools, SetStock, SetToolNumber,
+    AddTool, CreateOperation, GenerateOperation, History, ImportMode, ImportTools, NumberAssignment, SetStock,
+    SetToolNumber,
 };
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tool_library::LibraryTool;
+use camcraft_app::tool_library::{LibraryTool, export_tool_library, parse_tool_library};
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
@@ -197,4 +198,125 @@ fn modes_parse_by_name() {
     assert_eq!(ImportMode::parse(" replace "), Ok(ImportMode::Replace));
     assert_eq!(ImportMode::parse("add"), Ok(ImportMode::Add));
     assert!(ImportMode::parse("merge").expect_err("unknown").contains("merge"));
+}
+
+#[test]
+fn camtools_roundtrip_keeps_free_numbers_and_renumbers_collisions_with_report() {
+    let src = new_world();
+    let mut src_h = History::default();
+    src_h.execute(&src, AddTool::new(&src, "Alpha", cat("EM-0400-2FL")).unwrap());
+    src_h.execute(&src, AddTool::new(&src, "Beta", cat("EM-0600-4FL")).unwrap());
+    src_h.execute(&src, SetToolNumber::new(&src, "Beta", Some(7)).unwrap());
+    let json = export_tool_library(&src).expect("export");
+    let parsed = parse_tool_library(&json).expect("parse");
+    assert_eq!(parsed[0].number, Some(1));
+    assert_eq!(parsed[1].number, Some(7));
+
+    let dst = new_world();
+    let mut dst_h = History::default();
+    dst_h.execute(&dst, AddTool::new(&dst, "DocTool", cat("EM-0800-4FL")).unwrap());
+
+    let cmd = ImportTools::with_number_options(&dst, parsed, ImportMode::Add, true, true, true).expect("import");
+    let report = cmd.report().clone();
+    let summary = report.summary();
+    dst_h.execute(&dst, cmd);
+
+    let alpha_num = number_of(&dst, "Alpha").expect("alpha number");
+    assert_ne!(alpha_num, 1, "T1 was taken by DocTool");
+    assert_eq!(number_of(&dst, "Beta"), Some(7), "free T7 from file is kept");
+    assert_eq!(
+        report.numbers,
+        vec![
+            NumberAssignment { name: "Alpha".into(), old_number: Some(1), new_number: alpha_num, changed: true },
+            NumberAssignment { name: "Beta".into(), old_number: Some(7), new_number: 7, changed: false },
+        ]
+    );
+    assert!(summary.contains(&format!("Alpha: T1 -> T{alpha_num} (changed)")), "{summary}");
+    assert!(summary.contains("Beta: T7 -> T7"), "{summary}");
+}
+
+#[test]
+fn import_can_opt_out_of_keeping_file_numbers() {
+    let mut entry = LibraryTool::bare("Beta", cat("EM-0600-4FL"));
+    entry.number = Some(7);
+
+    let dst = new_world();
+    let mut dst_h = History::default();
+    let cmd = ImportTools::with_number_options(&dst, vec![entry], ImportMode::Add, true, false, true).expect("import");
+    let report = cmd.report().clone();
+    let summary = report.summary();
+    dst_h.execute(&dst, cmd);
+
+    let beta_num = number_of(&dst, "Beta").expect("beta number");
+    assert_eq!(beta_num, 1, "fresh document allocates T1 when file numbers are not kept");
+    assert_eq!(
+        report.numbers,
+        vec![NumberAssignment { name: "Beta".into(), old_number: Some(7), new_number: 1, changed: true }]
+    );
+    assert!(summary.contains("Beta: T7 -> T1 (changed)"), "{summary}");
+}
+
+fn numbered(name: &str, tool: &str, number: u32) -> LibraryTool {
+    let mut entry = LibraryTool::bare(name, cat(tool));
+    entry.number = Some(number);
+    entry.renumber_on_clash = true;
+    entry
+}
+
+/// #7045 (review 6418614683): one collision moves only the colliding tool.
+/// The new number of `Alpha` avoids T2 and T3, which later tools of the
+/// same file keep, so the result does not depend on the order in the file.
+#[test]
+fn camtools_collision_does_not_take_a_later_tools_free_file_number() {
+    let dst = new_world();
+    let mut dst_h = History::default();
+    dst_h.execute(&dst, AddTool::new(&dst, "DocTool", cat("EM-0800-4FL")).unwrap());
+    let library = vec![
+        numbered("Alpha", "EM-0400-2FL", 1),
+        numbered("Beta", "EM-0600-4FL", 2),
+        numbered("Gamma", "EM-0400-2FL", 3),
+    ];
+    let cmd = ImportTools::with_number_options(&dst, library, ImportMode::Add, true, true, false).expect("import");
+    let report = cmd.report().clone();
+    dst_h.execute(&dst, cmd);
+
+    assert_eq!(number_of(&dst, "DocTool"), Some(1));
+    assert_eq!(number_of(&dst, "Beta"), Some(2), "T2 is free in the document: kept");
+    assert_eq!(number_of(&dst, "Gamma"), Some(3), "T3 is free in the document: kept");
+    assert_eq!(number_of(&dst, "Alpha"), Some(4), "only the colliding tool moves");
+    assert_eq!(
+        report.numbers,
+        vec![
+            NumberAssignment { name: "Alpha".into(), old_number: Some(1), new_number: 4, changed: true },
+            NumberAssignment { name: "Beta".into(), old_number: Some(2), new_number: 2, changed: false },
+            NumberAssignment { name: "Gamma".into(), old_number: Some(3), new_number: 3, changed: false },
+        ]
+    );
+}
+
+/// #7045 (review 6418614683): a tool that the document has already is
+/// skipped, and the report still names its file number and the number it
+/// keeps, so the operator loads the carousel by the document's number.
+#[test]
+fn skipped_tool_reports_its_file_and_document_numbers() {
+    let dst = new_world();
+    let mut dst_h = History::default();
+    dst_h.execute(&dst, AddTool::new(&dst, "Alpha", cat("EM-0400-2FL")).unwrap());
+    assert_eq!(number_of(&dst, "Alpha"), Some(1));
+    let library = vec![numbered("Alpha", "EM-0400-2FL", 5), numbered("Beta", "EM-0600-4FL", 6)];
+    let cmd = ImportTools::with_number_options(&dst, library, ImportMode::Add, true, true, false).expect("import");
+    let report = cmd.report().clone();
+    let summary = report.summary();
+    dst_h.execute(&dst, cmd);
+
+    assert_eq!(report.skipped, vec!["Alpha".to_string()]);
+    assert_eq!(number_of(&dst, "Alpha"), Some(1), "the document's number stays");
+    assert_eq!(
+        report.numbers,
+        vec![
+            NumberAssignment { name: "Alpha".into(), old_number: Some(5), new_number: 1, changed: true },
+            NumberAssignment { name: "Beta".into(), old_number: Some(6), new_number: 6, changed: false },
+        ]
+    );
+    assert!(summary.contains("Alpha: T5 -> T1 (changed)"), "{summary}");
 }

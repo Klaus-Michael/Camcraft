@@ -1,0 +1,92 @@
+{
+  "control": "anilam-6000m",
+  "rule": [
+    {
+      "codes": [
+        "G28"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000m p.57): G28 conflicts_with: G41 G42 (tool diameter compensation).",
+      "id": "ANILAM-6000M-01",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 6000M manual 70000487G",
+        "page": 57
+      },
+      "state": "cutter_comp",
+      "why": "Cutter diameter compensation G41 or G42 must be turned off before a G28 block; the two cannot run together."
+    },
+    {
+      "codes": [
+        "G17",
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000m p.221): G41 conflicts_with: plane change (G17, G18, G19); G17 is_a: XY plane selection; G18 is_a: XZ plane selection; G19 is_a: YZ plane selection.",
+      "id": "ANILAM-6000M-02",
+      "kind": "forbidden_while",
+      "plane_change": true,
+      "source": {
+        "doc": "ANILAM 6000M manual 70000487G",
+        "page": 221
+      },
+      "state": "cutter_comp",
+      "why": "A plane change G17, G18 or G19 cannot be programmed while tool compensation is active; cancel it with G40 first."
+    },
+    {
+      "codes": [
+        "G5",
+        "G6",
+        "G49",
+        "M700",
+        "M701"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000m p.75): G5 conflicts_with: G41, G42; G6 conflicts_with: G40, G41, G42; G49 conflicts_with: tool compensation; M700 conflicts_with: tool diameter compensation; M701 conflicts_with: tool diameter compensation.",
+      "id": "ANILAM-6000M-03",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 6000M manual 70000487G",
+        "page": 75
+      },
+      "state": "cutter_comp",
+      "why": "The ellipse, spiral, elbow milling and advanced scaling functions are incompatible with cutter diameter compensation; cancel it with G40 first."
+    },
+    {
+      "any_of": [
+        "A",
+        "H",
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000m p.86): G79 requires_word: A, H, D.",
+      "id": "ANILAM-6000M-04",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000M manual 70000487G",
+        "page": 86
+      },
+      "triggers": [
+        "G79"
+      ],
+      "why": "Inferred: the claim says G79 requires the angle of the first hole A, the number of holes H and the bolt circle diameter D, and the check fires only when the block has none of them."
+    },
+    {
+      "any_of": [
+        "B",
+        "E"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-6000m p.87): G179 requires_word: B, E.",
+      "id": "ANILAM-6000M-05",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 6000M manual 70000487G",
+        "page": 87
+      },
+      "triggers": [
+        "G179"
+      ],
+      "why": "Inferred: the claim says G179 requires the number of holes in X (B) and in Y (E), and the check fires only when the block has neither word."
+    }
+  ],
+  "title": "ANILAM 6000M CNC control (generated from ncfacts)"
+}

@@ -102,9 +102,8 @@ pub fn on_part(f: FeatureSel) -> GeoSel {
 /// part imported carrying `rec`, the way a `.sc` import lands its record
 /// (`ImportModel::source_faces`).
 pub fn part_world(rec: Option<Arc<SourceFaces>>) -> World {
-    let mut import = ImportModel::from_mesh(PART, block(40.0));
     let named = rec.is_some();
-    import.source_faces = rec;
+    let import = ImportModel::from_mesh(PART, block(40.0)).with_source_faces(rec);
     let world = super::area_support::world_with(Some(import), 0.0, 10.0);
     let e = model::find_by_name(&world, PART).expect("the part");
     assert_eq!(

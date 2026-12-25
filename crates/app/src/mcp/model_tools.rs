@@ -12,10 +12,8 @@ use super::setup_tools::{cmd_err, loc_view, obj, opt_nums, point};
 use super::tools::{req_str, Tool};
 use crate::commands::{DeleteEntity, DuplicateModel, MoveModel, RepairModel};
 use crate::model;
-use crate::operation::SrcRef;
 use crate::schema::Location;
 use crate::script::Env;
-use crate::stock::StockShape;
 
 use serde_json::{json, Map, Value};
 
@@ -72,19 +70,19 @@ fn duplicate_model(env: &mut Env, args: &Map<String, Value>) -> Result<Value, St
             return Err(format!("\"new_name\" must be a string, got {other}"));
         }
     };
-    let command = DuplicateModel::new(&env.world, source, new_name).map_err(cmd_err)?;
+    let command = DuplicateModel::new(env.session.world(), source, new_name).map_err(cmd_err)?;
     let copy = command.name().to_string();
-    env.history.execute(&env.world, command);
-    let entity = model::find_by_name(&env.world, &copy)
+    env.session.execute(command);
+    let entity = model::find_by_name(env.session.world(), &copy)
         .ok_or_else(|| format!("duplicated model '{copy}' is missing after the command"))?;
     let mut out = loc_view(
-        &model::transform_of(&env.world, &entity).unwrap_or_default(),
+        &model::transform_of(env.session.world(), &entity).unwrap_or_default(),
     );
     out["source"] = json!(source);
     out["copy"] = json!(copy);
     out["model"] = json!(copy);
-    out["linked_source"] = model::find_by_name(&env.world, &copy)
-        .and_then(|entity| crate::model_source::of(&env.world, &entity))
+    out["linked_source"] = model::find_by_name(env.session.world(), &copy)
+        .and_then(|entity| crate::model_source::of(env.session.world(), &entity))
         .map(|source| json!({ "path": source.path, "sha256": source.sha256 }))
         .unwrap_or(Value::Null);
     Ok(out)
@@ -97,32 +95,16 @@ fn s_delete_model() -> Value {
 fn delete_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     super::pick::req_model(env, name)?;
-    // Refuse dangling references before executing the one undoable command.
-    for (key, entity) in model::named_entities(&env.world) {
-        if let Some(op) = model::operation_of(&env.world, &entity) {
-            let source = match &op.src {
-                SrcRef::Stock => false,
-                SrcRef::Entity(source) => source == name,
-                SrcRef::Selection(picks) => picks.iter().any(|p| p.entity == name),
-            };
-            if source || op.area.picks().any(|p| p.entity == name) {
-                let label = model::operation_label(&env.world, &key, &entity);
-                return Err(format!("model '{name}' is used by operation '{label}' - remove its model references first; nothing deleted"));
-            }
-        }
-        if matches!(model::stock_def_of(&env.world, &entity), Some(StockShape::FromModel { source }) if source == name) {
-            return Err(format!("model '{name}' is used by stock '{key}' - change that stock's source first; nothing deleted"));
-        }
-    }
-    let cmd = DeleteEntity::new(&env.world, name).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    // #5860: the command refuses dangling references, as the GUI deletes do.
+    let cmd = DeleteEntity::unreferenced(env.session.world(), name).map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(json!({ "deleted": name }))
 }
 
 /// The named entity's current placement; identity when it has none.
 fn pose_of(env: &Env, name: &str) -> Location {
-    model::find_by_name(&env.world, name)
-        .and_then(|e| model::transform_of(&env.world, &e))
+    model::find_by_name(env.session.world(), name)
+        .and_then(|e| model::transform_of(env.session.world(), &e))
         .unwrap_or_default()
 }
 
@@ -133,10 +115,10 @@ fn move_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(q) => q,
         None => pose_of(env, name).rot,
     };
-    let cmd = MoveModel::new(&env.world, name, Location { pos: point(pos), rot }).map_err(cmd_err)?;
+    let cmd = MoveModel::new(env.session.world(), name, Location { pos: point(pos), rot }).map_err(cmd_err)?;
     // `execute` takes the command, so read who rides along first.
     let followers: Vec<String> = cmd.following_stock().map(str::to_owned).collect();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     let stock: Vec<Value> = followers
         .iter()
         .map(|s| {
@@ -190,7 +172,7 @@ fn repair_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let weld_tol = opt_mm(a, "weld_tol", DEFAULT_WELD_TOL_MM)?;
     let max_hole_edges = opt_count(a, "max_hole_edges", DEFAULT_MAX_HOLE_EDGES)?;
     // The repair runs at construction, so a refusal never reaches the history.
-    let cmd = RepairModel::new(&env.world, name, weld_tol, max_hole_edges).map_err(cmd_err)?;
+    let cmd = RepairModel::new(env.session.world(), name, weld_tol, max_hole_edges).map_err(cmd_err)?;
     let r = cmd.report();
     let out = json!({
         "model": name,
@@ -206,7 +188,7 @@ fn repair_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         "triangles_added": r.triangles_added,
         "summary": cmd.summary(),
     });
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(out)
 }
 

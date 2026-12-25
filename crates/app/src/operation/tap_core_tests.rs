@@ -29,7 +29,7 @@ fn drill() -> (Tool, OpParams) {
         plunge_feed: 80.0,
         holes: vec![hole(0.0), hole(20.0)],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     (Tool { diameter: 6.8, ..tool }, params)
 }
@@ -52,4 +52,24 @@ fn only_a_rapid_on_a_paired_holes_axis_is_re_read() {
     // The narrowed judge finds nothing: only the on-axis rapid may go.
     acquit(&mut warns, &tool, &params, Some((0.265, &path)), |_| Vec::new());
     assert_eq!(warns, vec![Warning::RapidInPart { at: 2 }], "the rapid between holes keeps its verdict");
+}
+
+/// #266, #3482: a tap in each tapping cycle (the chip-break tap too) is
+/// read at its thread's core; forced into a Drill cycle it keeps its full
+/// diameter.
+#[test]
+fn a_tap_in_each_tapping_cycle_is_read_at_its_core() {
+    let tap = crate::tools::catalog().into_iter().find(|(n, _)| *n == "TAP-M6").map(|(_, t)| t).expect("catalog tap");
+    let with = |cycle: CycleChoice| {
+        let (_, mut params) = drill();
+        if let OpParams::Drill { cycle: c, .. } = &mut params {
+            *c = cycle;
+        }
+        core_tool(&tap, &params, None).map(|t| t.diameter)
+    };
+    for cycle in [CycleChoice::Tap, CycleChoice::FloatingTap, CycleChoice::ChipBreakTap, CycleChoice::Auto] {
+        let core = with(cycle).unwrap_or_else(|| panic!("{cycle:?}: a tapping cycle has a core"));
+        assert!((core - 4.917).abs() < 1e-3, "{cycle:?}: M6 x 1 core, got {core}");
+    }
+    assert_eq!(with(CycleChoice::Drill), None, "a tap in a Drill cycle keeps its full verdict");
 }

@@ -87,3 +87,35 @@ fn an_undercut_plunge_into_a_sub_cell_ridge_is_not_acquitted() {
     acquit_undercut(&descent(-2.6, MoveKind::Plunge), &geom, Cutter::of(&tool), &mut ridge(), &mut w);
     assert!(w.is_empty(), "{w:?}");
 }
+
+/// The block's own square, the stock the ramp law reads (#5447).
+fn block_region() -> crate::geo2d::Region {
+    use crate::geo2d::{Loop, Point2, Region};
+    let l = Loop::new(vec![Point2::new(-3.0, -3.0), Point2::new(3.0, -3.0), Point2::new(3.0, 3.0), Point2::new(-3.0, 3.0)]);
+    match l.and_then(|l| Region::new(vec![l])) {
+        Ok(r) => r,
+        Err(e) => panic!("square: {e:?}"),
+    }
+}
+
+/// A 2 mm flat end mill.
+fn mill_d2() -> ToolGeom {
+    ToolGeom { radius: 1.0, nose_radius: 0.0, flute_len: 20.0, shank_radius: 1.0, shank_len: 20.0, holder_radius: 1.0, holder_len: 1.0 }
+}
+
+#[test]
+fn a_steep_entry_into_a_sub_cell_ridge_is_not_acquitted() {
+    // #5447 on #6260's grid: the ramp re-read reads the sure grid, so
+    // a feed going straight down into the ridge the centre grid hides
+    // keeps its (advisory) finding; beside the ridge, over the faced
+    // floor, the program ahead acquits it.
+    let (region, tool) = (block_region(), mill_d2());
+    let cx = verify::VerifyContext { region: &region, tool: &tool, stock_top_z: 10.0, gouge_tol: 0.01, z_tol: 1e-6, max_ramp_deg: Some(5.0), ..Default::default() };
+    let steep = vec![Warning::RampTooSteep { at: 1, deg: 90.0, limit_deg: 5.0, mm: 4.0 }];
+    let mut w = steep.clone();
+    acquit_ramps(&descent(0.0, MoveKind::Feed), &cx, &mut ridge(), &mut w);
+    assert_eq!(w, steep, "the feed ends 4 mm inside the ridge");
+    let mut w = steep;
+    acquit_ramps(&descent(-2.0, MoveKind::Feed), &cx, &mut ridge(), &mut w);
+    assert!(w.is_empty(), "{w:?}");
+}

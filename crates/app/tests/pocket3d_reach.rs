@@ -1,11 +1,15 @@
 //! #1844: a closed cavity must refuse a tool whose shank or holder cannot reach.
 //! #4739: a ball reaches the round floor of a slot a little wider than itself.
 //! #4976: the same ball with a flute under its radius stops where its body meets the floor.
+//! The holder judge: where the depth rule cannot prove the reach, the path is judged against the part.
 //! Gate map: covers app::operation::generate.
 //! Provenance: hand-built 40 mm block with a 20 mm square cavity, 30 mm deep; made-up block
 //! 40 x 30 x 20 with a 6.2 mm through slot, round floor R3.1, lowest at Z14 (closed form by hand).
+//! The holder judge's own tests (two towers beside the cut) are in `pocket3d_reach/towers.rs`.
 
 mod area_support;
+#[path = "pocket3d_reach/towers.rs"]
+mod towers;
 
 use area_support::*;
 use camcraft_app::geometry::{Mesh, Triangle};
@@ -258,9 +262,12 @@ fn a_ball_with_a_flute_under_its_radius_stops_where_its_body_meets_the_round_flo
     assert!(named, "the note names the skipped level Z14.1: {:?}", path.notes);
 }
 
+/// The box one Face covers: x0, x1, y0, y1.
+type FaceBox = (f64, f64, f64, f64);
+
 fn faced_reach_world_custom(
     face_cut_z: Option<f64>,
-    face_box: Option<(f64, f64, f64, f64)>,
+    face_boxes: &[FaceBox],
     face_stepover: f64,
     stock_dy: f64,
     pocket_bottom_z: f64,
@@ -298,18 +305,22 @@ fn faced_reach_world_custom(
             picks: Default::default(),
             floor_stock: 0.0,
         };
-        let face_src = if let Some((x0, x1, y0, y1)) = face_box {
-            history.execute(
-                &world,
-                ImportModel::from_mesh("face_sub", cube(Point3::new(x0, y0, 0.0), Point3::new(x1, y1, 12.0))),
-            );
-            SrcRef::Entity("face_sub".into())
-        } else {
-            SrcRef::Stock
-        };
-        let cmd = CreateOperation::new(&world, "Face_Top", "facer", face_src, f).expect("create");
-        history.execute(&world, cmd);
-        history.execute(&world, GenerateOperation::new(&world, "Face_Top").expect("gen face"));
+        // One Face for each box; no box faces the whole stock.
+        let mut sources = Vec::new();
+        for (i, &(x0, x1, y0, y1)) in face_boxes.iter().enumerate() {
+            let name = format!("face_sub{i}");
+            let sub = cube(Point3::new(x0, y0, 0.0), Point3::new(x1, y1, 12.0));
+            history.execute(&world, ImportModel::from_mesh(&name, sub));
+            sources.push(SrcRef::Entity(name));
+        }
+        if sources.is_empty() {
+            sources.push(SrcRef::Stock);
+        }
+        for (i, src) in sources.into_iter().enumerate() {
+            let name = format!("Face_Top{i}");
+            history.execute(&world, CreateOperation::new(&world, &name, "facer", src, f.clone()).expect("create"));
+            history.execute(&world, GenerateOperation::new(&world, &name).expect("gen face"));
+        }
     }
     let p3d = OpParams::Pocket3D {
         pass_start: Default::default(),
@@ -344,7 +355,7 @@ fn a_faced_stock_allowance_credits_reach_for_a_wider_shank() {
     // 44.0 x 44.0 (grid-aligned) and 44.0 x 44.1 (ceil-overhang edge row past +Y):
     // bottom Z3.5 is 8.5 mm below faced Z12.0 (< 9.0 mm flute) and 9.5 mm below raw Z13.0.
     for dy in [44.0, 44.1] {
-        let (world, _history) = faced_reach_world_custom(Some(12.0), None, 7.8, dy, 3.5);
+        let (world, _history) = faced_reach_world_custom(Some(12.0), &[], 7.8, dy, 3.5);
         let e = model::find_by_name(&world, "Pocket3D_0300").expect("op");
         let operation = model::operation_of(&world, &e).expect("operation");
         let (path, warnings) = operation::generate(&world, &operation, "Pocket3D_0300")
@@ -357,7 +368,7 @@ fn a_faced_stock_allowance_credits_reach_for_a_wider_shank() {
 #[test]
 fn unfaced_shallow_and_tall_part_still_refuse_a_wider_shank() {
     for face_cut in [None, Some(12.6)] {
-        let (world, _history) = faced_reach_world_custom(face_cut, None, 7.8, 44.0, 3.5);
+        let (world, _history) = faced_reach_world_custom(face_cut, &[], 7.8, 44.0, 3.5);
         let e = model::find_by_name(&world, "Pocket3D_0300").expect("op");
         let operation = model::operation_of(&world, &e).expect("operation");
         let err = operation::generate(&world, &operation, "Pocket3D_0300")
@@ -368,7 +379,7 @@ fn unfaced_shallow_and_tall_part_still_refuse_a_wider_shank() {
     }
     // Part itself deeper than flute length (bottom Z2.5 -> 9.5 mm below faced Z12.0):
     // still refuses, and reports the faced 9.500 mm depth rather than raw 10.500 mm.
-    let (world, _history) = faced_reach_world_custom(Some(12.0), None, 7.8, 44.0, 2.5);
+    let (world, _history) = faced_reach_world_custom(Some(12.0), &[], 7.8, 44.0, 2.5);
     let e = model::find_by_name(&world, "Pocket3D_0300").expect("op");
     let operation = model::operation_of(&world, &e).expect("operation");
     let err = operation::generate(&world, &operation, "Pocket3D_0300")
@@ -376,18 +387,21 @@ fn unfaced_shallow_and_tall_part_still_refuse_a_wider_shank() {
         .map_err(|e| e.to_string())
         .expect_err("tall part deeper than flute must still refuse");
     assert!(err.contains("9.500 mm") && err.contains("shank"), "faced guidance: {err}");
+    // The proved facing leaves the part as the only obstacle, so the path judge (#5628) names the touch.
+    assert!(err.contains("touches the part"), "the path judge answers after the credit: {err}");
 }
 
 #[test]
 fn partial_gapped_and_edge_sliver_faces_do_not_credit_reach() {
-    let cases = [
-        ("partial", Some((-22.0, -8.0, -22.0, 22.0)), 7.8, 44.0),
-        ("gapped ridge", None, 12.4, 44.0),
+    let cases: [(&str, &[FaceBox], f64); 3] = [
+        ("partial", &[(-22.0, -8.0, -22.0, 22.0)], 44.0),
+        // Two Faces, a 0.4 mm ridge left between them.
+        ("gapped ridge", &[(-22.0, 22.0, -22.0, -0.2), (-22.0, 22.0, 0.2, 22.0)], 44.0),
         // Overhang box dy=44.1 ([-22.05, +22.05]): sub-cell 0.10 mm sliver left at +Y edge.
-        ("edge sliver", Some((-22.0, 22.0, -22.05, 21.95)), 7.8, 44.1),
+        ("edge sliver", &[(-22.0, 22.0, -22.05, 21.95)], 44.1),
     ];
-    for (label, face_box, stepover, dy) in cases {
-        let (world, _history) = faced_reach_world_custom(Some(12.0), face_box, stepover, dy, 3.5);
+    for (label, face_boxes, dy) in cases {
+        let (world, _history) = faced_reach_world_custom(Some(12.0), face_boxes, 7.8, dy, 3.5);
         let e = model::find_by_name(&world, "Pocket3D_0300").expect("op");
         let operation = model::operation_of(&world, &e).expect("operation");
         let err = operation::generate(&world, &operation, "Pocket3D_0300")

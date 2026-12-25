@@ -1,0 +1,372 @@
+{
+  "control": "sinumerik-801t",
+  "rule": [
+    {
+      "codes": [
+        "G4",
+        "G25",
+        "G26",
+        "G74",
+        "G75",
+        "G158"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.99): G4 same_block: must be in a separate block; G25 same_block: must be in a separate block; G26 same_block: must be in a separate block; G74 same_block: must be in a separate block; G75 same_block: must be in a separate block; G158 same_block: must be in a separate block.",
+      "id": "SINUMERIK-801T-01",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "A5E00702070",
+        "page": 99
+      },
+      "why": "The dwell G4, the spindle limits G25 and G26, the approaches G74 and G75 and the offset G158 need their own block. This check finds only another G code."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "G25/G26 needs the word S (verified ncfacts claim, sinumerik-801t p.99).",
+      "id": "SINUMERIK-801T-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "A5E00702070",
+        "page": 99
+      },
+      "triggers": [
+        "G25",
+        "G26"
+      ],
+      "why": "The spindle speed limits G25 and G26 need the speed in an S word."
+    },
+    {
+      "fact": "G codes of one modal group (groups 1, 2, 6, 7, 8, 10, 12, 13, 14, 15, 18, 29) must not share a block (verified ncfacts claims, sinumerik-801t p.99).",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G5",
+          "G33"
+        ],
+        [
+          "G4",
+          "G74",
+          "G75"
+        ],
+        [
+          "G17",
+          "G18"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G500"
+        ],
+        [
+          "G60",
+          "G64"
+        ],
+        [
+          "G601",
+          "G602"
+        ],
+        [
+          "G70",
+          "G71"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95",
+          "G96",
+          "G97"
+        ],
+        [
+          "G450",
+          "G451"
+        ],
+        [
+          "G22",
+          "G23"
+        ]
+      ],
+      "id": "SINUMERIK-801T-03",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "A5E00702070",
+        "page": 99
+      },
+      "why": "Two G codes of one group contradict each other: only one of them can act in a block. Only a warning: no claim says that the control raises an alarm."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.138): G41 same_block: must be activated in G0 or G1 with G18 active; G42 same_block: must be activated in G0 or G1 with G18 active; G40 same_block: must be canceled in G0 or G1 linear mode.",
+      "id": "SINUMERIK-801T-04",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "A5E00702070",
+        "page": 138
+      },
+      "state": "arc_motion",
+      "why": "Tool radius compensation starts and ends only in a straight move, with G0 or G1. Only a warning: a G1 in a block with an assignment such as CHF= is not read."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.117): G33 note: tapered thread specifies single lead for longer axis only.",
+      "first": [
+        "I"
+      ],
+      "id": "SINUMERIK-801T-05",
+      "kind": "words_together",
+      "second": [
+        "K"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "A5E00702070",
+        "page": 117
+      },
+      "triggers": [
+        "G33"
+      ],
+      "why": "A taper thread G33 takes one lead, for the longer axis: I or K. Only a warning: no claim says what the control does with both."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.100): M same_block: maximum 5 M functions per block.",
+      "id": "SINUMERIK-801T-06",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 5,
+      "source": {
+        "doc": "A5E00702070",
+        "page": 100
+      },
+      "why": "A block takes at most five M functions."
+    },
+    {
+      "codes": [
+        "M0",
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "M8",
+        "M9",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "M14",
+        "M15",
+        "M16",
+        "M18",
+        "M19",
+        "M20",
+        "M21",
+        "M22",
+        "M23",
+        "M24",
+        "M25",
+        "M26",
+        "M27",
+        "M28",
+        "M29",
+        "M31",
+        "M32",
+        "M33",
+        "M34",
+        "M35",
+        "M36",
+        "M37",
+        "M38",
+        "M39",
+        "M40",
+        "M41",
+        "M42",
+        "M43",
+        "M44",
+        "M45",
+        "M46",
+        "M47",
+        "M48",
+        "M49",
+        "M50",
+        "M51",
+        "M52",
+        "M53",
+        "M54",
+        "M55",
+        "M56",
+        "M57",
+        "M58",
+        "M59",
+        "M60",
+        "M61",
+        "M62",
+        "M63",
+        "M64",
+        "M65",
+        "M66",
+        "M67",
+        "M68",
+        "M69",
+        "M71",
+        "M72",
+        "M73",
+        "M74",
+        "M75",
+        "M76",
+        "M77",
+        "M78",
+        "M79",
+        "M80",
+        "M81",
+        "M82",
+        "M83",
+        "M84",
+        "M85",
+        "M86",
+        "M87",
+        "M88",
+        "M89",
+        "M90",
+        "M91",
+        "M92",
+        "M93",
+        "M94",
+        "M95",
+        "M96",
+        "M97",
+        "M98",
+        "M99"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.100): M limit: 0 to 99, unsigned integers only; M17 note: reserved, do not use; M30 note: reserved, do not use; M70 note: reserved, do not use.",
+      "id": "SINUMERIK-801T-07",
+      "kind": "allowed_codes",
+      "letters": [
+        "M"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "A5E00702070",
+        "page": 100
+      },
+      "why": "An M function is a number from 0 to 99, and M17, M30 and M70 are reserved: end a main program with M2 and a subroutine with M2 or RET."
+    },
+    {
+      "codes": [
+        "M2"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.93): M2 is_a: end of program; RET is_a: end of subroutine.",
+      "id": "SINUMERIK-801T-08",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "A5E00702070",
+        "page": 93
+      },
+      "why": "A program ends with M2. Only a warning: a subroutine may end with RET, which this check does not read."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.101): T limit: 1 to 32000, unsigned integers only.",
+      "id": "SINUMERIK-801T-09",
+      "integer": true,
+      "kind": "word_range",
+      "max": 32000,
+      "min": 0,
+      "source": {
+        "doc": "A5E00702070",
+        "page": 101
+      },
+      "why": "A tool number is a whole number of at most 32000. T0 is not flagged, because no claim is about it.",
+      "word": "T"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.98): D limit: 0 to 9, unsigned integers only.",
+      "id": "SINUMERIK-801T-10",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9,
+      "min": 0,
+      "source": {
+        "doc": "A5E00702070",
+        "page": 98
+      },
+      "why": "A tool has at most nine offset records, D1 to D9; D0 turns the offset off.",
+      "word": "D"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.98): F limit: 0.001 to 99999.999.",
+      "id": "SINUMERIK-801T-11",
+      "kind": "word_range",
+      "max": 99999.999,
+      "min": 0.001,
+      "source": {
+        "doc": "A5E00702070",
+        "page": 98
+      },
+      "why": "An F word (feed rate or dwell time) is between 0.001 and 99999.999.",
+      "word": "F"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.100): N limit: 0 to 99999999, unsigned integers only.",
+      "id": "SINUMERIK-801T-12",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999999,
+      "min": 0,
+      "source": {
+        "doc": "A5E00702070",
+        "page": 100
+      },
+      "why": "A block number is a whole number of at most eight digits.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.100): P limit: 1 to 9999, unsigned integers only.",
+      "id": "SINUMERIK-801T-13",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "A5E00702070",
+        "page": 100
+      },
+      "why": "The number of passes of a subroutine is a whole number from 1 to 9999.",
+      "word": "P"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-801t p.100): L limit: 1 to 9999999, unsigned integers, up to 7 digits.",
+      "id": "SINUMERIK-801T-14",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999999,
+      "min": 1,
+      "source": {
+        "doc": "A5E00702070",
+        "page": 100
+      },
+      "why": "A subroutine number has one to seven digits.",
+      "word": "L"
+    }
+  ],
+  "title": "Siemens SINUMERIK 801 (turning, generated from ncfacts)"
+}

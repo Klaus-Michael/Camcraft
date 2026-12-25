@@ -85,7 +85,9 @@ fn record_in_air(
     let Some((band_lo, band_hi)) = cycle_infeed_band(frame, rec, insert_width) else {
         return false;
     };
-    let root = rec.minor_diameter * 0.5;
+    // #5565: a tapered record's minor diameter is its end's; the band
+    // reads the lowest root of the taper line across it.
+    let root = crate::turning::thread_taper::band_root(frame, rec, band_lo, band_hi);
     if !(root.is_finite() && root >= 0.0) {
         return false;
     }

@@ -5,7 +5,7 @@
 use camcraft_app::verify::{AVOID_VERIFY_TOL, AvoidItem, AvoidSpec, Cutter};
 use camcraft_app::world::new_world;
 use camcraft_app::{model, operation, posting, project};
-use super::do_not_touch_support::setup_plate_and_tower;
+use super::do_not_touch_support::{setup_plate_and_tower, setup_plate_and_tower_on};
 use serde_json::json;
 
 #[path = "contour_modes.rs"]
@@ -150,6 +150,15 @@ fn contour_do_not_touch_keeps_full_tool_clear_of_protected_face_and_edge() {
     // The plain tilted path already has gouge findings on main: the plate's
     // vertical walls stand 5 degrees off the tool axis. Its post is blocked
     // with or without protection; this case pins only the protection.
+    // #4131: protection must not add a finding kind the plain path lacks
+    // (the first rapid of the avoid entry was rapid_in_part). The plain
+    // path is held by its own blocking warnings, so its status word is
+    // judged against its verify reply, as the protected run's is below.
+    let plain_gen = c.ok("generate", json!({ "name": tilted }));
+    let plain_ver = c.ok("verify", json!({ "name": tilted }));
+    crate::common::status_word::assert_word(&plain_gen["generated"][0], &plain_ver);
+    let plain_kinds = finding_kinds(&plain_ver);
+    assert!(!plain_kinds.is_empty(), "the plain tilted path must give the findings to compare: {plain_ver}");
     c.ok("set_operation_do_not_touch", json!({
         "operation": tilted,
         "clearance": 1.0,
@@ -161,6 +170,11 @@ fn contour_do_not_touch_keeps_full_tool_clear_of_protected_face_and_edge() {
     assert!(
         !tver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
         "tilted Contour must have zero avoid_hit findings: {tver}"
+    );
+    let extra: Vec<String> = finding_kinds(&tver).difference(&plain_kinds).cloned().collect();
+    assert!(
+        extra.is_empty(),
+        "protection added finding kinds {extra:?} the plain tilted path does not have; plain {plain_kinds:?}; protected {tver}"
     );
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -266,5 +280,51 @@ fn contour_without_do_not_touch_keeps_same_toolpath() {
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
     assert_eq!(job["operations"][0]["status"], "never", "one undo takes back generation");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn contour_keep_down_with_do_not_touch_lifts_when_start_moves_and_posts() {
+    let (dir, mut c, _plate_top, tower_top_face, tower_edge, _vert) =
+        setup_plate_and_tower_on("contour_keep_down_reseat", [-30.0, -50.0, 30.0, 50.0]);
+    reach_the_plate(&mut c);
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 100.0, "dz": 10.0 } }));
+    // Tower is 12 x 12 x 24 centered at XY=(0,0), Z=0..24; moving to [32.0, -62.5, -17.0]
+    // places it at [26..38, -68.5..-56.5, -17..7], between level 1 (Z=8) and level 2 (Z=6),
+    // blocking the 5 mm linear lead-in at (30.346, -52.980) without clipping the contour ring.
+    c.ok("move_model", json!({ "name": "tower", "position": [32.0, -62.5, -17.0] }));
+
+    let op_name = c.ok("add_operation", json!({
+        "kind": "2D Contour",
+        "tool": "SteppedMill",
+        "source": "plate",
+        "params": {
+            "stock_to_leave": 0.0,
+            "stepdown": 2.5,
+            "top_z": { "reference": "fixed", "offset": 10.0 },
+            "bottom_z": { "reference": "fixed", "offset": 6.0 },
+            "clearance_z": { "reference": "fixed", "offset": 35.0 },
+            "retract_z": { "reference": "fixed", "offset": 26.0 },
+            "entry": "plunge",
+            "lead": { "linear": { "length": 5.0 }, "arc": null },
+            "links": { "level": "keep_down", "transition": "plunge" }
+        }
+    }))["operation"].as_str().expect("op name").to_owned();
+    c.ok("set_operation_do_not_touch", json!({
+        "operation": op_name,
+        "clearance": 0.5,
+        "picks": [
+            { "model": "tower", "id": tower_top_face },
+            { "model": "tower", "id": tower_edge }
+        ]
+    }));
+    let generated = c.ok("generate", json!({ "name": op_name }));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    let ver = c.ok("verify", json!({}));
+    assert_eq!(ver["ok"], json!(true), "{ver}");
+    let nc = dir.join("contour_keep_down.nc");
+    let posted = c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    assert!(posted["lines"].as_u64().is_some_and(|n| n > 0), "{posted}");
+    assert_contour_nc_clears_box(&nc, 0.5, ([26.0, -68.5, -17.0], [38.0, -56.5, 7.0]));
     let _ = std::fs::remove_dir_all(&dir);
 }

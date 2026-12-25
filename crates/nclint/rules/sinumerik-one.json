@@ -1,0 +1,397 @@
+{
+  "control": "sinumerik-one",
+  "keywords": [
+    "NORM",
+    "KONT",
+    "KONTC",
+    "KONTT"
+  ],
+  "rule": [
+    {
+      "codes": [
+        "G04"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.390): G4 same_block: must be alone in block.",
+      "id": "SINUMERIK-ONE-01",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 390
+      },
+      "why": "A dwell G4 must have its own block: no other G code may share it."
+    },
+    {
+      "any_of": [
+        "F",
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.390): G4 takes_word: F, S.",
+      "id": "SINUMERIK-ONE-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 390
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G4 needs its duration: F in seconds or S in spindle turns. Inferred: the claim only says that G4 takes these words."
+    },
+    {
+      "codes": [
+        "G110",
+        "G111",
+        "G112"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.191): G110 same_block: alone in its own block; G111 same_block: alone in its own block; G112 same_block: alone in its own block.",
+      "id": "SINUMERIK-ONE-03",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 191
+      },
+      "why": "A pole definition G110, G111 or G112 must have its own block."
+    },
+    {
+      "codes": [
+        "G58",
+        "G59"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.334): G58 same_block: must be alone in block; G59 same_block: must be alone in block.",
+      "id": "SINUMERIK-ONE-04",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 334
+      },
+      "why": "On this control G58 and G59 shift the programmable offset and must have their own block; they are not work offsets 5 and 6 as on an ISO control."
+    },
+    {
+      "fact": "G codes of one modal group (groups 1, 2, 6, 7, 8, 9, 10, 12, 13, 14, 15, 18) must not share a block (verified ncfacts claims, sinumerik-one p.1308).",
+      "groups": [
+        [
+          "G0",
+          "G1",
+          "G2",
+          "G3",
+          "G33",
+          "G34",
+          "G35",
+          "G331",
+          "G332",
+          "G335",
+          "G336"
+        ],
+        [
+          "G4",
+          "G5",
+          "G7",
+          "G63",
+          "G74",
+          "G75",
+          "G147",
+          "G148",
+          "G247",
+          "G248",
+          "G347",
+          "G348"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G500",
+          "G505",
+          "G599"
+        ],
+        [
+          "G53",
+          "G153"
+        ],
+        [
+          "G60",
+          "G64",
+          "G641",
+          "G642",
+          "G643",
+          "G644",
+          "G645",
+          "G646"
+        ],
+        [
+          "G601",
+          "G602",
+          "G603"
+        ],
+        [
+          "G70",
+          "G71",
+          "G700",
+          "G710"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G93",
+          "G94",
+          "G95",
+          "G96",
+          "G97",
+          "G931",
+          "G942",
+          "G952",
+          "G961",
+          "G962",
+          "G971",
+          "G972",
+          "G973"
+        ],
+        [
+          "G450",
+          "G451"
+        ]
+      ],
+      "id": "SINUMERIK-ONE-05",
+      "kind": "same_group",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 1308
+      },
+      "why": "A block may hold at most one G code of each group; two of one group contradict each other (for example G0 and G1)."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.275): G41 same_block: requires at least one plane geometry axis; G42 same_block: requires at least one plane geometry axis.",
+      "id": "SINUMERIK-ONE-06",
+      "kind": "requires_word",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 275
+      },
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "Turning on tool radius compensation G41 or G42 needs at least one axis of the working plane in the block. Weaker than the claim: the check does not read which plane is active."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.275): G40 same_block: requires G0 or G1 active; G41 same_block: requires G0 or G1 active; G42 same_block: requires G0 or G1 active.",
+      "id": "SINUMERIK-ONE-07",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 275
+      },
+      "state": "arc_motion",
+      "why": "Tool radius compensation can only be turned on or off in a straight move, with G0 or G1 active. Only a warning: a G1 in a block with an assignment such as CHF= is not read."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.279): G41 requires_word: D; G42 requires_word: D.",
+      "id": "SINUMERIK-ONE-08",
+      "kind": "requires_word",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 279
+      },
+      "triggers": [
+        "G41",
+        "G42"
+      ],
+      "why": "Tool radius compensation needs an active cutting edge D, in its block or an earlier one. Only a warning: a D in a block with an assignment, or in a calling program, is not read."
+    },
+    {
+      "codes": [
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.280): G41 conflicts_with: G17/G18/G19 plane change; G42 conflicts_with: G17/G18/G19 plane change; G18 is_a: Z/X working plane selection; G19 is_a: Y/Z working plane selection.",
+      "id": "SINUMERIK-ONE-09",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 280
+      },
+      "state": "cutter_comp",
+      "why": "The working plane may not be changed while tool radius compensation G41 or G42 is on. Only a warning: the check does not read which plane is active, so a G18 that repeats the active plane is flagged too."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.244): G33 requires_word: I, J, or K.",
+      "id": "SINUMERIK-ONE-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 244
+      },
+      "triggers": [
+        "G33"
+      ],
+      "why": "The thread G33 needs its lead in an I, J or K word; F is ignored."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.248): G34 requires_word: F; G35 requires_word: F.",
+      "id": "SINUMERIK-ONE-11",
+      "kind": "requires_word",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 248
+      },
+      "triggers": [
+        "G34",
+        "G35"
+      ],
+      "why": "In a G34 or G35 block the F word is the change of the lead, not the feed rate, so the block needs its own F."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.267): G63 requires_word: F.",
+      "id": "SINUMERIK-ONE-12",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 267
+      },
+      "triggers": [
+        "G63"
+      ],
+      "why": "Tapping with a compensating chuck (G63) runs at the programmed feed rate, which must be the spindle speed times the pitch. Weaker than the claim: an F of an earlier block passes."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.117): G96 requires_word: S on first selection and F if G95 not active; G961 requires_word: S on first selection; G962 requires_word: S on first selection.",
+      "id": "SINUMERIK-ONE-13",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 117
+      },
+      "triggers": [
+        "G96",
+        "G961",
+        "G962"
+      ],
+      "why": "Constant cutting speed needs an S word when it is first selected. Weaker than the claim: an S of an earlier block (a spindle speed) passes."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.366): M limit: maximum 5 per NC block.",
+      "id": "SINUMERIK-ONE-14",
+      "kind": "max_per_block",
+      "letter": "M",
+      "max": 5,
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 366
+      },
+      "why": "A block may hold at most five M functions."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.366): T limit: maximum 1 per NC block.",
+      "id": "SINUMERIK-ONE-15",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 366
+      },
+      "why": "A block may hold one tool selection T."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.366): D limit: maximum 1 per NC block.",
+      "id": "SINUMERIK-ONE-16",
+      "kind": "max_per_block",
+      "letter": "D",
+      "max": 1,
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 366
+      },
+      "why": "A block may hold one tool offset selection D."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.127): F limit: one F value per NC block.",
+      "id": "SINUMERIK-ONE-17",
+      "kind": "max_per_block",
+      "letter": "F",
+      "max": 1,
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 127
+      },
+      "why": "A block may hold one path feed rate F."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.72): T limit: tool number range 0 to 32000.",
+      "id": "SINUMERIK-ONE-18",
+      "integer": true,
+      "kind": "word_range",
+      "max": 32000,
+      "min": 0,
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 72
+      },
+      "why": "A tool number T is a whole number from 0 to 32000 (T0 deselects the tool). The claim is for a control without tool management; with it, a T number is a magazine location or the tool is called by name.",
+      "word": "T"
+    },
+    {
+      "codes": [
+        "M02",
+        "M30",
+        "M17"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (sinumerik-one p.53): M2 is_a: end-of-program command; M30 is_a: end-of-program command; M17 is_a: end-of-program command.",
+      "id": "SINUMERIK-ONE-19",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "A5E48054250B AL",
+        "page": 53
+      },
+      "why": "A program ends with M2 or M30 (main program) or M17 (subprogram). Only a warning: a subprogram may end with RET, which this check does not read."
+    }
+  ],
+  "title": "Siemens Sinumerik ONE (generated from ncfacts)"
+}

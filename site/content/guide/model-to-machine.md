@@ -208,6 +208,7 @@ starting point: check its travel, tools and clearance against your machine.
 | Mach4 mill | Mach4 | None dedicated | `mach4.cps` | Ships |
 | Sodick ALC400G wire EDM | **Not confirmed.** The post is written for Mark 21 / EX21. | `sodick-alc400g.mch` | `sodick-wire.cps` | Ships. Select the post manually. The ALC400G control has not been confirmed to match the Mark 21 post. |
 | Sodick LN2W wire EDM (AQ400L, AQ600L) | LN2W | `sodick-aq600l.mch` | `sodick-ln2w.cps` | Ships. Millimetres only. Replace the example technology values (conditions, guide heights) with your control's values before you cut. |
+| Brother HS-70A wire EDM | Brother HS | `brother-hs70a.mch` | `brother-hs-wire.cps` | Drafted, not verified on a control. Enter the travels and replace the example conditions. Read `docs/user-guide/brother-hs70a-first-test.md` before the first cut. |
 
 ## Which post do I pick?
 

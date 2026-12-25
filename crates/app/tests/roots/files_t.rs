@@ -15,6 +15,8 @@ mod f0_tapping_mode;
 mod f0_thread_boss;
 #[path = "../thread_entry.rs"]
 mod f0_thread_entry;
+#[path = "../thread_insert.rs"]
+mod f0_thread_insert;
 #[path = "../thread_mill.rs"]
 mod f0_thread_mill;
 #[path = "../thread_mill_rim.rs"]
@@ -85,6 +87,8 @@ mod f0_tool_library;
 mod f0_tool_library_holders;
 #[path = "../tool_list.rs"]
 mod f0_tool_list;
+#[path = "../tool_list_export_holder.rs"]
+mod f0_tool_list_export_holder;
 #[path = "../tool_neck_laws.rs"]
 mod f0_tool_neck_laws;
 #[path = "../tool_numbers.rs"]

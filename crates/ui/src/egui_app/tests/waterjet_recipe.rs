@@ -168,9 +168,8 @@ fn waterjet_recipe_apply_refuses_invalid_and_accepts_valid_recipe() {
 fn waterjet_window_apply_preserves_recipe_refusal_across_a_browser_pick() {
     let _g = snapshot_guard();
     let mut h = editor();
-    super::super::browser_pane::click(
-        &mut h.state_mut().state, panes::Leaf::Tool(NOZZLE.into()),
-    );
+    // #7697: the Browser lists no tool rows; the context panes follow it.
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(NOZZLE.into()));
     h.run_steps(3);
     assert!(h.state().state.tool_shape_editor.is_none());
     assert!(
@@ -255,7 +254,7 @@ fn the_feeds_tab_shows_the_recipe_the_job_cuts_at() {
         // controls of the next group out of the pane.
         let close = on.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
         let texts = super::structural::painted(&on);
-        let (_, material) = texts.iter().find(|(t, _)| t == "Mild steel").expect("the material row");
+        let (_, material) = texts.iter().find(|(t, _)| t.starts_with("Mild steel")).expect("the material row");
         assert!(material.x < close.right(), "the material control at {material:?} is in the pane, left of the end of Close {close:?}");
     }
 }

@@ -26,7 +26,7 @@ use crate::schema::Sketch;
 use crate::sketch;
 use crate::sketch_data::{SketchData, SketchError};
 use crate::units::Unit;
-use camcraft_geometry::{dxf, svg};
+use camcraft_geometry::{drawing, svg};
 
 pub struct ImportSvg(ImportDxf);
 
@@ -34,7 +34,7 @@ impl ImportSvg {
     /// Read and check `path` now, for `setup` (`None`: the active setup).
     pub fn new(world: &World, setup: Option<&str>, path: &Path, options: &DxfOptions) -> Result<Self, CommandError> {
         check_extension(path)?;
-        let cap = u64::try_from(dxf::Limits::default().max_bytes).unwrap_or(u64::MAX);
+        let cap = u64::try_from(drawing::ImportLimits::default().max_bytes).unwrap_or(u64::MAX);
         let read_err = |e: std::io::Error| CommandError::Svg(format!("cannot read {}: {e}", path.display()));
         if std::fs::metadata(path).map_err(read_err)?.len() > cap {
             return Err(CommandError::Svg(format!("{} is larger than the {cap} byte limit", path.display())));
@@ -73,8 +73,8 @@ impl ImportSvg {
             Err(why) => return Err(CommandError::Invalid(why.into())),
         }
         let unit = options.units.map(|u| match u {
-            Unit::Millimeters => dxf::Unit::Millimeters,
-            Unit::Inches => dxf::Unit::Inches,
+            Unit::Millimeters => drawing::Unit::Millimeters,
+            Unit::Inches => drawing::Unit::Inches,
         });
         let doc = svg::parse(data, unit).map_err(|e| CommandError::Svg(e.to_string()))?;
         let data = SketchData::from_dxf(doc, unit, options.join_tolerance).map_err(|e| match e {

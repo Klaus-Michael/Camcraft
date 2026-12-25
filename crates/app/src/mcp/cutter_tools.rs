@@ -28,9 +28,9 @@ pub(super) const TOOLS: &[Tool] = &[
 ];
 
 fn tool_of(env: &Env, name: &str) -> Result<(crate::tools::Tool, Option<SpunProfile>), String> {
-    let e = model::find_by_name(&env.world, name).ok_or_else(|| format!("no tool named '{name}'"))?;
-    let t = model::tool_of(&env.world, &e).ok_or_else(|| format!("'{name}' is not a tool"))?;
-    Ok((t, tool_cutter::cutter_of(&env.world, &e)))
+    let e = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("no tool named '{name}'"))?;
+    let t = model::tool_of(env.session.world(), &e).ok_or_else(|| format!("'{name}' is not a tool"))?;
+    Ok((t, tool_cutter::cutter_of(env.session.world(), &e)))
 }
 
 fn view(name: &str, tool: &crate::tools::Tool, drawn: Option<&SpunProfile>) -> Value {
@@ -54,8 +54,8 @@ fn set_cutter(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(Value::Null) => None,
         Some(v) => Some(read_points(v)?),
     };
-    let cmd = SetToolCutter::new(&env.world, name, points).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetToolCutter::new(env.session.world(), name, points).map_err(cmd_err)?;
+    env.session.execute(cmd);
     let (t, drawn) = tool_of(env, name)?;
     Ok(view(name, &t, drawn.as_ref()))
 }
@@ -103,8 +103,8 @@ fn set_params(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         }
         Some(_) => return Err("\"neck\" must be {diameter, length} or null".to_owned()),
     };
-    let cmd = ReshapeTool::new(&env.world, name, next, points).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = ReshapeTool::new(env.session.world(), name, next, points).map_err(cmd_err)?;
+    env.session.execute(cmd);
     let (t, drawn) = tool_of(env, name)?;
     Ok(view(name, &t, drawn.as_ref()))
 }

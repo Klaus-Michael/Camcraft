@@ -239,7 +239,7 @@ fn hostile_names_post_well_formed_comments_on_the_lathe() {
     // The lathe voices a warning through the PRELUDE's writeComment: the
     // (refused) program still parses, its parentheses gone.
     let mut warned = records.clone();
-    warned.insert(5, cnc::Record::Warn { text: "check (this); now".into() });
+    warned.insert(5, cnc::Record::warn("check (this); now"));
     let out = engine::run(&read("assets/posts/fanuc-lathe.cps"), &m, &cnc::serialize(&warned))
         .expect("runs");
     assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
@@ -359,11 +359,13 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
         }
         let out = result.unwrap_or_else(|e| panic!("{stem}: {e}"));
         // #4531: the Mazak ISO tape code has upper case letters only.
-        let iso = |s: &str| if stem == "mazak" { s.to_uppercase() } else { s.to_string() };
+        // #7518: the Brother HS wire post writes its notes in upper case
+        // too, as the example programs of the Brother manuals do.
+        let iso = |s: &str| if matches!(stem, "mazak" | "brother-hs-wire") { s.to_uppercase() } else { s.to_string() };
         let note = &iso(note);
         let line = out.program.lines().find(|l| l.contains(note.as_str()))
             .unwrap_or_else(|| panic!("{stem}: full bound absent\n{}", out.program));
-        if matches!(stem, "sinumerik" | "centroid-mill" | "centroid-lathe") {
+        if matches!(stem, "sinumerik" | "sinumerik-lathe" | "centroid-mill" | "centroid-lathe") {
             assert_eq!(line, format!("; {note}"), "{stem}");
         } else if stem == "heidenhain" {
             assert!(line.contains(&format!("; {note}")) && line.ends_with('*'), "{stem}: {line}");
@@ -374,7 +376,7 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
         let hostile_line = out.program.lines().find(|l| l.contains(&iso("model bad")))
             .unwrap_or_else(|| panic!("{stem}: hostile name lost\n{}", out.program));
         assert!(hostile_line.contains(&iso("M3 checked to 0.024 mm")), "{stem}: a control character split the note: {hostile_line}");
-        if matches!(stem, "sinumerik" | "centroid-mill" | "centroid-lathe") {
+        if matches!(stem, "sinumerik" | "sinumerik-lathe" | "centroid-mill" | "centroid-lathe") {
             assert!(hostile_line.starts_with("; ") && hostile_line.matches(';').count() == 1, "{stem}: {hostile_line}");
         } else if stem == "heidenhain" {
             assert!(hostile_line.contains("; ") && hostile_line.ends_with('*') && hostile_line.matches('*').count() == 1, "{stem}: {hostile_line}");

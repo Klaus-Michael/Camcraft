@@ -70,7 +70,13 @@ fn old_is_sane(t: &Tool) -> bool {
             ToolKind::Turning => {
                 t.nose_radius > 0.0 && t.nose_radius <= t.diameter * 0.5
             }
-            ToolKind::Groove => t.width > 0.0 && t.width < t.diameter,
+            // #8424 adds the blade's corner rules (`groove_tests`).
+            ToolKind::Groove => {
+                t.width > 0.0
+                    && t.width < t.diameter
+                    && t.corner_r <= 0.5 * t.width
+                    && t.corner_r <= 0.5 * t.flute_len
+            }
             ToolKind::Thread => {
                 t.width > 0.0
                     && t.width < t.diameter

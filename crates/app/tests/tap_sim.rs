@@ -173,7 +173,7 @@ fn tap_params(half_width: f64, bottom: Option<f64>) -> OpParams {
         plunge_feed: 600.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -283,7 +283,7 @@ fn a_tap_whose_shank_rides_into_the_hole_is_still_convicted() {
         plunge_feed: 600.0,
         holes: vec![hole(3.0)],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     let (world, _history) = world_with_op(2.5, "TAP-M6-SHANK", tool, params);
     let warns = blocking_warnings(&world);
@@ -314,7 +314,7 @@ fn drill_case(name: &str, tool: Tool) {
         plunge_feed: 600.0,
         holes: vec![hole(2.5)],
         cross: vec![],
-        picks: Default::default(),
+        picks: Default::default(), deep_peck: None,
     };
     let (world, _history) = world_with_op(2.5, name, tool, params);
     let warns = blocking_warnings(&world);

@@ -17,6 +17,7 @@
 //! Provenance: our own list over our own component records; no HSMWorks
 //! material involved.
 
+use crate::egui_app::layout::{button, button_enabled, small_button};
 use egui::{RichText, Ui};
 
 use camcraft_app::component::{ComponentKind, CuttingItem, ToolComponent};
@@ -132,12 +133,12 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                 (None, None) => ui.weak(""),
             };
             ui.horizontal(|ui| {
-                if ui.small_button("Change location...").on_hover_text("keep My library in another folder").clicked()
+                if small_button(ui, "Change location...").on_hover_text("keep My library in another folder").clicked()
                     && let Some(dir) = crate::file_dialog::FileDialog::new().set_title("Choose the My library folder").pick_folder()
                 {
                     asks.push(ComponentAction::SetLocation { dir: Some(dir) });
                 }
-                if state.component_lib.custom.is_some() && ui.small_button("Default location").clicked() {
+                if state.component_lib.custom.is_some() && small_button(ui, "Default location").clicked() {
                     asks.push(ComponentAction::SetLocation { dir: None });
                 }
             });
@@ -195,8 +196,7 @@ fn library_actions(
     let picked = view.selected.as_deref().and_then(|id| lib.all.iter().find(|c| c.component.id() == id));
     ui.horizontal_wrapped(|ui| {
         let in_doc = picked.is_some_and(|c| d.rows.iter().any(|(r, _, _)| r.component.id() == c.component.id()));
-        if ui
-            .add_enabled(picked.is_some() && !in_doc, egui::Button::new(ADD))
+        if button_enabled(ui, picked.is_some() && !in_doc, ADD)
             .on_hover_text("put the picked component into this document, linked to its library copy (one undo step)")
             .on_disabled_hover_text("pick a component that the document does not hold")
             .clicked()
@@ -204,24 +204,21 @@ fn library_actions(
         {
             asks.push(ComponentAction::AddFromLibrary { id: c.component.id().to_owned() });
         }
-        if ui
-            .add_enabled(picked.is_some(), egui::Button::new(COPY))
+        if button_enabled(ui, picked.is_some(), COPY)
             .on_hover_text("a new user component in this document, made from the picked one, that you can edit")
             .clicked()
             && let Some(c) = picked
         {
             asks.push(ComponentAction::CopyAsUser { id: c.component.id().to_owned() });
         }
-        if ui
-            .add_enabled(picked.is_some(), egui::Button::new(SHOW_COMPATIBLE))
+        if button_enabled(ui, picked.is_some(), SHOW_COMPATIBLE)
             .on_hover_text("show only the parts that fit the picked component: the holders that take it, and what it takes")
             .clicked()
         {
             view.compatible = view.selected.clone();
         }
         let user = picked.is_some_and(|c| !c.is_builtin());
-        if ui
-            .add_enabled(user, egui::Button::new(DELETE_LIB))
+        if button_enabled(ui, user, DELETE_LIB)
             .on_hover_text("delete the picked component from your library file, after a question (no undo: the file is not the document)")
             .on_disabled_hover_text("built-in components are read-only")
             .clicked()
@@ -234,7 +231,7 @@ fn library_actions(
         let name = lib.all.iter().find(|c| c.component.id() == id).map_or(id.as_str(), |c| c.component.name());
         ui.horizontal(|ui| {
             ui.label(format!("Compatible with {name}"));
-            if ui.button(SHOW_ALL).clicked() {
+            if button(ui, SHOW_ALL).clicked() {
                 view.compatible = None;
             }
         });
@@ -287,12 +284,11 @@ fn document_actions(
     let id = picked.map(|(r, _, _)| r.component.id().to_owned());
     let mut edit = None;
     ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(picked.is_some(), egui::Button::new(EDIT)).on_hover_text("edit the picked component; each tool built from it follows (one undo step)").clicked() {
+        if button_enabled(ui, picked.is_some(), EDIT).on_hover_text("edit the picked component; each tool built from it follows (one undo step)").clicked() {
             edit.clone_from(&id);
         }
         let differs = picked.is_some_and(|(_, s, _)| matches!(s, SyncStatus::UpdateAvailable { .. }));
-        if ui
-            .add_enabled(differs, egui::Button::new(SYNC))
+        if button_enabled(ui, differs, SYNC)
             .on_hover_text("take the library copy into the document; each tool built from it follows (one undo step)")
             .on_disabled_hover_text("pick a component that differs from its library copy")
             .clicked()
@@ -300,8 +296,7 @@ fn document_actions(
         {
             asks.push(ComponentAction::Sync { id: id.clone() });
         }
-        if ui
-            .add_enabled(picked.is_some(), egui::Button::new(SAVE))
+        if button_enabled(ui, picked.is_some(), SAVE)
             .on_hover_text("write the picked component to your library file and link it (the file write has no undo)")
             .clicked()
             && let Some(id) = &id
@@ -309,8 +304,7 @@ fn document_actions(
             asks.push(ComponentAction::SaveToLibrary { id: id.clone() });
         }
         let unused = picked.is_some_and(|(_, _, users)| users.is_empty());
-        if ui
-            .add_enabled(unused, egui::Button::new(DELETE_DOC))
+        if button_enabled(ui, unused, DELETE_DOC)
             .on_hover_text("delete the picked component from this document (one undo step)")
             .on_disabled_hover_text("pick a component that no tool stack uses")
             .clicked()

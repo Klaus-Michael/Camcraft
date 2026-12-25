@@ -6,10 +6,12 @@
 //!
 //! #2015: the row in force is the one naming the material, else the
 //! tool's `Unknown` row. For an operation the material is its setup
-//! stock's, else the document's ([`crate::stock_material::in_force`]);
-//! the tool's running numbers follow the document's material (a tool is
-//! one entity, shared by every setup). A row's missing stepdown or
-//! stepover falls back to the `Unknown` row's.
+//! stock's, else the document's ([`crate::stock_material::in_force`]).
+//! #8143: the spindle speed an operation runs is read from that row too,
+//! per operation ([`rpm_in`]) - at the post, at generation (a tap's feed is
+//! pitch x that speed) and in the stamp; the tool's own `rpm` is the
+//! `Unknown` row's value. A row's missing stepdown or stepover falls back
+//! to the `Unknown` row's.
 //!
 //! Provenance: our own seam over `camcraft_tools::cutting_rows`.
 //!
@@ -39,10 +41,24 @@ pub fn row_in(tool: &Tool, material: Option<WorkMaterial>) -> Option<CuttingRow>
     rows::row_in_tool(tool, material)
 }
 
-/// The row in force for the document's stated material.
+/// The row in force for the material in force on the active setup
+/// (#8143: the stock's, else the document's), where a new operation lands.
 #[must_use]
 pub fn row_of(world: &World, tool: &Tool) -> Option<CuttingRow> {
-    row_in(tool, cutting::material_of(world))
+    row_in(tool, crate::stock_material::in_force(world, crate::setup::active(world).as_deref()))
+}
+
+/// #8143: the spindle speed an operation of `setup` runs `tool` at, from
+/// the tool's row for the material in force on that setup (the row naming
+/// it, else the `Unknown` row = the tool's own rpm). A row that states no
+/// usable speed leaves the tool's own. An operation's own spindle speed
+/// (`Operation::spindle_rpm`) is applied by the caller and wins over this.
+#[must_use]
+pub fn rpm_in(world: &World, setup: Option<&str>, tool: &Tool) -> f64 {
+    row_in(tool, crate::stock_material::in_force(world, setup))
+        .map(|r| r.rpm)
+        .filter(|r| r.is_finite() && *r > 0.0)
+        .unwrap_or(tool.rpm)
 }
 
 /// The row that NAMES `material` (no `Unknown` fallback).
@@ -91,6 +107,42 @@ pub fn follow_running(prev: &Tool, next: &mut Tool, material: Option<WorkMateria
     if let Some(r) = next.cutting.iter_mut().find(|r| r.is_unknown()) {
         r.rpm = rpm;
         r.feed = feed;
+    }
+}
+
+/// #8143: `tool` with the row in force for `material` stating speed `rpm`
+/// (and `feed` when given): the row naming the material, else the `Unknown`
+/// row (stored on the way, and the tool's own speed with it) - the row
+/// [`rpm_in`] reads, so what is written is what posts.
+#[must_use]
+pub fn with_row_speed(tool: &Tool, material: Option<WorkMaterial>, rpm: f64, feed: Option<f64>) -> Tool {
+    let mut next = tool.clone();
+    let named = material.and_then(|m| next.cutting.iter_mut().find(|r| r.material == Some(m) && !r.is_recipe()));
+    if let Some(r) = named {
+        r.rpm = rpm;
+        r.feed = feed.unwrap_or(r.feed);
+        return next;
+    }
+    // A stored Unknown row is the row in force: write it alone (the tool's own numbers
+    // stay the document's seed). Otherwise the tool's own numbers are the Unknown row.
+    if let Some(u) = next.cutting.iter_mut().find(|r| r.is_unknown()) {
+        u.rpm = rpm;
+        u.feed = feed.unwrap_or(u.feed);
+    } else {
+        next.rpm = rpm;
+        next.feed = feed.unwrap_or(next.feed);
+    }
+    rows::canonical(&mut next); // a stored Unknown row that only repeats the numbers is derived again
+    next
+}
+
+/// #8143: where the speed of `tool` for `material` comes from, in words.
+#[must_use]
+pub fn speed_source(tool: &Tool, material: Option<WorkMaterial>) -> String {
+    match named_row(tool, material).and_then(|r| r.material) {
+        Some(m) => format!("the {} row", m.label()),
+        None if tool.cutting.is_empty() => "the tool's own speed".to_owned(),
+        None => "the tool's Unknown row".to_owned(),
     }
 }
 
@@ -191,10 +243,64 @@ pub fn retargeted_params(
     (rows || rated).then_some(next)
 }
 
-/// `params` seeded from `tool`'s rows for `material` (see
-/// [`seed_feed_for_tool`]), or `None` when nothing would move.
+/// `params` seeded from `tool`'s rows for `material` after a material
+/// change from `prev` (see [`seed_feed_for_tool`]), or `None` when nothing
+/// would move. #8143: a number the user typed stays. A feed or a step moves
+/// only while it is still the previous row's number or the kind's own seed.
 #[must_use]
-pub fn reseeded_params(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) -> Option<OpParams> {
+pub fn reseeded_params(
+    params: &OpParams,
+    tool: &Tool,
+    prev: Option<WorkMaterial>,
+    material: Option<WorkMaterial>,
+    document: Option<WorkMaterial>,
+) -> Option<OpParams> {
+    let kind = crate::operation::KindInfo::ALL.iter().position(|k| k.ty == params.kind());
+    let mut base = kind.map(crate::operation::seed_params);
+    let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let mut next = params.clone();
-    seed_into(&mut next, tool, material).then_some(next)
+    let mut moved = false;
+    if let (Some(r), Some(feed)) = (named_row(tool, material), cutting::feed_mut(&mut next)) {
+        let was = *feed;
+        let seeded = row_in(tool, prev).is_some_and(|p| same(p.feed, was))
+            || base.as_mut().and_then(|b| cutting::feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was));
+        if seeded && !same(was, r.feed) {
+            *feed = r.feed;
+            moved = true;
+        }
+    }
+    // #8143: a Drill or Thread op takes the tool's stated feed (#2598) like the milling kinds, each
+    // field on its own: a feed or a plunge feed the user typed stays.
+    let rated = crate::operation::feed_rating::rated_feed(tool, material, document);
+    let seeded_field = |was: f64, default: Option<f64>| row_in(tool, prev).is_some_and(|p| same(p.feed, was)) || default.is_some_and(|d| same(d, was));
+    let default = match &base {
+        Some(OpParams::Drill { feed, plunge_feed, .. } | OpParams::Thread { feed, plunge_feed, .. }) => Some((*feed, *plunge_feed)),
+        _ => None,
+    };
+    if let (Some(rated), OpParams::Drill { feed, plunge_feed, .. } | OpParams::Thread { feed, plunge_feed, .. }) = (rated, &mut next) {
+        if seeded_field(*feed, default.map(|d| d.0)) && !same(*feed, rated) {
+            *feed = rated;
+            moved = true;
+        }
+        let plunge_to = if plunge_feed.is_finite() { plunge_feed.min(rated) } else { rated };
+        let is_drill = matches!(params, OpParams::Drill { .. });
+        let to = if is_drill { rated } else { plunge_to };
+        if seeded_field(*plunge_feed, default.map(|d| d.1)) && !same(*plunge_feed, to) {
+            *plunge_feed = to;
+            moved = true;
+        }
+    }
+    let (want, before) = (rows::steps_in_tool(tool, material), rows::steps_in_tool(tool, prev));
+    let (own, own_base) = (steps_mut(&mut next), base.as_mut().map(steps_mut));
+    let start = own_base.map_or((None, None), |(d, o)| (d.map(|v| *v), o.map(|v| *v)));
+    for (want, before, start, field) in [(want.0, before.0, start.0, own.0), (want.1, before.1, start.1, own.1)] {
+        if let (Some(v), Some(f)) = (want, field)
+            && !same(*f, v)
+            && (before.is_some_and(|b| same(b, *f)) || start.is_some_and(|b| same(b, *f)))
+        {
+            *f = v;
+            moved = true;
+        }
+    }
+    moved.then_some(next)
 }

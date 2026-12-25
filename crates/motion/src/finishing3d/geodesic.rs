@@ -59,10 +59,10 @@ use crate::machining2d::GenError;
 
 use super::crease::{add3, chain, cmp_pt, scale3, sub3, vkey, vkey_scale, Seg};
 use super::params::{above_ceiling, below_floor, scallop_stepover, validate, Finish3DParams};
-use super::raster::placement_guard;
+use super::raster_guard::placement_guard;
 use super::rings::leg_clears;
 use super::grid::SupSet;
-use super::link::LinkLaw;
+use super::link::{self, LinkLaw};
 use super::support::{build_sups, dist2_pt_tri};
 
 /// The boundary-seeded geodesic distance field over the welded
@@ -355,32 +355,24 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
         }
     }
     if stranded > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "geodesic: {stranded} mesh vertices the open boundary cannot reach - that closed island stands as rest, reported not cut"
         ));
     }
-    if refused_pts > 0 {
-        b.note(format!(
-            "geodesic: {refused_pts} contour points refused where the lifted tangent bites or leaves the programmed window - the loops opened there, counted not hidden"
-        ));
-    }
+    link::note_refused_points(&mut b, refused_pts);
     if breaks > 0 {
         b.note(format!(
             "geodesic: {breaks} legs crossed a bite to the swept ball - loops opened into runs, each entered by its own certified plunge"
         ));
     }
     if refused_runs > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "geodesic: {refused_runs} run entries refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut"
         ));
     }
-    if trimmed > 0 {
-        b.note(format!(
-            "geodesic: {trimmed} run ends moved to the nearest clear column - the plunge and the lift keep clear of the overhang"
-        ));
-    }
+    link::note_trimmed_ends(&mut b, "geodesic", trimmed);
     if capped {
-        b.note(format!(
+        b.note_lost(format!(
             "geodesic: the run count reached the emission cap {}; the rest of the field was not marched - widen the stepover",
             MAX_RINGS as usize * 64
         ));

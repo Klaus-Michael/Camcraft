@@ -12,6 +12,7 @@ use crate::links::Links;
 use crate::machining3d::LevelSeam;
 use super::corner_relief::{CornerRelief, ResolvedRelief};
 use super::face::GenError;
+use super::face_rows::within_reach;
 use super::arcs::ARC_FIT_TOL;
 use super::fillet_tally::corner_arc_radius;
 use super::level_rings::ring_plan;
@@ -30,7 +31,7 @@ pub use super::pocket_strategy::PocketStrategy;
 /// moves whose rounded endpoints are the same word - zero-length motion
 /// the machine cannot execute. The door in `validate` refuses a smaller
 /// step by name rather than post it.
-const MIN_STEP: f64 = 1e-3;
+pub(super) const MIN_STEP: f64 = 1e-3;
 
 
 /// 2D pocketing: clear every bit of material inside a region down to
@@ -144,13 +145,8 @@ impl PocketParams {
                 self.tool_diameter * 0.5
             }
         };
-        if self.tiling_step() > reach {
-            let what = if self.strategy.steps_by_load() { "optimal-load step" } else { "stepover" };
-            return Err(GenError::Invalid(format!(
-                "{what} {:.3} mm leaves bands the tool cannot reach (at most {reach:.3} mm for this strategy)",
-                self.tiling_step()
-            )));
-        }
+        let what = if self.strategy.steps_by_load() { "optimal-load step" } else { "stepover" };
+        within_reach(what, self.tiling_step(), reach, "this strategy")?;
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
@@ -308,25 +304,27 @@ pub(super) fn pocket_over_with_relief(
     // #3744: Auto round a part picks Inside or Outside of the one ring
     // set here, so the rings, the links and the entry read one side.
     let asked = side.start;
-    let stock_footprint = side.stock.clone();
     let side = &super::ring_side::resolve(center, strategy, p.tool_diameter * 0.5, side)?;
     // The HSM plan may choose where its entry stands (`pocket_hsm`); a
     // proved hole seats it, or no hole is handed on (`adaptive_predrilled`).
     let mut holes = holes;
-    let (mut passes, strategy, room, joins) = match strategy {
+    let mut thin_engaged = false;
+    let (mut passes, strategy, room, joins, feed_scales) = match strategy {
         PocketStrategy::Adaptive => {
-            let ((passes, notes, s, room, joins), served) =
+            let ((passes, notes, s, room, joins), feed_scales, served) =
                 super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes, start_pick)?;
+            thin_engaged = notes.iter().any(|n| n.starts_with(super::adaptive::THIN_PLAN_NOTE_PREFIX));
             holes = served;
             notes.into_iter().for_each(|n| b.note(n));
-            (passes, s, room, joins)
+            (passes, s, room, joins, feed_scales)
         }
         s => {
             let (passes, notes) = ring_plan(region, center, p, s, side)?;
             notes.into_iter().for_each(|n| b.note(n));
-            (passes, s, None, Vec::new())
+            (passes, s, None, Vec::new(), Vec::new())
         }
     };
+    let stock_footprint = side.stock.as_ref().filter(|_| asked != PassStart::Auto || strategy != PocketStrategy::Adaptive || thin_engaged).cloned();
     // #5671: the helix of an Adaptive entry leaves a ramp ring; its pitch
     // keeps the lap that cuts the ring inside the planner's own load cap.
     let pitched = super::adaptive_helix_pitch::capped(p, strategy)?;
@@ -378,6 +376,7 @@ pub(super) fn pocket_over_with_relief(
             passes,
             room,
             joins,
+            feed_scales,
             hold_crossings,
             holes,
             corner_reliefs,

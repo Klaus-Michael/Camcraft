@@ -225,7 +225,12 @@ fn a_program_gouge_issue_opens_the_operation_in_another_setup() {
     assert!(reason.contains(attribution), "{reason}");
     h.get_by_label("Show refusal").click();
     h.run_steps(3);
-    assert!(h.query_by_label(&reason).is_some(), "Details shows the exact gated text: {reason}");
+    let said = crate::egui_app::post_refusal::words::shop_text(&reason);
+    assert!(h.query_by_label(&said).is_some(), "Details shows the reason: {said}");
+    assert!(h.query_by_label(&reason).is_none(), "the words of the gate are folded");
+    h.get_by_label("Gate report").click();
+    h.run_steps(2);
+    assert!(h.query_by_label(&reason).is_some(), "the exact gated text is in the report: {reason}");
     h.get_by_label("OK").click();
     h.run_steps(3);
 

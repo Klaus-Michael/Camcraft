@@ -21,54 +21,59 @@ use crate::state::State;
 
 /// The parameters grid and the neck row, above the points table.
 pub(super) fn params_block(ui: &mut Ui, state: &mut State, u: Unit) {
-    egui::Grid::new("tool_cutter_params").num_columns(4).spacing([6.0, 2.0]).show(ui, |ui| {
-        let t = &mut state.tool_ui;
-        // #3369: a form mill's outline sets its diameter and flute length
-        // (`ToolUi::to_tool` writes them over the draft), so they are
-        // shown here, never typed - as on the Tool tab.
-        let form = t.tool_kind() == ToolKind::FormMill;
-        let diameter = ui.label("cutter Ø");
-        size_cell(ui, u, &mut t.diameter, form, diameter.id);
-        match t.tool_kind() {
-            // #263: a ball's corner IS its ball - shown, never edited.
-            ToolKind::BallNose | ToolKind::Probe => {
-                ui.label("ball R");
-                ui.label(units::len(t.diameter * 0.5, u, 3));
+    // #7413: the short labels stay on one line; the shape window wraps its
+    // notes, and a label wrapped word by word ("shank / length") reads worse.
+    ui.scope(|ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        egui::Grid::new("tool_cutter_params").num_columns(4).spacing([6.0, 2.0]).show(ui, |ui| {
+            let t = &mut state.tool_ui;
+            // #3369: a form mill's outline sets its diameter and flute length
+            // (`ToolUi::to_tool` writes them over the draft), so they are
+            // shown here, never typed - as on the Tool tab.
+            let form = t.tool_kind() == ToolKind::FormMill;
+            let diameter = ui.label("cutter Ø");
+            size_cell(ui, u, &mut t.diameter, form, diameter.id);
+            match t.tool_kind() {
+                // #263: a ball's corner IS its ball - shown, never edited.
+                ToolKind::BallNose | ToolKind::Probe => {
+                    ui.label("ball R");
+                    ui.label(units::len(t.diameter * 0.5, u, 3));
+                }
+                ToolKind::BullNose => {
+                    let radius = ui.label("corner R");
+                    len_cell(ui, u, &mut t.corner_r).labelled_by(radius.id);
+                }
+                ToolKind::Drill | ToolKind::SpotDrill => angle(ui, "point angle °", &mut t.tip_angle),
+                ToolKind::CenterDrill => angle(ui, "cone angle °", &mut t.tip_angle),
+                ToolKind::Taper => angle(ui, "cone angle °", &mut t.tip_angle),
+                ToolKind::Dovetail => angle(ui, "flank angle °", &mut t.tip_angle),
+                // #3369: a form mill's tip is its form, edited on the Tool tab.
+                ToolKind::FormMill => {
+                    ui.label("form");
+                    ui.label(t.form.as_ref().and_then(|f| f.preset).map_or("drawn outline", |p| p.name()));
+                }
+                _ => {
+                    ui.label("");
+                    ui.label("");
+                }
             }
-            ToolKind::BullNose => {
-                let radius = ui.label("corner R");
-                len_cell(ui, u, &mut t.corner_r).labelled_by(radius.id);
-            }
-            ToolKind::Drill | ToolKind::SpotDrill => angle(ui, "point angle °", &mut t.tip_angle),
-            ToolKind::CenterDrill => angle(ui, "cone angle °", &mut t.tip_angle),
-            ToolKind::Taper => angle(ui, "cone angle °", &mut t.tip_angle),
-            ToolKind::Dovetail => angle(ui, "flank angle °", &mut t.tip_angle),
-            // #3369: a form mill's tip is its form, edited on the Tool tab.
-            ToolKind::FormMill => {
-                ui.label("form");
-                ui.label(t.form.as_ref().and_then(|f| f.preset).map_or("drawn outline", |p| p.name()));
-            }
-            _ => {
+            ui.end_row();
+            let flutes = ui.label("flutes");
+            size_cell(ui, u, &mut t.flute_len, form, flutes.id);
+            if t.tool_kind() == ToolKind::Dovetail {
+                let corner = ui.label("corner R");
+                len_cell(ui, u, &mut t.corner_r).labelled_by(corner.id);
+            } else {
                 ui.label("");
                 ui.label("");
             }
-        }
-        ui.end_row();
-        let flutes = ui.label("flutes");
-        size_cell(ui, u, &mut t.flute_len, form, flutes.id);
-        if t.tool_kind() == ToolKind::Dovetail {
-            let corner = ui.label("corner R");
-            len_cell(ui, u, &mut t.corner_r).labelled_by(corner.id);
-        } else {
-            ui.label("");
-            ui.label("");
-        }
-        ui.end_row();
-        let diameter = ui.label("shank Ø");
-        len_cell(ui, u, &mut t.shank_d).labelled_by(diameter.id);
-        let length = ui.label("shank length");
-        len_cell(ui, u, &mut t.shank_len).labelled_by(length.id);
-        ui.end_row();
+            ui.end_row();
+            let diameter = ui.label("shank Ø");
+            len_cell(ui, u, &mut t.shank_d).labelled_by(diameter.id);
+            let length = ui.label("shank length");
+            len_cell(ui, u, &mut t.shank_len).labelled_by(length.id);
+            ui.end_row();
+        });
     });
     neck_row(ui, state, u);
 }

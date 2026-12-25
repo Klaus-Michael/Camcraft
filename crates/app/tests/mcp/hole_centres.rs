@@ -44,7 +44,7 @@ fn holes(d: &Value) -> Vec<(f64, f64, f64)> {
 /// A binary STL of the plate's own facets: the same mesh with no B-rep.
 fn plate_as_stl() -> PathBuf {
     let import = ImportModel::new(&fixture(PLATE)).expect("the plate imports");
-    let tris = &import.mesh.facets;
+    let tris = &import.mesh().facets;
     let mut bytes = vec![0_u8; 80];
     bytes.extend_from_slice(&u32::try_from(tris.len()).expect("count").to_le_bytes());
     for t in tris.iter() {

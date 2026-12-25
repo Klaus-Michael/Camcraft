@@ -9,8 +9,8 @@ use super::ahead::{Ahead, digest_of};
 use super::stock_state::{self, Kind, Source};
 use super::{PriorState, carried_grid, chain_of, prior_digest, simulate_ahead};
 use crate::machining2d::GenError;
-use crate::stock_sim::carry;
-use crate::stock_sim::SimOp;
+use crate::stock_sim::carry::{self, Held};
+use crate::stock_sim::{SimOp, Stock};
 use flecs_ecs::prelude::World;
 
 thread_local! {
@@ -107,7 +107,15 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
         Source::Chain(Box::new(plan))
     } else {
         stock_state::load_moves(world, &mut ahead);
-        Source::Batch(Box::new(carry::first_held(world, setup, min_r).map_err(refused)?))
+        Source::Batch(Box::new({
+            // A same-setup prior keeps no cut records (#8212): the crossing
+            // arm above returns first, so this held is plain by construction.
+            let mut held = carry::first_held(world, setup, min_r).map_err(refused)?;
+            if let Held::Plain(Stock::Column(dex)) = &mut held {
+                dex.drop_cut_records();
+            }
+            held
+        }))
     };
     Ok(StagedPrior { ready: None, ahead: Some((source, ahead, digest)), keep_grid: true })
 }

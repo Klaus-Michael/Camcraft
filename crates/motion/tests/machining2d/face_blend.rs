@@ -24,6 +24,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 fn p(stepover: f64, blend: bool) -> FaceParams {
     FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -190,16 +191,17 @@ fn the_blend_never_enters_the_footprint_and_reaches_at_most_its_radius_out() {
 }
 
 #[test]
-fn a_stride_wider_than_the_tool_keeps_its_corner_and_says_so() {
-    // Rows 5/17/29/35: strides 12,12 exceed the 10 mm diameter (the arc
-    // would reach more than a radius past the overrun); the final 6 mm
-    // snap blends.
-    let t = face(&rect(0.0, 0.0, 40.0, 40.0), &p(12.0, true)).unwrap();
-    assert_eq!(arcs(&t).len(), 1);
-    assert_eq!(t.notes.len(), 1, "{:?}", t.notes);
-    assert!(t.notes[0].contains("2 of 3") && t.notes[0].contains("wider"));
-    let status = t.status_summary("Face1", 0, camcraft_motion::units::Unit::Millimeters);
-    assert!(status.contains("1 arc(s)") && status.contains("kept sharp"), "{status}");
+fn a_stride_as_wide_as_the_tool_blends_and_a_wider_one_is_refused() {
+    // Rows 5/15/25/35: strides of the 10 mm diameter, the widest a Face
+    // takes; each turn is a semicircle of one tool radius.
+    let part = rect(0.0, 0.0, 40.0, 40.0);
+    let t = face(&part, &p(10.0, true)).unwrap();
+    assert_eq!(arcs(&t).len(), 3);
+    assert!(t.notes.is_empty(), "{:?}", t.notes);
+    // #8127: 12 mm would leave a rib between the rows. `blend.rs` keeps its
+    // own law for such a stride (`law::a_user_radius_turns_on_corner_arcs...`).
+    let why = face(&part, &p(12.0, true)).expect_err("ribs").to_string();
+    assert!(why.contains("stepover 12.000 mm") && why.contains("at most 10.000 mm"), "{why}");
 }
 
 #[test]

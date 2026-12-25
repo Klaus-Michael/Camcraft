@@ -353,7 +353,7 @@ function coolantWho() {
 }
 
 function coolantFor(ask) {
-  if (!ask || ask === "none") return "";
+  if (!ask || ask === "none" || ask === "off") return "";
   var list = (typeof machine !== "undefined" && machine && machine.coolants) || null;
   var norm = function(s) { return String(s || "").toLowerCase().replace(/[\s_]+/g, "-"); };
   var target = norm(ask);

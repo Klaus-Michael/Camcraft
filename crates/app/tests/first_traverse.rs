@@ -16,6 +16,8 @@
 //! Gate map (#2901): covers app::operation (first_traverse, generate),
 //! app::posting, sim::verify (first_traverse), sim::sim.
 
+#[path = "common/moved_fixture.rs"]
+mod moved_fixture;
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, MoveFixture, SetSetupRelative, SetStock, TagFixture};
 use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
@@ -196,6 +198,7 @@ fn a_far_clamp_raised_after_generation_blocks_post_without_regeneration() {
     // yet the unknown-start XY traverse at Z25 crosses Z30.
     let raised = Location { pos: Point3::new(0.0, 0.0, 10.0), rot: IDENTITY_Q };
     h.execute(&world, MoveFixture::new(&world, "Clamp1", raised).expect("raise clamp"));
+    moved_fixture::confirm(&world, &mut h, "Face1");
     let op_entity = model::find_by_name(&world, "Face1").expect("op");
     assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
 
@@ -207,6 +210,7 @@ fn a_far_clamp_raised_after_generation_blocks_post_without_regeneration() {
 
     // Move Clamp1 clear in Z without regenerating: posting succeeds again.
     h.execute(&world, MoveFixture::new(&world, "Clamp1", Location::default()).expect("lower clamp"));
+    moved_fixture::confirm(&world, &mut h, "Face1");
     assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
     let cleared = post(&world, "recheck_lowered").expect("moving fixture clear in Z allows post");
     assert_eq!(cleared, bare);
@@ -226,6 +230,7 @@ fn lowering_a_clamp_that_warned_at_generation_allows_post_without_regeneration()
 
     let lowered = Location { pos: Point3::new(0.0, 0.0, -10.0), rot: IDENTITY_Q };
     h.execute(&world, MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"));
+    moved_fixture::confirm(&world, &mut h, "Face1");
     let op_entity = model::find_by_name(&world, "Face1").expect("op");
     assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
     post(&world, "recheck_from_warned").expect("lowering the clamp clear in Z allows post without regeneration");
@@ -237,14 +242,15 @@ fn lowering_a_clamp_that_warned_at_generation_allows_post_without_regeneration()
 #[test]
 fn lowering_a_clamp_over_low_stock_clearance_still_blocks_on_stock() {
     let (world, mut h) = world();
-    // Stock top is Z10; clamp top is Z30; clearance Z8 is under both.
+    // Clearance Z8 stays below stock Z10 and clamp Z30, with a downward cut to Z7.
     far_clamp(&world, &mut h, 30.0);
-    let (status, _, warns) = generate(&world, &mut h, face(8.0, None, 9.0));
+    let (status, _, warns) = generate(&world, &mut h, face(8.0, None, 7.0));
     assert_eq!(status, OpStatus::Ok);
     assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{warns:?}");
 
     let lowered = Location { pos: Point3::new(0.0, 0.0, -25.0), rot: IDENTITY_Q };
     h.execute(&world, MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"));
+    moved_fixture::confirm(&world, &mut h, "Face1");
     let err = posting::post_setup_unwritten(&world).expect_err("stock top at Z10 still blocks clearance Z8");
     assert!(err.contains("Face1") && err.contains("under the stock top at Z10.000"), "{err}");
 }
@@ -276,7 +282,8 @@ fn carried_stock_still_blocks_first_traverse_when_a_clamp_is_lowered_without_reg
     model::set_rev(&world, &clamp, 1);
     h.execute(&world, TagFixture::new(&world, "Clamp1", Some("Setup2")).expect("tag Clamp1"));
 
-    h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Stock, face(25.0, None, 10.0)).expect("create Face2"));
+    // Face2 machines the part inside Setup2's declared block (0..10), beside Setup1's carried Z40 tower (30..40).
+    h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Entity("part".into()), face(25.0, None, 10.0)).expect("create Face2"));
     h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
     let face2 = model::find_by_name(&world, "Face2").expect("Face2");
     let cached = model::toolpath_of(&world, &face2).expect("cached Face2");
@@ -285,6 +292,7 @@ fn carried_stock_still_blocks_first_traverse_when_a_clamp_is_lowered_without_reg
     // Lower Clamp1 to Z20: above declared Z10, below clearance Z25 and carried Z40.
     let z20 = Location { pos: Point3::new(0.0, 0.0, -30.0), rot: IDENTITY_Q };
     h.execute(&world, MoveFixture::new(&world, "Clamp1", z20).expect("lower clamp to Z20"));
+    moved_fixture::confirm(&world, &mut h, "Face1");
     assert_eq!(camcraft_app::operation::status_of(&world, &face2), OpStatus::Ok);
     let err = posting::post_setup_unwritten(&world).expect_err("carried stock at Z40 must block clearance Z25");
     assert!(err.contains("Face2") && err.contains("under the stock top at Z40.000"), "{err}");

@@ -90,19 +90,26 @@ pub(super) struct Entry<'a> {
     pub radius: f64,
 }
 
-/// List the ops that reach `at` when the verdict has one setup frame.
-/// Return `None` if none does or if a move could not be read.
-pub(super) fn names_for(entries: &[Entry], at: Point3) -> Option<String> {
+/// The ops that reach `at`, in program order, when the verdict has one
+/// setup frame: `None` when none does or when a move could not be read.
+pub(super) fn reaching<'a>(entries: &[Entry<'a>], at: Point3) -> Option<Vec<&'a str>> {
     let mut names: Vec<&str> = Vec::new();
     for e in entries {
         if reaches(e.moves, e.radius, at)? {
             names.push(e.name);
         }
     }
-    listed(&names)
+    (!names.is_empty()).then_some(names)
 }
 
-fn listed<S: std::borrow::Borrow<str>>(names: &[S]) -> Option<String> {
+/// `reached by <ops>` text for the ops that reach `at` (see [`reaching`]).
+#[cfg(test)]
+fn names_for(entries: &[Entry], at: Point3) -> Option<String> {
+    listed(&reaching(entries, at)?)
+}
+
+/// The `reached by <ops>` words for `names`, capped at [`MAX_NAMES`].
+pub(super) fn listed<S: std::borrow::Borrow<str>>(names: &[S]) -> Option<String> {
     if names.is_empty() {
         return None;
     }
@@ -111,13 +118,15 @@ fn listed<S: std::borrow::Borrow<str>>(names: &[S]) -> Option<String> {
     Some(format!("reached by {}{tail}", names[..names.len().min(MAX_NAMES)].join(", ")))
 }
 
-/// The naming for the program in `world`, read from the plan the sim walked.
-pub(super) fn gouge_ops(world: &World, at: Option<Point3>) -> Option<String> {
+/// The ops whose moves reach `at` in the program in `world`, read from the
+/// plan the sim walked, in program order (#4812: the MCP finding carries
+/// them; the clause text is [`listed`] of the same list).
+pub(super) fn gouge_ops(world: &World, at: Option<Point3>) -> Option<Vec<String>> {
     let at = at?;
     let planned = crate::stock_sim::plan_program(world).ok()?;
     let entries: Vec<Entry> =
         planned.iter().map(|p| Entry { name: &p.name, moves: &p.moves, radius: p.radius }).collect();
-    names_for(&entries, at)
+    reaching(&entries, at).map(|names| names.into_iter().map(str::to_owned).collect())
 }
 
 /// One stock column at the cell's centre, in the operation's own frame.
@@ -241,7 +250,7 @@ mod tests {
             radius: 2.0,
             ball: false, cone: None, corner: None, setup: None, rotary: None, lathe: None,
             breaks: Vec::new(), walled: false, auto_edges: false, mark: None, electrode: None,
-            drill: false, undercut: None, corner_reliefs: Vec::new(),
+            drill: false, undercut: None, corner_reliefs: Vec::new(), insert_bores: Vec::new(),
         };
         let at = |z| Point3::new(0.0, 0.0, z);
         // The descending end mill is at Z 4 when its rim leaves this cell.

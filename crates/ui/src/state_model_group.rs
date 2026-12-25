@@ -6,6 +6,9 @@ use camcraft_app::{commands, model_group};
 use crate::actions;
 use crate::egui_app::browser_tree::BrowserSection;
 use crate::state::{CommandKind, ErrorScope, LayoutRequest, Panel, State, TreeMenuTarget, UiTarget};
+#[path = "state_model_group_action.rs"]
+mod action;
+pub use action::ModelGroupAction;
 #[path = "state_browser_folds.rs"]
 mod browser_folds;
 use browser_folds::model_group_fold_key;
@@ -31,34 +34,6 @@ pub enum ModelGroupPicker {
         anchor: Option<[f32; 2]>,
         members: Vec<String>,
     },
-}
-
-#[derive(Clone, Debug)]
-pub enum ModelGroupAction {
-    Create {
-        label: Option<String>,
-        members: Vec<String>,
-    },
-    Rename {
-        key: String,
-        label: String,
-    },
-    SetMembers {
-        key: String,
-        members: Vec<String>,
-    },
-    Delete(String),
-    BeginRename(String),
-    OpenChoice {
-        model: String,
-        row: usize,
-    },
-    OpenMembers {
-        group: String,
-        row: Option<usize>,
-        anchor: Option<[f32; 2]>,
-    },
-    ToggleVisibility(String),
 }
 
 impl State {
@@ -357,30 +332,5 @@ impl State {
             ),
         );
         true
-    }
-
-    pub(crate) fn run_model_group_action(&mut self, action: ModelGroupAction) {
-        match action {
-            ModelGroupAction::Create { label, members } => {
-                self.dispatch_create_model_group(label, members);
-            }
-            ModelGroupAction::Rename { key, label } => {
-                self.dispatch_rename_model_group(&key, label);
-            }
-            ModelGroupAction::SetMembers { key, members } => {
-                self.dispatch_set_model_group_members(&key, members);
-            }
-            ModelGroupAction::Delete(key) => self.dispatch_delete_model_group(&key),
-            ModelGroupAction::BeginRename(key) => self.begin_model_group_rename(&key),
-            ModelGroupAction::OpenChoice { model, row } => {
-                self.open_model_group_choice(&model, row);
-            }
-            ModelGroupAction::OpenMembers { group, row, anchor } => {
-                self.open_model_group_members(&group, row, anchor);
-            }
-            ModelGroupAction::ToggleVisibility(key) => {
-                self.toggle_model_group_visibility(&key);
-            }
-        }
     }
 }

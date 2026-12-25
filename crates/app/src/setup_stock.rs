@@ -125,10 +125,23 @@ pub fn effective(world: &World, name: &str) -> Option<StockSource> {
 /// its kind) - named with both setups.
 #[must_use]
 pub fn carry_refusal(world: &World, name: &str) -> Option<String> {
-    let Some(prev) = previous(world, name) else {
-        return Some(format!("'{name}' is the first setup - there is no setup before it to take stock from"));
-    };
-    crate::stock_sim::carry::carry_turn(world, &prev, name).err()
+    let limit = setup::names(world).len().max(1);
+    let mut cur = name.to_string();
+    for _ in 0..limit {
+        let Some(prev) = previous(world, &cur) else {
+            return Some(format!(
+                "'{cur}' is the first setup - there is no setup before it to take stock from"
+            ));
+        };
+        if let Err(err) = crate::stock_sim::carry::carry_turn(world, &prev, &cur) {
+            return Some(err);
+        }
+        cur = prev;
+        if effective(world, &cur) != Some(StockSource::FromPrevious) {
+            return None;
+        }
+    }
+    None
 }
 
 /// The plain words for a setup's stock source: "Its own stock" or
@@ -140,6 +153,180 @@ pub fn describe(world: &World, name: &str) -> Option<String> {
         StockSource::Own => "Its own stock".to_owned(),
         StockSource::FromPrevious => format!("What {prev} leaves behind"),
     })
+}
+
+fn walk_carried_origin(
+    world: &World,
+    setup: Option<&str>,
+    require_valid_carry: bool,
+) -> Option<(String, String)> {
+    let target = setup::effective(world, setup)?;
+    if effective(world, &target) != Some(StockSource::FromPrevious) {
+        return None;
+    }
+    let limit = setup::names(world).len();
+    let mut cur = target.clone();
+    for _ in 0..limit {
+        let prev = previous(world, &cur)?;
+        if require_valid_carry {
+            match crate::stock_sim::carry::entry(world, Some(&prev), Some(&cur)) {
+                Ok(crate::stock_sim::carry::Entry::Carry(_)) => {}
+                _ => return None,
+            }
+        }
+        cur = prev;
+        if effective(world, &cur) != Some(StockSource::FromPrevious) {
+            break;
+        }
+    }
+    if cur == target || effective(world, &cur) == Some(StockSource::FromPrevious) {
+        return None;
+    }
+    Some((cur, target))
+}
+
+/// Whether the carried origin setup for a `StockSource::FromPrevious` setup
+/// holds a stock entity, even when `carry::entry` refuses the carry itself
+/// (so operation creation still succeeds and generation surfaces the carry refusal).
+#[must_use]
+pub fn carried_origin_has_stock(world: &World, setup: Option<&str>) -> bool {
+    walk_carried_origin(world, setup, false)
+        .is_some_and(|(origin, _)| setup::stock_entity(world, Some(&origin)).is_some())
+}
+
+/// The origin setup's stock box carried into `setup` when `setup` takes what
+/// the preceding setup leaves behind (`StockSource::FromPrevious`), transformed
+/// into `setup`'s frame via `setup_relative::transform_between`. Returns the
+/// origin setup name, the transformed uncut AABB, and the transform between
+/// them. `None` when `setup` uses its own stock or no origin stock exists.
+#[must_use]
+pub fn carried_origin_stock(
+    world: &World,
+    setup: Option<&str>,
+) -> Option<(String, crate::geometry::Aabb, crate::schema::Location)> {
+    let (cur, target) = walk_carried_origin(world, setup, true)?;
+    let b = crate::model::stock_world_aabb_for(world, Some(&cur))?;
+    let t = setup_relative::transform_between(world, &cur, &target).ok()?;
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for i in 0..8usize {
+        let c = crate::geometry::Point3::new(
+            [b.min.x, b.max.x][(i >> 2) & 1],
+            [b.min.y, b.max.y][(i >> 1) & 1],
+            [b.min.z, b.max.z][i & 1],
+        );
+        let p = crate::geometry::transform_point(c, t.pos, t.rot);
+        if !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
+            return None;
+        }
+        min[0] = min[0].min(p.x);
+        min[1] = min[1].min(p.y);
+        min[2] = min[2].min(p.z);
+        max[0] = max[0].max(p.x);
+        max[1] = max[1].max(p.y);
+        max[2] = max[2].max(p.z);
+    }
+    let aabb = crate::geometry::Aabb {
+        min: crate::geometry::Point3::new(min[0], min[1], min[2]),
+        max: crate::geometry::Point3::new(max[0], max[1], max[2]),
+    };
+    Some((cur, aabb, t))
+}
+
+/// True when `setup` (or the active setup) reads its stock from the setup
+/// before it (`StockSource::FromPrevious`) rather than its own stock block.
+#[must_use]
+pub fn uses_carried_stock(world: &World, setup: Option<&str>) -> bool {
+    setup::effective(world, setup)
+        .and_then(|target| effective(world, &target))
+        == Some(StockSource::FromPrevious)
+}
+
+/// The carry refusal reason for `setup` (or the active setup), if any.
+#[must_use]
+pub fn carry_refusal_for(world: &World, setup: Option<&str>) -> Option<String> {
+    setup::effective(world, setup).and_then(|s| carry_refusal(world, &s))
+}
+
+/// The stock box a setup's height references, stock-sourced ops, and reports
+/// stand on: the carried origin stock box when the setup uses
+/// `StockSource::FromPrevious`, or the setup's own stock when it uses its own.
+#[must_use]
+pub fn effective_stock_aabb(world: &World, setup: Option<&str>) -> Option<crate::geometry::Aabb> {
+    // #7859/#7741: the origin box, never the own block; a refused carry gives none.
+    if uses_carried_stock(world, setup) {
+        carried_origin_stock(world, setup).map(|(_, b, _)| b)
+    } else {
+        crate::model::stock_world_aabb_for(world, setup)
+    }
+}
+
+/// Whether `setup` holds an explicitly declared stock (not an un-edited
+/// datum clone created by `CreateSetup`).
+#[must_use]
+pub fn has_declared_stock(world: &World, setup: Option<&str>) -> bool {
+    setup::stock_entity(world, setup)
+        .is_some_and(|e| !e.entity_view(world).has(crate::schema::CopiedStock))
+}
+
+/// The setup whose stock definition `setup` stands on: the carried origin
+/// setup when `setup` uses `StockSource::FromPrevious` (failing closed on a
+/// refused carry), or `setup` itself when it uses its own stock.
+#[must_use]
+pub fn effective_stock_setup(world: &World, setup: Option<&str>) -> Option<String> {
+    if uses_carried_stock(world, setup) {
+        carried_origin_stock(world, setup).map(|(origin, _, _)| origin)
+    } else {
+        setup::effective(world, setup)
+    }
+}
+
+/// The stock entity `setup` stands on: the carried origin setup's stock when
+/// `setup` uses `StockSource::FromPrevious` (failing closed on a refused carry),
+/// or `setup`'s own stock when it uses its own.
+#[must_use]
+pub fn effective_stock_entity(world: &World, setup: Option<&str>) -> Option<flecs_ecs::prelude::Entity> {
+    if uses_carried_stock(world, setup) {
+        let (origin, _, _) = carried_origin_stock(world, setup)?;
+        return setup::stock_entity(world, Some(&origin));
+    }
+    setup::stock_entity(world, setup)
+}
+
+/// The name of the stock entity `setup` stands on (failing closed on a refused carry).
+#[must_use]
+pub fn effective_stock_entity_name(world: &World, setup: Option<&str>) -> Option<String> {
+    if uses_carried_stock(world, setup) {
+        let (origin, _, _) = carried_origin_stock(world, setup)?;
+        return Some(setup::stock_entity_name(world, Some(&origin)));
+    }
+    Some(setup::stock_entity_name(world, setup))
+}
+
+/// World-space facets of the stock `setup` stands on: the carried origin
+/// stock's facets transformed into `setup`'s coordinates when `setup` uses
+/// `StockSource::FromPrevious` (failing closed on a refused carry), or
+/// `setup`'s own stock facets when it uses its own.
+#[must_use]
+pub fn effective_stock_facets(world: &World, setup: Option<&str>) -> Option<Vec<crate::geometry::Triangle>> {
+    if uses_carried_stock(world, setup) {
+        let (origin, _, t) = carried_origin_stock(world, setup)?;
+        let e = setup::stock_entity(world, Some(&origin))?;
+        let tris = crate::model::world_facets(world, &e)?;
+        return Some(
+            tris.into_iter()
+                .map(|tri| {
+                    crate::geometry::Triangle::new(
+                        crate::geometry::transform_point(tri.a, t.pos, t.rot),
+                        crate::geometry::transform_point(tri.b, t.pos, t.rot),
+                        crate::geometry::transform_point(tri.c, t.pos, t.rot),
+                    )
+                })
+                .collect(),
+        );
+    }
+    let e = setup::stock_entity(world, setup)?;
+    crate::model::world_facets(world, &e)
 }
 
 /// What a setup starts from, measured: the box that holds the incoming
@@ -156,10 +343,57 @@ pub struct Incoming {
 /// (`stock_sim::incoming_body`), measured.
 ///
 /// # Errors
-/// Every refusal of the program sim, a setup the program never enters,
-/// and a body with no material left.
+/// Every refusal of the program sim and a body with no material left. A
+/// setup with no operation yet reads what the setups before it leave
+/// ([`not_entered`]).
 pub fn incoming(world: &World, name: &str) -> Result<Incoming, String> {
     let body = crate::stock_sim::incoming_body(world, name)?;
     let (lo, hi) = body.holding_bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
     Ok(Incoming { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z], volume: body.volume() })
+}
+
+/// #7379: a setup the program does not enter yet (placed, no operation)
+/// is entered after the program steps (`steps`, each step's setup in
+/// program order) of the setups before it in setup order, so the program
+/// sim reads what they leave, carried or clipped into it: the stock the
+/// setup sheet prints once the setup has an operation. Before any such
+/// step the walk starts on the first setup's stock. Returns how many of
+/// the program's steps are kept.
+pub(crate) fn not_entered(world: &World, steps: &mut Vec<Option<String>>, name: &str) -> usize {
+    let order = crate::setup::names(world);
+    let at = crate::setup::rank(&order, Some(name));
+    let n = steps.iter().take_while(|s| crate::setup::rank(&order, s.as_deref()) < at).count();
+    steps.truncate(n);
+    if steps.is_empty() {
+        steps.push(crate::setup::first(world));
+    }
+    steps.push(Some(name.to_string()));
+    n
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{ActivateSetup, CreateSetup, History, ImportModel, SetSetupMachine, SetSetupStockSource, SetStock};
+    use crate::geometry::{Point3, cube};
+    use crate::stock::StockShape;
+    use crate::world::new_world;
+
+    #[test]
+    fn carried_origin_has_stock_ignores_carry_refusal_but_requires_origin_stock() {
+        let world = new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0))));
+        h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+        h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("from prev"));
+        assert!(!carried_origin_has_stock(&world, Some("Setup2")));
+        h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"));
+        let stock = SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: 10.0 }, Default::default()).expect("stock");
+        h.execute(&world, stock);
+        assert!(carried_origin_has_stock(&world, Some("Setup2")));
+        h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("a machine change: refused (#404)"));
+        assert!(carried_origin_stock(&world, Some("Setup2")).is_none());
+        assert!(carried_origin_has_stock(&world, Some("Setup2")));
+    }
 }

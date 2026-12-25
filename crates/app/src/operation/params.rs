@@ -392,6 +392,7 @@ mod mill2d;
 mod mill3d;
 mod multiaxis;
 mod multiaxis_pocket;
+mod thread_library;
 mod turning;
 mod holes;
 mod cutting;

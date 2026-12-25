@@ -24,9 +24,11 @@ use egui::{Align, Layout, RichText, Sense, Ui, Vec2};
 
 use crate::egui_app::colorvision;
 use crate::egui_app::theme::Tokens;
+use crate::egui_app::view_notices::post_card::post_row;
 use crate::gen_worker::GenProgress;
 use crate::gen_worker::ended::JobEnd;
 use crate::operation_state::{OperationState, Word};
+use crate::post_job::{PostEnd, PostProgress};
 use crate::state::State;
 
 /// The name of each Cancel button (one per row and the header's).
@@ -46,6 +48,10 @@ pub(crate) enum JobKind {
     Running(GenProgress),
     /// Waiting in the queue, its place from 1.
     Queued(usize),
+    /// The post that is checked or waits (#7054).
+    Post(PostProgress),
+    /// The last post ended so, how many seconds ago.
+    PostEnded(PostEnd, f64),
     /// Ended, generated or cancelled, how many seconds ago (a short log
     /// item).
     Ended(JobEnd, f64),
@@ -75,6 +81,8 @@ pub(crate) struct JobRow {
 /// What a click in the tab asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JobAsk {
+    /// Cancel the post in work (#7054).
+    CancelPost,
     /// Cancel the running generation (the #4444 cancel).
     CancelRunning,
     /// Take this operation out of the queue.
@@ -100,6 +108,11 @@ fn standing_of(st: OperationState) -> Option<Standing> {
 pub(crate) fn collect(state: &State) -> Vec<JobRow> {
     let w = &state.world;
     let mut out = Vec::new();
+    if let Some(p) = state.post_progress() {
+        out.push(JobRow { name: p.name.clone(), kind: JobKind::Post(p) });
+    } else if let Some((end, ago)) = state.post_jobs.ended() {
+        out.push(JobRow { name: "Post".into(), kind: JobKind::PostEnded(end, ago) });
+    }
     if let Some(p) = state.gen_progress() {
         out.push(JobRow { name: p.name.clone(), kind: JobKind::Running(p) });
     }
@@ -144,10 +157,10 @@ impl JobCounts {
         let mut c = Self::default();
         for r in rows {
             match &r.kind {
-                JobKind::Running(_) | JobKind::Queued(_) => c.active += 1,
+                JobKind::Post(_) | JobKind::Running(_) | JobKind::Queued(_) => c.active += 1,
                 JobKind::Standing(s) if s.end == JobEnd::Refused => c.refused += 1,
                 JobKind::Standing(_) => c.failed += 1,
-                JobKind::Ended(..) => {}
+                JobKind::PostEnded(..) | JobKind::Ended(..) => {}
             }
         }
         c
@@ -217,12 +230,19 @@ pub(crate) fn header(ui: &mut Ui, p: &GenProgress, pal: &Tokens) -> bool {
 pub(crate) fn draw(ui: &mut Ui, state: &State, pal: &Tokens) -> Option<JobAsk> {
     let rows = collect(state);
     if rows.is_empty() {
-        ui.label(RichText::new("No generation runs or waits.").color(pal.text_dim));
+        ui.label(RichText::new("No job runs or waits.").color(pal.text_dim));
         return None;
     }
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let mut ask = None;
     for row in &rows {
+        // #7054: the post’s row shares the card’s layout.
+        if let JobKind::Post(p) = &row.kind {
+            if post_row(ui, p, CANCEL) {
+                ask = Some(JobAsk::CancelPost);
+            }
+            continue;
+        }
         ui.horizontal(|ui| {
             ui.set_width(ui.available_width());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -238,7 +258,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &State, pal: &Tokens) -> Option<JobAsk> {
                             ask = Some(JobAsk::Unqueue(row.name.clone()));
                         }
                     }
-                    JobKind::Ended(..) | JobKind::Standing(_) => {}
+                    JobKind::Post(_) | JobKind::PostEnded(..) | JobKind::Ended(..) | JobKind::Standing(_) => {}
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let (word, ink, rest) = match &row.kind {
@@ -248,6 +268,15 @@ pub(crate) fn draw(ui: &mut Ui, state: &State, pal: &Tokens) -> Option<JobAsk> {
                             ("\u{25b6} running", pal.accent, format!("{} \u{b7} {}{amount}", p.label, clock(p.secs)))
                         }
                         JobKind::Queued(n) => ("\u{23f8} waiting", pal.text_dim, format!("{} \u{b7} place {n} in the queue", row.name)),
+                        JobKind::Post(_) => return, // drawn above
+                        JobKind::PostEnded(end, ago) => {
+                            let (glyph, word, ink, what) = match end {
+                                PostEnd::Written => ("\u{2714}", "posted", pal.text, "the program is written"),
+                                PostEnd::Cancelled => ("\u{25a0}", "cancelled", pal.text_dim, "nothing was written"),
+                                PostEnd::Refused => ("\u{2716}", "refused", inks.error, "nothing was written - see Issues"),
+                            };
+                            return draw_ended(ui, glyph, word, ink, &ended_text(&row.name, what, *ago), false, pal);
+                        }
                         JobKind::Ended(end, ago) => {
                             let (glyph, ink, what) = match end {
                                 JobEnd::Cancelled => ("\u{25a0}", pal.text_dim, "the old toolpath stays"),
@@ -296,6 +325,7 @@ fn draw_ended(ui: &mut Ui, glyph: &str, word: &str, ink: egui::Color32, rest: &s
 /// Run what the tab asked for.
 pub(crate) fn apply(state: &mut State, ask: JobAsk) {
     match ask {
+        JobAsk::CancelPost => state.cancel_post(),
         JobAsk::CancelRunning => {
             if state.gen_jobs.batch.is_some() {
                 // A "Regenerate all" batch: the existing cancel of the

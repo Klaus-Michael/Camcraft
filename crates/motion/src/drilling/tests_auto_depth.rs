@@ -28,7 +28,7 @@ fn axial<'a>(tool: &'a crate::tools::Tool, holes: &'a [Hole], r_z: f64, cycle: C
         feed: 300.0,
         plunge_feed: 100.0,
         tool,
-        holes,
+        holes, deep: None,
     }
 }
 

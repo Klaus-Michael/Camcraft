@@ -83,7 +83,7 @@ fn a_read_only_program_destination_is_refused_by_name() {
 }
 
 fn warn_stream() -> String {
-    cnc::serialize(&[Record::Warn { text: "forced warning".into() }])
+    cnc::serialize(&[Record::warn("forced warning")])
 }
 
 #[test]

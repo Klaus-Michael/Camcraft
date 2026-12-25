@@ -5,6 +5,7 @@
 //! Provenance: our own list-detail layout over egui selectable labels; no
 //! HSMWorks material involved.
 
+use crate::egui_app::layout::button;
 use egui::Ui;
 
 use crate::state::{ComponentGroup, ErrorScope, State, ToolSource, group_of};
@@ -30,7 +31,7 @@ pub(crate) const LIBRARY: &str = "My library";
 pub(super) fn draw(ui: &mut Ui, state: &mut State) -> Option<Pick> {
     let open = state.tool_library.as_ref().and_then(|v| v.open_tool()).unwrap_or_default().to_owned();
     let mut pick = None;
-    if ui.button("All tools").on_hover_text("close the editor and show the full list").clicked() {
+    if button(ui, "All tools").on_hover_text("close the editor and show the full list").clicked() {
         pick = Some(Pick::List);
     }
     ui.separator();
@@ -77,11 +78,15 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) -> Option<Pick> {
 
 /// Do what the rail was asked (#4457). A draft with unapplied edits stays
 /// until Apply or Cancel; a library tool shows in the My library list.
+/// #8275: each draft counts (the holder, body and stack too), the refusal
+/// names them, and the list row asks first (`leave_prompt`).
 pub(super) fn apply(state: &mut State, pick: Option<Pick>) {
+    let drafts = if pick.is_some() { state.unapplied_drafts() } else { Vec::new() };
     match pick {
-        Some(Pick::List) => state.close_tool_in_library(),
-        Some(Pick::Tool(_) | Pick::Library(_)) if state.library_draft_changed() => {
-            state.refuse(ErrorScope::Tool, "this tool has unapplied edits: Apply or Cancel before you open another tool".to_owned());
+        Some(Pick::List) => super::leave_prompt::leave(state, crate::state::LeaveEditor::List),
+        Some(Pick::Tool(_) | Pick::Library(_)) if !drafts.is_empty() => {
+            let why = format!("this tool has unapplied changes in {}: Apply or Cancel before you open another tool", drafts.join(", "));
+            state.refuse(ErrorScope::Tool, why);
         }
         Some(Pick::Tool(name)) => state.open_tool_in_library(&name),
         Some(Pick::Library(id)) => {

@@ -4,9 +4,9 @@
 //! status line; a clash or held-body warning follows the done line.
 //! Provenance: our own routing over our own commands; no vendor material.
 
-use camcraft_app::commands::{MoveFixture, TurnFixture};
+use camcraft_app::commands::{MoveFixture, TurnFixture, from_euler_degrees};
 use camcraft_app::commands::fixture_turn::settle_rot;
-use camcraft_app::geometry::{Point3, quat_from_euler, quat_to_euler};
+use camcraft_app::geometry::{Point3, quat_to_euler};
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 
@@ -18,14 +18,17 @@ impl State {
     /// angles still name the orientation the fixture has writes that
     /// orientation unchanged - no float dust from the round trip (#2177).
     pub(super) fn dispatch_move_fixture(&mut self, name: &str, pos: [f64; 3], deg: [f64; 3]) {
-        if !deg.iter().all(|d| d.is_finite()) {
-            self.refuse(ErrorScope::Setup, "fixture not moved: the angles must be numbers of degrees".into());
-            return;
-        }
+        // #6884: the finite-angle law is the app's, not a copy kept here.
+        let next = match from_euler_degrees(deg) {
+            Ok(rot) => rot,
+            Err(err) => {
+                self.refuse(ErrorScope::Setup, format!("fixture not moved: {err}"));
+                return;
+            }
+        };
         let prev = model::find_by_name(&self.world, name)
             .and_then(|e| model::transform_of(&self.world, &e))
             .unwrap_or_default();
-        let next = quat_from_euler(deg[0].to_radians(), deg[1].to_radians(), deg[2].to_radians());
         let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot: settle_rot(prev.rot, next) };
         match MoveFixture::new(&self.world, name, location) {
             Ok(command) => {
@@ -71,3 +74,7 @@ pub(crate) fn euler_deg(rot: [f64; 4]) -> [f64; 3] {
         if d.abs() < 1e-9 { 0.0 } else { d }
     })
 }
+
+#[cfg(test)]
+#[path = "state_fixture_turn_tests.rs"]
+mod tests;

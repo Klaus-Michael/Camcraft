@@ -3,7 +3,7 @@
 use egui::Ui;
 use camcraft_app::schema::Operation;
 use crate::state::{CommandKind, State};
-use super::super::fields::combo_owned;
+use super::super::fields::{combo_owned, combo_with_missing};
 use super::super::layout::{list_row, named_by, prop_grid};
 
 /// Tool, Coolant, Source and Setup as label | control rows, in two grids:
@@ -131,9 +131,10 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         list_row(ui, "global (no setups)").on_hover_text("this document has no setups yet - the global stock and offsets apply");
     } else {
         let cur = live.and_then(|o| o.setup.clone()).or_else(|| setups.first().cloned());
-        let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(0);
+        let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(setups.len());
         let before = s_idx;
-        named_by(ui, setup_label.id, |ui| combo_owned(ui, "op_setup", &mut s_idx, &setups));
+        let refs: Vec<&str> = setups.iter().map(String::as_str).collect();
+        named_by(ui, setup_label.id, |ui| combo_with_missing(ui, "op_setup", &mut s_idx, &refs, cur.as_deref()));
         if s_idx != before
             && let Some(n) = setups.get(s_idx)
         {

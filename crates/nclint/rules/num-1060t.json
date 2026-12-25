@@ -1,0 +1,124 @@
+{
+  "control": "num-1060t",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060t p.330): G20 cancelled_by: G21, G22; G21 cancelled_by: G20; G22 cancelled_by: G20; G40 cancelled_by: G41, G42; G41 cancelled_by: G40 or G42; G42 cancelled_by: G40 or G41; G53 cancelled_by: G54; G54 cancelled_by: G53; G90 cancelled_by: G91; G91 cancelled_by: G90; G94 cancelled_by: G95; G95 cancelled_by: G94; G96 cancelled_by: G97; G97 cancelled_by: G96; G997 cancelled_by: G998 or G999; G998 cancelled_by: G997 or G999; G999 cancelled_by: G997 or G998.",
+      "groups": [
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G20",
+          "G22"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G53",
+          "G54"
+        ],
+        [
+          "G90",
+          "G91"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G997",
+          "G998",
+          "G999"
+        ]
+      ],
+      "id": "NUM-1060T-01",
+      "kind": "same_group",
+      "no_safe_suggestion": "Only the programmer knows which of the two codes was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938822/2",
+        "page": 330
+      },
+      "why": "The G codes of each list cancel one another: two of them in one block contradict, and only one can act. Only a warning: no claim says that the control raises an error."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060t p.338): M03 cancelled_by: M04, M05, M00, or M19; M04 cancelled_by: M03, M05, M00, or M19; M05 cancelled_by: M03 or M04; M07 cancelled_by: M09; M08 cancelled_by: M09; M09 cancelled_by: M07 or M08; M10 cancelled_by: M11; M11 cancelled_by: M10; M48 cancelled_by: M49; M49 cancelled_by: M48; M61 cancelled_by: M62, M63, M64, or M65; M62-M65 note: mutual cancellation; M997 cancelled_by: M998, M999, or M02; M998 cancelled_by: M997 or M999; M999 cancelled_by: M997, M998, or M02.",
+      "groups": [
+        [
+          "M03",
+          "M04",
+          "M05"
+        ],
+        [
+          "M07",
+          "M09"
+        ],
+        [
+          "M08",
+          "M09"
+        ],
+        [
+          "M10",
+          "M11"
+        ],
+        [
+          "M48",
+          "M49"
+        ],
+        [
+          "M61",
+          "M62",
+          "M63",
+          "M64",
+          "M65"
+        ],
+        [
+          "M997",
+          "M998",
+          "M999"
+        ]
+      ],
+      "id": "NUM-1060T-02",
+      "kind": "same_group",
+      "no_safe_suggestion": "Only the programmer knows which of the two codes was meant, so no fix can be suggested safely.",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938822/2",
+        "page": 338
+      },
+      "why": "The M codes of each list cancel one another (spindle direction, coolant on and off, clamp, override lock, spindle selection): two of them in one block contradict. Only a warning: no claim says that the control raises an error."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (num-1060t p.329): G04 takes_word: F; F cancelled_by: end of block.",
+      "id": "NUM-1060T-03",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "fr-938822/2",
+        "page": 329
+      },
+      "suggest": [
+        {
+          "fix": "Give the dwell time in seconds as F in the G04 block.",
+          "trade_off": "The F of the dwell is cancelled at the end of the block, so the feed of the moves is not changed."
+        }
+      ],
+      "triggers": [
+        "G04"
+      ],
+      "why": "The dwell G04 takes its time in an F word of its block: without it the dwell has no time. Only a warning: the claim says that G04 takes F, not that the control refuses the block without it."
+    }
+  ],
+  "title": "NUM 1060T (lathe, generated from ncfacts)"
+}

@@ -3,10 +3,10 @@
 
 use std::path::PathBuf;
 
-use camcraft_app::commands::{DeriveFixtureProfile, InsertProfileFixture, SetFixtureProfile};
+use camcraft_app::commands::{DeriveFixtureProfile, InsertProfileFixture, SetFixtureProfile, from_euler_degrees};
 use camcraft_app::fixture;
 use camcraft_app::fixture_profile::{ExtrudeAxis, FixtureProfile, ProfilePoint, SpunPoint};
-use camcraft_app::geometry::{Point3, quat_from_euler};
+use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 
@@ -228,10 +228,21 @@ impl State {
         pos: [f64; 3],
         yaw_deg: f64,
     ) {
-        let location = Location {
-            pos: Point3::new(pos[0], pos[1], pos[2]),
-            rot: quat_from_euler(0.0, 0.0, yaw_deg.to_radians()),
+        // #6884: the yaw goes through the app's finite-angle law; the
+        // builder alone substitutes identity for a non-finite angle, which
+        // would place the profile fixture unrotated and say nothing.
+        let rot = match from_euler_degrees([0.0, 0.0, yaw_deg]) {
+            Ok(rot) => rot,
+            Err(err) => {
+                let msg = format!("profile fixture not placed: {err}");
+                if let Some(FixtureLibDialog::Profile(d)) = self.fixture_lib.as_mut() {
+                    d.error = Some(msg.clone());
+                }
+                self.refuse(ErrorScope::Setup, msg);
+                return;
+            }
         };
+        let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
         match InsertProfileFixture::new(&self.world, &name, profile, setup.as_deref(), location) {
             Ok(cmd) => {
                 let landed = cmd.name().to_owned();
@@ -333,23 +344,13 @@ impl State {
     }
 
     fn fixture_dxf_text(&self, name: &str) -> Result<String, String> {
-        let entity = model::find_by_name(&self.world, name)
-            .ok_or_else(|| format!("fixture '{name}' not found"))?;
-        let def = fixture::def_of(&self.world, &entity)
-            .ok_or_else(|| format!("'{name}' is not a fixture"))?;
-        let profile = def
-            .profile
-            .ok_or_else(|| format!("'{name}' has no profile to export as DXF"))?;
-        profile.to_dxf()
+        camcraft_app::export_files::fixture_dxf(&self.world, name).map(|(_profile, dxf)| dxf)
     }
 
     fn write_fixture_dxf(&mut self, name: &str, path: &std::path::Path, dxf: &str) {
-        match std::fs::write(path, dxf) {
+        match camcraft_app::export_files::write_to(path, dxf) {
             Ok(()) => *self.status = format!("exported {name} profile DXF to {}", path.display()),
-            Err(err) => self.refuse(
-                ErrorScope::Setup,
-                format!("DXF export failed for '{}': {err}", path.display()),
-            ),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("DXF not exported: {err}")),
         }
     }
 }

@@ -67,7 +67,7 @@ pub fn surface_bound(chord_mm: f64) -> f64 {
 }
 
 /// Round a safety bound upward at the document's existing display precision.
-fn len_bound(world: &World, mm: f64) -> String {
+pub(crate) fn len_bound(world: &World, mm: f64) -> String {
     let unit = crate::units::of(world);
     let (precision, scale) = match unit {
         crate::units::Unit::Millimeters => (3, 1_000.0),

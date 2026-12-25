@@ -13,11 +13,11 @@
 //! numbers, no real machine's data) and a made-up block of stock.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetPostOptions,
-    SetSetupWcsFromPivot, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
+    LoadMachine, SetPostOptions, SetSetupWcsFromPivot, SetStock,
 };
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::Point3;
+use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::machine::parse_mch;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -27,7 +27,9 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use flecs_ecs::prelude::World;
 
-/// A made-up trunnion: A about X carrying B about Z, the nose 400 above
+/// A made-up trunnion: A about X carrying B about Z, the B platter's
+/// centre on the A line (its `offset` stated as zero: a nested rotary
+/// whose offset is unstated is not judged, #1973), the nose 400 above
 /// the pivot at the safe Z, the changer pulling tools 100 down and
 /// reaching 160 down itself. `{STATION}` is the tool station's body.
 const MILL: &str = r#"{
@@ -43,7 +45,7 @@ const MILL: &str = r#"{
         ] },
         { "id": "cradle", "name": "A", "type": "rotary", "axis": [1.0, 0.0, 0.0],
           "travel": { "min": -120.0, "max": 120.0 }, "nose_to_axis": 400.0, "axis_to_table": 300.0, "parts": [
-          { "id": "platter", "name": "B", "type": "rotary", "axis": [0.0, 0.0, 1.0] }
+          { "id": "platter", "name": "B", "type": "rotary", "axis": [0.0, 0.0, 1.0], "offset": [0.0, 0.0, 0.0] }
         ] },
         { "id": "head", "name": "head", "type": "head",
           "spindle": { "max_speed": 15000.0 },
@@ -62,14 +64,25 @@ fn ok<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {
 /// A 100 x 100 block `h` tall standing on the pivot, and one 10 mm end
 /// mill per entry of `lens` (nose to tip), each facing the top in turn.
 fn doc(station: &str, h: f64, lens: &[f64]) -> World {
+    doc_on(&MILL.replace("{STATION}", station), 0.0, h, lens)
+}
+
+/// The example mill with the changer, its B platter's centre `z` above
+/// the A line (B `offset` (0, 0, z)).
+fn mill_offset(z: f64) -> String {
+    MILL.replace("{STATION}", CHANGER).replace(r#""offset": [0.0, 0.0, 0.0]"#, &format!(r#""offset": [0.0, 0.0, {z:.1}]"#))
+}
+
+/// [`doc`] on the machine file `mill`.
+fn doc_on(mill: &str, pivot_z: f64, h: f64, lens: &[f64]) -> World {
     let world = camcraft_app::world::new_world();
     let mut hist = History::default();
-    let m = ok(parse_mch(&MILL.replace("{STATION}", station)), "the example mill parses");
+    let m = ok(parse_mch(mill), "the example mill parses");
     hist.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
     let stock = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() });
     hist.execute(&world, ok(stock, "stock"));
     hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-    on_pivot(&world, &mut hist, "Setup1");
+    on_pivot(&world, &mut hist, "Setup1", pivot_z);
     for (i, len) in lens.iter().enumerate() {
         add_op(&world, &mut hist, i, *len, h);
     }
@@ -77,9 +90,13 @@ fn doc(station: &str, h: f64, lens: &[f64]) -> World {
 }
 
 /// #5455: each block stands on the pivot, so the setup states its WCS
-/// origin on it.
-fn on_pivot(world: &World, hist: &mut History, setup: &str) {
-    hist.execute(world, ok(SetSetupWcsFromPivot::new(world, setup, Some([0.0; 3])), "pivot"));
+/// origin on it. The stated figure is the platter's own offset from the
+/// A line (#7971 audit): that is the meeting point the chain's lines are
+/// placed from (`fixture_turning::chain_refusal` agrees a stated zero
+/// with the offset), so the zero is known to be the platter centre and
+/// the chain judges the change from the A line.
+fn on_pivot(world: &World, hist: &mut History, setup: &str, pivot_z: f64) {
+    hist.execute(world, ok(SetSetupWcsFromPivot::new(world, setup, Some([0.0, 0.0, pivot_z])), "pivot"));
 }
 
 /// One 10 mm end mill `len` long (nose to tip), tool EM`i`, and op OP`i`
@@ -136,8 +153,33 @@ fn two_setups(h1: f64, h2: f64) -> World {
     hist.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
     for (i, (h, len)) in [(h1, 100.0), (h2, 150.0)].into_iter().enumerate() {
         hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-        on_pivot(&world, &mut hist, &format!("Setup{}", i + 1));
+        on_pivot(&world, &mut hist, &format!("Setup{}", i + 1), 0.0);
         let at =Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
+        hist.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, at), "stock"));
+        add_op(&world, &mut hist, i, len, h);
+    }
+    world
+}
+
+/// [`two_setups`], but Setup1 holds the part turned (a 90 degree turn
+/// about X, aligned to the imported block before its stock is set, so the
+/// stock is not captured) and Setup2 states its zero on the pivot as
+/// usual. The change to EM1 is judged on the work as Setup1 left it -
+/// work the chain's lines do not read.
+fn two_setups_turned_first(h1: f64, h2: f64) -> World {
+    let world = camcraft_app::world::new_world();
+    let mut hist = History::default();
+    let m = ok(parse_mch(&MILL.replace("{STATION}", CHANGER)), "the example mill parses");
+    hist.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
+    // The part for the alignment: a block inside Setup1's stock.
+    hist.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 10.0))));
+    for (i, (h, len)) in [(h1, 100.0), (h2, 150.0)].into_iter().enumerate() {
+        hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
+        if i == 0 {
+            hist.execute(&world, ok(AlignPartToSetup::angles(&world, "Setup1", [90.0, 0.0, 0.0]), "turn"));
+        }
+        on_pivot(&world, &mut hist, &format!("Setup{}", i + 1), 0.0);
+        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
         hist.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, at), "stock"));
         add_op(&world, &mut hist, i, len, h);
     }
@@ -258,4 +300,63 @@ fn a_garbled_changer_length_refuses_the_file_by_name() {
     assert_eq!(m.change_drop, None);
     let m = ok(parse_mch(&MILL.replace("{STATION}", CHANGER)), "stated");
     assert_eq!((m.change_drop, m.change_reach), (Some(100.0), Some(160.0)));
+}
+
+#[test]
+fn a_later_change_on_a_trunnion_with_a_raised_platter_is_judged_from_the_a_line() {
+    // The B platter's centre 40 above the A line: a 125 mm block's top
+    // stands 165 above the line. The 100 mm tool's change (the first,
+    // the whole sweep about the A line) clears; the 150 mm tool's tip,
+    // 400 - 100 - 150 = 150 above the line at its change, does not.
+    let mill = mill_offset(40.0);
+    assert!(mill.contains(r#""offset": [0.0, 0.0, 40.0]"#), "the offset is stated");
+    let world = doc_on(&mill, 40.0, 125.0, &[100.0, 150.0]);
+    let lines = change_lines(&world);
+    assert_eq!(lines.len(), 1, "{:?}", verification_gate(&world));
+    assert!(lines[0].starts_with("OP1: the tool change to EM1"), "{}", lines[0]);
+    // #5455: the merged helper's op stands in a named setup, so the line
+    // names it, as the two-setups test above does.
+    assert!(lines[0].contains("stand 165.000 mm above it as setup Setup1 holds them, a clearance of -15.000 mm"), "{}", lines[0]);
+}
+
+#[test]
+fn a_later_change_on_a_trunnion_with_a_lowered_platter_is_judged_from_the_a_line() {
+    // The B platter's centre 40 below the A line: a 160 mm block's top
+    // stands 120 above the line, and the 150 mm tool's tip at its
+    // change, 150 above it, clears by 30. Measured from the platter
+    // centre it would read 160, and refuse a change that clears.
+    let world = doc_on(&mill_offset(-40.0), -40.0, 160.0, &[100.0, 150.0]);
+    assert!(change_lines(&world).is_empty(), "{:?}", verification_gate(&world));
+    assert!(verification_gate(&world).is_empty(), "{:?}", verification_gate(&world));
+}
+
+#[test]
+fn the_first_change_on_a_trunnion_names_the_sweep_about_the_a_line() {
+    // The whole sweep of the first op's change is the sweep about the A
+    // line through every B turn, and says so, as the index swing does.
+    let world = doc_on(&mill_offset(40.0), 40.0, 125.0, &[150.0]);
+    let lines = change_lines(&world);
+    assert_eq!(lines.len(), 1, "{:?}", verification_gate(&world));
+    assert!(lines[0].starts_with("OP0: the tool change to EM0"), "{}", lines[0]);
+    assert!(lines[0].contains("(about the A centerline through every B turn)"), "{}", lines[0]);
+}
+
+#[test]
+fn a_tool_change_from_a_turned_setup_is_refused_by_name() {
+    // #7971 audit: Setup1 holds the part turned, and the change to EM1 is
+    // judged on the work as Setup1 left it - work the chain's lines do
+    // not read. The change is not judged, so the post is refused by name;
+    // the numbers below (150 over a 50 mm table) would clear, so only
+    // the refusal stands the test up. OP0's own index swing is refused
+    // too, and names no tool change, so the needle takes one line.
+    let world = two_setups_turned_first(50.0, 150.0);
+    run_on(&world);
+    let lines = change_lines(&world);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].starts_with("OP1: setup 'Setup1' holds the part turned"), "{}", lines[0]);
+    assert!(lines[0].contains("the tool change is not judged, so the post is refused"), "{}", lines[0]);
+    let out = std::env::temp_dir().join(format!("camcraft_change_turned_{}.nc", std::process::id()));
+    let err = camcraft_app::posting::post_setup(&world, &out).expect_err("a refused change must not post");
+    assert!(err.contains("the tool change is not judged"), "{err}");
+    assert!(!out.exists(), "a refused post writes nothing");
 }

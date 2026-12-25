@@ -75,10 +75,10 @@ fn align_part_cylinder(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         None => 0.0,
         Some(v) => v.as_f64().filter(|n| n.is_finite()).ok_or("\"angle_deg\" must be a finite number")?,
     };
-    let cmd = AlignPartToSetup::align_from_cylinder(&env.world, &setup, &pick, target, angle, flag(a, "flip")?)
+    let cmd = AlignPartToSetup::align_from_cylinder(env.session.world(), &setup, &pick, target, angle, flag(a, "flip")?)
         .map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let held = setup_align::stored(&env.world, &setup);
+    env.session.execute(cmd);
+    let held = setup_align::stored(env.session.world(), &setup);
     Ok(json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held) }))
 }
 
@@ -94,13 +94,13 @@ fn turn_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some(other) => return Err(format!("\"pivot\" must be wcs_origin or part_centre, got \"{other}\"")),
     };
     let cmd = if flag(a, "by")? {
-        AlignPartToSetup::turn_by(&env.world, &setup, deg, pivot)
+        AlignPartToSetup::turn_by(env.session.world(), &setup, deg, pivot)
     } else {
-        AlignPartToSetup::turn(&env.world, &setup, deg, pivot)
+        AlignPartToSetup::turn(env.session.world(), &setup, deg, pivot)
     }
     .map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let held = setup_align::stored(&env.world, &setup);
+    env.session.execute(cmd);
+    let held = setup_align::stored(env.session.world(), &setup);
     Ok(json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held) }))
 }
 
@@ -126,9 +126,9 @@ fn place_setup_origin(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         }
         other => return Err(format!("\"source\" must be model_box, stock_box or vertex, got \"{other}\"")),
     };
-    let location = crate::commands::place_setup_origin(&env.world, &setup, &at).map_err(cmd_err)?;
-    let cmd = SetWcsOrigin::moved_for_setup(&env.world, &setup, location).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let location = crate::commands::place_setup_origin(env.session.world(), &setup, &at).map_err(cmd_err)?;
+    let cmd = SetWcsOrigin::moved_for_setup(env.session.world(), &setup, location).map_err(cmd_err)?;
+    env.session.execute(cmd);
     let mut out = loc_view(&location);
     out["setup"] = json!(setup);
     Ok(out)
@@ -190,10 +190,10 @@ fn set_part_axes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String>
     // in-plane turn (#557), whose angle is reported.
     let full_3d = axes.y.as_ref().is_some_and(|p| !p.picks.is_empty())
         && axes.x.as_ref().is_some_and(|p| !p.picks.is_empty());
-    let turn = if full_3d { None } else { Some(in_plane_turn_deg(&env.world, &setup, &axes)?) };
-    let cmd = AlignPartToSetup::align_from_axes(&env.world, &setup, &axes).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let held = setup_align::stored(&env.world, &setup);
+    let turn = if full_3d { None } else { Some(in_plane_turn_deg(env.session.world(), &setup, &axes)?) };
+    let cmd = AlignPartToSetup::align_from_axes(env.session.world(), &setup, &axes).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let held = setup_align::stored(env.session.world(), &setup);
     Ok(json!({
         "setup": setup,
         "frame": if full_3d { "full_3d" } else { "in_plane" },
@@ -242,10 +242,10 @@ fn lay_part_on_face(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     };
     let picks = picks_of(env, Some(&face), "face")?;
     let lay = PlaneLay { plane, flip: flag(a, "flip")?, place };
-    let side = plane_side(&env.world, &picks)?;
-    let cmd = AlignPartToSetup::lay_on_plane(&env.world, &setup, &picks, lay).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let held = setup_align::stored(&env.world, &setup);
+    let side = plane_side(env.session.world(), &picks)?;
+    let cmd = AlignPartToSetup::lay_on_plane(env.session.world(), &setup, &picks, lay).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let held = setup_align::stored(env.session.world(), &setup);
     Ok(json!({
         "setup": setup,
         "outside": side,
@@ -286,10 +286,10 @@ fn lay_part_on_points(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     };
     let picks = picks_of(env, a.get("points"), "points")?;
     let pl = PointsLay { lay: PlaneLay { plane, flip: flag(a, "flip")?, place }, frame: flag(a, "frame")? };
-    let side = points_side(&env.world, &picks)?;
-    let cmd = AlignPartToSetup::lay_on_points(&env.world, &setup, &picks, pl).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    let held = setup_align::stored(&env.world, &setup);
+    let side = points_side(env.session.world(), &picks)?;
+    let cmd = AlignPartToSetup::lay_on_points(env.session.world(), &setup, &picks, pl).map_err(cmd_err)?;
+    env.session.execute(cmd);
+    let held = setup_align::stored(env.session.world(), &setup);
     Ok(json!({
         "setup": setup,
         "outside": side,

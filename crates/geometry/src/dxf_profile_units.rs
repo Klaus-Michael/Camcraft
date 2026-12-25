@@ -1,7 +1,7 @@
 //! The unit rule of the profile DXF import (#4711): a drawing that states no units is refused.
 //! Provenance: our own refusal law over the Autodesk DXF HEADER $INSUNITS codes.
 
-use crate::dxf::{Unit, Units};
+use crate::drawing::{Unit, Units};
 use crate::dxf_profile::{
     ClosedProfile, HalfProfile, ProfileError, extruded_from_dxf_with_units,
     spun_from_dxf_with_units,

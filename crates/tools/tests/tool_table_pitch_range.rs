@@ -4,7 +4,7 @@
 use camcraft_geometry::geometry::units::Unit;
 use camcraft_tools::thread_mill::resolve_pitch;
 use camcraft_tools::tool_table::{
-    ToolTableExportRow, ToolTableFormat, export_controller_table, parse_controller_table,
+    RowGauge, ToolTableExportRow, ToolTableFormat, export_controller_table, parse_controller_table,
 };
 use camcraft_tools::tools::{Tool, ToolKind};
 
@@ -28,7 +28,7 @@ fn hurco_refuses_single_form_pitch_range_loss_and_roundtrips_equal_pitches() {
                 number: 26,
                 name: "Single Form Range",
                 tool,
-                gauge_len: None,
+                gauge: RowGauge::Stored,
             }],
             unit,
         )

@@ -30,26 +30,161 @@ pub const DEFAULT_NAME: &str = "Face to size";
 #[derive(Clone, Debug, PartialEq)]
 pub struct FaceToSizeSpec {
     /// The operation's name; `None` takes the first free [`DEFAULT_NAME`].
-    pub name: Option<String>,
+    name: Option<String>,
     /// The facing tool, by its document name.
-    pub tool: String,
+    tool: String,
     /// A box stock `[length X, width Y, height Z]` with its top at
     /// `top_z`; `None` faces the setup's stock as it stands.
-    pub stock: Option<[f64; 3]>,
+    stock: Option<[f64; 3]>,
     /// The Z of the first pass's top, program Z.
-    pub top_z: f64,
+    top_z: f64,
     /// The finished Z, program Z.
-    pub final_z: f64,
+    final_z: f64,
     /// Depth per pass.
-    pub stepdown: f64,
+    stepdown: f64,
     /// Radial stepover between rows.
-    pub stepover: f64,
+    stepover: f64,
     /// Climb (true) or conventional cut.
-    pub climb: bool,
+    climb: bool,
     /// Cutting feed.
-    pub feed: f64,
+    feed: f64,
     /// Plunge feed.
-    pub plunge_feed: f64,
+    plunge_feed: f64,
+}
+
+impl FaceToSizeSpec {
+    /// The one way to state a face to size: the fields are private, so no
+    /// statement is built around the checks. The numbers are refused when
+    /// the command is created ([`FaceToSize::new`]), by name, before any
+    /// world change: a draft on the Stock page is incomplete until the
+    /// user applies it, and that draft state is immediate-mode UI state,
+    /// not a world change (the Prime Directive validates at the command).
+    #[must_use]
+    #[allow(clippy::too_many_arguments)] // the spec states ten numbers; the constructor mirrors the struct
+    pub fn new(
+        name: Option<String>,
+        tool: String,
+        stock: Option<[f64; 3]>,
+        top_z: f64,
+        final_z: f64,
+        stepdown: f64,
+        stepover: f64,
+        climb: bool,
+        feed: f64,
+        plunge_feed: f64,
+    ) -> Self {
+        Self { name, tool, stock, top_z, final_z, stepdown, stepover, climb, feed, plunge_feed }
+    }
+
+    /// The operation's name as stated; `None` takes [`DEFAULT_NAME`].
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    /// The facing tool as stated.
+    #[must_use]
+    pub fn tool(&self) -> &str {
+        &self.tool
+    }
+
+    /// The stock box as stated.
+    #[must_use]
+    pub fn stock(&self) -> Option<[f64; 3]> {
+        self.stock
+    }
+
+    /// The Z of the first pass's top, program Z.
+    #[must_use]
+    pub fn top_z(&self) -> f64 {
+        self.top_z
+    }
+
+    /// The finished Z, program Z.
+    #[must_use]
+    pub fn final_z(&self) -> f64 {
+        self.final_z
+    }
+
+    /// Depth per pass.
+    #[must_use]
+    pub fn stepdown(&self) -> f64 {
+        self.stepdown
+    }
+
+    /// Radial stepover between rows.
+    #[must_use]
+    pub fn stepover(&self) -> f64 {
+        self.stepover
+    }
+
+    /// Climb (true) or conventional cut.
+    #[must_use]
+    pub fn climb(&self) -> bool {
+        self.climb
+    }
+
+    /// Cutting feed.
+    #[must_use]
+    pub fn feed(&self) -> f64 {
+        self.feed
+    }
+
+    /// Plunge feed.
+    #[must_use]
+    pub fn plunge_feed(&self) -> f64 {
+        self.plunge_feed
+    }
+
+    /// State a new operation name.
+    pub fn set_name(&mut self, name: Option<String>) {
+        self.name = name;
+    }
+
+    /// State a new facing tool.
+    pub fn set_tool(&mut self, tool: String) {
+        self.tool = tool;
+    }
+
+    /// State a new stock box.
+    pub fn set_stock(&mut self, stock: Option<[f64; 3]>) {
+        self.stock = stock;
+    }
+
+    /// State a new top Z (program Z).
+    pub fn set_top_z(&mut self, top_z: f64) {
+        self.top_z = top_z;
+    }
+
+    /// State a new final Z (program Z).
+    pub fn set_final_z(&mut self, final_z: f64) {
+        self.final_z = final_z;
+    }
+
+    /// State a new depth per pass.
+    pub fn set_stepdown(&mut self, stepdown: f64) {
+        self.stepdown = stepdown;
+    }
+
+    /// State a new stepover.
+    pub fn set_stepover(&mut self, stepover: f64) {
+        self.stepover = stepover;
+    }
+
+    /// State a new cut direction.
+    pub fn set_climb(&mut self, climb: bool) {
+        self.climb = climb;
+    }
+
+    /// State a new cutting feed.
+    pub fn set_feed(&mut self, feed: f64) {
+        self.feed = feed;
+    }
+
+    /// State a new plunge feed.
+    pub fn set_plunge_feed(&mut self, plunge_feed: f64) {
+        self.plunge_feed = plunge_feed;
+    }
 }
 
 /// The stock and the Face as one undo step.
@@ -105,15 +240,18 @@ fn check_numbers(s: &FaceToSizeSpec) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// The tool must be a document tool at least as wide as the stepover:
-/// a wider stepover leaves ribs standing between the rows.
+/// The tool must be a document tool that clears the stepover in one row
+/// (the Face's own limit, #8127): a wider one leaves ribs between the rows.
 fn check_tool(world: &World, s: &FaceToSizeSpec) -> Result<(), CommandError> {
     let entity = model::find_by_name(world, &s.tool).ok_or_else(|| CommandError::NotFound(s.tool.clone()))?;
     let tool = model::tool_of(world, &entity).ok_or_else(|| invalid(format!("'{}' is not a tool", s.tool)))?;
-    if s.stepover > tool.diameter {
+    let limit = tool.face_width();
+    if s.stepover > limit + 1e-9 {
         return Err(invalid(format!(
-            "the stepover {} is wider than the tool '{}' ({} mm): ribs would stand between the rows",
-            s.stepover, s.tool, tool.diameter
+            "the stepover {} is wider than the tool '{}' clears in one row ({:.3} mm): ribs would stand between the rows",
+            s.stepover,
+            s.tool,
+            camcraft_motion::machining2d::stated_reach(limit)
         )));
     }
     Ok(())

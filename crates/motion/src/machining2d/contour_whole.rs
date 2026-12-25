@@ -26,6 +26,7 @@ use super::contour_whole_fence::{Planned, Sink, WholePlan, flush};
 use super::contour_whole_say::{
     band_limit, continued_bores, forward_band_notes, no_floor_between, no_region_at, note_rings_without_floor,
 };
+use super::contour_part_gap::say_part_gaps;
 use super::contour_whole_gap::say_gap;
 use super::contour_whole_reach::{plan_band, reach_up};
 use super::contour_whole_slice::{next_region, whole_region_at};
@@ -182,6 +183,7 @@ pub fn contour_whole_bodies_with(
     }
     let mut plan = plan_whole(top_region, part, bodies, p, p.stock_to_leave, area_at)?;
     say_gap(&mut plan.lead_notes, &plan.walked, &plan.planned, p)?;
+    say_part_gaps(&mut plan.lead_notes, &plan.walked, p);
     let walked = plan.walked.clone();
     Ok((plan.finish(p)?, walked))
 }

@@ -731,3 +731,45 @@ fn cam_post_and_cli_and_multi_setup_handle_named_post_script_options() {
     let _ = std::fs::remove_file(&p1);
     let _ = std::fs::remove_file(&p2);
 }
+
+/// #8766 SHOULD-FIX 2 (the counted review of #8838, mutation M4) / #8854: the
+/// door's options-error finding has its own pin. A stored option the script no
+/// longer declares is refused in verify by name - one `program_plan` finding,
+/// the stored options read once per mount.
+#[test]
+fn a_stored_option_the_script_no_longer_declares_is_refused_in_verify() {
+    let (world, mut h) = single_face_doc();
+    let cps = tmp("8766-undeclared", "cps");
+    let declaring = "description = \"Stored option test post\";\nprogramUnits = \"mm\";\nextension = \"nc\";\nvar declaredOptions = { myStoredOption: { type: \"number\", default: 1 } };\nfunction onOpen() { writeln(\"%\"); }\nfunction onLinear(x, y, z) { writeln(\"G1\"); }\n";
+    std::fs::write(&cps, declaring).expect("write cps");
+    let file_post = PostRef::File(cps.display().to_string());
+    h.execute(&world, SelectPost::new(&world, file_post.clone()).expect("select the file post"));
+    let mut ov = BTreeMap::new();
+    ov.insert("myStoredOption".into(), OptionValue::Int(7));
+    h.execute(&world, SetPostScriptOptions::for_post(&world, &file_post, ov).expect("stored while the script declares it"));
+    // The script loses the option the document stores: verify must refuse it.
+    let undeclaring = declaring.replace(
+        "var declaredOptions = { myStoredOption: { type: \"number\", default: 1 } };",
+        "var declaredOptions = {};",
+    );
+    assert_ne!(undeclaring, declaring, "the rewrite drops the option");
+    std::fs::write(&cps, undeclaring).expect("rewrite the cps without the option");
+    let report = posting::verify_report(&world);
+    let mine: Vec<usize> = report
+        .problems
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.contains("myStoredOption"))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(mine.len(), 1, "one finding for the one stored option: {:?}", report.problems);
+    let i = mine[0];
+    assert!(report.problems[i].contains("unknown post option"), "{}", report.problems[i]);
+    assert_eq!(
+        report.kind_of(i),
+        Some(camcraft_app::posting::GateProblemKind::ProgramPlan),
+        "{:?}",
+        report.problems
+    );
+    let _ = std::fs::remove_file(&cps);
+}

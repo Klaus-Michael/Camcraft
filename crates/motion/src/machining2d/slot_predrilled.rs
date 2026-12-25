@@ -12,7 +12,8 @@
 //!
 //! A full-width slot (no width beside its centre line) and a slot with no
 //! proved hole in its band leave the plan as it was, said once. A tool
-//! that is not centre-cutting keeps the asked entry (`unserved`).
+//! that is not centre-cutting is seated the same way: the plunge down a
+//! proved hole cuts no material (`predrilled::proved_open`, #1449).
 //!
 //! Provenance: the shop practice of drilling a start hole at a slot and
 //! plunging the end mill down it (machine-tool handbooks: slot milling
@@ -48,7 +49,7 @@ pub(super) fn seat(
     bld: &mut PathBuilder,
 ) -> Option<PreHole> {
     let ap = &p.links.approach;
-    if !ap.predrilled || holes.is_empty() || !ap.center_cutting {
+    if !ap.predrilled || holes.is_empty() {
         return None;
     }
     let start = *pass.first()?;

@@ -32,6 +32,10 @@ pub(crate) fn zones_for_op(world: &World, op: &Operation, op_name: &str) -> Vec<
     if relief_off || !matches!(op.src, SrcRef::Selection(_)) {
         return Vec::new();
     }
+    // #7754: no preview for a kind that v2 does not plan.
+    if super::planner_choice::check_world(world, op.params.kind()).is_err() {
+        return Vec::new();
+    }
     let Ok(mut job) = collect_job(world, op, op_name) else {
         return Vec::new();
     };

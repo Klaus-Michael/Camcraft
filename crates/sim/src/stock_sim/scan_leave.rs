@@ -1,5 +1,6 @@
 //! The envelope verdict of a ball program that keeps a radial allowance
-//! (#7409: Rotary Parallel, Rotary Flow, Rotary Guided). A ball of radius
+//! (#7409: Rotary Parallel, Rotary Flow, Rotary Guided) or one along the
+//! normal (#8072: 3D Finish). A ball of radius
 //! `r` on the part offset by `leave` is a ball of radius `r + leave` on
 //! the part itself, so the scan rolls the grown ball on the bare mesh,
 //! its centres the stream's tips lifted by the REAL `r` along each pose.
@@ -21,6 +22,7 @@ use super::kernel::StockError;
 use super::scan::{envelope_scan_lift, EnvelopeReport};
 use super::scan_hidden::ScanBudget;
 use crate::cl::Move;
+use crate::geo2d::Region;
 use crate::geometry::{Point3, Triangle};
 use crate::solid_rest::Claim;
 
@@ -34,13 +36,27 @@ pub fn envelope_scan_leave(
     leave: f64,
     tol: f64,
 ) -> Result<EnvelopeReport, StockError> {
+    envelope_scan_leave_scope(facets, stock, None, moves, (r, leave), tol, None)
+}
+
+/// [`envelope_scan_leave`] with the hidden rest read inside `scope` only,
+/// as `envelope_scan_with_stock_scope` reads it (#8072: a ball 3D Finish
+/// under area controls). `reach` is an upright ball's body length
+/// (`scan_reach`): the tops it names beyond reach read apart here too. The
+/// proof there holds for each point of the column between a hidden top and
+/// its roof, so what stands over the allowance in that column is as far
+/// out of the real ball's reach as the top itself.
+pub fn envelope_scan_leave_scope(
+    facets: &[Triangle], stock: Option<&[Triangle]>, scope: Option<&Region>, moves: &[Move], (r, leave): (f64, f64), tol: f64, reach: Option<f64>,
+) -> Result<EnvelopeReport, StockError> {
     if !(leave.is_finite() && leave >= 0.0) {
         return Err(StockError::Invalid(format!("envelope allowance {leave} is not finite and 0 or more")));
     }
     if !(r.is_finite() && r > 0.0) {
         return Err(StockError::Invalid(format!("envelope ball radius {r} is not finite-positive")));
     }
-    envelope_scan_lift(facets, moves, r + leave, tol, r, ScanBudget::SHIPPED, (None, 0.0, leave), stock)
+    let reach = reach.filter(|len| *len > 0.0 && super::scan_reach::upright(moves));
+    envelope_scan_lift(facets, moves, r + leave, tol, r, ScanBudget::SHIPPED, (None, 0.0, leave), stock, reach, scope)
 }
 
 /// `q` lifted `skin` mm along the unit of `n` (its upper side: a column
@@ -140,7 +156,7 @@ mod tests {
         assert!(real.gouge_mm <= 1e-9, "the balls ride the skin: {}", real.gouge_mm);
         // The grown ball alone reads the shallow cusp the review saw,
         // inside the tolerance.
-        let grown = envelope_scan_lift(&plate, &moves, 6.0, 1.1, 3.0, ScanBudget::SHIPPED, (None, 0.0, 0.0), None).expect("grown");
+        let grown = envelope_scan_lift(&plate, &moves, 6.0, 1.1, 3.0, ScanBudget::SHIPPED, (None, 0.0, 0.0), None, None, None).expect("grown");
         assert!(grown.rest_mm < 1.1 && grown.scallop_mm < 1.1, "{} {}", grown.rest_mm, grown.scallop_mm);
     }
 

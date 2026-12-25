@@ -47,6 +47,7 @@ fn stroke(x0: f64, x1: f64, z: f64) -> Toolpath {
         breaks: Vec::new(),
         plasma: None,
         skipped: 0,
+        lost: Vec::new(),
     }
 }
 

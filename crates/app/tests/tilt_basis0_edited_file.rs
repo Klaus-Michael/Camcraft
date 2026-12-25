@@ -152,9 +152,9 @@ fn same_points(a: &[Point3], b: &[Point3]) -> bool {
 
 /// The modal machine (X, Y) at each G1 line of each operation section.
 fn posted_xy(world: &World) -> Vec<(String, Vec<(String, String)>)> {
-    let out = std::env::temp_dir().join(format!("camcraft_2739_{}.nc", std::process::id()));
-    let posted = posting::post_setup(world, &out).expect("posts on microARC 4");
-    let _ = std::fs::remove_file(&out);
+    // #8377: a folder of this call's own; two tests of one process call this.
+    let dir = tempfile::tempdir().expect("temp dir");
+    let posted = posting::post_setup(world, &dir.path().join("post.nc")).expect("posts on microARC 4");
     posted
         .program
         .split("(OPERATION: ")
@@ -266,4 +266,18 @@ fn an_edited_basis0_file_is_the_same_file_as_a_legal_unedited_one() {
     assert!(states_zero, "the save states basis 0");
     assert_eq!(legal_text, edited_text, "no field tells the edited file from the legal one");
     assert_eq!(posted_xy(&legal), posted_xy(&edited), "and the two post the same program");
+}
+
+/// #8377: the two tests above once posted to one temp name. A folder now
+/// holds that name, and `posted_xy` still posts into a folder of its own.
+#[test]
+fn posted_xy_posts_to_a_file_that_no_other_test_names() {
+    let shared = std::env::temp_dir().join(format!("camcraft_2739_{}.nc", std::process::id()));
+    std::fs::create_dir_all(&shared).expect("hold the old shared name");
+    let (world, mut h) = bar_world();
+    create(&world, &mut h, "Current", slot(DRAWN.0, DRAWN.1, tilt(1, 0.0, 180.0)));
+    generate_all(&world);
+    let sections = posted_xy(&world);
+    assert_eq!(section(&sections, "Current"), &[xy("10", "0"), xy("30", "0")][..]);
+    let _ = std::fs::remove_dir(&shared);
 }

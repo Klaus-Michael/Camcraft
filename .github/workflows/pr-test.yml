@@ -96,6 +96,15 @@ jobs:
           echo "CARGO_HOME=$RUNNER_WORKSPACE/.pr-test-cache/cargo" >> "$GITHUB_ENV"
           echo "SCCACHE_DIR=$RUNNER_WORKSPACE/.pr-test-cache/sccache" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_WORKSPACE/.pr-test-cache/cargo" "$RUNNER_WORKSPACE/.pr-test-cache/sccache"
+      - name: Own sccache server port
+        shell: bash
+        run: |
+          # #8546: each runner gets its own sccache server (the port is
+          # computed from the runner name), so the orphan cleanup of an ended
+          # job never ends the server a neighbour job on the same machine uses.
+          port=$(( 20000 + $(printf '%s' "${RUNNER_NAME:-unknown}" | cksum | cut -d' ' -f1) % 10000 ))
+          echo "SCCACHE_SERVER_PORT=$port" >> "$GITHUB_ENV"
+          echo "sccache server port $port for runner ${RUNNER_NAME:-unknown}"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: refs/pull/${{ inputs.pr }}/head

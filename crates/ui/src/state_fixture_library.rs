@@ -9,10 +9,10 @@
 
 use std::path::PathBuf;
 
-use camcraft_app::commands::InsertFixture;
+use camcraft_app::commands::{InsertFixture, from_euler_degrees};
 use camcraft_app::fixture;
 use camcraft_app::fixture_library::{self, DatumChoice, LibraryError};
-use camcraft_app::geometry::{Point3, quat_from_euler};
+use camcraft_app::geometry::Point3;
 use camcraft_app::schema::Location;
 
 use super::State;
@@ -218,14 +218,18 @@ impl State {
         pos: [f64; 3],
         rpy_deg: [f64; 3],
     ) {
-        if rpy_deg.iter().any(|a| !a.is_finite()) {
-            self.fail(FIXTURE_AREA, "fixture not inserted", "rotation angles must be finite");
-            return;
-        }
-        let pick = Location {
-            pos: Point3::new(pos[0], pos[1], pos[2]),
-            rot: quat_from_euler(rpy_deg[0].to_radians(), rpy_deg[1].to_radians(), rpy_deg[2].to_radians()),
+        // #6884: the finite-angle law is the app's, not a copy kept here. A
+        // refusal here is an Issues row for the fixture library (#6300), which
+        // is what `fail` writes; `refuse` would put the words on the status
+        // line instead and leave the row stale.
+        let rot = match from_euler_degrees(rpy_deg) {
+            Ok(rot) => rot,
+            Err(err) => {
+                self.fail(FIXTURE_AREA, "fixture not inserted", err.to_string());
+                return;
+            }
         };
+        let pick = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
         let planned = self
             .fixture_library_path()
             .and_then(|p| fixture_library::load(&p).map_err(|e| e.to_string()))

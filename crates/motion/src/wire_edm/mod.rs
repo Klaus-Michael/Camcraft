@@ -76,7 +76,7 @@ pub use model_arcs::{model_arcs, wire_contour_facets, wire_contour_model_arcs, M
 pub use skims::{check_passes, wire_passes, WirePass};
 
 pub use ruled::{wire_contour_ruled, WirePairing, WireProfile, WireRuled, WireSync, WireWidening, SYNC_TOL};
-pub use tabs::{cutoff_split, TabParams, MAX_TABS};
+pub use tabs::{cutoff_split, tab_narrower_than_wire, TabParams, MAX_TABS};
 
 pub use taper::{wire_contour_tapered, WireCorner, WireTaper};
 

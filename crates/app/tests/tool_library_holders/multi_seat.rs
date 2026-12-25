@@ -17,6 +17,8 @@
 //! cutter without centre teeth never plunges into solid).
 #[path = "multi_seat/indexable_lead.rs"]
 mod indexable_lead;
+#[path = "multi_seat/indexable_diameter.rs"]
+mod indexable_diameter;
 
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, EditDocumentComponent, GenerateOperation, History, SetStock};

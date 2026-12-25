@@ -220,6 +220,8 @@ mod tests {
             kept: false,
             settle: Cell::new(0.0),
             arcs: None,
+            feed_scales: &[],
+            active_feed_scale: Cell::new(1.0),
         }
     }
 

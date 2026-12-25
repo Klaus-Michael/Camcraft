@@ -70,15 +70,15 @@ fn convert_tools_to_components(env: &mut Env, a: &Map<String, Value>) -> Result<
     };
     let names = names(a)?;
     if dry_run {
-        let rows = plan(&env.world, names.as_deref().unwrap_or(&[]))?;
+        let rows = plan(env.session.world(), names.as_deref().unwrap_or(&[]))?;
         return Ok(json!({ "dry_run": true, "rows": rows.iter().map(row_json).collect::<Vec<_>>() }));
     }
     let cmd = match &names {
-        Some(n) => ConvertToComponents::new(&env.world, n),
-        None => ConvertToComponents::same_rows(&env.world),
+        Some(n) => ConvertToComponents::new(env.session.world(), n),
+        None => ConvertToComponents::same_rows(env.session.world()),
     }
     .map_err(cmd_err)?;
     let converted = cmd.tools();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     Ok(json!({ "dry_run": false, "converted": converted }))
 }

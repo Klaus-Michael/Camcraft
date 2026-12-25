@@ -4,7 +4,8 @@
 //! Provenance: hand-built fixtures from the public DXF BLOCK, INSERT, SPLINE, ELLIPSE and CIRCLE
 //! group codes; the true curves are the exact affine images of the drawn ones.
 
-use camcraft_geometry::dxf::{CURVE_TOLERANCE_MM, Document, Primitive, parse};
+use camcraft_geometry::dxf::{CURVE_TOLERANCE_MM, parse};
+use camcraft_geometry::drawing::{Drawing as Document, Entity2D as Primitive};
 use camcraft_geometry::geo2d::Point2;
 use std::f64::consts::TAU;
 

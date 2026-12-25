@@ -43,7 +43,7 @@ fn assert_import_endpoints(row: &Value, westbound: bool) {
 
 #[test]
 fn insert_first_uses_import_order_with_direct_lines_alone_and_mirrored_after_reopen() {
-    use camcraft_app::geometry::dxf::Primitive;
+    use camcraft_app::geometry::drawing::Entity2D as Primitive;
     for mixed in [true, false] {
         for mirrored in [false, true] {
             let (dir, mut server, _) = mcp_fixture(&format!("review-import-order-{mixed}-{mirrored}"), 0.0);

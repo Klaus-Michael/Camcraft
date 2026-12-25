@@ -28,8 +28,9 @@ fn face_params() -> OpParams {
     }
 }
 
-#[test]
-fn post_mismatch_note_persists_in_issues_after_toast_change_and_clears_when_fixed() {
+/// A document that posts with a Fanuc post on a machine that names another post (#6132): its post
+/// has one warning.
+fn mismatched_state() -> State {
     let mut state = State::new();
     let mut tool = camcraft_app::tools::catalog()
         .into_iter()
@@ -50,6 +51,12 @@ fn post_mismatch_note_persists_in_issues_after_toast_change_and_clears_when_fixe
     state.pending.push_back(CommandKind::SelectPostNamed("Fanuc".into()));
     state.drain_actions();
     state.generate_operation("Face1");
+    state
+}
+
+#[test]
+fn post_mismatch_note_persists_in_issues_after_toast_change_and_clears_when_fixed() {
+    let mut state = mismatched_state();
 
     // Post with user-picked Fanuc on Tormach 770MX (which names Tormach PathPilot):
     // succeeds with a toast warning AND a non-blocking Issues note naming both posts.
@@ -96,4 +103,41 @@ fn post_mismatch_note_persists_in_issues_after_toast_change_and_clears_when_fixe
     // The stored warnings are those of the last post: the mismatch is gone, the
     // machine's own spindle note (a warning of every post) stays.
     assert!(!state.issues_view.reasons.text().contains("Fanuc"), "{:?}", state.issues_view.reasons);
+}
+
+/// #8720: each door that shows a posted file (the window post, one file for each operation, one for
+/// each mount, the browser download) gives the viewer the script warnings of that file, and they
+/// stay after the next edit of the document: the file on the disk did not change.
+#[test]
+fn every_door_that_shows_a_posted_file_keeps_its_warnings_after_an_edit() {
+    use camcraft_app::posting::refusal::post_setup_unwritten;
+    let note = |s: &State| s.post_view.as_ref().and_then(|v| v.not_judged.clone()).unwrap_or_default();
+    let posted = |s: &State| post_setup_unwritten(&s.world).expect("the document posts");
+    let dir = std::env::temp_dir().join(format!("camcraft-8720-doors-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let out = dir.join("window.nc");
+    for door in ["window", "per operation", "per mount", "download"] {
+        let mut s = mismatched_state();
+        s.settle();
+        match door {
+            "window" => {
+                s.pending.push_back(CommandKind::PostProgramFile(out.clone()));
+                s.drain_actions();
+            }
+            "per operation" => {
+                let file = camcraft_app::posting::PostedFile { path: dir.join("op.nc"), op: "Face1".into(), posted: posted(&s) };
+                assert!(s.show_per_op_post(dir.clone(), Ok((vec![file], Vec::new()))));
+            }
+            "per mount" => {
+                let mount = camcraft_app::setup_mount::Mount { setups: vec![String::new()], machine: ("Tormach 770MX".into(), None), post: camcraft_app::schema::PostRef::Named("Fanuc".into()) };
+                s.show_posted_mounts(vec![camcraft_app::posting::PostedMount { path: dir.join("mount.nc"), mount, posted: posted(&s) }]);
+            }
+            _ => s.download_program(),
+        }
+        assert!(note(&s).contains("Tormach PathPilot"), "{door}: the viewer has the warning of the file: {:?}", note(&s));
+        s.doc_version += 1;
+        assert!(!s.post_warning_current(), "{door}: the Issues row goes with the edit");
+        assert!(note(&s).contains("Tormach PathPilot"), "{door}: the viewer keeps it for the file it shows");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

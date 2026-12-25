@@ -1,7 +1,8 @@
 //! The waterjet cut's moves (#1883): per contour in cut order, its
 //! kerf ring and tab gaps, its plans, then per plan the jet-off travel
 //! at the clearance plane, the descent to the cut plane and the lit
-//! moves - and the kerf and cover laws over the whole cut.
+//! moves - and the kerf and cover laws over the whole cut. The path
+//! rules (#5052) split and slow the lit pieces first.
 //!
 //! Provenance: see the module head (`super`). Our own code.
 
@@ -15,6 +16,8 @@ use crate::sheet::lead::push_piece;
 use crate::sheet::nest::{self, Contour};
 use crate::sheet::picks::assign;
 use crate::sheet::ring::{dist, kerf_ring};
+use crate::sheet::rules::PathRules;
+use crate::sheet::rules_lay::{self, LayHow, Planned, PICK_REACH_KERFS};
 use crate::sheet::tabs::{self, Gap};
 use crate::sheet::{Lit, Voice};
 
@@ -29,8 +32,16 @@ fn invalid(v: Voice, why: String) -> GenError {
 /// Lay the contours down in `order` and certify the result. `plate` is
 /// the sheet outline that an edge start reads (#5107). `picks` are the
 /// user's start and exit picks (#3983); empty lists are the automatic
-/// seam of every earlier file.
-pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetParams, (picks, plate): (&PathPicks, Option<&Region>)) -> Result<Toolpath, GenError> {
+/// seam of every earlier file. The path `rules` slow the lit pieces
+/// they name (#5052).
+pub(super) fn cut(
+    cs: &[Contour],
+    order: &[usize],
+    part: &Region,
+    p: &WaterjetParams,
+    (picks, plate): (&PathPicks, Option<&Region>),
+    rules: &PathRules,
+) -> Result<Toolpath, GenError> {
     let r = p.kerf * 0.5;
     let asks = assign(cs, picks, (p.kerf, p.control_comp), p.voice)?;
     p.leads.check(cs, p.voice)?;
@@ -97,10 +108,28 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetPa
     let Some((_, first)) = plans.first() else {
         return Err(GenError::Empty(format!("{}: no contour to cut", p.voice.who)));
     };
+    // #5052: the path rules split and mark each contour's lit pieces;
+    // with no rule they come back as they are, at the plain feed.
+    let planned: Vec<Planned> = plans
+        .iter()
+        .map(|(pos, pl)| Planned {
+            id: u32::try_from(*pos).unwrap_or(u32::MAX),
+            pierce: pl.pierce,
+            lit: &pl.lit,
+            n_in: pl.n_in,
+            n_out: pl.n_out,
+            small: false,
+            lap: pl.lap,
+            contour: pl.under.as_ref().unwrap_or(&cs[order[*pos]]),
+            detours: &pl.detours,
+        })
+        .collect();
+    let how = LayHow { reach: PICK_REACH_KERFS * p.kerf, voice: p.voice, thc: false };
+    let marked = rules_lay::lay(&planned, rules, how, &mut notes)?;
     let feed = Some(p.feed);
     let mut b = PathBuilder::new(Point3::new(first.pierce.x, first.pierce.y, p.clearance_z));
     let mut lit: Vec<Lit> = Vec::with_capacity(plans.len());
-    for (pos, pl) in &plans {
+    for ((pos, pl), pieces) in plans.iter().zip(&marked) {
         let c = &cs[order[*pos]];
         if b.at().z < p.clearance_z {
             b.push(MoveKind::Rapid, Point3::new(b.at().x, b.at().y, p.clearance_z), None);
@@ -108,8 +137,13 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetPa
         b.push(MoveKind::Rapid, Point3::new(pl.pierce.x, pl.pierce.y, p.clearance_z), None);
         b.push(MoveKind::Rapid, Point3::new(pl.pierce.x, pl.pierce.y, p.cut_z), None);
         let on = b.moves_len();
-        for q in &pl.lit {
-            push_piece(&mut b, *q, p.cut_z, feed, p.linearize);
+        for m in pieces {
+            // The door refuses both; a mark that still carries one is
+            // refused here, never dropped.
+            if m.thc || !m.signals.is_empty() || m.dwell.is_some() {
+                return Err(invalid(p.voice, format!("contour C{pos}: a THC lock, a signal or a dwell reached a cut that cannot voice it - refused")));
+            }
+            push_piece(&mut b, m.piece, p.cut_z, Some(p.feed * m.feed), p.linearize);
         }
         if b.moves_len() == on {
             return Err(invalid(p.voice, format!("contour C{pos} lays down no cut")).with_ghost_moves(b.moves()));

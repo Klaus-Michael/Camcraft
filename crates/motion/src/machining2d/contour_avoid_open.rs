@@ -12,6 +12,7 @@ use crate::links::Link;
 use super::arcs::{Seg, fit_arcs_sided, lead_in, lead_out, push_segs, walk_tangent};
 use super::contour::{ContourParams, Side, air_side};
 use super::contour_avoid_clip::{Clip, clip_polyline, finalize_avoid, segs_clear_of, segs_cross_prior};
+use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_chain::{contour_along_sided_chain, plunge_open_chain};
 use super::contour_comp;
 use super::contour_comp_open;
@@ -168,6 +169,7 @@ fn walk_open_chain_avoid(
         return contour_along_sided_chain(pts, wall, p);
     }
     p.validate()?;
+    super::contour_tab_at::not_here(p, "on an open run (it holds nothing between passes)")?; // #7882
     if pts.len() < 2 {
         return Err(GenError::Empty("a centerline run needs at least two points".into()));
     }
@@ -233,6 +235,7 @@ fn walk_open_chain_avoid(
     let mut first = true;
     let mut clipped_any = false;
     let mut blocked_levels = 0usize;
+    let mut opened = Opened::default();
 
     for &z in &zs {
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
@@ -300,31 +303,39 @@ fn walk_open_chain_avoid(
                     clipped_any = true;
                     continue;
                 }
-                if !first {
-                    let cur = b.at();
-                    if cur.z < lift_z {
-                        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, lift_z), None);
-                    }
-                }
-                let cur = b.at();
-                b.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, cur.z), None);
-                plunge_open_chain(&mut b, p, entry, z);
-                let lead_at = b.moves_len();
-                push_segs(&mut b, &lead, z, p.feed);
-                let walk_at = b.moves_len();
-                push_segs(&mut b, &walk, z, p.feed);
-                let out_at = b.moves_len();
-                push_segs(&mut b, &lead_off, z, p.feed);
-                let out_end = b.moves_len();
-                if comp {
-                    contour_comp_open::push_span(&mut b, p, wall, lead_at, walk_at, out_at, out_end)
-                        .map_err(|e| e.with_ghost_moves(b.moves()))?;
-                }
                 let end = sub[sub.len() - 1];
-                prior_at_z.push(flatten(entry, &lead));
+                let [p_in, p_walk, p_out] = [flatten(entry, &lead), flatten(sub[0], &walk), flatten(end, &lead_off)];
+                opened.read(b.moves());
+                let (top, tool_r) = (p.entry_top(), p.tool_diameter * 0.5);
+                // #8499: a trimmed open piece or its leads at a lower level can land over stock
+                // that earlier levels left uncut; step down one stepdown at a time there.
+                let planes = stock_planes(&opened, top, p.stepdown, tool_r, &[&p_in, &p_walk, &p_out], z);
+                for pz in planes {
+                    if !first {
+                        let cur = b.at();
+                        if cur.z < lift_z {
+                            b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, lift_z), None);
+                        }
+                    }
+                    let cur = b.at();
+                    b.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, cur.z), None);
+                    plunge_open_chain(&mut b, p, entry, pz);
+                    let lead_at = b.moves_len();
+                    push_segs(&mut b, &lead, pz, p.feed);
+                    let walk_at = b.moves_len();
+                    push_segs(&mut b, &walk, pz, p.feed);
+                    let out_at = b.moves_len();
+                    push_segs(&mut b, &lead_off, pz, p.feed);
+                    let out_end = b.moves_len();
+                    if comp {
+                        contour_comp_open::push_span(&mut b, p, wall, lead_at, walk_at, out_at, out_end)
+                            .map_err(|e| e.with_ghost_moves(b.moves()))?;
+                    }
+                    first = false;
+                }
+                prior_at_z.push(p_in);
                 prior_at_z.push(sub);
-                prior_at_z.push(flatten(end, &lead_off));
-                first = false;
+                prior_at_z.push(p_out);
             }
         }
     }

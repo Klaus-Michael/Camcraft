@@ -14,6 +14,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
     let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    // The Face geometry tab names the automatic corners before the draft is borrowed.
+    let face_auto = if tab == SEC_GEO { face_corners(world, cx, params) } else { None };
     match params {
         OpParams::Face {
             stepover,
@@ -30,7 +32,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             tilt, picks,
         } => {
             if tab == SEC_GEO {
-                super::start_exit_rows::raster_groups(ui, u, picks); // #3326
+                super::face_start_rows::raster_groups(ui, u, picks, face_auto); // #3326 #8123
             }
             if tab == SEC_HEIGHTS {
                 orientation_editor(ui, u, tilt);
@@ -42,10 +44,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     clearance_z,
                     "face.clearance",
                 );
+                hint(ui, "Clearance Z is the rapid height. From names what the number is measured from.");
                 height_editor(ui, "Cut Z", world, op_ctx.as_deref(), cut_z, "face.cut");
+                hint(ui, "Cut Z is the finished face. From names what the number is measured from.");
                 group(ui, LEVELS, None, |ui| {
                     let seed = Height::of(cut_z.reference, cut_z.offset + *floor_stock + 1.0);
-                    let mut staged = top_z.is_some();
+                    let mut staged = top_z.is_some() || stepdown.is_some();
                     if check_row(ui, "Stage down to Cut Z", &mut staged).changed() {
                         if staged {
                             *top_z = Some(seed);
@@ -56,23 +60,32 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             picks.equal_steps = false;
                         }
                     }
-                    hint(ui, "depth staging: off faces in one pass; on steps down from Top Z to the adjusted cut level");
+                    hint(ui, "A stepdown uses Top Z when set, or the stock top when Top Z is empty, then stages to the adjusted cut level.");
                     if staged {
-                        height_editor(
-                            ui,
-                            "Top Z (first cut level)",
-                            world,
-                            op_ctx.as_deref(),
-                            top_z.get_or_insert(seed),
-                            "face.top",
-                        );
+                        let mut explicit_top = top_z.is_some();
+                        if check_row(ui, "Set Top Z", &mut explicit_top).changed() {
+                            *top_z = explicit_top.then_some(seed);
+                        }
+                        if let Some(top) = top_z {
+                            height_editor(
+                                ui,
+                                "Top Z (first cut level)",
+                                world,
+                                op_ctx.as_deref(),
+                                top,
+                                "face.top",
+                            );
+                            hint(ui, "Top Z is the first cut level. From names what the number is measured from.");
+                        }
                         prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown.get_or_insert(1.0)));
+                        hint(ui, "Stepdown is the depth of one staged pass.");
                         lead_page::equal_steps_row(ui, &mut picks.equal_steps);
                     }
                 });
             }
             if tab == SEC_PASSES {
                 prop_row(ui, "Stepover (Y spacing)", |ui| num(ui, u, stepover));
+                hint(ui, "Stepover is the Y distance from one row to the next.");
                 // M11.1 A: row ends turn on one arc where it is legal;
                 // the status line names every turn left sharp.
                 // #3356: Face rows run edge to edge - no ring order.
@@ -101,8 +114,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
+                hint(ui, "Feed is the cutting speed along the row.");
                 prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
+                hint(ui, "Plunge feed is the feed of the plunge into the cut.");
                 check_row(ui, "Climb milling", climb);
+                hint(ui, "Climb milling cuts in the climb direction.");
             }
         }
         OpParams::Contour {
@@ -224,6 +240,29 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         }
         _ => {}
     }
+}
+
+/// The automatic Face corners for the geometry tab. The page passes no
+/// edge overrun: a square tool's band. A bull nose can change the row
+/// count, so its stated point can differ from the generated raster.
+fn face_corners(world: &World, cx: &Cx<'_>, params: &OpParams) -> Option<super::face_start_rows::FaceAuto> {
+    let OpParams::Face { stepover, climb, .. } = params else { return None };
+    let diameter = cx.tool_diameter.filter(|d| d.is_finite() && *d > 0.0)?;
+    let draft = camcraft_app::schema::Operation {
+        tool: cx.tool_name.to_owned(),
+        src: cx.op_src.clone(),
+        params: params.clone(),
+        stamp: None,
+        setup: cx.op_ctx.clone(),
+        area: Default::default(),
+        coolant: Default::default(),
+        after: Default::default(),
+        suppressed: false,
+        spindle_rpm: None,
+    };
+    let (lo, hi) = camcraft_app::operation::region_of(world, &draft)?.bounds()?;
+    let (start, exit) = camcraft_app::machining2d::FaceParams::automatic_corners((lo, hi), diameter, *stepover, [0.0; 2], *climb)?;
+    Some(super::face_start_rows::FaceAuto { lo, hi, start, exit })
 }
 
 #[path = "mill2d_pocket_page.rs"]

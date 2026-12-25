@@ -2,7 +2,8 @@
 //! pick over MCP. A point on a hole's round wall or its round edge names
 //! one recognised hole of the operation's source (`operation::pick_hole`,
 //! the click's own rule), and the new list is stored as one undoable
-//! `EditOperationParams`.
+//! `EditOperationParams`. The sheet profiles' tab pick (#5319) rides
+//! along as a child module: both are the viewport's picks over MCP.
 //!
 //! Provenance: our own tool surface over this repo's commands; no vendor
 //! material.
@@ -16,6 +17,14 @@ use crate::operation::{self, HolePick, HolePickAction, OpParams};
 use crate::script::Env;
 
 use serde_json::{json, Map, Value};
+
+#[path = "sheet_tab_tools.rs"]
+mod sheet_tab_tools;
+
+/// The viewport's pick tools: the hole pick's and the tab pick's.
+pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
+    TOOLS.iter().chain(sheet_tab_tools::TOOLS)
+}
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
@@ -61,30 +70,48 @@ fn remove_picked_hole(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     run(env, a, HolePickAction::Remove)
 }
 
-/// Store `params` as the operation `key`'s new parameters: one undoable
-/// `EditOperationParams` on the session History. The pick tools share it
-/// (`set_tilt_from_face` too), so they hold one history call (#7303).
-pub(super) fn store_params(env: &mut Env, key: &str, params: OpParams) -> Result<(), String> {
-    let cmd = EditOperationParams::new(&env.world, key, params).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+/// Store `params` (and optionally a new source, #7642) as the operation
+/// `key`'s new parameters: one undoable `EditOperationParams` on the session
+/// History. The pick tools share it (`set_tilt_from_face` too), so they hold
+/// one history call (#7303).
+pub(super) fn store_params_with_source(
+    env: &mut Env,
+    key: &str,
+    params: OpParams,
+    src: Option<crate::operation::SrcRef>,
+) -> Result<(), String> {
+    let cmd = match src {
+        Some(s) => EditOperationParams::with_source(env.session.world(), key, params, s),
+        None => EditOperationParams::new(env.session.world(), key, params),
+    }
+    .map_err(cmd_err)?;
+    env.session.execute(cmd);
     Ok(())
+}
+
+pub(super) fn store_params(env: &mut Env, key: &str, params: OpParams) -> Result<(), String> {
+    store_params_with_source(env, key, params, None)
 }
 
 fn run(env: &mut Env, a: &Map<String, Value>, action: HolePickAction) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;
     let at = point(a)?;
     let picked = opt_str(a, "model")?;
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     let pick = HolePick { picked, at, action };
-    let done = operation::pick_hole(&env.world, &key, &op.params, op.setup.as_deref(), &op.src, pick)?;
+    let done = operation::pick_hole(env.session.world(), &key, &op.params, op.setup.as_deref(), &op.src, pick)?;
     let count = match &done.params {
         OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.len(),
         _ => 0,
     };
     let h = done.hole;
-    store_params(env, &key, done.params)?;
-    Ok(json!({
+    let switched_to = done.new_source.as_ref().and_then(|s| match s {
+        crate::operation::SrcRef::Entity(n) => Some(n.clone()),
+        _ => None,
+    });
+    store_params_with_source(env, &key, done.params, done.new_source)?;
+    let mut reply = json!({
         "operation": key,
         "added": done.added,
         "hole": {
@@ -94,5 +121,9 @@ fn run(env: &mut Env, a: &Map<String, Value>, action: HolePickAction) -> Result<
         "holes": count,
         "notes": done.notes,
         "status": "stale"
-    }))
+    });
+    if let Some(s) = switched_to {
+        reply["source"] = json!(s);
+    }
+    Ok(reply)
 }

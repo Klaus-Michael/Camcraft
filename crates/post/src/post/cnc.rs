@@ -22,8 +22,8 @@ pub enum Record {
     Param { name: String, value: Value },
     /// A verification warning attached to the path - the post gate's
     /// evidence, carried in the stream so CLI and in-app paths share
-    /// one source of truth.
-    Warn { text: String },
+    /// one source of truth. `info` (#5859) is its data, in memory only.
+    Warn { text: String, info: Option<super::engine::WarnInfo> },
     /// The tool block (`TOOL n name`).
     Tool { number: u32, name: String },
     /// A `SECTION`/`ENDSECTION` (legacy `START` ends no section; the
@@ -113,6 +113,10 @@ pub enum Record {
     /// motion record or closed after the previous one, inside a lit
     /// torch span. A script without its hooks is refused by name.
     Signal(super::cnc_signal::SignalRec),
+    /// A torch dwell (#5053), seconds: the lit torch stands still at the
+    /// point the previous motion record ends at. A script without
+    /// `onTorchDwell` is refused by name.
+    TorchDwell(f64),
     /// The waterjet header of a section (#1882): abrasive on or off and
     /// the stated dwells (`cnc_jet`). It precedes the section's
     /// `SECTION`, and its properties hold until `ENDSECTION`.
@@ -263,7 +267,7 @@ impl Record {
         let pos = |x: f64, y: f64, z: f64| format!("({x:.3}, {y:.3}, {z:.3})");
         match self {
             Record::Param { name, .. } => format!("param {name}"),
-            Record::Warn { text } => format!("warning: {text}"),
+            Record::Warn { text, .. } => format!("warning: {text}"),
             Record::Tool { number, name } => format!("tool {number} · {name}"),
             Record::Section { begin: true } => "section".into(),
             Record::Section { begin: false } => "end section".into(),
@@ -327,6 +331,7 @@ impl Record {
             Record::Torch(t) => t.label(),
             Record::Mark => "mark".to_owned(),
             Record::Signal(g) => g.label(),
+            Record::TorchDwell(secs) => super::cnc_torch::dwell::label(*secs),
             Record::Waterjet(w) => w.label(),
             Record::Jet(j) => j.label(),
             Record::Found(f) => match f.set_wcs {
@@ -393,7 +398,7 @@ pub fn serialize(records: &[Record]) -> String {
                 pos.param(name, value.as_f64().or_else(|| num(v.trim()).ok()));
                 s.push_str(&format!("PARAM {name} {v}\n"));
             }
-            Record::Warn { text } => s.push_str(&format!("WARN {text}\n")),
+            Record::Warn { text, .. } => s.push_str(&format!("WARN {text}\n")),
             Record::Tool { number, name } => s.push_str(&format!("TOOL {number} {name}\n")),
             Record::Section { begin } => {
                 s.push_str(if *begin { "SECTION\n" } else { "ENDSECTION\n" });
@@ -518,6 +523,7 @@ pub fn serialize(records: &[Record]) -> String {
             Record::Torch(t) => s.push_str(&t.line()),
             Record::Mark => s.push_str("MARK\n"),
             Record::Signal(g) => s.push_str(&g.line()),
+            Record::TorchDwell(secs) => s.push_str(&super::cnc_torch::dwell::write_line(*secs)),
             Record::Waterjet(w) => s.push_str(&w.line()),
             Record::Jet(j) => s.push_str(&j.line()),
         }
@@ -531,6 +537,10 @@ pub fn serialize(records: &[Record]) -> String {
 pub enum CncError {
     #[error("line {line}: {why}")]
     Syntax { line: usize, why: String },
+    /// #7999: a text field of a record holds a control character. A record
+    /// of the CL text is one line of printable text.
+    #[error("record {record}: {why}")]
+    Text { record: usize, why: String },
 }
 
 /// Split one word into (key, value-text): `X: 5`, `X=5`, or the joined
@@ -748,6 +758,10 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 out.push(Record::Signal(g));
                 continue;
             }
+            if let Some(secs) = super::cnc_torch::dwell::parse_secs(t).map_err(fail)? {
+                out.push(Record::TorchDwell(secs));
+                continue;
+            }
             // #1882: the waterjet records, read in both spellings.
             if let Some(w) = t.strip_prefix("WATERJET").filter(|w| w.is_empty() || w.starts_with(' ')) {
                 out.push(Record::Waterjet(super::cnc_jet::parse_header(w).map_err(fail)?));
@@ -785,7 +799,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 if text.is_empty() {
                     return Err(fail("WARN needs text".into()));
                 }
-                out.push(Record::Warn { text: text.into() });
+                out.push(Record::warn(text));
             }
             "TOOL" => {
                 let Some(n) = it.next() else {
@@ -1114,6 +1128,10 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 }
                 out.push(Record::Mark);
             }
+            "DWELL" => match super::cnc_torch::dwell::parse_secs(line).map_err(fail)? {
+                Some(secs) => out.push(Record::TorchDwell(secs)),
+                None => return Err(fail("DWELL is not a dwell record".into())),
+            },
             "THC" | "SIGNAL" => match super::cnc_signal::SignalRec::parse(line).map_err(fail)? {
                 Some(g) => out.push(Record::Signal(g)),
                 None => return Err(fail(format!("{head} is not a signal record"))),

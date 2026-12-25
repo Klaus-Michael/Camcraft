@@ -16,6 +16,11 @@
 //! already made covers it. The tries, in order: the straight chord; back
 //! along the cut just made, then a chord (the chain link of the air plan);
 //! a walk along an edge of the centre area or of the air.
+//! The hop feeds at the depth where the cut just made ends (#4556): only
+//! the runs of a made cut at that depth or deeper are cleared ground for
+//! it (a helix clears one pitch less each turn up), and the way back along
+//! the cut just made holds only where all of that cut is at that depth or
+//! deeper. The crossing law stays in the plane.
 //! Provenance: ported from `camcraft-motion` with its named reasons - the
 //! chord proof of the ring links (`machining2d/ring_links.rs`, #3747,
 //! #3822) and the chain link of the Adaptive air plan
@@ -27,7 +32,7 @@ use camcraft_geometry::geo2d::{point_segment_distance, segment_gap, segments_cro
 
 use std::cell::OnceCell;
 
-use super::{BAD_PATH, CROSSES_CUT, CUTS_PART, HITS_FIXTURE, Hop, LiftReason, LinkPolicy, LinkProof, LinkTally, Level, NOT_PLANAR_LINK, UNCUT_STOCK, USER_RETRACT};
+use super::{BAD_PATH, CROSSES_CUT, CUTS_PART, DEPTH_STEP, HITS_FIXTURE, Hop, LiftReason, LinkPolicy, LinkProof, LinkTally, Level, NOT_PLANAR_LINK, UNCUT_STOCK, USER_RETRACT};
 use crate::entry::legal_room;
 use crate::plan::Cut;
 use crate::region::{KernelRegion, PlanarRegion};
@@ -103,7 +108,12 @@ impl Line {
 pub(super) struct Proof<'a> {
     p: &'a PlanarRegion,
     r: f64,
+    /// The depth of the hop: where the cut just made ends (#4556).
+    depth: f64,
     made: Vec<Line>,
+    /// The runs of the cuts made at the depth of the hop or deeper: the
+    /// only cleared ground of the swath test (#4556).
+    deep: Vec<Line>,
     planned: Vec<Line>,
     links: Vec<Line>,
     ends: (Point2, Point2),
@@ -168,7 +178,7 @@ impl Proof<'_> {
         self.room(&pts)?;
         self.crossing(a, b, skip)?;
         let (air, reach) = (self.p.air(), SWATH * self.r);
-        if !pts.iter().all(|&q| in_area(air, q) || self.made.iter().any(|l| l.dist(q, reach) <= reach)) {
+        if !pts.iter().all(|&q| in_area(air, q) || self.deep.iter().any(|l| l.dist(q, reach) <= reach)) {
             return Err(LiftReason(UNCUT_STOCK));
         }
         Ok(())
@@ -215,6 +225,10 @@ impl Proof<'_> {
     pub(super) fn radius(&self) -> f64 {
         self.r
     }
+    /// The depth of the hop (#4556).
+    pub(super) fn depth(&self) -> f64 {
+        self.depth
+    }
 }
 
 fn start_of(c: &Cut) -> Option<Point2> {
@@ -227,14 +241,30 @@ fn end_of(c: &Cut) -> Option<Point2> {
 
 /// The in-plane path from the end of `from` to the start of `to`, or the
 /// reason of the straight chord when no path is proved.
+fn end_depth(c: &Cut) -> Option<f64> {
+    let pts = c.curve().pts();
+    let q = if c.curve().closed() { pts.first() } else { pts.last() };
+    q.map(|p| p.depth())
+}
+
 fn stay_path(from: &Cut, to: &Cut, p: &PlanarRegion, level: Level<'_>) -> Result<Vec<Point2>, LiftReason> {
     let (Some(a), Some(b)) = (end_of(from), start_of(to)) else {
         return Err(LiftReason(BAD_PATH));
     };
+    // A hop feeds at one depth. A next cut that starts at another depth
+    // has no stay-down link to it.
+    let (Some(depth), Some(start_depth)) = (end_depth(from), to.curve().pts().first().map(|q| q.depth())) else {
+        return Err(LiftReason(BAD_PATH));
+    };
+    if (start_depth - depth).abs() > KERNEL_TOL {
+        return Err(LiftReason(DEPTH_STEP));
+    }
     let mut proof = Proof {
         p,
         r: p.tool().radius(),
+        depth,
         made: level.made().iter().map(Line::of).collect(),
+        deep: level.made().iter().flat_map(|c| c.runs_at(depth)).map(Line::path).collect(),
         planned: level.planned().iter().map(Line::of).collect(),
         links: level.links().iter().map(|l| Line::path(l.clone())).collect(),
         ends: (a, b),
@@ -262,9 +292,11 @@ pub(super) fn tries(proof: &mut Proof<'_>, from: &Cut, a: Point2, target: Point2
     };
     // Back along the open cut just made, then a chord to the target (the
     // chain link of the air plan). The cut just made is the last one made;
-    // the chord may start on it.
+    // the chord may start on it. The way back feeds at the depth of the
+    // hop, so it holds only where all of the cut is that deep (#4556).
     let back: Vec<Point2> = from.curve().pts().iter().rev().map(|q| q.at()).collect();
-    if let (false, Some(&s), Some(last)) = (from.curve().closed(), back.last(), proof.made.len().checked_sub(1)) {
+    let flat = from.all_at(proof.depth);
+    if let (false, true, Some(&s), Some(last)) = (from.curve().closed(), flat, back.last(), proof.made.len().checked_sub(1)) {
         let ends = proof.ends;
         proof.ends = (s, ends.1);
         let ok = proof.chord(s, target, Some(last)).is_ok();

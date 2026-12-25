@@ -69,6 +69,13 @@ type Active = (String, PatternDef, Vec<String>);
 /// folder: an operation that two of them name has no one shift.
 fn refusal(world: &World, (name, def, posted): &Active, all: &[Active], ops: &[(String, Entity)]) -> Option<String> {
     let folder = label(world, name);
+    // #8206: the folder's declared setup is read before anything else of
+    // the folder - a reference to a gone setup refuses by name.
+    if let Some(declared) = def.setup.as_deref()
+        && let Some(why) = super::declared_setup_problem(world, &folder, super::DeclaringRow::PatternFolder, declared)
+    {
+        return Some(why);
+    }
     for (other, _, theirs) in all.iter().filter(|(other, _, _)| other != name) {
         if let Some(m) = posted.iter().find(|m| theirs.contains(*m)) {
             return Some(format!(
@@ -157,9 +164,21 @@ pub(super) fn plan(world: &World, ops: &[(String, Entity)]) -> Result<Vec<Unit>,
     Ok(out)
 }
 
+/// Each section of the program as its operation and the shifts of the copies
+/// it cuts: one zero shift outside a folder. A folder that the post refuses
+/// ([`pattern_problems`] names it) leaves the members at their own place.
+pub(crate) fn placed_sections(world: &World, ops: &[(String, Entity)]) -> Vec<(String, Entity, Vec<[f64; 3]>)> {
+    let own = || vec![[0.0; 3]];
+    match plan(world, ops) {
+        Ok(units) => units.into_iter().map(|u| (u.name, u.entity, if u.offsets.is_empty() { own() } else { u.offsets })).collect(),
+        Err(_) => ops.iter().map(|(n, e)| (n.clone(), *e, own())).collect(),
+    }
+}
+
 /// The pattern clause of the verification gate: each shifted copy of a
 /// member is judged against its setup's machine travel and fixtures,
-/// as copy 1 is by the program's own clauses. A plan refusal blocks.
+/// as copy 1 is by the program's own clauses, and a 3D Finish copy also
+/// by the finish envelope (#7262). A plan refusal blocks.
 pub(super) fn pattern_problems(world: &World) -> Vec<String> {
     let Ok(ops) = super::program_ops(world) else {
         return Vec::new(); // the program's own refusal speaks first
@@ -207,16 +226,17 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                         extent.add_path(&path, &op.tool, tool_length(world, &op.tool));
                     }
                 }
-                match crate::fixture_struck::op_hits(world, &op, &path, &turning, &fixed, &meshes) {
+                match crate::fixture_struck::op_hits_at(world, Some(&e), &op, &path, &turning, &fixed, &meshes) {
                     Ok(hits) if !hits.is_empty() => {
                         let messages = crate::fixture_struck::live_messages(
-                            world, &op, &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
+                            world, (Some(&e), &op), &path, def.setup.as_deref(), (&turning, &fixed), &meshes, &hits,
                         );
                         out.extend(messages.into_iter().map(|message| format!("{at}: {message}")));
                     }
                     Ok(_) => {}
                     Err(why) => out.push(format!("{at}: {why}")),
                 }
+                out.extend(crate::operation::finish_scope::copy_finish_problems(world, m, &op, &path, shift, &at));
             }
         }
     }
@@ -254,6 +274,18 @@ fn copy_spans(world: &World, ops: &[(String, Entity)], spans: Vec<(Option<String
     out
 }
 
+/// The posted members of each folder that makes copies past copy 1, by
+/// key: each is posted again at a shift, so the section that follows it
+/// starts from where its last copy left the machine, not from its own end
+/// (fourth review of #5105).
+pub(crate) fn copied_members(world: &World, ops: &[(String, Entity)]) -> HashSet<String> {
+    active(world, ops)
+        .into_iter()
+        .filter(|(_, def, _)| enabled_offsets(def).iter().any(|(_, o)| *o != [0.0; 3]))
+        .flat_map(|(_, _, posted)| posted)
+        .collect()
+}
+
 /// #5903: the length that lifts a path's Z to the gauge line - the whole
 /// protrusion of the installed tool `name` (flute + shank + holder, after a
 /// modelled body), as `machine::check_ops` reads it. A tool that is lost or
@@ -267,7 +299,8 @@ fn tool_length(world: &World, name: &str) -> f64 {
 }
 
 /// The not-judged line for copies: the stock sim walks each member once,
-/// at copy 1, so the stock and model verdicts say nothing of the others.
+/// at copy 1, so the stock and model verdicts say nothing of the others
+/// (a 3D Finish copy has its own envelope check, #7262).
 pub(super) fn not_judged(world: &World) -> Option<String> {
     let ops = super::program_ops(world).ok()?;
     let names: Vec<String> = active(world, &ops)
@@ -277,7 +310,7 @@ pub(super) fn not_judged(world: &World) -> Option<String> {
         .collect();
     (!names.is_empty()).then(|| {
         format!(
-            "pattern copies ({}): the stock sim judges each member at copy 1 only - the other copies are checked for machine travel and fixtures, not against stock or model",
+            "pattern copies ({}): the stock sim judges each member at copy 1 only - the other copies are checked for machine travel and fixtures; a 3D Finish copy is also checked by the finish envelope against model and stock, each other copy not against stock or model",
             names.join(", ")
         )
     })

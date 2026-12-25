@@ -1,0 +1,533 @@
+{
+  "continuation": "$",
+  "control": "okuma-osp5020m",
+  "rule": [
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.42): G02 takes_word: I, J, K; G02 takes_word: R; G03 takes_word: I, J, K; G03 takes_word: R.",
+      "first": [
+        "R"
+      ],
+      "id": "OKUMA-OSP5020M-01",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 42
+      },
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "why": "An arc is given by its radius R or by its centre I, J, K. Only a warning: the optional 3-D arc takes R and I, J, K together."
+    },
+    {
+      "any_of": [
+        "H"
+      ],
+      "fact": "G15/G16 needs the word H (verified ncfacts claim, okuma-osp5020m p.60).",
+      "id": "OKUMA-OSP5020M-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 60
+      },
+      "triggers": [
+        "G15",
+        "G16"
+      ],
+      "why": "A change of the work coordinate system (G15, G16) needs the number of the system in an H word."
+    },
+    {
+      "codes": [
+        "G14",
+        "G15",
+        "G16",
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.60): G15 conflicts_with: cutter-comp; G16 conflicts_with: cutter-comp; G92 conflicts_with: cutter-comp; G14 conflicts_with: cutter-comp.",
+      "id": "OKUMA-OSP5020M-03",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 60
+      },
+      "state": "cutter_comp",
+      "why": "Cancel cutter radius compensation with G40 before a change of the coordinate system (G14, G15, G16, G92). Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "codes": [
+        "G14"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.197): G14 conflicts_with: arc-mode.",
+      "id": "OKUMA-OSP5020M-04",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "ME51-019-R6",
+        "page": 197
+      },
+      "state": "arc_motion",
+      "why": "The axis name designation G14 raises an alarm in the arc mode. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "codes": [
+        "G14",
+        "G44",
+        "M300"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.197): G14 conflicts_with: fixed-cycle; M300 conflicts_with: fixed-cycle; G44 conflicts_with: canned-cycle.",
+      "id": "OKUMA-OSP5020M-05",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "ME51-019-R6",
+        "page": 197
+      },
+      "state": "canned_cycle",
+      "why": "Cancel the fixed cycle with G80 before G14, the 3-D tool offset G44 or M300. Only a warning: a block with a variable or an assignment (such as V1=2) is not read, and it can end the state."
+    },
+    {
+      "codes": [
+        "G18",
+        "G19"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.110): fixed-cycle conflicts_with: positioning plane change; G18 takes_word: Z, X, W, U; G19 takes_word: Y, Z, V, W.",
+      "id": "OKUMA-OSP5020M-06",
+      "kind": "forbidden_while",
+      "severity": "warning",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 110
+      },
+      "state": "canned_cycle",
+      "why": "Cancel the fixed cycle with G80 before a change of the plane. Only a warning: a code that states the active plane again is no change. G17 is not checked for this reason."
+    },
+    {
+      "any_of": [
+        "F",
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.49): G04 takes_word: F; G04 takes_word: P.",
+      "id": "OKUMA-OSP5020M-07",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 49
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "The dwell time of G04 is its F or P word; a G04 without one has no time. Only a warning: no claim says that the word must be there."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G30 needs the word P (verified ncfacts claim, okuma-osp5020m p.39).",
+      "id": "OKUMA-OSP5020M-08",
+      "kind": "requires_word",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 39
+      },
+      "triggers": [
+        "G30"
+      ],
+      "why": "The home position return G30 needs the number of the position in a P word."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G175 needs the word R (verified ncfacts claim, okuma-osp5020m p.261).",
+      "id": "OKUMA-OSP5020M-09",
+      "kind": "requires_word",
+      "source": {
+        "doc": "ME51-019-R6",
+        "page": 261
+      },
+      "triggers": [
+        "G175"
+      ],
+      "why": "Cylinder side machining G175 needs the cylinder radius in an R word."
+    },
+    {
+      "any_of": [
+        "E"
+      ],
+      "fact": "G187 needs the word E (verified ncfacts claim, okuma-osp5020m p.278).",
+      "id": "OKUMA-OSP5020M-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "ME51-021-R4",
+        "page": 278
+      },
+      "triggers": [
+        "G187"
+      ],
+      "why": "The tolerance control G187 needs both E and F; this block has no E."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G187 needs the word F (verified ncfacts claim, okuma-osp5020m p.278).",
+      "id": "OKUMA-OSP5020M-11",
+      "kind": "requires_word",
+      "source": {
+        "doc": "ME51-021-R4",
+        "page": 278
+      },
+      "triggers": [
+        "G187"
+      ],
+      "why": "The tolerance control G187 needs both E and F; this block has no F."
+    },
+    {
+      "codes": [
+        "G10"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.94): G10 same_block: no other G codes allowed in block.",
+      "id": "OKUMA-OSP5020M-12",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 94
+      },
+      "why": "The cancel of the local coordinate system G10 must be the only G code of its block."
+    },
+    {
+      "codes": [
+        "G62"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.59): G62 same_block: cannot contain any other commands.",
+      "id": "OKUMA-OSP5020M-13",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 59
+      },
+      "why": "The mirror image G62 must be alone in its block. This check finds only another G code."
+    },
+    {
+      "codes": [
+        "G186",
+        "G187"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.278): G186 same_block: must be programmed in an individual block; G187 same_block: must be programmed in an individual block.",
+      "id": "OKUMA-OSP5020M-14",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "ME51-021-R4",
+        "page": 278
+      },
+      "why": "The tolerance control G186 or G187 must be alone in its block. This check finds only another G code."
+    },
+    {
+      "codes": [
+        "M201",
+        "M202",
+        "M203",
+        "M204",
+        "M205",
+        "M206",
+        "M207",
+        "M208",
+        "M209",
+        "M210"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.173): M201-M210 same_block: must be programmed alone in block.",
+      "id": "OKUMA-OSP5020M-15",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 173
+      },
+      "why": "The user macro calls M201 to M210 must be alone in their block. This check finds only a G code."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.209): G69 conflicts_with: G14; G69 conflicts_with: G92.",
+      "groups": [
+        [
+          "G69",
+          "G14"
+        ],
+        [
+          "G69",
+          "G92"
+        ]
+      ],
+      "id": "OKUMA-OSP5020M-16",
+      "kind": "same_group",
+      "source": {
+        "doc": "ME51-019-R6",
+        "page": 209
+      },
+      "why": "The slope machining G69 takes no axis name designation G14 and no work coordinate change G92."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.262): G175 same_block: must not share block with G17, G18, or G19.",
+      "groups": [
+        [
+          "G175",
+          "G17"
+        ],
+        [
+          "G175",
+          "G18"
+        ],
+        [
+          "G175",
+          "G19"
+        ]
+      ],
+      "id": "OKUMA-OSP5020M-17",
+      "kind": "same_group",
+      "source": {
+        "doc": "ME51-019-R6",
+        "page": 262
+      },
+      "why": "Select the plane (G17, G18, G19) in an own block before G175."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.93): G44 conflicts_with: G15, G16, G40, G41, G42, G92.",
+      "groups": [
+        [
+          "G44",
+          "G15"
+        ],
+        [
+          "G44",
+          "G16"
+        ],
+        [
+          "G44",
+          "G40"
+        ],
+        [
+          "G44",
+          "G41"
+        ],
+        [
+          "G44",
+          "G42"
+        ],
+        [
+          "G44",
+          "G92"
+        ]
+      ],
+      "id": "OKUMA-OSP5020M-18",
+      "kind": "same_group",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 93
+      },
+      "why": "The 3-D tool offset G44 cannot work together with G15, G16, G40, G41, G42 or G92."
+    },
+    {
+      "fact": "G codes of one modal group (groups group 1, group 3, group 4, group 5, group 7, group 10, group 11) must not share a block (verified ncfacts claims, okuma-osp5020m p.251).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G60"
+        ],
+        [
+          "G10",
+          "G11"
+        ],
+        [
+          "G15",
+          "G16"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G40",
+          "G41",
+          "G42"
+        ],
+        [
+          "G53",
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G73",
+          "G74",
+          "G76",
+          "G80",
+          "G81",
+          "G82",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G89"
+        ]
+      ],
+      "id": "OKUMA-OSP5020M-19",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 251
+      },
+      "why": "Two G codes of one group contradict each other: only one of them can act in a block. Only a warning: no claim says that the control raises an alarm."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.161): M same_block: at most one M code per block.",
+      "groups": [
+        [
+          "M00",
+          "M01",
+          "M02",
+          "M03",
+          "M04",
+          "M05",
+          "M06",
+          "M07",
+          "M08",
+          "M09",
+          "M19",
+          "M30"
+        ]
+      ],
+      "id": "OKUMA-OSP5020M-20",
+      "kind": "same_group",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 161
+      },
+      "why": "A block takes one M code. The codes that the manual lets share a block (M15, M16, M52 to M54 and others) and the codes of the machine builder are not checked."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.161): S same_block: at most one S code per block.",
+      "id": "OKUMA-OSP5020M-21",
+      "kind": "max_per_block",
+      "letter": "S",
+      "max": 1,
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 161
+      },
+      "why": "A block takes at most one S word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.161): T same_block: at most one T code per block.",
+      "id": "OKUMA-OSP5020M-22",
+      "kind": "max_per_block",
+      "letter": "T",
+      "max": 1,
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 161
+      },
+      "why": "A block takes at most one T word."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.22): G limit: 0 to 399; G needs_decimal_point: forbidden.",
+      "id": "OKUMA-OSP5020M-23",
+      "integer": true,
+      "kind": "word_range",
+      "max": 399,
+      "min": 0,
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 22
+      },
+      "why": "A G code is a whole number from 0 to 399, without a decimal point. Only the first G code of a block is checked.",
+      "word": "G"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.22): M limit: 0 to 399; M needs_decimal_point: forbidden.",
+      "id": "OKUMA-OSP5020M-24",
+      "integer": true,
+      "kind": "word_range",
+      "max": 399,
+      "min": 0,
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 22
+      },
+      "why": "A M code is a whole number from 0 to 399, without a decimal point. Only the first M code of a block is checked.",
+      "word": "M"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.22): N limit: 00000 to 99999 (alphabetic allowed); N limit: up to 5 alphanumeric characters after N.",
+      "id": "OKUMA-OSP5020M-25",
+      "integer": true,
+      "kind": "word_range",
+      "max": 99999,
+      "min": 0,
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 22
+      },
+      "why": "A sequence number has at most five digits. A name with letters is not read.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.22): O limit: 0000 to 9999 (alphabetic allowed); O limit: up to 4 alphanumeric characters after O.",
+      "id": "OKUMA-OSP5020M-26",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 22
+      },
+      "why": "A program number has at most four digits. A name with letters is not read.",
+      "word": "O"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.22): S limit: 0 to 9999.",
+      "id": "OKUMA-OSP5020M-27",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 0,
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 22
+      },
+      "why": "An S word is a whole number from 0 to 9999.",
+      "word": "S"
+    },
+    {
+      "codes": [
+        "M02",
+        "M30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (okuma-osp5020m p.15): main-program requires_word: M02 or M30; M02 is_a: end of program; M30 is_a: end of tape; subprogram requires_word: RTS.",
+      "id": "OKUMA-OSP5020M-28",
+      "kind": "program_end",
+      "severity": "warning",
+      "source": {
+        "doc": "ME33-002-R4",
+        "page": 15
+      },
+      "why": "A main program ends with M02 or M30. Only a warning: a subprogram ends with RTS, which this check does not read."
+    }
+  ],
+  "title": "Okuma OSP5020M (mill, generated from ncfacts)"
+}

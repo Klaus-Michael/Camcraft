@@ -55,9 +55,9 @@ fn face() -> OpParams {
 }
 
 fn incomplete(name: &str) -> ImportModel {
-    let mut cmd = ImportModel::from_mesh(name, brick()).with_fidelity(Some(model_fidelity::UNKNOWN_MM));
-    cmd.hole = Some(HOLE.to_string());
-    cmd
+    ImportModel::from_mesh(name, brick())
+        .with_fidelity(Some(model_fidelity::UNKNOWN_MM))
+        .with_hole(Some(HOLE.to_string()))
 }
 
 fn hole(world: &World, name: &str) -> Option<String> {

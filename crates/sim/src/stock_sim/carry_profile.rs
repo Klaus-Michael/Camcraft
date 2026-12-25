@@ -78,9 +78,12 @@ impl Profile {
             Some(_) => {}
         }
         let mut d = Dexel::from_grid(x - 0.5, y - 0.5, 1.0, 1, 1, f64::INFINITY, vec![f64::INFINITY]);
-        match (self.cone, self.corner) {
-            (Some(cot), _) => d.subtract_cone(&self.motion, self.radius, cot, self.chord_tol),
-            (None, Some(c)) => d.subtract_bull(&self.motion, self.radius, c, self.chord_tol),
+        // #3371: a tapered tip is read as the columns cut it.
+        let tip = super::taper_tip::TaperTip::from_parts(self.ball, self.cone, self.corner);
+        match (tip, self.cone, self.corner) {
+            (Some(t), _, _) => d.subtract_tip(&self.motion, self.radius, t, self.chord_tol),
+            (None, Some(cot), _) => d.subtract_cone(&self.motion, self.radius, cot, self.chord_tol),
+            (None, None, Some(c)) => d.subtract_bull(&self.motion, self.radius, c, self.chord_tol),
             _ if self.ball => d.subtract_ball(&self.motion, self.radius, self.chord_tol),
             _ => d.subtract(&self.motion, self.radius, self.chord_tol),
         }

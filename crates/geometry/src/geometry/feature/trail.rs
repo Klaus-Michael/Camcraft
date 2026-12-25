@@ -10,7 +10,9 @@
 //! it takes neither from a third edge while a pair is still unused. That
 //! keeps a smooth crease one trail even when its component also holds
 //! tessellation seams. With no seam pair in a component the walk is the
-//! plain straightest-turn walk.
+//! plain straightest-turn walk. A line inside one patch (#6930) is walked
+//! only along its seam pairs: it never continues into, or is entered from,
+//! any other edge.
 
 use super::*;
 
@@ -25,6 +27,9 @@ pub(super) struct Walk<'a> {
     pub seam: &'a HashMap<(u32, u32), u32>,
     /// edge id -> slot in `es`.
     pub slot: HashMap<u32, usize>,
+    /// The lines inside one patch ([`g1_seam::inner_lines`]): walked only
+    /// along their seam pairs.
+    pub inner: &'a HashSet<u32>,
 }
 
 impl Walk<'_> {
@@ -60,6 +65,7 @@ impl Walk<'_> {
         let mut out = Vec::new();
         while let Some(cands) = self.adj.get(&cur) {
             let forced = self.partner_unused(used, cur, last);
+            let from_inner = self.inner.contains(&last);
             // Key: (tier, straightness). Tier 2 = the seam partner of the
             // edge we arrived on; tier 0 = an edge whose own seam partner
             // here is still unused (it waits for that partner).
@@ -69,6 +75,11 @@ impl Walk<'_> {
                     continue;
                 }
                 let Some(&ek) = self.es.get(k) else { continue };
+                // #6930: a line inside one patch goes on only to its seam
+                // partner, and no other edge walks into one.
+                if (from_inner || self.inner.contains(&ek)) && Some(k) != forced {
+                    continue;
+                }
                 let tier = if Some(k) == forced {
                     2
                 } else if self.partner_unused(used, cur, ek).is_some() {

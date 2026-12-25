@@ -8,7 +8,7 @@
 //! the largest unit a caller can state: the bound in drawing units is then the tightest. The
 //! tolerance used is kept on the document, and `SketchData` refuses a drawing whose applied
 //! unit makes it looser than the stated bound.
-use super::Units;
+use crate::drawing::Units;
 use super::curve_fit::{Budget, Curve, Fit};
 use super::entities::{circle_range, common, coordinate, layer, point};
 use super::insert_curve::{CurveDef, defer};

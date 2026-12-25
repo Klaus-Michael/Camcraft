@@ -128,8 +128,11 @@ pub fn guided(lead_deg: f64, window: Option<[f64; 2]>) -> OpParams {
         lead_deg,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
+        pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis: None,
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 
@@ -142,9 +145,14 @@ pub fn world(axis: usize, phi: fn(f64) -> f64, params: OpParams, load: impl FnOn
 
 /// [`world`] with the catalog ball `ball` in place of the BN-0600.
 pub fn world_with(ball: &str, axis: usize, phi: fn(f64) -> f64, params: OpParams, load: impl FnOnce(&World, &mut History)) -> World {
+    let tool = catalog().into_iter().find(|(n, _)| *n == ball).map(|(_, t)| t).expect("catalog ball");
+    world_with_tool(ball, tool, axis, phi, params, load)
+}
+
+/// [`world_with`] with the tool `tool` under the name `ball`.
+pub fn world_with_tool(ball: &str, tool: camcraft_app::tools::Tool, axis: usize, phi: fn(f64) -> f64, params: OpParams, load: impl FnOnce(&World, &mut History)) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == ball).map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, ball, tool).expect("tool"));
     load(&world, &mut h);
     let loc = if axis == 0 {

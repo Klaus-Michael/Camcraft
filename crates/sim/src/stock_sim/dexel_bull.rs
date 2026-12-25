@@ -38,13 +38,25 @@ use crate::geometry::Point3;
 /// Golden-section rounds for the oblique stationary point.
 const ROUNDS: u32 = 64;
 
+/// Floor at radial offset `rho`. When the arc centre is past the axis,
+/// factor the radicand by the distance to the wall and rationalize the lift at the axis.
+pub(super) fn corner_floor(z: f64, rho: f64, r: f64, c: f64) -> f64 {
+    let e = (rho - (r - c)).max(0.0);
+    if c <= r {
+        return z + c - (c * c - e * e).max(0.0).sqrt();
+    }
+    let gap = ((r - rho) / c).clamp(0.0, 1.0);
+    let e = e.min(c);
+    z + (e / c) * (e / (1.0 + (gap * (2.0 - gap)).sqrt()))
+}
+
 impl Dexel {
-    /// The bull-nose atom: a cutter of radius `r` with corner radius
-    /// `c` (`0 < c <= r`) whose TIP travels the straight, Z-linear
-    /// chord `a -> b`. Non-finite or nonsense numbers cut nothing
+    /// A rounded cutter of radius `r` and corner radius `c` sweeping the straight, Z-linear chord
+    /// `a -> b`. A corner larger than `r` reaches the axis above the programmed bottom.
+    /// Non-finite or nonsense numbers cut nothing
     /// (the `cut_chord` gate: validation lives upstream).
     pub fn cut_bull(&mut self, a: Point3, b: Point3, r: f64, c: f64) {
-        if !(a.is_finite() && b.is_finite()) || !(r.is_finite() && r >= 0.0) || !(c.is_finite() && c > 0.0 && c <= r) {
+        if !(a.is_finite() && b.is_finite()) || !(r.is_finite() && r > 0.0) || !(c.is_finite() && c > 0.0) {
             return;
         }
         let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -69,15 +81,14 @@ impl Dexel {
                 };
                 let f = |t: f64| {
                     let rho = (wx - dx * t).hypot(wy - dy * t);
-                    let e = (rho - flat).max(0.0);
-                    a.z + k * t + c - (c * c - e * e).max(0.0).sqrt()
+                    corner_floor(a.z + k * t, rho, r, c)
                 };
                 let t_c = if dd > f64::EPSILON { (wx * dx + wy * dy) / dd } else { 0.0 };
                 let mut cut = f(t0).min(f(t1)).min(f(t_c.clamp(t0, t1)));
                 // A plunge's bottom is linear (ends suffice); a level
                 // move's is minimized where rho is (t_c, above).
                 if dd > f64::EPSILON && k != 0.0 {
-                    if let Some((f0, f1)) = reach(wx, wy, dx, dy, flat) {
+                    if flat > 0.0 && let Some((f0, f1)) = reach(wx, wy, dx, dy, flat) {
                         cut = cut.min(f(f0.clamp(t0, t1))).min(f(f1.clamp(t0, t1)));
                     }
                     cut = cut.min(golden(&f, t0, t1));
@@ -87,11 +98,10 @@ impl Dexel {
         }
     }
 
-    /// Bull-nose version of `subtract`: moves carry TIP positions and
-    /// the tip IS the profile's anchor (no lift, the cone's
-    /// convention); XY arcs sweep the true arc (`dexel_arc`).
+    /// Rounded-cutter version of `subtract`. Moves carry the profile's programmed bottom.
+    /// XY arcs sweep the true arc (`dexel_arc`).
     pub fn subtract_bull(&mut self, m: &Move, r: f64, c: f64, chord_tol: f64) {
-        if m.kind == MoveKind::Rapid || !m.is_finite() {
+        if m.kind == MoveKind::Rapid || !m.is_finite() || !(r.is_finite() && r > 0.0 && c.is_finite() && c > 0.0) {
             return;
         }
         match m.arc {
@@ -151,16 +161,19 @@ mod tests {
 
     #[test]
     fn a_static_bull_is_its_profile_exactly() {
-        let (r, c) = (3.0, 1.0);
-        let mut dex = Dexel::block(-4.0, -4.0, 4.0, 4.0, 100.0, 0.25).unwrap();
-        dex.cut_bull(p3(0.0, 0.0, 5.0), p3(0.0, 0.0, 5.0), r, c);
-        for iy in 0..dex.ny {
-            for ix in 0..dex.nx {
-                let q = dex.center(ix, iy);
-                let d = q.x.hypot(q.y);
-                let want = if d <= r { 5.0 + bottom(d, r, c) } else { 100.0 };
-                let got = dex.top_at(ix + iy * dex.nx);
-                assert!((got - want).abs() <= 1e-12, "{q:?}: {got} vs {want}");
+        let r = 4.0;
+        for c in [2.0, 4.0, 6.0] {
+            // Odd grid dimensions put sample centres on both the tool axis and the rim.
+            let mut dex = Dexel::block(-4.125, -4.125, 4.125, 4.125, 100.0, 0.25).unwrap();
+            dex.cut_bull(p3(0.0, 0.0, 19.0), p3(0.0, 0.0, 19.0), r, c);
+            for iy in 0..dex.ny {
+                for ix in 0..dex.nx {
+                    let q = dex.center(ix, iy);
+                    let d = q.x.hypot(q.y);
+                    let want = if d <= r { 19.0 + bottom(d, r, c) } else { 100.0 };
+                    let got = dex.top_at(ix + iy * dex.nx);
+                    assert!((got - want).abs() <= 1e-12, "corner {c}, {q:?}: {got} vs {want}");
+                }
             }
         }
     }
@@ -235,7 +248,7 @@ mod tests {
     fn nonsense_numbers_cut_nothing() {
         let mut dex = Dexel::block(-5.0, -5.0, 5.0, 5.0, 9.0, 1.0).unwrap();
         dex.cut_bull(p3(0.0, 0.0, 1.0), p3(1.0, 0.0, 1.0), 2.0, 0.0);
-        dex.cut_bull(p3(0.0, 0.0, 1.0), p3(1.0, 0.0, 1.0), 2.0, 3.0);
+        dex.cut_bull(p3(0.0, 0.0, 1.0), p3(1.0, 0.0, 1.0), 2.0, f64::INFINITY);
         dex.cut_bull(p3(0.0, 0.0, f64::NAN), p3(1.0, 0.0, 1.0), 2.0, 1.0);
         assert!(dex.tops().all(|v| v == 9.0), "garbage cut something");
     }

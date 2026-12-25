@@ -3,6 +3,9 @@
 //! The operation-level file mirror of [`crate::path_picks::PathPicks`]
 //! (#3339): `picks: { start: [[x, y, z?], ...], exit: [...] }`, written
 //! only when a role list is not empty so files without picks stay unchanged.
+//! #7882 adds `tabs: [[x, y], ...]`, the 2D Contour's manual tab positions,
+//! under the same rule: absent when empty, so every earlier file resaves
+//! byte for byte.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -45,13 +48,15 @@ pub struct PathPicksDto {
     pub start: Vec<PathPickDto>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exit: Vec<PathPickDto>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tabs: Vec<PathPickDto>,
 }
 
 impl PathPicksDto {
     /// True when neither role holds a pick; keeps `picks` off the wire.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.start.is_empty() && self.exit.is_empty()
+        self.start.is_empty() && self.exit.is_empty() && self.tabs.is_empty()
     }
 
     #[must_use]
@@ -59,6 +64,7 @@ impl PathPicksDto {
         Self {
             start: picks.start.iter().copied().map(PathPickDto).collect(),
             exit: picks.exit.iter().copied().map(PathPickDto).collect(),
+            tabs: picks.tabs.iter().copied().map(PathPickDto).collect(),
         }
     }
 
@@ -67,6 +73,7 @@ impl PathPicksDto {
         PathPicks {
             start: self.start.iter().map(|d| d.0).collect(),
             exit: self.exit.iter().map(|d| d.0).collect(),
+            tabs: self.tabs.iter().map(|d| d.0).collect(),
         }
     }
 
@@ -82,6 +89,13 @@ impl PathPicksDto {
             out.exit.push(PathPick::xy(Point2::new(x, y)));
         }
         out
+    }
+
+    /// [`Self::with_legacy`] with the legacy keys read from the op's
+    /// `links.approach` (moved here from `params_impl.rs`, the 400-line law).
+    pub(super) fn with_links(&self, links: Option<&super::LinksDto>) -> PathPicks {
+        let approach = links.and_then(|l| l.approach.as_ref());
+        self.with_legacy(approach.and_then(|a| a.start_point), approach.and_then(|a| a.exit_point))
     }
 }
 

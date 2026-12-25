@@ -15,7 +15,8 @@
             "coolants": [
               { "name": "Flood", "mCode": "M8" },
               { "name": "Mist", "mCode": "M7" }
-            ] } }
+            ],
+            "default_coolant": "Off" } }
       ] }
     ] } },
   "controller": { "post": "Grbl 1.1", "synced_configuration": { "parts": {

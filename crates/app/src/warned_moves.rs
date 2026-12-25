@@ -76,6 +76,8 @@ mod tests {
         assert_eq!(moves_named(&Warning::RestUnjudged { at: 0, cells: 1, claims: 1 }), [None, None]);
         // #7036: the unjudged envelope measured nothing to locate.
         assert_eq!(moves_named(&Warning::EnvelopeUnjudged { at: 2, why: crate::verify::EnvelopeUnjudgedWhy::NoModel }), [None, None]);
+        // #7677: a failed model slice names the move that asked for it.
+        assert_eq!(moves_named(&Warning::SectionUnjudged { at: 3, z_mm: 5.0 }), [Some(3), None]);
     }
 
     #[test]

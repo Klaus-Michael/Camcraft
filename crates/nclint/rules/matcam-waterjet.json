@@ -1,0 +1,101 @@
+{
+  "control": "matcam-waterjet",
+  "rule": [
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (matcam-waterjet p.202): G83 takes_word: R Z D [F].",
+      "id": "MATCAM-WATERJET-01",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the start height, so no fix can be suggested safely; add the R word.",
+      "severity": "warning",
+      "source": {
+        "doc": "MatCam-WaterJet",
+        "page": 202
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "Inferred: the G code table writes G83 (peck drill) with R, Z and D outside brackets, and R is the height where the Z motion begins. A G83 block without R has no start height."
+    },
+    {
+      "any_of": [
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (matcam-waterjet p.202): G83 takes_word: R Z D [F].",
+      "id": "MATCAM-WATERJET-02",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the depth, so no fix can be suggested safely; add the Z word.",
+      "severity": "warning",
+      "source": {
+        "doc": "MatCam-WaterJet",
+        "page": 202
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "Inferred: the G code table writes G83 (peck drill) with R, Z and D outside brackets, and Z is the depth. A G83 block without Z has no depth."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (matcam-waterjet p.202): G83 takes_word: R Z D [F].",
+      "id": "MATCAM-WATERJET-03",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the peck step, so no fix can be suggested safely; add the D word.",
+      "severity": "warning",
+      "source": {
+        "doc": "MatCam-WaterJet",
+        "page": 202
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "Inferred: the G code table writes G83 (peck drill) with R, Z and D outside brackets, and D is the peck step. A G83 block without D has no peck step."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (matcam-waterjet p.202): G04 takes_word: F.",
+      "id": "MATCAM-WATERJET-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows how long to dwell, so no fix can be suggested safely; add the F word.",
+      "severity": "warning",
+      "source": {
+        "doc": "MatCam-WaterJet",
+        "page": 202
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "Inferred: the G code table writes the dwell G04 with F, the dwell time in seconds, outside brackets. A G04 block without F has no dwell time."
+    },
+    {
+      "any_of": [
+        "S"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (matcam-waterjet p.202): G97 takes_word: S.",
+      "id": "MATCAM-WATERJET-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the speed, so no fix can be suggested safely; add the S word.",
+      "severity": "warning",
+      "source": {
+        "doc": "MatCam-WaterJet",
+        "page": 202
+      },
+      "triggers": [
+        "G97"
+      ],
+      "why": "Inferred: the G code table writes G97 (spindle speed in rpm) with S outside brackets. A G97 block without S sets no speed."
+    }
+  ],
+  "title": "MatCam waterjet control, G code programs (generated from ncfacts)"
+}

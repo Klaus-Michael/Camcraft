@@ -14,6 +14,7 @@
 use egui::Ui;
 
 use camcraft_app::links::{Approach, Compensation, FeedStart};
+use camcraft_app::operation::{AutoField, OpType, SeedInputs, auto_seed};
 use camcraft_app::machining2d::{Lead, PassStart};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::units::Unit;
@@ -27,9 +28,15 @@ const COMPS: [&str; 3] = ["In computer", "In control (G41/G42)", "Wear (G41/G42)
 /// The entry arm's own numbers (`arm` - the first entry, or the level
 /// descent a kind without a first entry uses), inside the caller's group.
 pub(super) fn arm_fields(ui: &mut Ui, u: Unit, arm: Entry3D, a: &mut Approach) {
+    arm_fields_as(ui, u, arm, a, "one straight chord");
+}
+
+/// [`arm_fields`] with the words an unset ramp angle reads as (#7479:
+/// on Rotary Offset's wrap it zig-zags, never one chord).
+pub(super) fn arm_fields_as(ui: &mut Ui, u: Unit, arm: Entry3D, a: &mut Approach, ramp_auto: &str) {
     match arm {
         Entry3D::Ramp => {
-            auto_value(ui, "Ramp angle", "Auto", &mut a.ramp_angle, "one straight chord", 3.0, |ui, v| {
+            auto_value(ui, "Ramp angle", "Auto", &mut a.ramp_angle, ramp_auto, 3.0, |ui, v| {
                 num_unit(ui, v, "°");
             });
             hint(ui, "set an angle and the ramp zig-zags along the first cut, never steeper");
@@ -142,15 +149,17 @@ pub(super) fn approach_distance_group(ui: &mut Ui, u: Unit, start: PassStart, a:
 /// The retract feed row's label (#4719, 2D Pocket only).
 pub(crate) const RETRACT_FEED_LABEL: &str = "Retract feed";
 
-/// The entry moves' own feeds. `show_retract_feed` is true for 2D Pocket (#4719).
-pub(super) fn feeds_group(ui: &mut Ui, u: Unit, a: &mut Approach, show_retract_feed: bool) {
+/// The entry moves' own feeds. `retract_kind` is the kind whose page draws
+/// the retract feed row - 2D Pocket, since #4719 - and `None` for the pages
+/// that do not.
+pub(super) fn feeds_group(ui: &mut Ui, u: Unit, a: &mut Approach, retract_kind: Option<OpType>) {
     group(ui, "Entry feeds", None, |ui| {
         auto_value(ui, "Ramp / helix / arc feed", "Auto", &mut a.ramp_feed, "cutting feed", 300.0, |ui, v| {
             num_feed(ui, u, v);
         });
         auto_value(ui, "Entry plunge feed", "Auto", &mut a.plunge_feed, "plunge feed", 150.0, |ui, v| num_feed(ui, u, v));
-        if show_retract_feed {
-            auto_opt(ui, RETRACT_FEED_LABEL, "Rapid", &mut a.retract_feed, "rapid", 2540.0, |ui, v| num_feed(ui, u, v));
+        if let Some(kind) = retract_kind {
+            auto_opt(ui, RETRACT_FEED_LABEL, "Rapid", &mut a.retract_feed, "rapid", auto_seed(kind, AutoField::RetractFeed, SeedInputs::new()), |ui, v| num_feed(ui, u, v));
             hint(ui, "vertical lift feeds to the level's switch height, then rapids");
         }
         prop_row(ui, "Lead-in feed", |ui| num_unit(ui, &mut a.lead_feed_pct, "%"));
@@ -303,7 +312,9 @@ pub(super) fn compensation_group(ui: &mut Ui, a: &mut Approach) {
 pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for n in notes {
-        if n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
+        // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to; #7910: an all-air Face is a warning line.
+        let ring = camcraft_app::machining2d::rings_fallbacks(std::slice::from_ref(n)) == 1;
+        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n.starts_with(camcraft_app::operation::FACE_AIR_LEAD) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
             out.push(format!("warning: {n}"));
             continue;
         }
@@ -311,8 +322,8 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             out.push(format!("warning: {n}"));
             continue;
         }
-        // #4739: the levels the level ladder skipped keep material: say so.
-        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) {
+        // #4739: the levels the level ladder skipped keep material; #8033: a spiral level dives deeper than a stepdown.
+        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) || n.contains(camcraft_app::multiaxis::DIVE_WORDS) {
             out.push(format!("warning: {n}"));
             continue;
         }

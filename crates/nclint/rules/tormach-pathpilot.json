@@ -1,0 +1,412 @@
+{
+  "control": "tormach-pathpilot",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.5): G01 requires_word: F.",
+      "id": "TORMACH-PP-01",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 5
+      },
+      "triggers": [
+        "G01"
+      ],
+      "when": "motion",
+      "why": "A straight feed move G01 is an error when no feed rate F has been given."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z",
+        "A",
+        "B",
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.5): G00 alarm_if: all axis words omitted; G01 alarm_if: all axis words omitted.",
+      "id": "TORMACH-PP-02",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 5
+      },
+      "triggers": [
+        "G00",
+        "G01"
+      ],
+      "why": "A G00 or G01 block needs at least one axis word; each axis word on its own is optional."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.6): G02 alarm_if: R omitted or endpoint equals start in radius format; G03 alarm_if: R omitted or endpoint equals start in radius format.",
+      "id": "TORMACH-PP-03",
+      "kind": "full_circle_r",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 6
+      },
+      "why": "A radius-format arc cannot be a full circle: an end point equal to the start point is an error."
+    },
+    {
+      "any_of": [
+        "R",
+        "I",
+        "J",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.7): G02 takes_word: X, Y, Z, A, R, I, J, K; G03 takes_word: X, Y, Z, A, R, I, J, K; G02 note: I/J/K follow G90.1 absolute or G91.1 incremental arc mode.",
+      "id": "TORMACH-PP-04",
+      "kind": "requires_word",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 7
+      },
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "An arc without R is in centre format and needs a centre word of its plane (I/J in XY, I/K in XZ, J/K in YZ)."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.8): G04 requires_word: P.",
+      "id": "TORMACH-PP-05",
+      "kind": "requires_word",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 8
+      },
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 takes its time in seconds from a P word."
+    },
+    {
+      "codes": [
+        "G28",
+        "G30"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.9): G28 alarm_if: cutter compensation is active; G30 alarm_if: cutter compensation is active.",
+      "id": "TORMACH-PP-06",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 9
+      },
+      "state": "cutter_comp",
+      "why": "G28 and G30 are errors while cutter compensation is on."
+    },
+    {
+      "codes": [
+        "G41",
+        "G42",
+        "G41.1",
+        "G42.1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.12): G41 alarm_if: cutter compensation is already on; G42 alarm_if: cutter compensation is already on; G41.1 alarm_if: cutter compensation is already on; G42.1 alarm_if: cutter compensation is already on.",
+      "id": "TORMACH-PP-07",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 12
+      },
+      "state": "cutter_comp",
+      "why": "Cutter compensation cannot be turned on while it is already on; cancel it with G40 first."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.12): G43 alarm_if: H is non-integer, negative, or invalid tool number.",
+      "id": "TORMACH-PP-08",
+      "integer": true,
+      "kind": "word_range",
+      "min": 0,
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 12
+      },
+      "why": "The H word of G43 must be a whole number that is not negative (and a valid tool number).",
+      "word": "H"
+    },
+    {
+      "codes": [
+        "G53"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.13): G53 alarm_if: cutter radius compensation is active.",
+      "id": "TORMACH-PP-09",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "severity": "warning",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 13
+      },
+      "state": "cutter_comp",
+      "why": "A machine-coordinate move G53 is an error while cutter compensation is on."
+    },
+    {
+      "codes": [
+        "G54",
+        "G55",
+        "G56",
+        "G57",
+        "G58",
+        "G59",
+        "G59.1",
+        "G59.2",
+        "G59.3",
+        "G54.1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.13): work-offsets alarm_if: selected while cutter radius compensation is active; G54 is_a: select work offset 1 (same as G54.1 P1); G55 is_a: select work offset 2 (same as G54.1 P2); G56 is_a: select work offset 3 (same as G54.1 P3); G57 is_a: select work offset 4 (same as G54.1 P4); G58 is_a: select work offset 5 (same as G54.1 P5); G59 is_a: select work offset 6 (same as G54.1 P6); G59.1 is_a: select work offset 7 (same as G54.1 P7); G59.2 is_a: select work offset 8 (same as G54.1 P8); G59.3 is_a: select work offset 9 (same as G54.1 P9); G54.1 is_a: select extended work offset 1 through 500.",
+      "id": "TORMACH-PP-10",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 13
+      },
+      "state": "cutter_comp",
+      "why": "Changing the work offset while cutter compensation is on is an error."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z",
+        "A",
+        "B",
+        "C"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.14): G92 alarm_if: all axis words omitted.",
+      "id": "TORMACH-PP-11",
+      "kind": "requires_word",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 14
+      },
+      "triggers": [
+        "G92"
+      ],
+      "why": "G92 needs at least one axis word."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.15): G93 alarm_if: G01, G02, or G03 block omits F word; G01 alarm_if: no F word specified; G02 is_a: clockwise circular or helical arc at feed rate; G03 is_a: counterclockwise circular or helical arc at feed rate.",
+      "id": "TORMACH-PP-12",
+      "kind": "requires_word",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 15
+      },
+      "state": "inverse_time",
+      "triggers": [
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "With inverse time feed G93 on, each G01, G02 or G03 move, written or modal, needs its own F word."
+    },
+    {
+      "codes": [
+        "G73",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G88",
+        "G89"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.16): canned-cycle alarm_if: cutter radius compensation is active; G73 is_a: high-speed chip-breaking peck drilling cycle; G81 is_a: simple drilling cycle; G82 is_a: drilling cycle with bottom dwell; G83 is_a: full-retract peck drilling cycle; G84 is_a: right-hand tapping cycle; G85 is_a: boring or reaming cycle with feed retract; G86 is_a: boring cycle with dwell, spindle stop, rapid retract; G87 note: not supported on mill/router; G88 is_a: boring cycle with dwell, spindle stop, manual retract; G89 is_a: boring cycle with bottom dwell and feed retract.",
+      "id": "TORMACH-PP-13",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 16
+      },
+      "state": "cutter_comp",
+      "why": "A canned cycle is an error while cutter compensation G41/G42 is on."
+    },
+    {
+      "codes": [
+        "G73",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G88",
+        "G89"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.16): canned-cycle alarm_if: G93 inverse time feed rate mode is active; G73 is_a: high-speed chip-breaking peck drilling cycle; G81 is_a: simple drilling cycle; G82 is_a: drilling cycle with bottom dwell; G83 is_a: full-retract peck drilling cycle; G84 is_a: right-hand tapping cycle; G85 is_a: boring or reaming cycle with feed retract; G86 is_a: boring cycle with dwell, spindle stop, rapid retract; G87 note: not supported on mill/router; G88 is_a: boring cycle with dwell, spindle stop, manual retract; G89 is_a: boring cycle with bottom dwell and feed retract.",
+      "id": "TORMACH-PP-14",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 16
+      },
+      "state": "inverse_time",
+      "why": "A canned cycle cannot run in inverse time feed mode G93."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.16): canned-cycle alarm_if: none of the X, Y or Z words present; canned-cycle takes_word: X, Y, Z, A, R, L; G73 is_a: high-speed chip-breaking peck drilling cycle; G81 is_a: simple drilling cycle; G82 is_a: drilling cycle with bottom dwell; G83 is_a: full-retract peck drilling cycle; G84 is_a: right-hand tapping cycle; G85 is_a: boring or reaming cycle with feed retract; G86 is_a: boring cycle with dwell, spindle stop, rapid retract; G87 note: not supported on mill/router; G88 is_a: boring cycle with dwell, spindle stop, manual retract; G89 is_a: boring cycle with bottom dwell and feed retract.",
+      "id": "TORMACH-PP-15",
+      "kind": "requires_word",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 16
+      },
+      "triggers": [
+        "G73",
+        "G81",
+        "G82",
+        "G83",
+        "G84",
+        "G85",
+        "G86",
+        "G87",
+        "G88",
+        "G89"
+      ],
+      "why": "A canned cycle block needs at least one of the linear axis words X, Y or Z."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.17): G73 alarm_if: R is not specified; G73 requires_word: Q, R.",
+      "id": "TORMACH-PP-16",
+      "kind": "requires_word",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 17
+      },
+      "triggers": [
+        "G73"
+      ],
+      "why": "The G73 cycle needs a retract level R."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.17): G73 alarm_if: Q is negative or zero.",
+      "id": "TORMACH-PP-17",
+      "kind": "requires_word",
+      "positive": true,
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 17
+      },
+      "triggers": [
+        "G73"
+      ],
+      "why": "The G73 cycle needs a peck increment Q greater than zero."
+    },
+    {
+      "exempt": [
+        "G10",
+        "G28",
+        "G30",
+        "G38.2",
+        "G38.3",
+        "G38.4",
+        "G38.5",
+        "G92"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.17): G80 alarm_if: axis words used after G80 without new motion mode.",
+      "id": "TORMACH-PP-18",
+      "kind": "axis_after_cancel",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 17
+      },
+      "why": "After G80, axis words need a new motion mode (G00, G01, ...) first."
+    },
+    {
+      "any_of": [
+        "Q"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.18): G83 alarm_if: Q is negative or zero; G83 requires_word: Q.",
+      "id": "TORMACH-PP-19",
+      "kind": "requires_word",
+      "positive": true,
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 18
+      },
+      "triggers": [
+        "G83"
+      ],
+      "why": "The G83 cycle needs a peck increment Q greater than zero."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.11): G38.x alarm_if: no X, Y, or Z word specified; G38.x takes_word: X, Y, Z, A; G38.2 is_a: probe toward workpiece, stop on contact, error on fail; G38.3 is_a: probe toward workpiece, stop on contact, no error; G38.4 is_a: probe away from workpiece, stop on loss, error on fail; G38.5 is_a: probe away from workpiece, stop on loss, no error.",
+      "id": "TORMACH-PP-20",
+      "kind": "requires_word",
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 11
+      },
+      "triggers": [
+        "G38.2",
+        "G38.3",
+        "G38.4",
+        "G38.5"
+      ],
+      "why": "A probing move G38.x needs at least one linear axis word X, Y or Z."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.22): S alarm_if: S value is negative.",
+      "id": "TORMACH-PP-21",
+      "kind": "word_range",
+      "min": 0,
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 22
+      },
+      "why": "A negative spindle speed S is an error.",
+      "word": "S"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (tormach-pathpilot p.22): T alarm_if: T is negative or greater than 1000.",
+      "id": "TORMACH-PP-22",
+      "kind": "word_range",
+      "max": 1000,
+      "min": 0,
+      "source": {
+        "doc": "KB-1100MX-Programming",
+        "page": 22
+      },
+      "why": "A tool number T below 0 or above 1000 is an error on the mill.",
+      "word": "T"
+    }
+  ],
+  "title": "Tormach PathPilot (mill, generated from ncfacts)"
+}

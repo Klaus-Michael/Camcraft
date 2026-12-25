@@ -366,7 +366,7 @@ fn a_failed_provider_run_is_a_row_and_the_key_entry_shows_only_the_word() {
     const REASON: &str = "host-6300 refused the request with code 7";
     let backend = Recorder::new(Err(REASON));
     let mut h = harness(backend.clone(), "Anthropic (Cloud)");
-    let row = rows::collect(&h.state().state).into_iter().find(|r| r.fix == Fix::Dismiss("AI provider".into()));
+    let row = rows::collect(&h.state().state).into_iter().find(|r| r.fix == Fix::Dismiss(crate::status_reasons::ReasonId::Area("AI provider")));
     assert!(row.is_some_and(|r| r.cause.contains(REASON)), "the reason is a row of the card");
     assert!(h.state().state.issues_view.reasons.get("AI provider").is_some_and(|r| r.contains(REASON)));
     h.state_mut().state.ai_chat.settings.editing = true;

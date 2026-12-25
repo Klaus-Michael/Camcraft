@@ -92,6 +92,8 @@ pub(crate) struct ChecksCache {
     pub(crate) setup_refusals: super::setup_refusals::SetupRefusals,
     /// #6300: the stock-carry refusals of the setups, built once per input.
     pub(crate) stock: super::stock_reasons::StockReasons,
+    /// #8305: the fixtures that do not stand at the machined stock, once per change.
+    pub(crate) seats: super::seat_rows::SeatRows,
     /// The Classic Cut 2S separation gap (#6384): one slot, replaced when its inputs change.
     pub(crate) separation: super::separation_reason::SeparationReason,
     /// The Threading insert-wider-than-pitch rows (#6383): one entry for each

@@ -23,8 +23,10 @@ use crate::tool_cutter;
 use crate::tool_library::LibraryTool;
 use crate::tools::Tool;
 
-pub use report::{ImportMode, ImportReport};
+pub use report::{ImportMode, ImportReport, NumberAssignment};
 mod components;
+mod helpers;
+use helpers::{change_refusal, collect_replace_removals, put, put_body, put_cutter, report_has};
 mod numbers;
 use numbers::{claim_number, validate_library_numbers};
 mod report;
@@ -62,62 +64,6 @@ pub struct ImportTools {
     report: ImportReport,
 }
 
-fn change_refusal(
-    world: &World,
-    name: &str,
-    prev: &Tool,
-    next: &Tool,
-    landing: Option<&ToolBody>,
-    landing_cutter: Option<&SpunProfile>,
-) -> Option<String> {
-    if let Some(why) = next.torch_refusal() {
-        return Some(format!("tool '{name}': {why}"));
-    }
-    if let Some(msg) = crate::operation::tool_gate::retype_refusal(world, name, prev.kind, next.kind) {
-        return Some(msg);
-    }
-    let entity = model::find_by_name(world, name)?;
-    if let Some(body) = landing.cloned().or_else(|| tool_body::body_of(world, &entity))
-        && let Err(e) = tool_body::fits(next, &body)
-    {
-        return Some(format!("tool '{name}': {e}"));
-    }
-    if let Some(c) = landing_cutter.cloned().or_else(|| tool_cutter::cutter_of(world, &entity))
-        && let Err(e) = camcraft_tools::cutter_profile::agrees(next, &c)
-    {
-        return Some(format!("tool '{name}': the drawn cutter profile no longer fits: {e}"));
-    }
-    None
-}
-
-fn collect_replace_removals(
-    world: &World,
-    names: &[String],
-) -> Result<(Vec<String>, Vec<DeleteTool>), CommandError> {
-    let mut removed = Vec::new();
-    let mut dels = Vec::new();
-    for (name, entity) in model::named_entities(world) {
-        if model::tool_of(world, &entity).is_none() || names.contains(&name) {
-            continue;
-        }
-        let users: Vec<String> = model::named_entities(world)
-            .into_iter()
-            .filter(|(_, e)| model::operation_of(world, e).is_some_and(|op| op.tool == name))
-            .map(|(n, _)| n)
-            .collect();
-        if let Some(first) = users.first() {
-            let more = users.len().saturating_sub(1);
-            let more = if more == 0 { String::new() } else { format!(" (and {more} more)") };
-            return Err(CommandError::Invalid(format!(
-                "replace would remove tool '{name}', but operation {first}{more} uses it - keep it in the library or give the operation another tool; nothing imported"
-            )));
-        }
-        dels.push(DeleteTool::new(world, &name)?);
-        removed.push(name);
-    }
-    Ok((removed, dels))
-}
-
 impl ImportTools {
     /// The original import: [`ImportMode::Add`], holders taken.
     pub fn new(world: &World, library: Vec<LibraryTool>) -> Result<Self, CommandError> {
@@ -141,19 +87,38 @@ impl ImportTools {
         mode: ImportMode,
         holders: bool,
     ) -> Result<Self, CommandError> {
-        validate_library_numbers(&library)?;
+        Self::with_number_options(world, library, mode, holders, true, false)
+    }
+
+    /// Plan the import with explicit file-number handling (#7045).
+    ///
+    /// - `keep_file_numbers`: keep each library tool's number when it is free
+    ///   (or when `renumber_on_clash` is false, require it); when false,
+    ///   allocate a fresh document number instead.
+    /// - `renumber_on_clash`: allocate a free number on collision instead of
+    ///   refusing the import.
+    pub fn with_number_options(
+        world: &World,
+        library: Vec<LibraryTool>,
+        mode: ImportMode,
+        holders: bool,
+        keep_file_numbers: bool,
+        renumber_on_clash: bool,
+    ) -> Result<Self, CommandError> {
+        validate_library_numbers(&library, renumber_on_clash)?;
         let names: Vec<String> = library.iter().map(|l| l.name.clone()).collect();
         let (removed_names, remove_steps) = if mode == ImportMode::Replace {
             collect_replace_removals(world, &names)?
         } else {
             (Vec::new(), Vec::new())
         };
-        // Track surviving tool-number owners; entries being renumbered in
-        // Update/Replace release their old slot first so swaps succeed.
-        let reassigned: Vec<&str> = if mode != ImportMode::Add {
+        // Track surviving tool-number owners; in Update/Replace the entries
+        // that keep their file numbers release their old slot first so
+        // swaps succeed.
+        let reassigned: Vec<&str> = if mode != ImportMode::Add && keep_file_numbers {
             library
                 .iter()
-                .filter(|l| l.number.is_some())
+                .filter(|l| l.number.is_some() && !(l.renumber_on_clash || renumber_on_clash))
                 .map(|l| l.name.as_str())
                 .collect()
         } else {
@@ -170,10 +135,22 @@ impl ImportTools {
         let mut report = ImportReport::default();
 
         let mut landing: Vec<crate::tool_library::LibraryAssembly> = Vec::new();
-        for LibraryTool { name, tool, body, number: explicit_num, cutter, assembly } in library {
+        let wants = numbers::wants(&library, keep_file_numbers);
+        for (i, LibraryTool {
+            name,
+            tool,
+            body,
+            number: explicit_num,
+            renumber_on_clash: entry_renumber,
+            cutter,
+            assembly,
+        }) in library.into_iter().enumerate()
+        {
+            let later = wants.get(i.saturating_add(1)..).unwrap_or_default();
+            let entry_renumber = entry_renumber || renumber_on_clash;
             // #3645: holders off leaves the stack out with the body.
             let assembly = assembly.filter(|_| holders);
-            if let Some(err) = reserved(world, &name) {
+            if let Some(err) = reserved(world, &name).or_else(|| camcraft_tools::tool_name::refusal(&name).map(CommandError::Invalid)) {
                 return Err(err);
             }
             // #7153: a controller table without a pitch column lands its
@@ -209,13 +186,19 @@ impl ImportTools {
             let taken = |n: &str| !model::name_is_free(world, n) || added.iter().any(|(t, _)| t == n);
             let existing = model::find_by_name(world, &name);
             let current = existing.as_ref().and_then(|e| model::tool_of(world, e));
+            let wanted_num = if keep_file_numbers { explicit_num } else { None };
             let prev_number = existing.as_ref().and_then(|e| model::tool_number_of(world, e));
-            if let Some(n) = explicit_num.or(prev_number) {
+            // #2604: each number that the import leaves on a tool, kept or
+            // new, is judged against the machine's reserved pockets. A soft
+            // `.camtools` number keeps the document's number on a tool that
+            // the document already has, so that kept number is judged.
+            let judged = if entry_renumber { prev_number } else { wanted_num.or(prev_number) };
+            if let Some(n) = judged {
                 crate::tool_reservations::for_tool(world, &name, tool.kind, n).map_err(CommandError::Invalid)?;
             }
             let doc_body = existing.as_ref().and_then(|e| tool_body::body_of(world, e));
             let body_same = body.is_none() || body_key(doc_body.as_ref()) == body_key(body.as_ref());
-            let num_same = explicit_num.is_none() || explicit_num == prev_number;
+            let num_same = wanted_num.is_none() || (entry_renumber && prev_number.is_some()) || wanted_num == prev_number;
             let doc_cutter = existing.as_ref().and_then(|e| tool_cutter::cutter_of(world, e));
             let cutter_same = cutter.is_none() || doc_cutter == cutter;
             let doc_stack = existing.as_ref().and_then(|e| crate::tool_assembly::assembly_of(world, e));
@@ -223,7 +206,16 @@ impl ImportTools {
             let stack_same = lib_stack.is_none() || doc_stack == lib_stack;
             match (existing, current) {
                 (None, _) => {
-                    let assigned = claim_number(world, tool.kind, &mut number_owners, &name, explicit_num)?;
+                    let assigned = claim_number(
+                        world,
+                        tool.kind,
+                        &mut number_owners,
+                        &name,
+                        wanted_num,
+                        entry_renumber,
+                        later,
+                    )?;
+                    report.number(&name, explicit_num, assigned);
                     report.added.push(name.clone());
                     added.push((name.clone(), tool.clone()));
                     landing.extend(assembly);
@@ -237,16 +229,33 @@ impl ImportTools {
                     if body.is_some() {
                         report.holders = report.holders.saturating_sub(1);
                     }
+                    // #7045: a skipped tool also shows its file number and
+                    // the number that it keeps in the document.
+                    if let Some(kept) = prev_number {
+                        report.number(&name, explicit_num, kept);
+                    }
                     report.skipped.push(name);
                 }
                 (Some(_), Some(prev)) if mode != ImportMode::Add => {
                     if let Some(why) = change_refusal(world, &name, &prev, &tool, body.as_ref(), cutter.as_ref()) {
                         return Err(CommandError::Invalid(why));
                     }
-                    let next_number = match explicit_num {
-                        Some(n) => Some(claim_number(world, tool.kind, &mut number_owners, &name, Some(n))?),
-                        None => prev_number,
+                    let next_number = match (wanted_num, prev_number) {
+                        (Some(_), Some(p)) if entry_renumber => Some(p),
+                        (Some(n), _) => Some(claim_number(
+                            world,
+                            tool.kind,
+                            &mut number_owners,
+                            &name,
+                            Some(n),
+                            entry_renumber,
+                            later,
+                        )?),
+                        (None, p) => p,
                     };
+                    if let Some(assigned) = next_number {
+                        report.number(&name, explicit_num, assigned);
+                    }
                     match mode {
                         ImportMode::Replace => report.replaced.push(name.clone()),
                         _ => report.updated.push(name.clone()),
@@ -277,7 +286,16 @@ impl ImportTools {
                     let Some(free) = (2..=9999u32).map(|i| format!("{name} ({i})")).find(|c| !taken(c)) else {
                         return Err(CommandError::NameConflict(name));
                     };
-                    let assigned = claim_number(world, tool.kind, &mut number_owners, &free, explicit_num)?;
+                    let assigned = claim_number(
+                        world,
+                        tool.kind,
+                        &mut number_owners,
+                        &free,
+                        wanted_num,
+                        entry_renumber,
+                        later,
+                    )?;
+                    report.number(&free, explicit_num, assigned);
                     report.renamed.push((name, free.clone()));
                     added.push((free.clone(), tool.clone()));
                     landing.extend(assembly);
@@ -306,31 +324,6 @@ impl ImportTools {
     }
 }
 
-fn report_has(report: &ImportReport, name: &str) -> bool {
-    [&report.skipped, &report.updated, &report.replaced]
-        .iter()
-        .any(|v| v.iter().any(|n| n == name))
-        || report.renamed.iter().any(|(from, _)| from == name)
-}
-
-fn put(world: &World, name: &str, tool: &Tool, number: Option<u32>) {
-    if let Some(entity) = model::find_by_name(world, name) {
-        let number = number.or_else(|| model::tool_number_of(world, &entity));
-        entity.entity_view(world).set(ToolDef { tool: tool.clone(), number });
-    }
-}
-
-fn put_body(world: &World, name: &str, body: Option<&ToolBody>) {
-    if let Some(entity) = model::find_by_name(world, name) {
-        tool_body::set_body(world, &entity, body);
-    }
-}
-
-fn put_cutter(world: &World, name: &str, cutter: Option<&SpunProfile>) {
-    if let Some(entity) = model::find_by_name(world, name) {
-        tool_cutter::set_cutter(world, &entity, cutter);
-    }
-}
 
 impl Command for ImportTools {
     fn apply(&self, world: &World) {

@@ -1,0 +1,78 @@
+{
+  "control": "syntec-mill",
+  "rule": [
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "M06 needs the word T (verified ncfacts claim, syntec-mill p.169).",
+      "id": "SYNTEC-MILL-01",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "SYNTEC-MILL-PROG",
+        "page": 169
+      },
+      "triggers": [
+        "M06"
+      ],
+      "why": "M06 changes the tool but does not select it: a T word must name the tool, in the M06 block or before it."
+    },
+    {
+      "codes": [
+        "G40",
+        "G41",
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (syntec-mill p.64): G40 conflicts_with: G02 or G03 in same block; G41 conflicts_with: G02 or G03 in same block; G42 conflicts_with: G02 or G03 in same block.",
+      "id": "SYNTEC-MILL-02",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "SYNTEC-MILL-PROG",
+        "page": 64
+      },
+      "state": "arc_motion",
+      "why": "Cutter compensation G41/G42 is started and cancelled (G40) in a G00 or G01 move, never with G02 or G03."
+    },
+    {
+      "codes": [
+        "G43.4",
+        "G43.5",
+        "G53.6"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (syntec-mill p.30): G43.4 conflicts_with: G41, G42; G43.5 conflicts_with: G41, G42; G53.6 conflicts_with: G41 or G42 before execution.",
+      "id": "SYNTEC-MILL-03",
+      "kind": "forbidden_while",
+      "same_block": true,
+      "source": {
+        "doc": "SYNTEC-5AXIS",
+        "page": 30
+      },
+      "state": "cutter_comp",
+      "why": "Tool tip control (RTCP G43.4 or G43.5, and G53.6) cannot be used with cutter radius compensation G41/G42 on; cancel it with G40 first."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (syntec-mill p.105): G73 conflicts_with: group 01 G-codes in same block; G73 cancelled_by: G00, G01, G02, G03 or other cycle; G76 conflicts_with: G code group 01; G84 conflicts_with: G code group 01.",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03",
+          "G73",
+          "G76",
+          "G84"
+        ]
+      ],
+      "id": "SYNTEC-MILL-04",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "SYNTEC-MILL-PROG",
+        "page": 105
+      },
+      "why": "A group 01 code (G00 to G03) in the block of the canned cycle G73, G76 or G84 cancels the cycle, so the holes are not drilled."
+    }
+  ],
+  "title": "SYNTEC mill (generated from ncfacts)"
+}

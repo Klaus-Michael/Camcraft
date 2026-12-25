@@ -56,7 +56,7 @@ fn twisted_bar() -> Vec<Triangle> {
 
 /// The microARC mill, a d12.4 bar stock laid on X, the twisted bar, the
 /// BN-0600 ball and one seeded Rotary Guided "Op", its Passes tab open.
-fn opened_guided() -> State {
+pub(super) fn opened_guided() -> State {
     let mut state = State::new();
     let w = &state.world;
     state.history.execute(w, LoadMachine::builtin(w, "Tormach 770MX + microARC 4").expect("machine"));
@@ -96,7 +96,7 @@ fn corner(state: &State, k: usize) -> Vec<GeoSel> {
         .collect()
 }
 
-fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
+pub(super) fn painted_texts(h: &Harness<'static, State>) -> Vec<String> {
     fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
         match shape {
             egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
@@ -127,11 +127,13 @@ fn live(state: &State) -> OpParams {
 fn the_guided_passes_tab_draws_its_rows_and_says_the_guides_steer() {
     let mut h = page(opened_guided());
     h.run();
-    for label in ["Stated rotation axis", "Lateral shift", "Stepover", "Cusp height", "Axial window"] {
+    for label in ["Stated rotation axis", super::super::off_tip::ROW, "Stepover", "Cusp height", "Axial window"] {
         h.get_by_role_and_label(Role::Label, label);
     }
-    // The pose is radial on this kind: no lead or lag rows to set.
+    // The pose is radial on this kind: no lead or side tilt rows to set,
+    // and the seed's shift is 0, so the choice reads Off (#8249).
     assert!(h.query_by_label("Tool lead angle").is_none(), "no lead row");
+    assert!(h.query_by_label("Lateral shift").is_none(), "Off: no shift row");
     assert!(h.query_by_label("Link style").is_none(), "Lift links only");
     h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
     h.hover_at(h.get_by_role_and_label(Role::Label, "Cusp height").rect().center());
@@ -208,6 +210,86 @@ fn two_picked_guides_read_as_guide_1_and_2_and_the_op_generates() {
     );
 }
 
+/// The chains of the bar's two end loops (the hexagon rims at
+/// x = +-HALF_L, in pieces): the picks Rotary Flow takes as its band's
+/// sides.
+fn end_loops(state: &State) -> Vec<GeoSel> {
+    let bar = model::find_by_name(&state.world, "bar").expect("bar");
+    let f = model::features_of(&state.world, &bar).expect("features");
+    feature::chains(&f)
+        .into_iter()
+        .filter(|c| {
+            let pts = feature::chain_points(&f, c);
+            pts.len() >= 2 && pts.iter().all(|q| (q[0].abs() - HALF_L).abs() < 1e-6)
+        })
+        .map(|c| GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) })
+        .collect()
+}
+
+/// #7308: the user's case - the two end loops picked for Rotary
+/// Flow, moved to Rotary Guided, its Geometry tab open.
+fn end_loops_on_geo() -> State {
+    let mut state = opened_guided();
+    let loops = end_loops(&state);
+    // Each hexagon rim stands as six pieces (the corner creases split
+    // it); the user Ctrl+clicks them all, as for Rotary Flow.
+    assert_eq!(loops.len(), 12, "the bar's two end loops, six pieces each");
+    for pick in loops {
+        crate::interact::queue_feature_pick(&mut state, pick, true);
+        state.drain_actions();
+    }
+    state.sync_ops_ui();
+    state.op_tab = super::super::op_tabs::SEC_GEO;
+    state
+}
+
+/// #7308: the Geometry tab says what a guide pick is before the pick,
+/// in view, and its hover gives the whole rule: along the part, not an
+/// end loop (Rotary Flow's pick), pieces join, a tangent seam needs the
+/// model imported again. Mutation: without `pick_row` in the Selection
+/// group, the line is not there.
+#[test]
+fn the_guided_geometry_tab_says_what_a_guide_pick_is() {
+    use super::super::rotary_guided_page::{PICK_LINE, pick_tip};
+    let mut h = page(end_loops_on_geo());
+    h.run();
+    let line = h.get_by_role_and_label(Role::Label, PICK_LINE).rect();
+    let select = h.get_by_label("Click selects:").rect();
+    assert!(line.bottom() <= select.top() + 1.0, "the line comes first in the Selection group");
+    for want in ["run along the part", "direction the passes go", "not an end loop or rim", "Rotary Flow takes those"] {
+        assert!(PICK_LINE.contains(want), "{want}");
+    }
+    h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+    h.hover_at(line.center());
+    h.run_steps(2);
+    let texts = painted_texts(&h).join("\n");
+    let tip = pick_tip();
+    for want in [
+        "runs one way along the rotation axis, in the direction the passes travel",
+        "Rotary Guided refuses it by name",
+        "Rotary Flow takes those",
+        "join into one guide",
+        &format!("{} adds a piece", crate::shortcut_keys::chord("click")),
+        "B-rep face table",
+        "import the model again",
+    ] {
+        assert!(tip.contains(want), "the tip says {want:?}: {tip}");
+        assert!(texts.contains(want), "the tip is painted on hover ({want:?}): {texts}");
+    }
+}
+
+/// #7308: the line is Rotary Guided's own. Another kind's Geometry tab
+/// (the dialog fixture's Face op) does not show it.
+#[test]
+fn another_kind_s_geometry_tab_has_no_guide_pick_line() {
+    let mut state = super::super::dialog_tests::opened(super::super::dialog_tests::face());
+    state.op_tab = super::super::op_tabs::SEC_GEO;
+    let mut h = page(state);
+    h.run();
+    h.get_by_label("Click selects:");
+    assert!(h.query_by_label_contains("Pick the guides").is_none(), "no guide line off Rotary Guided");
+}
+
 /// #6462 review: a lead or lag stated by the project (refused at
 /// generate) shows its rows, so the desktop can set it back to 0.
 #[test]
@@ -219,7 +301,7 @@ fn a_stated_lead_shows_the_lead_and_lag_rows() {
     let mut h = page(state);
     h.run();
     h.get_by_role_and_label(Role::Label, "Tool lead angle");
-    h.get_by_role_and_label(Role::Label, "Tool lag angle");
+    h.get_by_role_and_label(Role::Label, "Side tilt angle");
 }
 
 /// #6463 evidence for the PR body: the properties panel on the Geometry
@@ -239,5 +321,37 @@ fn render_rotary_guided_evidence_6463() {
             .build_ui_state(|ui, st: &mut State| super::super::pages::properties(ui, st, &super::super::theme::current()), state);
         h.run_steps(4);
         h.render().expect("render").save(out.join(format!("{tag}-{name}.png"))).expect("save image");
+    }
+}
+
+/// #7308 evidence for the PR body: the whole window with the two end
+/// loops picked on Rotary Guided's Geometry tab, dark and light, as
+/// `<tag>_<theme>_geometry.png`; when the pick line is there, also with
+/// its hover tip open (`<tag>_<theme>_tip.png`). Run on main for
+/// "before" (the file copied there) and here for "after". Opt-in: writes
+/// PNGs only when `CAMCRAFT_7308_SHOTS_OUT` names a folder.
+#[test]
+#[ignore = "evidence generator: opt-in with CAMCRAFT_7308_SHOTS_OUT"]
+fn render_guided_pick_line_evidence_7308() {
+    let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
+    let Some(out) = std::env::var_os("CAMCRAFT_7308_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let tag = std::env::var("CAMCRAFT_7308_SHOTS_TAG").unwrap_or_else(|_| "after".into());
+    let _ = std::fs::create_dir_all(&out);
+    for theme in ["dark", "light"] {
+        let mut sh = ShellUi::blank();
+        sh.state = end_loops_on_geo();
+        let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, sh);
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
+        crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Op".into()));
+        h.state_mut().state.op_tab = super::super::op_tabs::SEC_GEO;
+        h.run_steps(6);
+        h.render().expect("render").save(out.join(format!("{tag}_{theme}_geometry.png"))).expect("save image");
+        let line = h.query_by_label_contains("Pick the guides").map(|n| n.rect().center());
+        if let Some(at) = line {
+            h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
+            h.hover_at(at);
+            h.run_steps(3);
+            h.render().expect("render").save(out.join(format!("{tag}_{theme}_tip.png"))).expect("save image");
+        }
     }
 }

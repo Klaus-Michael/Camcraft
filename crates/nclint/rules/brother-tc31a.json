@@ -1,0 +1,302 @@
+{
+  "control": "brother-tc31a",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups G43/G44/G49 group) must not share a block (verified ncfacts claims, brother-tc31a p.66).",
+      "groups": [
+        [
+          "G43",
+          "G44",
+          "G49"
+        ]
+      ],
+      "id": "BROTHER-TC31A-01",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 66
+      },
+      "why": "Two G codes of the tool length offset group in a block contradict each other; the control runs the last one of the group, so the block may not do what it looks like."
+    },
+    {
+      "fact": "G codes of one modal group (groups G54-G59 group, G68/G69/G168 group, G90/G91 group) must not share a block (verified ncfacts claims, brother-tc31a p.66).",
+      "groups": [
+        [
+          "G54",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G90",
+          "G91"
+        ]
+      ],
+      "id": "BROTHER-TC31A-02",
+      "kind": "same_group",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 66
+      },
+      "why": "Two G codes of one modal group in a block contradict each other (for example G90 and G91, or G54 and G55)."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K"
+      ],
+      "fact": "G36 needs the word I or J or K (verified ncfacts claim, brother-tc31a p.153).",
+      "id": "BROTHER-TC31A-03",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 153
+      },
+      "triggers": [
+        "G36"
+      ],
+      "why": "Inferred: the claim says the arc radius, start angle and point count of G36 are each required, and the check fires only when the block has none of the three words."
+    },
+    {
+      "any_of": [
+        "I",
+        "J"
+      ],
+      "fact": "G37 needs the word I or J (verified ncfacts claim, brother-tc31a p.153).",
+      "id": "BROTHER-TC31A-04",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 153
+      },
+      "triggers": [
+        "G37"
+      ],
+      "why": "Inferred: the claim says the point interval and line angle of G37 are each required, and the check fires only when the block has neither word."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc31a p.153): G38 same_block: I, J, K must appear with G38.",
+      "id": "BROTHER-TC31A-05",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 153
+      },
+      "triggers": [
+        "G38"
+      ],
+      "why": "Inferred: the claim says I, J and K appear with G38 in its block, and the check fires only when the block has none of the three words."
+    },
+    {
+      "any_of": [
+        "I",
+        "J",
+        "K",
+        "P",
+        "Q"
+      ],
+      "fact": "G39 needs the word I or J or K or P or Q (verified ncfacts claim, brother-tc31a p.153).",
+      "id": "BROTHER-TC31A-06",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 153
+      },
+      "triggers": [
+        "G39"
+      ],
+      "why": "Inferred: the claim says the spacing, counts, angle and P of G39 are each required, and the check fires only when the block has none of the five words."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G54.1 needs the word P (verified ncfacts claim, brother-tc31a p.54).",
+      "id": "BROTHER-TC31A-07",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 54
+      },
+      "triggers": [
+        "G54.1"
+      ],
+      "why": "Inferred: the claim says G54.1 selects the additional working coordinate system with P1 to P48, not that the block fails without P."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "G65/G66 needs the word P (verified ncfacts claim, brother-tc31a p.162).",
+      "id": "BROTHER-TC31A-08",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 162
+      },
+      "triggers": [
+        "G65",
+        "G66"
+      ],
+      "why": "A macro call names the macro program number in a P word; without it there is nothing to call."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M98 needs the word P (verified ncfacts claim, brother-tc31a p.240).",
+      "id": "BROTHER-TC31A-09",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 240
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "A subprogram call M98 names the subprogram number in a P word."
+    },
+    {
+      "any_of": [
+        "T"
+      ],
+      "fact": "M206 needs the word T (verified ncfacts claim, brother-tc31a p.189).",
+      "id": "BROTHER-TC31A-10",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 189
+      },
+      "triggers": [
+        "M206"
+      ],
+      "why": "M206 without its T word raises the alarm Z MESRMENT COMD ER."
+    },
+    {
+      "any_of": [
+        "R"
+      ],
+      "fact": "G68 needs the word R (verified ncfacts claim, brother-tc31a p.55).",
+      "id": "BROTHER-TC31A-11",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 55
+      },
+      "triggers": [
+        "G68"
+      ],
+      "why": "Omitting the rotation angle R in G68 triggers an alarm."
+    },
+    {
+      "any_of": [
+        "I",
+        "J"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc31a p.118): G77 requires_word: I or J; G78 requires_word: I or J.",
+      "id": "BROTHER-TC31A-12",
+      "kind": "requires_word",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 118
+      },
+      "triggers": [
+        "G77",
+        "G78"
+      ],
+      "why": "A thread cutting cycle takes the pitch from I or the thread count from J; one of the two must be commanded."
+    },
+    {
+      "codes": [
+        "G36",
+        "G37",
+        "G38",
+        "G39"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc31a p.40): G02 conflicts_with: G36-G39 coordinate calculation codes; G03 conflicts_with: G36-G39 coordinate calculation codes; G37 requires_word: I; G38 is_a: linear X,Y coordinate calculation.",
+      "id": "BROTHER-TC31A-13",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 40
+      },
+      "state": "arc_motion",
+      "why": "G36 to G39 cannot be programmed while circular interpolation G02 or G03 is active."
+    },
+    {
+      "codes": [
+        "G25",
+        "G28",
+        "G29",
+        "G30",
+        "G131",
+        "G132",
+        "G133"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc31a p.100): G41 conflicts_with: G25; G41 conflicts_with: G28; G41 conflicts_with: G29; G41 conflicts_with: G30; G41 conflicts_with: G131; G41 conflicts_with: G132; G41 conflicts_with: G133.",
+      "id": "BROTHER-TC31A-14",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 100
+      },
+      "state": "cutter_comp",
+      "why": "These codes generate an alarm while tool diameter compensation G41 or G42 is active; cancel it with G40 first."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc31a p.40): G02 conflicts_with: R commanded simultaneously with I or J; G03 conflicts_with: R commanded simultaneously with I or J.",
+      "first": [
+        "R"
+      ],
+      "id": "BROTHER-TC31A-15",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J"
+      ],
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 40
+      },
+      "triggers": [
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "An arc is given either by its radius R or by its centre offsets I and J, not both; with both in one block the control alarms."
+    },
+    {
+      "codes": [
+        "G40"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (brother-tc31a p.83): G40 conflicts_with: G02; G40 conflicts_with: G03.",
+      "id": "BROTHER-TC31A-16",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "Brother TC-31A NC manual",
+        "page": 83
+      },
+      "state": "arc_motion",
+      "why": "Circular interpolation is not permitted in a G40 offset cancel block; cancel compensation with a G00 or G01 move."
+    }
+  ],
+  "title": "Brother TC-31A machining centre control (generated from ncfacts)"
+}

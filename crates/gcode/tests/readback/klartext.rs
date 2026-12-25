@@ -55,7 +55,7 @@ const DRILL_H: &str = "0 BEGIN PGM DRILL MM
 ";
 
 /// The cycle definition of the tap golden (`tap_plate.cl`): the floating cycle 206.
-const TAP_206: &str = "8 CYCL DEF 206 TAPPING NEW ~
+pub(super) const TAP_206: &str = "8 CYCL DEF 206 TAPPING NEW ~
   Q200=+0 ~
   Q201=-12 ~
   Q206=+750 ~
@@ -96,16 +96,16 @@ fn tap_h(def: &str, spindle: &str) -> String {
 }
 
 /// A Klartext case; the caller states no traverse end of the tool axis.
-fn klartext(text: &str, plan_cl: &str, name: &str, tool: u32) -> Case {
+pub(super) fn klartext(text: &str, plan_cl: &str, name: &str, tool: u32) -> Case {
     Case::new(text, Dialect::fanuc(), Unit::Millimeters, vec![golden_plan(plan_cl, name, tool)])
         .as_klartext(KlartextOptions::default())
 }
 
-fn drill() -> Case {
+pub(super) fn drill() -> Case {
     klartext(DRILL_H, GOLDEN_DRILL_CL, "Drill1", 4)
 }
 
-fn tap(def: &str, spindle: &str) -> Case {
+pub(super) fn tap(def: &str, spindle: &str) -> Case {
     klartext(&tap_h(def, spindle), GOLDEN_TAP_CL, "Tap1", 7)
 }
 
@@ -212,7 +212,7 @@ fn the_caller_traverse_end_is_used_when_stated() {
 
 /// The drill golden with the planned cycle kind `kind` (the CL `; CYCLE` word) and the two hole
 /// definitions written as Klartext cycle `cycle` on one line each.
-fn drill_as(kind: &str, cycle: u16) -> Case {
+pub(super) fn drill_as(kind: &str, cycle: u16) -> Case {
     let def = |d: u32| match cycle {
         200 => format!("CYCL DEF 200 DRILLING Q200=+0 Q201=-{d} Q206=+60 Q202=+{d} Q210=+0 Q203=+0 Q204=+0 Q211=+0"),
         203 => format!(

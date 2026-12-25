@@ -5,6 +5,7 @@ use std::f64::consts::{PI, TAU};
 
 use super::carry_exact::Frame;
 use super::carry_history::{Clip, Cut, History, Shape};
+use super::carry_side_section::side_uniform_remove;
 use super::dexel_arc::ArcSweep;
 use crate::geometry::Point3;
 
@@ -23,7 +24,7 @@ pub(super) fn box_through_frame_back(frame: Frame, x: (f64, f64), y: (f64, f64),
     (lo, hi)
 }
 
-fn dist2d_seg(qx: f64, qy: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+pub(super) fn dist2d_seg(qx: f64, qy: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
     let (dx, dy) = (bx - ax, by - ay);
     let l2 = dx * dx + dy * dy;
     let t = if l2 > 0.0 { (((qx - ax) * dx + (qy - ay) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
@@ -102,7 +103,7 @@ pub(super) enum CutRegion {
     Straddles,
 }
 
-fn box_in_arc_sweep(sw: &ArcSweep, r: f64, rx: (f64, f64), ry: (f64, f64)) -> bool {
+pub(super) fn box_in_arc_sweep(sw: &ArcSweep, r: f64, rx: (f64, f64), ry: (f64, f64)) -> bool {
     let corners = [(rx.0, ry.0), (rx.1, ry.0), (rx.0, ry.1), (rx.1, ry.1)];
     if corners.iter().all(|&(px, py)| (px - sw.from.x).hypot(py - sw.from.y) <= r)
         || corners.iter().all(|&(px, py)| (px - sw.to.x).hypot(py - sw.to.y) <= r)
@@ -183,11 +184,11 @@ pub(super) fn cut_effect(
         }
         return CutRegion::Straddles;
     }
+    if qz == 0.0 && flat_z && let Some((u0, u1)) = side_uniform_remove(cut, x, y, offsets) {
+        return CutRegion::UniformRemove(u0, u1);
+    }
     if m.arc.is_some() {
         return CutRegion::Straddles;
-    }
-    if qz == 0.0 && flat_z && let Some((u0, u1)) = side_uniform_remove(cut, x, y, xy_tol, offsets) {
-        return CutRegion::UniformRemove(u0, u1);
     }
     let Ok(win) = eroded_z_window(qz, z_keep, z_tol, flat_z) else {
         return CutRegion::Straddles;
@@ -210,57 +211,6 @@ pub(super) fn cut_effect(
         true
     });
     if removes { CutRegion::RemovesAll } else { CutRegion::Straddles }
-}
-
-fn side_uniform_remove(
-    cut: &Cut,
-    x: (f64, f64),
-    y: (f64, f64),
-    xy_tol: f64,
-    offsets: &[(f64, f64)],
-) -> Option<(f64, f64)> {
-    let w_ax = if cut.frame.q[2][0].abs() == 1.0 && cut.frame.q[2][1] == 0.0 {
-        0
-    } else if cut.frame.q[2][1].abs() == 1.0 && cut.frame.q[2][0] == 0.0 {
-        1
-    } else {
-        return None;
-    };
-    let m = &cut.profile.motion;
-    let r = cut.profile.radius;
-    let (w_from, w_to, h_from, h_to) = if w_ax == 0 {
-        (m.from.x, m.to.x, m.from.y, m.to.y)
-    } else {
-        (m.from.y, m.to.y, m.from.x, m.to.x)
-    };
-    if w_from != w_to {
-        return None;
-    }
-    let h_coord = |px: f64, py: f64| {
-        let q = cut.frame.back(Point3::new(px, py, 0.0));
-        (if w_ax == 0 { q.y } else { q.x }, q.z)
-    };
-    let (mut qh_lo, mut qh_hi) = (f64::INFINITY, f64::NEG_INFINITY);
-    for (px, py) in [(x.0 - xy_tol, y.0 - xy_tol), (x.1 + xy_tol, y.0 - xy_tol), (x.0 - xy_tol, y.1 + xy_tol), (x.1 + xy_tol, y.1 + xy_tol)] {
-        let (qh, _) = h_coord(px, py);
-        qh_lo = qh_lo.min(qh);
-        qh_hi = qh_hi.max(qh);
-    }
-    if qh_lo < h_from.min(h_to) || qh_hi > h_from.max(h_to) {
-        return None;
-    }
-    let z_cut = m.from.z;
-    let deep_in = offsets.iter().any(|&(dx, dy)| {
-        [(x.0 + dx, y.0 + dy), (x.1 + dx, y.0 + dy), (x.0 + dx, y.1 + dy), (x.1 + dx, y.1 + dy)]
-            .into_iter()
-            .all(|(px, py)| h_coord(px, py).1 > z_cut)
-    });
-    if !deep_in {
-        return None;
-    }
-    let pt = |w: f64| if w_ax == 0 { Point3::new(w, 0.0, 0.0) } else { Point3::new(0.0, w, 0.0) };
-    let (za, zb) = (cut.frame.apply(pt(w_from - r)).z, cut.frame.apply(pt(w_from + r)).z);
-    Some((za.min(zb), za.max(zb)))
 }
 
 pub(super) fn clip_effect(

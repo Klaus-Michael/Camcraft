@@ -81,6 +81,8 @@ mod f0_mcp_mod_vise;
 mod f0_mcp_model;
 #[path = "../mcp_model_delete.rs"]
 mod f0_mcp_model_delete;
+#[path = "../mcp_model_delete_refs.rs"]
+mod f0_mcp_model_delete_refs;
 #[path = "../mcp_multiaxis_deburr.rs"]
 mod f0_mcp_multiaxis_deburr;
 #[path = "../mcp_multiaxis_deburr_post.rs"]
@@ -125,6 +127,8 @@ mod f0_mcp_tool_body;
 mod f0_mcp_tool_number;
 #[path = "../mcp_undercut_fixture.rs"]
 mod f0_mcp_undercut_fixture;
+#[path = "../mcp_planner.rs"]
+mod f0_mcp_planner;
 #[path = "../mcp_units.rs"]
 mod f0_mcp_units;
 #[path = "../mcp_verify.rs"]

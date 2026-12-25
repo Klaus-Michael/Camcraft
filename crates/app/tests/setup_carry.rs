@@ -13,7 +13,8 @@
 //!
 //! Gate map (#317): covers app::stock_sim, sim::stock_sim (simulate_document, carry,
 //! incoming_body), app::setup_relative (transform_between),
-//! app::setup_align, app::commands (AlignPartToSetup, SetSetupRelative,
+//! app::setup_align, app::setup_stock, app::operation (material),
+//! app::commands (AlignPartToSetup, SetSetupRelative,
 //! CreateSetup, SetSetupMachine), app::setup_mount (machine_of).
 //! Lane shape (M4.4): all tests here run in seconds.
 
@@ -30,7 +31,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::{CARRY_MACHINE_CHANGE_REFUSAL, CARRY_TURN_REFUSAL, DEV_TOL, ProgramSim, incoming_body, simulate_document};
+use camcraft_app::stock_sim::{CARRY_MACHINE_CHANGE_REFUSAL, DEV_TOL, ProgramSim, incoming_body, simulate_document};
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
@@ -169,20 +170,17 @@ fn a_setup_linked_same_as_the_first_carries_the_body_unchanged() {
 }
 
 #[test]
-fn a_turn_the_lattice_cannot_carry_is_refused_by_name() {
+fn a_turn_off_the_quarter_turns_carries() {
+    // #5435: Setup2 holds the part turned 30 degrees about Z. Face2 reads
+    // the program ahead (#318): the stock Setup1 left is read again along
+    // the new tool axis, so Face2 generates and the program is judged.
     let (world, mut h) = document(30.0, 30.0, -2.0, 20.0, 16.0);
     second_setup(&world, &mut h);
     let skew = AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees about Z");
     h.execute(&world, skew);
-    let op = CreateOperation::new(&world, "Face2", TOOL, SrcRef::Entity("part".into()), face(16.0)).expect("create");
-    h.execute(&world, op);
-    // #318: Face2 reads the program ahead, whose stock cannot be carried
-    // in - its generation is refused by name, never cut on a guess.
-    let err = GenerateOperation::new(&world, "Face2").err().expect("generation refused").to_string();
-    assert!(err.contains("from setup 'Setup1' into setup 'Setup2'") && err.contains(CARRY_TURN_REFUSAL), "{err}");
-    // The program cannot be judged either: Face2 never generated, so the
-    // walk refuses before it reaches the carry.
-    assert!(incoming_body(&world, "Setup2").is_err());
+    add_face(&world, &mut h, "Face2", 16.0);
+    incoming_body(&world, "Setup2").expect("carried through the turn");
+    simulate_document(&world).expect("judged");
 }
 
 #[test]

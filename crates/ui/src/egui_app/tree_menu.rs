@@ -107,7 +107,7 @@ pub(super) fn lines(state: &State, target: &TreeMenuTarget) -> Vec<Line> {
     // offers Turning + Drill and no milling kinds.
     let machine = match &op {
         Some((_, o)) => camcraft_app::part_in_spindle::work_kind(&state.world, o.setup.as_deref()),
-        None => camcraft_app::part_in_spindle::work_kind(&state.world, None),
+        None => camcraft_app::part_in_spindle::active_work_kind(&state.world),
     };
     let mut lines = vec![Line::head("Operation")];
     if name.is_some() {

@@ -365,7 +365,7 @@ pub(super) fn lift_turns(path: &Toolpath, facets: &[Triangle], r: f64, stack: &S
         }
     }
     let mut lifted = Toolpath::new(out);
-    lifted.notes = path.notes.clone();
+    path.copy_notes_to(&mut lifted);
     (lifted, lifts)
 }
 

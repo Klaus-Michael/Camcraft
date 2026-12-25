@@ -155,6 +155,45 @@ fn plain_unit_feed_and_count_fields_wait_for_numeric_commit() {
     }
 }
 
+/// #6884: the number field is the one seam every page-side figure comes
+/// through, and it refuses a typed non-finite number in each of its shapes -
+/// the plain (unbounded) one included, which the fixture dialogs' angular
+/// fields use. `"NaN".parse::<f64>()` is `Ok(NaN)`, so this refusal is what
+/// keeps an unrotated fixture out of the document.
+#[test]
+fn a_non_finite_number_never_commits_from_any_field() {
+    for kind in ["plain", "unit", "feed"] {
+        for text in ["NaN", "inf", "-inf", "infinity"] {
+            let mut h = Harness::builder()
+                .with_size(Vec2::new(300.0, 100.0))
+                .build_ui_state(
+                    move |ui, value: &mut f64| {
+                        let label = ui.label("Value").id;
+                        crate::egui_app::layout::named_by(ui, label, |ui| match kind {
+                            "plain" => super::super::fields::num_plain(ui, value),
+                            "unit" => super::super::fields::num_unit(ui, value, "\u{b0}"),
+                            "feed" => super::super::fields::num_feed(ui, Unit::Millimeters, value),
+                            _ => unreachable!(),
+                        })
+                    },
+                    3.0,
+                );
+            h.run();
+            h.get_by_role(Role::SpinButton).click();
+            h.run();
+            h.get_by_role(Role::SpinButton).type_text(text);
+            h.run_steps(2);
+            h.key_press(Key::Enter);
+            h.run_steps(2);
+            assert_eq!(*h.state(), 3.0, "{kind} kept the old value after {text:?}");
+            assert!(
+                h.query_by_label("Enter a finite number; previous value kept.").is_some(),
+                "{kind} names the refusal for {text:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn inch_text_edit_keeps_the_original_submicron_value_until_commit() {
     let original = 3.00001;

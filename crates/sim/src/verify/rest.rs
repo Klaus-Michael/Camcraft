@@ -1,6 +1,9 @@
 //! The rest-material model the verifier's laws share - per-plane island sections and column surface heights; our own conservative approximation, stated in `verify`'s module law (split from `engine.rs` by M13.7; structure only).
 
 use super::cut_index::CutIndex;
+#[path = "island_cache.rs"]
+mod island_cache;
+use island_cache::IslandCache;
 use super::laws::dist2_seg;
 use super::slab::Slabs;
 use super::slice_index::IndexedSlice;
@@ -49,12 +52,11 @@ pub(super) struct Rest<'c, 'a> {
     /// bodies' own sections. Fewer than two ranges: one body, the
     /// plain slice, byte for byte.
     bodies: &'c [std::ops::Range<usize>],
-    /// A model-driven path's islands per plane - the generator's own
-    /// `material_above` plus an exact Y-slab point index (#3615), so one law
-    /// has two readers (M2.1a). Cached by the plane's bits: the level ladder
-    /// repeats its planes across all three readers. `None` means the slice
-    /// failed; every use of a failed slice fails closed (no proof, no pass).
-    island_cache: RefCell<HashMap<u64, Option<Rc<IndexedSlice>>>>,
+    /// Bounded edge-budget cache of per-plane indexed slices (#3615, #7515).
+    /// `None` tombstones are never evicted so a failed slice fails closed once (#7677).
+    island_cache: IslandCache,
+    failed_slice: Cell<Option<(usize, f64)>>,
+    law_failed: Cell<bool>,
     /// The model's prismatic Z slabs (#3831, [`Slabs`]), found on the
     /// first section asked. `None` inside reads every plane on its own -
     /// the plane-exact reading the tests compare against.
@@ -148,7 +150,7 @@ impl<'c, 'a> Rest<'c, 'a> {
         Self {
             cx,
             bodies,
-            island_cache: RefCell::new(HashMap::new()),
+            island_cache: IslandCache::new(),
             slabs: OnceCell::new(),
             slab_cache: RefCell::new(HashMap::new()),
             flat,
@@ -157,28 +159,35 @@ impl<'c, 'a> Rest<'c, 'a> {
             index,
             hidden_cache: RefCell::new(HashMap::new()),
             overhead_cache: RefCell::new(HashMap::new()),
+            failed_slice: Cell::new(None),
+            law_failed: Cell::new(false),
         }
     }
+
+    pub(super) fn note_failed(&self, at: usize, z: f64) {
+        self.law_failed.set(true);
+        if self.failed_slice.get().is_none() { self.failed_slice.set(Some((at, z))); }
+    }
+    pub(super) fn failed_slice(&self) -> Option<(usize, f64)> { self.failed_slice.get() }
+    pub(super) fn law_failed(&self) -> bool { self.law_failed.get() }
+    pub(super) fn clear_law_failed(&self) { self.law_failed.set(false); }
 
     /// Whether part material stands at or above (q, `h`): the section
     /// at `h` united with the shadow of what hangs over it. `None` is
     /// no model or a failed slice - the caller fails closed.
-    pub(super) fn part_over(&self, q: Point2, h: f64) -> Option<bool> {
+    pub(super) fn part_over(&self, q: Point2, h: f64, at: usize) -> Option<bool> {
         let f = self.cx.model?;
         if !h.is_finite() {
             return None;
         }
         let key = h.to_bits();
         let hit = self.overhead_cache.borrow().get(&key).cloned();
-        let region = match hit {
-            Some(r) => r,
-            None => {
-                let fresh =
-                    crate::geometry::slice::material_overhead_of(f, self.bodies, h).ok().map(Rc::new);
-                self.overhead_cache.borrow_mut().entry(key).or_insert_with(|| fresh.clone());
-                fresh
-            }
-        };
+        let region = hit.unwrap_or_else(|| {
+            let fresh = crate::geometry::slice::material_overhead_of(f, self.bodies, h).ok().map(Rc::new);
+            self.overhead_cache.borrow_mut().entry(key).or_insert_with(|| fresh.clone());
+            fresh
+        });
+        if region.is_none() { self.note_failed(at, h); }
         region.map(|r| r.contains(q))
     }
 
@@ -197,10 +206,14 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// later read too. A plane in a prismatic slab of the context's model
     /// (#3831) that the path does not cut flat at reads the slab's one
     /// section: the first such plane that sliced stands for them all.
-    pub(super) fn island_slice(&self, facets: &[Triangle], z: f64) -> Option<Rc<IndexedSlice>> {
+    pub(super) fn island_slice(&self, facets: &[Triangle], z: f64, at: usize) -> Option<Rc<IndexedSlice>> {
+        if !z.is_finite() {
+            return None;
+        }
         let key = z.to_bits();
-        if let Some(hit) = self.island_cache.borrow().get(&key) {
-            return hit.clone();
+        if let Some(hit) = self.island_cache.get(key) {
+            if hit.is_none() { self.note_failed(at, z); }
+            return hit;
         }
         let slab = self.slab_of(facets, z).filter(|_| !self.flat.contains(&key));
         let shared = slab.and_then(|k| self.slab_cache.borrow().get(&k).cloned());
@@ -208,16 +221,12 @@ impl<'c, 'a> Rest<'c, 'a> {
             self.sliced.set(self.sliced.get().saturating_add(1));
             let s = crate::geometry::slice::material_above_of(facets, self.bodies, z)
                 .ok()
-                .and_then(|r| IndexedSlice::new(r).map(Rc::new))?;
-            if let Some(k) = slab {
-                self.slab_cache.borrow_mut().entry(k).or_insert_with(|| s.clone());
-            }
+                .map(|r| Rc::new(IndexedSlice::new(r)))?;
+            if let Some(k) = slab { self.slab_cache.borrow_mut().entry(k).or_insert_with(|| s.clone()); }
             Some(s)
         });
-        self.island_cache
-            .borrow_mut()
-            .entry(key)
-            .or_insert_with(|| fresh.clone());
+        self.island_cache.insert(key, fresh.clone(), slab.is_some());
+        if fresh.is_none() { self.note_failed(at, z); }
         fresh
     }
 
@@ -237,15 +246,17 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// or their mean that `boundary_samples` nudges toward. No replacement
     /// sample set proves coverage of those points, so section each such
     /// plane exactly. Other planes reuse their exact cached section.
-    pub(super) fn reach_slice(&self, facets: &[Triangle], z: f64) -> Option<Rc<IndexedSlice>> {
-        let s = self.island_slice(facets, z)?;
+    pub(super) fn reach_slice(&self, facets: &[Triangle], z: f64, at: usize) -> Option<Rc<IndexedSlice>> {
+        let s = self.island_slice(facets, z, at)?;
         if !self.slab_cache.borrow().values().any(|v| Rc::ptr_eq(v, &s)) {
             return Some(s);
         }
         self.sliced.set(self.sliced.get().saturating_add(1));
-        crate::geometry::slice::material_above_of(facets, self.bodies, z)
+        let exact = crate::geometry::slice::material_above_of(facets, self.bodies, z)
             .ok()
-            .and_then(|r| IndexedSlice::new(r).map(Rc::new))
+            .map(|r| Rc::new(IndexedSlice::unindexed(r)));
+        if exact.is_none() { self.note_failed(at, z); }
+        exact
     }
 
     /// How many model sections were sliced (#3831); the tests read it.
@@ -262,8 +273,8 @@ impl<'c, 'a> Rest<'c, 'a> {
     }
 
     /// The model's section strictly above plane `z` (cached).
-    pub(super) fn islands_at(&self, facets: &[Triangle], z: f64) -> Option<Region> {
-        self.island_slice(facets, z).map(|s| s.region().clone())
+    pub(super) fn islands_at(&self, facets: &[Triangle], z: f64, at: usize) -> Option<Region> {
+        self.island_slice(facets, z, at).map(|s| s.region().clone())
     }
 
     /// Whether the cached slice at plane `z` holds `q`, without cloning the
@@ -271,8 +282,8 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// `part_at` probe thousands of cached slices per program. The Y-slab
     /// index (#3615) answers exactly `Region::contains` for `q`, reading only
     /// the edges that cross `q.y`.
-    pub(super) fn island_holds(&self, facets: &[Triangle], z: f64, q: Point2) -> bool {
-        self.island_slice(facets, z).is_some_and(|s| s.contains(q))
+    pub(super) fn island_holds(&self, facets: &[Triangle], z: f64, q: Point2, at: usize) -> bool {
+        self.island_slice(facets, z, at).is_none_or(|s| s.contains(q))
     }
 
     /// Material footprint for the reach laws: the stock prism when given,
@@ -356,7 +367,7 @@ impl<'c, 'a> Rest<'c, 'a> {
         let cx = self.cx;
         let r = cx.tool.radius;
         let r2 = (r + 1e-9) * (r + 1e-9);
-        dist2_seg(q, c.0, c.1) <= r2 && cx.model.is_none_or(|f| !self.island_holds(f, c.2, q))
+        dist2_seg(q, c.0, c.1) <= r2 && cx.model.is_none_or(|f| !self.island_holds(f, c.2, q, c.3))
     }
 
     /// The first chord at or above q's island threshold. The island
@@ -373,7 +384,7 @@ impl<'c, 'a> Rest<'c, 'a> {
         if let Some(f) = self.cx.model {
             while lo < hi {
                 let mid = lo + (hi - lo) / 2;
-                if cut.get(mid).is_some_and(|c| self.island_holds(f, c.2, q)) {
+                if cut.get(mid).is_some_and(|c| self.island_holds(f, c.2, q, c.3)) {
                     lo = mid + 1;
                 } else {
                     hi = mid;

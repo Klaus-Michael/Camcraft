@@ -1,0 +1,178 @@
+{
+  "control": "anilam-5000m",
+  "rule": [
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "G1 needs the word F (verified ncfacts claim, anilam-5000m p.45).",
+      "id": "ANILAM-5000M-01",
+      "kind": "requires_word",
+      "scope": "modal",
+      "source": {
+        "doc": "ANILAM 5000M manual 70000508G",
+        "page": 45
+      },
+      "triggers": [
+        "G1"
+      ],
+      "when": "motion",
+      "why": "An active feedrate is required on a G1 block: it is programmed in this block or in an earlier one."
+    },
+    {
+      "any_of": [
+        "D"
+      ],
+      "fact": "G76 needs the word D (verified ncfacts claim, anilam-5000m p.94).",
+      "id": "ANILAM-5000M-02",
+      "kind": "requires_word",
+      "source": {
+        "doc": "ANILAM 5000M manual 70000508G",
+        "page": 94
+      },
+      "triggers": [
+        "G76"
+      ],
+      "why": "The hole diameter D word is required in a G76 cycle."
+    },
+    {
+      "any_of": [
+        "X",
+        "Y",
+        "H",
+        "Z",
+        "A",
+        "E",
+        "I"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5000m p.90): G73 requires_word: X, Y, H, Z, A, E, I.",
+      "id": "ANILAM-5000M-03",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5000M manual 70000508G",
+        "page": 90
+      },
+      "triggers": [
+        "G73"
+      ],
+      "why": "Inferred: the claim says G73 requires the X, Y, H, Z, A, E and I words, and the check fires only when the block has none of them."
+    },
+    {
+      "any_of": [
+        "C",
+        "H",
+        "M",
+        "U",
+        "W",
+        "Z"
+      ],
+      "fact": "G75 needs the word C or H or M or U or W or Z (verified ncfacts claim, anilam-5000m p.92).",
+      "id": "ANILAM-5000M-04",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5000M manual 70000508G",
+        "page": 92
+      },
+      "triggers": [
+        "G75"
+      ],
+      "why": "Inferred: the claim says the C, H, M, U, W and Z words are each required in G75, and the check fires only when the block has none of them."
+    },
+    {
+      "any_of": [
+        "D",
+        "H",
+        "Z"
+      ],
+      "fact": "G77 needs the word D or H or Z (verified ncfacts claim, anilam-5000m p.96).",
+      "id": "ANILAM-5000M-05",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5000M manual 70000508G",
+        "page": 96
+      },
+      "triggers": [
+        "G77"
+      ],
+      "why": "Inferred: the claim says the D, H and Z words are each required in G77, and the check fires only when the block has none of them."
+    },
+    {
+      "any_of": [
+        "A",
+        "H",
+        "D"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5000m p.86): G79 requires_word: A, H, D.",
+      "id": "ANILAM-5000M-06",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5000M manual 70000508G",
+        "page": 86
+      },
+      "triggers": [
+        "G79"
+      ],
+      "why": "Inferred: the claim says G79 requires the angle of the first hole A, the number of holes H and the bolt circle diameter D, and the check fires only when the block has none of them."
+    },
+    {
+      "any_of": [
+        "M",
+        "W",
+        "Z"
+      ],
+      "fact": "G178 needs the word M or W or Z (verified ncfacts claim, anilam-5000m p.119).",
+      "id": "ANILAM-5000M-07",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5000M manual 70000508G",
+        "page": 119
+      },
+      "triggers": [
+        "G178"
+      ],
+      "why": "Inferred: the claim says the pocket length M, width W and depth Z words are each required in G178, and the check fires only when the block has none of them."
+    },
+    {
+      "any_of": [
+        "B",
+        "E"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5000m p.87): G179 requires_word: B, E.",
+      "id": "ANILAM-5000M-08",
+      "kind": "requires_word",
+      "severity": "warning",
+      "source": {
+        "doc": "ANILAM 5000M manual 70000508G",
+        "page": 87
+      },
+      "triggers": [
+        "G179"
+      ],
+      "why": "Inferred: the claim says G179 requires the number of holes in X (B) and in Y (E), and the check fires only when the block has neither word."
+    },
+    {
+      "codes": [
+        "G5",
+        "G6",
+        "G49",
+        "M700",
+        "M701"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (anilam-5000m p.75): G5 conflicts_with: G41, G42; G6 conflicts_with: G40, G41, G42; G49 conflicts_with: tool compensation; M700 conflicts_with: tool diameter compensation; M701 conflicts_with: tool diameter compensation.",
+      "id": "ANILAM-5000M-09",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "ANILAM 5000M manual 70000508G",
+        "page": 75
+      },
+      "state": "cutter_comp",
+      "why": "The ellipse, spiral, elbow milling and advanced scaling functions are incompatible with cutter diameter compensation; cancel it with G40 first."
+    }
+  ],
+  "title": "ANILAM 5000M CNC control (generated from ncfacts)"
+}

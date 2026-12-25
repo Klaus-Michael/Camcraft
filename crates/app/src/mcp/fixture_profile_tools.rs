@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use camcraft_geometry::dxf::Unit;
+use camcraft_geometry::drawing::Unit;
 use serde_json::{Map, Value, json};
 
 use super::setup_tools::{cmd_err, obj, opt_nums, point, setup_or_active};
@@ -58,10 +58,10 @@ fn opt_f64(a: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
 }
 
 fn fixture_view(env: &Env, name: &str) -> Result<Value, String> {
-    let e = model::find_by_name(&env.world, name).ok_or_else(|| format!("no fixture named '{name}'"))?;
-    let def = fixture::def_of(&env.world, &e).ok_or_else(|| format!("'{name}' is not a fixture"))?;
-    let facets = model::facets_of(&env.world, &e).map_or(0, |f| f.len());
-    let has_step_source = crate::step_source::of(&env.world, &e).is_some();
+    let e = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("no fixture named '{name}'"))?;
+    let def = fixture::def_of(env.session.world(), &e).ok_or_else(|| format!("'{name}' is not a fixture"))?;
+    let facets = model::facets_of(env.session.world(), &e).map_or(0, |f| f.len());
+    let has_step_source = crate::step_source::of(env.session.world(), &e).is_some();
     Ok(json!({
         "fixture": name,
         "setup": def.setup,
@@ -76,7 +76,11 @@ fn import_dxf_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     let path_arg = opt_str(a, "path")?;
     let dxf_arg = opt_str(a, "dxf")?;
     let bytes: Vec<u8> = match (path_arg, dxf_arg) {
-        (Some(p), None) => std::fs::read(p).map_err(|e| format!("cannot read '{p}': {e}"))?,
+        (Some(p), None) => {
+            let cap = u64::try_from(camcraft_geometry::drawing::ImportLimits::default().max_bytes).unwrap_or(u64::MAX);
+            crate::data_dir::read_bounded_bytes(Path::new(p), cap)
+                .map_err(|e| format!("cannot read '{p}': {e}"))?
+        }
         (None, Some(text)) => text.as_bytes().to_vec(),
         (Some(_), Some(_)) => return Err("give either \"path\" or \"dxf\", not both".into()),
         (None, None) => return Err("either \"path\" or \"dxf\" is required".into()),
@@ -96,20 +100,20 @@ fn import_dxf_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         Some(other) => return Err(format!("\"units\" must be \"mm\" or \"inch\", got \"{other}\"")),
     };
     let cmd = match kind.trim().to_ascii_lowercase().as_str() {
-        "spun" => InsertProfileFixture::from_dxf_spun(&env.world, name, &bytes, units, setup.as_deref(), loc),
+        "spun" => InsertProfileFixture::from_dxf_spun(env.session.world(), name, &bytes, units, setup.as_deref(), loc),
         "extruded" => {
             let axis = match opt_str(a, "axis")? {
                 Some(ax) => ExtrudeAxis::parse(ax)?,
                 None => ExtrudeAxis::Z,
             };
             let depth = opt_f64(a, "depth")?;
-            InsertProfileFixture::from_dxf_extruded(&env.world, name, &bytes, units, setup.as_deref(), axis, depth, loc)
+            InsertProfileFixture::from_dxf_extruded(env.session.world(), name, &bytes, units, setup.as_deref(), axis, depth, loc)
         }
         other => return Err(format!("unknown DXF fixture kind '{other}' (expected \"spun\" or \"extruded\")")),
     }
     .map_err(cmd_err)?;
     let landed = cmd.name().to_owned();
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     fixture_view(env, &landed)
 }
 
@@ -120,8 +124,8 @@ fn set_fixture_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         .ok_or_else(|| "\"profile\" object is required".to_owned())?;
     let profile: FixtureProfile =
         serde_json::from_value(prof_val.clone()).map_err(|e| format!("invalid profile: {e}"))?;
-    let cmd = SetFixtureProfile::new(&env.world, name, profile).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetFixtureProfile::new(env.session.world(), name, profile).map_err(cmd_err)?;
+    env.session.execute(cmd);
     fixture_view(env, name)
 }
 
@@ -129,18 +133,18 @@ fn derive_fixture_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value
     let name = req_str(a, "name")?;
     let kind = req_str(a, "kind")?;
     let cmd = match kind.trim().to_ascii_lowercase().as_str() {
-        "spun" => DeriveFixtureProfile::spun(&env.world, name),
+        "spun" => DeriveFixtureProfile::spun(env.session.world(), name),
         "extruded" => {
             let axis = match opt_str(a, "axis")? {
                 Some(ax) => ExtrudeAxis::parse(ax)?,
                 None => ExtrudeAxis::Z,
             };
-            DeriveFixtureProfile::extruded(&env.world, name, axis)
+            DeriveFixtureProfile::extruded(env.session.world(), name, axis)
         }
         other => return Err(format!("unknown profile kind '{other}' (expected \"spun\" or \"extruded\")")),
     }
     .map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    env.session.execute(cmd);
     fixture_view(env, name)
 }
 
@@ -150,14 +154,9 @@ fn get_fixture_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
 
 fn export_fixture_dxf(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let e = model::find_by_name(&env.world, name).ok_or_else(|| format!("no fixture named '{name}'"))?;
-    let prof = fixture::def_of(&env.world, &e)
-        .ok_or_else(|| format!("'{name}' is not a fixture"))?
-        .profile
-        .ok_or_else(|| format!("fixture '{name}' has no editable profile to export"))?;
-    let dxf = prof.to_dxf()?;
+    let (prof, dxf) = crate::export_files::fixture_dxf(env.session.world(), name)?;
     if let Some(p) = opt_str(a, "path")? {
-        std::fs::write(p, dxf.as_bytes()).map_err(|err| format!("cannot write '{p}': {err}"))?;
+        crate::export_files::write_to(Path::new(p), &dxf)?;
     }
     Ok(json!({ "fixture": name, "kind": prof.kind_label(), "dxf": dxf }))
 }

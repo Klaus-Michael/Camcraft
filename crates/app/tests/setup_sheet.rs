@@ -408,11 +408,8 @@ fn tool_list_prints_stated_catalog_facts_and_omits_unstated() {
     use camcraft_app::catalog_fields::ToolCatalog;
     use camcraft_app::commands::ChangeTool;
     let (world, mut history) = two_setup_world();
-    let other = catalog()
-        .into_iter()
-        .map(|(n, _)| n)
-        .find(|n| *n != "EM-0400-2FL")
-        .expect("a second catalog tool");
+    // As wide as the Face's 3 mm stepover at least (#8127).
+    let other = "EM-0600-4FL";
     add_tool(&world, &mut history, other);
     let mut t = catalog_tool("EM-0400-2FL");
     t.catalog = ToolCatalog {
@@ -420,6 +417,7 @@ fn tool_list_prints_stated_catalog_facts_and_omits_unstated() {
         vendor: Some("Acme Tooling".into()),
         coating: None,
         helix_deg: Some(35.0),
+        max_ramp_deg: None,
         notes: Some("never printed".into()),
     };
     run(&world, &mut history, ChangeTool::new(&world, "EM-0400-2FL", t), "state facts");

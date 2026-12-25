@@ -33,6 +33,10 @@ pub(super) const KIND: &str = "Rotary Guided";
 /// Below this twist rate (rad/mm) a station turns nowhere: the lead
 /// is unbounded and the rate has no sign.
 pub(super) const RATE_FLOOR: f64 = 1e-9;
+/// What to pick instead, in both guide-shape refusals (#7308): a guide
+/// runs along the part; an end loop or rim goes round it and is Rotary
+/// Flow's pick (a side of its band), not a guide.
+pub(super) const PICK_ALONG: &str = "an edge that runs along the part in the pass direction, not an end loop or rim";
 
 /// One guide read against the axial station: its azimuth `th` over
 /// strictly ascending stations `v`. `no` is its 1-based pick number.
@@ -114,8 +118,7 @@ pub(super) fn read_guide(
                 return Err(GenError::invalid_at(
                     format!(
                         "{KIND}: guide chain {no} turns back along the axis at point {} (axial \
-                         station {:.3} mm) - a pass cannot follow it end to end; pick a guide that \
-                         advances one way along the axis",
+                         station {:.3} mm) - a pass cannot follow it end to end; pick {PICK_ALONG}",
                         i + 1,
                         t.v[i]
                     ),
@@ -137,7 +140,7 @@ pub(super) fn read_guide(
     if v.len() < 2 || span < d {
         return Err(GenError::Invalid(format!(
             "{KIND}: guide chain {no} spans {span:.3} mm along the axis, less than one ball \
-             diameter ({d:.3} mm) - its twist cannot be read; pick a longer guide"
+             diameter ({d:.3} mm) - its twist cannot be read; pick a longer guide: {PICK_ALONG}"
         )));
     }
     if sense < 0.0 {

@@ -89,6 +89,12 @@ pub fn acquit_traverses_by_solids(
 /// re-read of a column, [`super::kerf_stock_top`]): its rectangle is the
 /// square of half-side `r` about it.
 pub(super) fn top_under(solids: &[&[Triangle]], a: Point2, b: Point2, r: f64) -> Option<f64> {
+    top_over(solids.iter().flat_map(|s| s.iter()), a, b, r)
+}
+
+/// [`top_under`] read on `facets` alone, in their order (#7492: the
+/// facets [`super::facet_grid::FacetGrid`] finds near a column).
+pub(super) fn top_over<'t>(facets: impl IntoIterator<Item = &'t Triangle>, a: Point2, b: Point2, r: f64) -> Option<f64> {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len = dx.hypot(dy);
     if !(len.is_finite() && r.is_finite() && r >= 0.0) {
@@ -100,7 +106,7 @@ pub(super) fn top_under(solids: &[&[Triangle]], a: Point2, b: Point2, r: f64) ->
     let across = |p: &Point3| (p.y - a.y) * ux - (p.x - a.x) * uy;
     let mut top: Option<f64> = None;
     let mut raise = |z: f64| top = Some(top.map_or(z, |t: f64| t.max(z)));
-    for t in solids.iter().flat_map(|s| s.iter()) {
+    for t in facets {
         let mut poly = vec![t.a, t.b, t.c];
         // Four half-planes: -r <= along <= len + r, -r <= across <= r.
         poly = clip(&poly, |p| along(p) + r);

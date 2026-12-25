@@ -8,7 +8,7 @@ use super::{CommandKind, State};
 
 impl State {
     pub(crate) fn paste_operation(&mut self) {
-        let Some(clip) = self.operation_clipboard.clone() else {
+        let Some(mut clip) = self.operation_clipboard.clone() else {
             *self.status = String::from("nothing to paste: copy an operation first");
             return;
         };
@@ -29,6 +29,11 @@ impl State {
             };
             suffix = next;
         };
+        // #8412: the part can have turned since the copy.
+        if let Err(why) = clip.places.place(&self.world, &name, &mut clip.operation, &mut clip.needs_review) {
+            *self.status = format!("paste failed: {why}");
+            return;
+        }
         self.pending.push_back(CommandKind::PasteOperation { name, operation: clip.operation, needs_review: clip.needs_review });
     }
 }

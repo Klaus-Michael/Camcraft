@@ -1,6 +1,6 @@
 //! #1805: side-on carry replays each supported cutter without hiding stock.
 //! Provenance: independent original-column reads of our own tool fixtures.
-//! Gate map (#1805): covers camcraft_sim::stock_sim (carry_history, carry_exact, cut).
+//! Gate map (#1805): covers camcraft_sim::stock_sim (carry_history, carry_exact, carry_profile, cut).
 
 use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::geo2d::Point2;
@@ -111,6 +111,15 @@ fn an_xy_arc_cone_cut_survives_side_on_replay() {
 #[test]
 fn a_helical_cone_cut_survives_side_on_replay() {
     replay(false, Some(1.0), None, true, 1.0);
+}
+
+/// #3371: a flat- or ball-tip taper (the `SimOp` pair law) replays as
+/// the columns cut it.
+#[test]
+fn a_tapered_tip_cut_survives_side_on_replay() {
+    replay(true, Some(1.0), Some(0.8), false, 0.0);
+    replay(true, Some(1.0), Some(0.8), true, 1.0);
+    replay(false, Some(1.0), Some(0.6), true, 0.0);
 }
 
 #[test]

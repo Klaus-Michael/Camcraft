@@ -2,14 +2,23 @@
 
 use boa_engine::JsValue;
 
+pub const MAX_LINE_BYTES: usize = 65_536;
+pub const MAX_OUTPUT_MIN_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_OUTPUT_CAP_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_MESSAGES: usize = 1_024;
+pub const MAX_MESSAGE_BYTES: usize = 4_096;
+pub const MAX_MESSAGE_TOTAL_BYTES: usize = 65_536;
+
 /// The JS shim every script sees before its own text. Original,
 /// in-repo; specced by `docs/CNC-INTERMEDIATE.md`.
 pub const PRELUDE: &str = r#"
 var OUT = [];
 var _outputLines = 0;
-var _emitLine = (function (global, maxLines, operation) {
+var _emitLine = (function (global, maxLines, maxLineBytes, maxBytes, operation) {
   var exceeded = false;
   var count = 0;
+  var totalBytes = 0;
+  var violation = null;
   Object.defineProperty(global, "_outputLimitExceeded", {
     get: function () { return exceeded; },
     enumerable: false,
@@ -19,18 +28,82 @@ var _emitLine = (function (global, maxLines, operation) {
     get: function () { return exceeded ? count + 1 : 0; },
     configurable: false
   });
+  Object.defineProperty(global, "_outputViolation", {
+    get: function () { return violation; },
+    enumerable: false,
+    configurable: false
+  });
+  global._checkWrite = function (pendingLen) {
+    if (violation !== null) throw new Error(violation);
+    if (pendingLen > maxLineBytes) {
+      exceeded = true;
+      violation = "post output byte limit exceeded: line limit " + maxLineBytes +
+        ", reached " + pendingLen + ", operation " + operation;
+      throw new Error(violation);
+    }
+    if (totalBytes + pendingLen > maxBytes) {
+      exceeded = true;
+      violation = "post output byte limit exceeded: limit " + maxBytes +
+        ", reached " + (totalBytes + pendingLen) + ", operation " + operation;
+      throw new Error(violation);
+    }
+  };
   return function (s) {
+    var text = String(s);
+    if (violation !== null) throw new Error(violation);
     if (exceeded || count >= maxLines) {
       exceeded = true;
       throw new Error("post output line limit exceeded: limit " + maxLines +
         ", reached " + (count + 1) + ", operation " + operation);
     }
+    if (text.length > maxLineBytes) {
+      exceeded = true;
+      violation = "post output byte limit exceeded: line limit " + maxLineBytes +
+        ", reached " + text.length + ", operation " + operation;
+      throw new Error(violation);
+    }
+    if (totalBytes + text.length > maxBytes) {
+      exceeded = true;
+      violation = "post output byte limit exceeded: limit " + maxBytes +
+        ", reached " + (totalBytes + text.length) + ", operation " + operation;
+      throw new Error(violation);
+    }
     count++;
     _outputLines++;
-    OUT.push(s);
+    totalBytes += text.length;
+    OUT.push(text);
   };
-})(this, _maxOutputLines, _outputOperation);
+})(this, _maxOutputLines, _maxLineBytes, _maxOutputBytes, _outputOperation);
 var MESSAGES = [];
+var _emitMessage = (function (global, maxMsgs, maxMsgBytes, maxTotalBytes) {
+  var count = 0;
+  var totalBytes = 0;
+  var violation = null;
+  Object.defineProperty(global, "_messageViolation", {
+    get: function () { return violation; },
+    enumerable: false,
+    configurable: false
+  });
+  return function (s) {
+    var text = String(s);
+    if (violation !== null) throw new Error(violation);
+    if (count >= maxMsgs) {
+      violation = "post message limit exceeded: count limit " + maxMsgs + ", reached " + (count + 1);
+      throw new Error(violation);
+    }
+    if (text.length > maxMsgBytes) {
+      violation = "post message limit exceeded: message limit " + maxMsgBytes + ", reached " + text.length;
+      throw new Error(violation);
+    }
+    if (totalBytes + text.length > maxTotalBytes) {
+      violation = "post message limit exceeded: total limit " + maxTotalBytes + ", reached " + (totalBytes + text.length);
+      throw new Error(violation);
+    }
+    count++;
+    totalBytes += text.length;
+    MESSAGES.push(text);
+  };
+})(this, _maxMessages, _maxMessageBytes, _maxMessageTotalBytes);
 var LINE = "";
 var properties = {};
 var W = properties;
@@ -45,10 +118,15 @@ var programNumber = 1;
 // \`comment\` is the document's program comment, "" when it states none.
 var program = { number: 1, numbered: false, comment: "" };
 var postOptions = {};
-var machine = { name: "", rapidRate: 0, feedRateMax: 0, spindleMax: 0, coolants: [], rotaries: [], rtcp: false, units: "mm", spindleRanges: [], rigidTapping: true, rigidTappingStated: false, spindleOrientation: false, workOffsetMax: null, safeRetractZ: null, model: "" };
+var machine = { name: "", rapidRate: 0, feedRateMax: 0, spindleMax: 0, coolants: [], rotaries: [], rtcp: false, units: "mm", spindleRanges: [], rigidTapping: true, rigidTappingStated: false, spindleOrientation: false, fineBoreShift: null, workOffsetMax: null, safeRetractZ: null, model: "" };
 function _flushLine() { if (LINE !== "") { _emitLine(LINE); LINE = ""; } }
-function writeln(s) { if (s !== undefined) LINE += String(s); _flushLine(); }
-function write(s) { if (s !== undefined) LINE += String(s); }
+function writeln(s) { write(s); _flushLine(); }
+function write(s) {
+  if (s === undefined) return;
+  var t = String(s);
+  _checkWrite(LINE.length + t.length);
+  LINE += t;
+}
 // Lines written so far, a pending partial line included (#504): a
 // script marks where a block ended and later asks whether anything
 // followed it.
@@ -75,9 +153,23 @@ function writeComment(s) {
   var t = String(s === null || s === undefined ? "" : s);
   writeln("(" + t.replace(/[()]/g, " ").replace(/[\x00-\x1F\x7F]/g, " ") + ")");
 }
+// #8170: the one rule for a comment that a LinuxCNC-based control may
+// run (#594, #4152, #7992): its text opens with one of these words, in
+// any case, with or without spaces between the letters. A post's note()
+// and Explain lead such a text with "- ". Only the words are listed.
+// The prefix words need no word end (PY covers PYRUN, PYRELOAD and
+// PYIMPORT; RPY0, PROBEOPENlog.txt): the same prefixes as #8096's
+// start/end-line rule, so the two doors agree. The other words do
+// (LOGO, PRINTER and AXES are plain).
+var ACTIVE_COMMENT = (function () {
+  function spaced(ws) { return ws.map(function (w) { return w.split("").join("\\s*"); }).join("|"); }
+  return new RegExp("^\\s*(?:(?:" + spaced(["PY", "RPY", "LOGOPEN", "LOGAPPEND", "PROBEOPEN"]) +
+    ")|(?:" + spaced(["MSG", "DEBUG", "PRINT", "LOGCLOSE", "LOG", "PROBECLOSE", "ABORT", "AXIS"]) +
+    ")\\b)", "i");
+})();
 function writeBlankLine() { _flushLine(); _emitLine(""); }
 function writeOutput(s) { write(s); }
-function message(s) { MESSAGES.push(String(s)); }
+function message(s) { _emitMessage(s); }
 function getProperty(k) { return properties[k]; }
 function setProperty(k, v) { properties[k] = v; }
 function formatUnit(v, dp) {
@@ -179,6 +271,8 @@ pub const HOOKS: &[&str] = &[
     "onThcOn",
     "onSignalOn",
     "onSignalOff",
+    // #5053: a lit torch dwell (the corner rule's dwell).
+    "onTorchDwell",
     // #1882: the waterjet jet spans.
     "onJetOn",
     "onJetOff",
@@ -209,8 +303,12 @@ impl Default for ProgramId {
 /// A finite expansion allowance, shared by emitted and directly appended lines.
 pub(crate) struct OutputBudget {
     pub max: usize,
+    pub max_bytes: usize,
     pub operation: String,
     reached: Option<usize>,
+    /// #7054: the post that this script writes for, when it can be stopped.
+    pub watch: Option<std::sync::Arc<crate::watch::Watch>>,
+    violation: Option<String>,
 }
 
 impl OutputBudget {
@@ -219,10 +317,24 @@ impl OutputBudget {
         // u32::MAX keeps the JS counter exact on all supported host widths.
         let max = records.saturating_mul(16).saturating_add(1024)
             .max(super::js::MAX_OUTPUT_LINES).min(u32::MAX as usize);
-        Self { max, operation: operation.to_owned(), reached: None }
+        let max_bytes = records
+            .saturating_mul(2048)
+            .clamp(MAX_OUTPUT_MIN_BYTES, MAX_OUTPUT_CAP_BYTES);
+        Self { max, max_bytes, operation: operation.to_owned(), reached: None, violation: None, watch: None }
     }
 
     pub fn check(&mut self, ctx: &mut boa_engine::Context) -> Result<(), super::PostError> {
+        crate::watch::look(self.watch.as_deref())?;
+        if let Some(why) = &self.violation {
+            return Err(super::PostError::Script(why.clone()));
+        }
+        let v = ctx.eval(boa_engine::Source::from_bytes(b"_outputViolation || _messageViolation"))
+            .map_err(|e| super::PostError::Script(format!("{e}")))?;
+        if let Some(s) = v.as_string() {
+            let msg = s.to_std_string_escaped();
+            self.violation = Some(msg.clone());
+            return Err(super::PostError::Script(msg));
+        }
         if self.reached.is_none() {
             let count = ctx.eval(boa_engine::Source::from_bytes(b"_outputLimitReached"))
                 .map_err(|e| super::PostError::Script(format!("{e}")))?
@@ -255,6 +367,19 @@ impl OutputBudget {
             .as_number().map(|n| n.max(0.0) as usize).unwrap_or(0);
         self.check_count(len)?;
         Ok(len)
+    }
+
+    pub fn drain_verified(&mut self, ctx: &mut boa_engine::Context) -> Result<(Vec<String>, Vec<String>), super::PostError> {
+        self.out_len(ctx)?;
+        let out = pull(ctx, "OUT")?;
+        self.check_count(out.len())?;
+        super::js::limits::check_bytes("post output", &out, MAX_LINE_BYTES, self.max_bytes, Some(&self.operation))?;
+        let msgs = pull(ctx, "MESSAGES")?;
+        if msgs.len() > MAX_MESSAGES {
+            return Err(super::PostError::Script(format!("post message limit exceeded: count limit {MAX_MESSAGES}, reached {}", msgs.len())));
+        }
+        super::js::limits::check_bytes("post message", &msgs, MAX_MESSAGE_BYTES, MAX_MESSAGE_TOTAL_BYTES, None)?;
+        Ok((out, msgs))
     }
 }
 

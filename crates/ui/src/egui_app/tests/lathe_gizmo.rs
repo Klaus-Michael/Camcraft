@@ -4,9 +4,10 @@
 //! stated axes have none. Display only: no command, no history entry.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
+use camcraft_app::testkit;
 use super::*;
 use crate::view_frame::{ViewFrame, axes_shown, shown_for};
-use camcraft_app::machine::{self, AxisLimits, Kind, Machine};
+use camcraft_app::machine::{AxisLimits, Kind, Machine};
 
 fn ax(name: &str) -> AxisLimits {
     AxisLimits { name: name.into(), travel: Some((-10.0, 10.0)), ..AxisLimits::default() }
@@ -35,7 +36,7 @@ fn lines(h: &Harness<'static, ShellUi>) -> usize {
 }
 
 fn mount(h: &mut Harness<'static, ShellUi>, m: &Machine) {
-    machine::set(&h.state().state.world, "t.mch", Some(m));
+    testkit::machine(&h.state().state.world, "t.mch", Some(m));
     h.run();
 }
 

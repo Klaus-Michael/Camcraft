@@ -11,7 +11,8 @@ use serde_json::{json, Map, Number, Value};
 use std::collections::BTreeMap;
 
 pub use super::options_parse::{
-    declared_options, parse_cli_override, parse_json_overrides, validate_overrides, validate_value,
+    declared_options, declared_options_from, parse_cli_override, parse_json_overrides,
+    validate_overrides, validate_value,
 };
 
 /// Built-in `postOptions` keys controlled by the host (`Units`, `Threading`,

@@ -59,8 +59,8 @@ fn s_set() -> Value {
 
 /// The document tool `name`, or the refusal by name.
 fn tool_entity(env: &Env, name: &str) -> Result<flecs_ecs::prelude::Entity, String> {
-    let e = model::find_by_name(&env.world, name).ok_or_else(|| format!("no tool named '{name}'"))?;
-    if !model::is_tool(&env.world, &e) {
+    let e = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("no tool named '{name}'"))?;
+    if !model::is_tool(env.session.world(), &e) {
         return Err(format!("'{name}' is not a tool"));
     }
     Ok(e)
@@ -69,10 +69,10 @@ fn tool_entity(env: &Env, name: &str) -> Result<flecs_ecs::prelude::Entity, Stri
 /// The assembly view of tool `name` (see `get_tool_assembly`).
 fn view(env: &Env, a: &Map<String, Value>, name: &str) -> Result<Value, String> {
     let entity = tool_entity(env, name)?;
-    let Some(stack) = ta::assembly_of(&env.world, &entity) else {
+    let Some(stack) = ta::assembly_of(env.session.world(), &entity) else {
         return Err(format!("tool '{name}' has no tool assembly - set_tool_assembly builds one"));
     };
-    let table = ta::components(&env.world);
+    let table = ta::components(env.session.world());
     let mut rows = Vec::with_capacity(stack.0.len());
     let mut nodes = Vec::with_capacity(stack.0.len());
     for link in &stack.0 {
@@ -85,7 +85,7 @@ fn view(env: &Env, a: &Map<String, Value>, name: &str) -> Result<Value, String> 
     // A turning tool is read by the lathe resolver; any other kind as
     // before (a lathe-held grooving, threading or form stack is not
     // resolved yet, and its view keeps the chain's numbers).
-    let lathe = match model::tool_of(&env.world, &entity).map(|t| t.kind) {
+    let lathe = match model::tool_of(env.session.world(), &entity).map(|t| t.kind) {
         Some(k @ crate::tools::ToolKind::Turning) => ta::lathe_resolved(name, k, &stack.0, &table)?,
         _ => None,
     };
@@ -192,8 +192,8 @@ fn set_tool_assembly(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let links = match a.get("links") {
         None => return Err("\"links\" is required: the stack, root first, or null to clear it".to_owned()),
         Some(Value::Null) => {
-            let cmd = SetToolAssembly::clear(&env.world, name).map_err(cmd_err)?;
-            env.history.execute(&env.world, cmd);
+            let cmd = SetToolAssembly::clear(env.session.world(), name).map_err(cmd_err)?;
+            env.session.execute(cmd);
             return Ok(json!({ "tool": name, "assembly": Value::Null }));
         }
         Some(v @ Value::Array(_)) => {
@@ -211,7 +211,7 @@ fn set_tool_assembly(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
             mount: l.mount.map(|m| Mount { parent: m.parent, port: m.port, z_rot_deg: m.z_rot_deg, projection_mm: m.projection_mm }),
         })
         .collect();
-    let cmd = SetToolAssembly::new(&env.world, name, links).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    let cmd = SetToolAssembly::new(env.session.world(), name, links).map_err(cmd_err)?;
+    env.session.execute(cmd);
     view(env, a, name)
 }

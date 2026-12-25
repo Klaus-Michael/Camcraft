@@ -1,0 +1,325 @@
+{
+  "control": "fanuc-0i-ma",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01, 02, 04, 05, 06, 09, 10, 11, 12, 13, 14, 15, 16, 17, 22) must not share a block (verified ncfacts claims, fanuc-0i-ma p.64).",
+      "groups": [
+        [
+          "G00",
+          "G01",
+          "G02",
+          "G03"
+        ],
+        [
+          "G17",
+          "G18",
+          "G19"
+        ],
+        [
+          "G22",
+          "G23"
+        ],
+        [
+          "G94",
+          "G95"
+        ],
+        [
+          "G20",
+          "G21"
+        ],
+        [
+          "G73",
+          "G74",
+          "G80",
+          "G81",
+          "G83",
+          "G84",
+          "G85",
+          "G86",
+          "G87",
+          "G88",
+          "G89"
+        ],
+        [
+          "G98",
+          "G99"
+        ],
+        [
+          "G50",
+          "G51"
+        ],
+        [
+          "G66",
+          "G67"
+        ],
+        [
+          "G96",
+          "G97"
+        ],
+        [
+          "G54",
+          "G54.1",
+          "G55",
+          "G56",
+          "G57",
+          "G58",
+          "G59"
+        ],
+        [
+          "G61",
+          "G62",
+          "G63",
+          "G64"
+        ],
+        [
+          "G68",
+          "G69"
+        ],
+        [
+          "G15",
+          "G16"
+        ],
+        [
+          "G50.1",
+          "G51.1"
+        ]
+      ],
+      "id": "FANUC-0I-MA-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "B-63514C/01",
+        "page": 64
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the G code you mean in this block.",
+          "trade_off": "The other mode must be set in another block if you need it."
+        }
+      ],
+      "why": "Two G codes of one modal group in a block contradict each other (for example G00 and G01, or G96 and G97). The control alarms or keeps only one, so the program may run in a mode you did not mean."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0i-ma p.76): G02 conflicts_with: R and I J K simultaneously.",
+      "first": [
+        "R"
+      ],
+      "id": "FANUC-0I-MA-02",
+      "kind": "words_together",
+      "second": [
+        "I",
+        "J",
+        "K"
+      ],
+      "severity": "warning",
+      "source": {
+        "doc": "B-63514C/01",
+        "page": 76
+      },
+      "suggest": [
+        {
+          "fix": "Keep I J K and remove R, or keep R and remove I J K.",
+          "trade_off": "I J K are exact for any arc; R is easier to read but its sign picks the short or the long arc."
+        }
+      ],
+      "triggers": [
+        "G02"
+      ],
+      "when": "motion",
+      "why": "An arc is given by its radius R or by its centre I J K, not both. With both in one block the claim says R takes priority and I J K are ignored, so the arc can run at a different size or centre than you meant."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0i-ma p.173): G73 conflicts_with: group 01 G-codes in same block; G84 conflicts_with: group 01 G-codes G00 to G03; G89 conflicts_with: G00 to G03; G89 conflicts_with: group 01 G-codes; G00 in_modal_group: 01; G01 in_modal_group: 01; G02 in_modal_group: 01; G03 in_modal_group: 01.",
+      "groups": [
+        [
+          "G73",
+          "G00"
+        ],
+        [
+          "G73",
+          "G01"
+        ],
+        [
+          "G73",
+          "G02"
+        ],
+        [
+          "G73",
+          "G03"
+        ],
+        [
+          "G84",
+          "G00"
+        ],
+        [
+          "G84",
+          "G01"
+        ],
+        [
+          "G84",
+          "G02"
+        ],
+        [
+          "G84",
+          "G03"
+        ],
+        [
+          "G89",
+          "G00"
+        ],
+        [
+          "G89",
+          "G01"
+        ],
+        [
+          "G89",
+          "G02"
+        ],
+        [
+          "G89",
+          "G03"
+        ]
+      ],
+      "id": "FANUC-0I-MA-03",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "B-63514C/01",
+        "page": 173
+      },
+      "suggest": [
+        {
+          "fix": "Put the cycle in a block of its own, without G00, G01, G02 or G03.",
+          "trade_off": "One more block per cycle."
+        }
+      ],
+      "why": "The deep hole drilling cycle G73, the rigid tapping cycle G84 and the heavy boring cycle G89 are cancelled when a group 01 code (G00 to G03) is written in their block: the block runs as an ordinary move and the hole or bore is not made as programmed."
+    },
+    {
+      "any_of": [
+        "F"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0i-ma p.91): G01 takes_word: F; G02 takes_word: F; G03 takes_word: F.",
+      "id": "FANUC-0I-MA-04",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the feed the tool and the material need, so no fix can be suggested safely; add the F word.",
+      "scope": "modal",
+      "severity": "warning",
+      "source": {
+        "doc": "B-63514C/01",
+        "page": 91
+      },
+      "triggers": [
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "when": "motion",
+      "why": "Inferred: the rows only say the motion codes take F. A cutting move with no F in it and no F in an earlier block has no feed rate programmed."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (fanuc-0i-ma p.150): M00 conflicts_with: other M codes in same block; M01 conflicts_with: other M codes in same block; M02 conflicts_with: other M codes in same block; M198 conflicts_with: other M codes in same block; M30 conflicts_with: other M codes in same block; M98 conflicts_with: other M codes in same block; M99 conflicts_with: other M codes in same block.",
+      "groups": [
+        [
+          "M00",
+          "M01"
+        ],
+        [
+          "M00",
+          "M02"
+        ],
+        [
+          "M00",
+          "M30"
+        ],
+        [
+          "M00",
+          "M98"
+        ],
+        [
+          "M00",
+          "M99"
+        ],
+        [
+          "M00",
+          "M198"
+        ],
+        [
+          "M01",
+          "M02"
+        ],
+        [
+          "M01",
+          "M30"
+        ],
+        [
+          "M01",
+          "M98"
+        ],
+        [
+          "M01",
+          "M99"
+        ],
+        [
+          "M01",
+          "M198"
+        ],
+        [
+          "M02",
+          "M30"
+        ],
+        [
+          "M02",
+          "M98"
+        ],
+        [
+          "M02",
+          "M99"
+        ],
+        [
+          "M02",
+          "M198"
+        ],
+        [
+          "M30",
+          "M98"
+        ],
+        [
+          "M30",
+          "M99"
+        ],
+        [
+          "M30",
+          "M198"
+        ],
+        [
+          "M98",
+          "M99"
+        ],
+        [
+          "M98",
+          "M198"
+        ],
+        [
+          "M99",
+          "M198"
+        ]
+      ],
+      "id": "FANUC-0I-MA-05",
+      "kind": "same_group",
+      "severity": "warning",
+      "source": {
+        "doc": "B-63514C/01",
+        "page": 150
+      },
+      "suggest": [
+        {
+          "fix": "Give each of these M codes a block of its own.",
+          "trade_off": "One more block per code."
+        }
+      ],
+      "why": "A program stop, the optional stop, the program ends, the subprogram call and return and the external subprogram call are not taken with another M code in one block: one of them is dropped without a message."
+    }
+  ],
+  "title": "FANUC Series 0i-MA (machining centre) (generated from ncfacts)"
+}

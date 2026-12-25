@@ -1,0 +1,198 @@
+{
+  "control": "emco-winnc-fanuc21-tb",
+  "rule": [
+    {
+      "fact": "G codes of one modal group (groups 01) must not share a block (verified ncfacts claims, emco-winnc-fanuc21-tb p.33).",
+      "groups": [
+        [
+          "G02",
+          "G03"
+        ]
+      ],
+      "id": "EMCO-WINNC-FANUC21-TB-01",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO-WinNC-EN1902",
+        "page": 33
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the arc direction you mean in this block.",
+          "trade_off": "None; an arc has one direction."
+        }
+      ],
+      "why": "G02 and G03 are both motion modes of group 01; one block can hold only one of them. The control alarms or keeps only one, so the arc may turn the wrong way."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc21-tb p.47): G41 conflicts_with: direct switch to G42 without G40; G42 conflicts_with: direct switch to G41 without G40.",
+      "groups": [
+        [
+          "G41",
+          "G42"
+        ]
+      ],
+      "id": "EMCO-WINNC-FANUC21-TB-02",
+      "impact": "will_fail",
+      "kind": "same_group",
+      "source": {
+        "doc": "EMCO-WinNC-EN1902",
+        "page": 47
+      },
+      "suggest": [
+        {
+          "fix": "Keep only the side you mean in this block; cancel with G40 before switching to the other side.",
+          "trade_off": "One more block and a new lead-in move."
+        }
+      ],
+      "why": "The control does not switch directly between G41 and G42; compensation must be cancelled with G40 first. Both codes in one block is such a direct switch."
+    },
+    {
+      "codes": [
+        "G42"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc21-tb p.47): G42 same_block: allowed only together with G00 or G01.",
+      "id": "EMCO-WINNC-FANUC21-TB-03",
+      "impact": "will_fail",
+      "kind": "forbidden_while",
+      "source": {
+        "doc": "EMCO-WinNC-EN1902",
+        "page": 47
+      },
+      "state": "arc_motion",
+      "suggest": [
+        {
+          "fix": "Make the block with G42 a G00 or G01 move.",
+          "trade_off": "The lead-in must be a straight line, which may need room next to the part."
+        }
+      ],
+      "why": "Tool nose radius compensation G42 is selected with a straight move (G00 or G01). Selecting it in an arc mode is not allowed and the control alarms."
+    },
+    {
+      "any_of": [
+        "X",
+        "U",
+        "P"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc21-tb p.34): G04 requires_word: X, U, or P.",
+      "id": "EMCO-WINNC-FANUC21-TB-04",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "source": {
+        "doc": "EMCO-WinNC-EN1902",
+        "page": 34
+      },
+      "suggest": [
+        {
+          "fix": "Add the dwell time as X or U (seconds, for example X1.) or P.",
+          "trade_off": "A longer dwell costs cycle time."
+        }
+      ],
+      "triggers": [
+        "G04"
+      ],
+      "why": "A dwell G04 needs its time, given with X or U (seconds) or P. Without one the dwell has no length and the control alarms."
+    },
+    {
+      "any_of": [
+        "P"
+      ],
+      "fact": "M98 needs the word P (verified ncfacts claim, emco-winnc-fanuc21-tb p.67).",
+      "id": "EMCO-WINNC-FANUC21-TB-05",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows which subprogram is meant, so no fix can be suggested safely; add the P word.",
+      "source": {
+        "doc": "EMCO-WinNC-EN1902",
+        "page": 67
+      },
+      "triggers": [
+        "M98"
+      ],
+      "why": "A subprogram call M98 needs P with the number of the subprogram. Without P the control does not know which program to run."
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc21-tb p.27): N limit: 1 to 9999.",
+      "id": "EMCO-WINNC-FANUC21-TB-06",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9999,
+      "min": 1,
+      "source": {
+        "doc": "EMCO-WinNC-EN1902",
+        "page": 27
+      },
+      "suggest": [
+        {
+          "fix": "Renumber the blocks from 1 to 9999, or leave the N words out.",
+          "trade_off": "Jumps or searches that name a block number must be changed too."
+        }
+      ],
+      "why": "Block numbers on this control are whole numbers from 1 to 9999. A larger or broken number is not accepted.",
+      "word": "N"
+    },
+    {
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc21-tb p.27): O limit: 1 to 9499.",
+      "id": "EMCO-WINNC-FANUC21-TB-07",
+      "impact": "will_fail",
+      "integer": true,
+      "kind": "word_range",
+      "max": 9499,
+      "min": 1,
+      "source": {
+        "doc": "EMCO-WinNC-EN1902",
+        "page": 27
+      },
+      "suggest": [
+        {
+          "fix": "Use a whole program number from 1 to 9499.",
+          "trade_off": "Must not clash with a program that is already on the control."
+        }
+      ],
+      "why": "Program numbers on this control are whole numbers from 1 to 9499. Another number cannot be stored.",
+      "word": "O"
+    },
+    {
+      "codes": [
+        "G12.1",
+        "G13.1",
+        "G7.1"
+      ],
+      "fact": "Check of the spec, from verified ncfacts claims (emco-winnc-fanuc21-tb p.38): G12.1 same_block: must be programmed in a separate block; G13.1 same_block: must be programmed in a separate block; G7.1 same_block: G7.1 C.. (on) and G7.1 C0 (off) each need a block of their own.",
+      "id": "EMCO-WINNC-FANUC21-TB-08",
+      "impact": "will_fail",
+      "kind": "only_g_code",
+      "source": {
+        "doc": "EMCO-WinNC-EN1902",
+        "page": 38
+      },
+      "suggest": [
+        {
+          "fix": "Put G12.1, G13.1 or G7.1 in its own block.",
+          "trade_off": "One more block."
+        }
+      ],
+      "why": "Polar coordinate interpolation (G12.1, G13.1) and cylindrical interpolation (G7.1) are switched on and off in a block of their own. Another G code in that block is not allowed."
+    },
+    {
+      "any_of": [
+        "C"
+      ],
+      "fact": "G7.1 needs the word C (verified ncfacts claim, emco-winnc-fanuc21-tb p.35).",
+      "id": "EMCO-WINNC-FANUC21-TB-09",
+      "impact": "will_fail",
+      "kind": "requires_word",
+      "no_safe_suggestion": "Only the programmer knows the cylinder radius, so no fix can be suggested safely; add the C word.",
+      "source": {
+        "doc": "EMCO-WinNC-EN1902",
+        "page": 35
+      },
+      "triggers": [
+        "G7.1"
+      ],
+      "why": "Cylindrical interpolation G7.1 needs a C word: the radius of the cylinder to switch it on, or C0 to switch it off. Without C the control cannot tell which is meant."
+    }
+  ],
+  "title": "EMCO WinNC GE Fanuc Series 21 TB (generated from ncfacts)"
+}

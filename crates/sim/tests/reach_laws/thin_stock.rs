@@ -54,7 +54,7 @@ fn judged(moves: Vec<Move>, center_cutting: bool, named: bool) -> Vec<Warning> {
 
 /// [`judged`] over the stock mesh `facets`.
 fn judged_on(moves: Vec<Move>, center_cutting: bool, named: bool, facets: Vec<Triangle>) -> Vec<Warning> {
-    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
+    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
     let (region, footprint) = (rect(40.0), rect(15.0));
     let missed = match rect(30.0).difference(&footprint) {
         Ok(r) => r,

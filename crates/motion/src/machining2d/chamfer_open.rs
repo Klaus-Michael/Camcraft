@@ -8,7 +8,7 @@ use crate::cl::{EdgeBreak, MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 
-use super::chamfer::ChamferParams;
+use super::chamfer::{ChamferParams, ride_motion};
 use super::chamfer_body::{BodyLevels, ChamferBody};
 use super::chamfer_side::boundary_inside;
 use super::chamfer_wall;
@@ -16,7 +16,7 @@ use super::contour::air_side;
 use super::contour_run_offset::offset_run_side;
 use super::contour_run_side::{SectionAt, simple};
 use super::face::GenError;
-use super::levels::{Motion, run_levels};
+use super::levels::run_levels;
 
 /// The picked edges under the runs (#5621): each run's own edge Z, and the
 /// model the tool stands over when Top of Part Z is above that edge.
@@ -226,7 +226,7 @@ fn open_runs(
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     if p.minimum_cone_radius == 0.0 {
-        let motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed);
+        let motion = ride_motion(p);
         run_levels(&mut b, &passes, &[z], &motion, None, None, None);
     } else {
         emit_offset_rides(&mut b, &offset_rides, p);
@@ -295,6 +295,10 @@ fn emit_offset_rides(b: &mut PathBuilder, rides: &[Vec<Point3>], p: &ChamferPara
         };
         let above = if index == 0 { p.clearance_z } else { hop };
         b.push(MoveKind::Rapid, Point3::new(first.x, first.y, above), None);
+        if hop < above {
+            // #7442: the first entry feeds only from the retract plane.
+            b.push(MoveKind::Rapid, Point3::new(first.x, first.y, hop), None);
+        }
         b.push(MoveKind::Plunge, *first, Some(p.plunge_feed));
         for q in &ride[1..] {
             b.push(MoveKind::Feed, *q, Some(p.feed));

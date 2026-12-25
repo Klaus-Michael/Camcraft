@@ -23,7 +23,8 @@ camcraft-cli --ui [--window <pid|project>] <verb>
 VERBS:
     call <tool> [<json-args>]   one MCP tool call (the tools of
                                 `camcraft-cli mcp reference`); prints the
-                                tool's JSON answer
+                                tool's JSON answer (a refused post:
+                                its reason and findings as JSON)
     script <job.js>             run a job script (as `camcraft-cli script`)
                                 with each cam verb on the window: each
                                 verb is its own undo step there; cam.load,
@@ -127,6 +128,10 @@ fn call(dir: &std::path::Path, select: &Select, tool: &str, args: &Value) -> i32
     };
     if result["isError"] == Value::Bool(true) {
         eprintln!("camcraft-cli: {}", text(&result));
+        // #5859: the findings of a refused post, as data.
+        if let Some(data) = result.get("structuredContent") {
+            println!("{}", serde_json::to_string_pretty(data).unwrap_or_default());
+        }
         return 1;
     }
     match result.get("structuredContent") {

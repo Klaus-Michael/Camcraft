@@ -24,7 +24,7 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 fn get_sheet_report(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let setup = opt_str(a, "setup")?;
     if let Some(name) = setup
-        && !crate::setup::names(&env.world).iter().any(|n| n == name)
+        && !crate::setup::names(env.session.world()).iter().any(|n| n == name)
     {
         return Err(format!("no setup named '{name}'"));
     }
@@ -32,7 +32,7 @@ fn get_sheet_report(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         None => Format::Json,
         Some(w) => Format::from_word(w).ok_or_else(|| format!("\"format\" is \"json\", \"csv\" or \"html\", not \"{w}\""))?,
     };
-    let text = sheet_report::render(&env.world, setup, format);
+    let text = sheet_report::render(env.session.world(), setup, format);
     match format {
         Format::Json => serde_json::from_str(&text).map_err(|e| format!("the report is not valid JSON: {e}")),
         Format::Csv => Ok(json!({ "format": "csv", "text": text })),

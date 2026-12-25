@@ -191,15 +191,23 @@ fn a_face_job_on_the_built_in_770mx_passes_the_gate_and_posts_inch() {
         .expect("a feed");
     // Since #690 the face opens with its own approach rapid, so the line
     // before the feed restates X Y beside the clearance Z - still a rapid
-    // down to clearance, never a feed from the top of travel.
-    let down = lines[first_feed - 1];
+    // down to clearance, never a feed from the top of travel. Since #6549 a
+    // second rapid then goes on to the feed height (2 mm = 0.0787 in over
+    // the stock top at Z 0.7874), and the feed runs only the last stretch.
+    let stop = lines[first_feed - 1];
+    assert!(
+        stop.starts_with("G0 ") && stop.ends_with("Z0.8661"),
+        "rapid to the feed height before the first feed\n{}",
+        posted.program
+    );
+    let down = lines[first_feed - 2];
     assert!(
         down.starts_with("G0 ") && down.ends_with("Z0.9843"),
-        "rapid to clearance before the first feed\n{}",
+        "rapid to clearance before the feed height\n{}",
         posted.program
     );
     assert!(
-        lines[first_feed - 2].starts_with("G0 X") && !lines[first_feed - 2].contains('Z'),
+        lines[first_feed - 3].starts_with("G0 X") && !lines[first_feed - 3].contains('Z'),
         "X Y first, Z up\n{}",
         posted.program
     );

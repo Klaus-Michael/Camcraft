@@ -72,6 +72,10 @@ fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], veri
         if dex.cell.to_bits() != cell.to_bits() || !dex.has_plain_column_history() {
             return Ok(None);
         }
+        // The chain is plain columns of one setup (#8212): its prior
+        // keeps no cut records; the tiles already carry each cut result.
+        let mut dex = dex;
+        dex.drop_cut_records();
         Some(Arc::new(dex))
     } else {
         None

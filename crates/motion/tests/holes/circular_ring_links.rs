@@ -277,7 +277,9 @@ fn ring_arcs_by_level(t: &Toolpath) -> Vec<(f64, Vec<(usize, f64)>)> {
 
 /// #3755: the four rings of a flat level are one walk at depth. From the
 /// first ring arc of a level to its last, the tool makes no rapid and
-/// does not leave the plane: one entry and no lift on each level.
+/// does not leave the plane: one entry and no lift on each level. The
+/// Ramp entry's returns between levels cross the rings and lift by the
+/// ring law (#7576), each named.
 #[test]
 fn circular_rings_link_at_depth() {
     for entry in [Entry3D::Plunge, Entry3D::Helix, Entry3D::Ramp] {
@@ -295,7 +297,26 @@ fn circular_rings_link_at_depth() {
             }
             let warns = judge(&t);
             assert!(warns.is_empty(), "{entry:?}/{tag}: the linked rings verify clean: {warns:?}");
-            assert!(!t.notes.iter().any(|n| n.contains("lift")), "{entry:?}/{tag}: no lift is named: {:?}", t.notes);
+            let others: Vec<&String> = t
+                .notes
+                .iter()
+                .filter(|n| n.contains("lift") && !n.contains("crossed the rings of the hole"))
+                .collect();
+            assert!(others.is_empty(), "{entry:?}/{tag}: the only lift may be a named ring-law lift: {others:?}");
+            if entry == Entry3D::Ramp {
+                // #1807 promotes the ramp entry's level link to keep-down;
+                // the ring law (#7576) refuses each return from the inner
+                // ring's home to the next level's outer ring home - it
+                // crosses the rings between - and names the lift. Ten
+                // levels give nine returns.
+                assert!(
+                    t.notes.iter().any(|n| n.contains("crossed the rings of the hole") && n.contains("9 time(s)")),
+                    "{entry:?}/{tag}: the nine level returns lift by name: {:?}",
+                    t.notes
+                );
+            } else {
+                assert!(!t.notes.iter().any(|n| n.contains("lift")), "{entry:?}/{tag}: no lift is named: {:?}", t.notes);
+            }
         }
     }
 }

@@ -93,3 +93,23 @@ fn the_lift_scale_does_not_follow_the_view_lens_shift() {
         "the shader takes the w row's share out of the y row"
     );
 }
+
+/// #8695: a dashed ink carries the flag as the sign of its red, and the bytes say it by the start
+/// alpha (254), with the red as it was; a plain ink keeps 255. A saturated red is no flag, and the
+/// ink comes back the same to the bit, also a red of 0 and a red that a sum with a flag would round.
+#[test]
+fn the_dash_flag_goes_to_the_alpha_and_the_ink_comes_back_exact() {
+    let plain = [[0.0, 0.0, 0.0, 1.0, 0.5, 0.0], [1.0, 0.0, 0.0, 1.0, 0.5, 0.0]];
+    let [r, g, b] = dashed([1.0, 0.5, 0.0]);
+    let dash = [[0.0, 0.0, 0.0, r, g, b], [1.0, 0.0, 0.0, r, g, b]];
+    let (p, d) = (segment_bytes(&plain), segment_bytes(&dash));
+    assert_eq!(p[24..28], [255, 128, 0, 255], "a full red is no flag");
+    assert_eq!(d[24..28], [255, 128, 0, 254], "the flag becomes the alpha, the red is the red");
+    assert_eq!(d[28..32], [255, 128, 0, 254], "both ends");
+    for ink in [[0.0, 0.5, 0.5], [0.95, 0.95, 0.95], [0.9, 0.4, 0.2], [0.123_456_79, 0.1, 0.2], [1.0, 0.0, 0.0]] {
+        let v = |c: [f32; 3]| [0.0, 0.0, 0.0, c[0], c[1], c[2]];
+        assert!(is_dashed(&v(dashed(ink))), "{ink:?}");
+        assert!(!is_dashed(&v(ink)), "{ink:?}");
+        assert_eq!(ink_of(&v(dashed(ink))), ink, "the ink is exact: {ink:?}");
+    }
+}

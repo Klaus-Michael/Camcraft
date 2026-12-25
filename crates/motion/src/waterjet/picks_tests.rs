@@ -46,11 +46,11 @@ fn params() -> WaterjetParams {
 }
 
 fn start(x: f64, y: f64) -> PathPicks {
-    PathPicks { start: vec![PathPick::xy(Point2::new(x, y))], exit: Vec::new() }
+    PathPicks { start: vec![PathPick::xy(Point2::new(x, y))], exit: Vec::new(), tabs: Vec::new() }
 }
 
 fn exit(x: f64, y: f64) -> PathPicks {
-    PathPicks { start: Vec::new(), exit: vec![PathPick::xy(Point2::new(x, y))] }
+    PathPicks { start: Vec::new(), exit: vec![PathPick::xy(Point2::new(x, y))], tabs: Vec::new() }
 }
 
 /// A 100 x 60 slab, no hole.

@@ -1,0 +1,17 @@
+[package]
+name = "camcraft-nclint"
+description = "Check posted G-code against control dialect rules stored as JSON data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+# Folded in from CamCraftLabs crates/camcraft-nclint (#6873). A core crate: no UI and no
+# camcraft-* dependency, and only dependencies that [workspace.dependencies] already has.
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[[bin]]
+name = "nclint"
+path = "src/bin/nclint.rs"

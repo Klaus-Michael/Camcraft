@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use camcraft_geometry::dxf::Unit;
+use camcraft_geometry::drawing::Unit;
 use flecs_ecs::prelude::World;
 
 use crate::commands::{CommandError, SetToolBody};
@@ -53,7 +53,8 @@ impl SetToolBody {
         path: &Path,
         default_unit: Option<Unit>,
     ) -> Result<Self, CommandError> {
-        let bytes = std::fs::read(path)
+        let cap = u64::try_from(camcraft_geometry::drawing::ImportLimits::default().max_bytes).unwrap_or(u64::MAX);
+        let bytes = crate::data_dir::read_bounded_bytes(path, cap)
             .map_err(|e| CommandError::Invalid(format!("tool '{name}': DXF unreadable: {e}")))?;
         let source = path
             .file_name()

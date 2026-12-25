@@ -207,6 +207,7 @@ pub fn thread_mill(d: f64, pitch: f64, pitch_min: f64, cutting_len: f64) -> Tool
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 

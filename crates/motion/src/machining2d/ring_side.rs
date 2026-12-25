@@ -49,6 +49,9 @@ pub(super) fn mirror(pieces: &mut [Piece]) {
 /// A pocket (not round a part) is [`resolve_pocket`]. Every other case
 /// (a row strategy, a side already chosen) is returned as it is.
 pub(super) fn resolve(center: &Region, strategy: PocketStrategy, tool_r: f64, side: &StartSide) -> Result<StartSide, GenError> {
+    if strategy == PocketStrategy::Adaptive {
+        return Ok(side.clone());
+    }
     if side.start == PassStart::Auto && !side.around_part && side.stock.is_some() {
         return resolve_pocket(center, strategy, tool_r, side);
     }

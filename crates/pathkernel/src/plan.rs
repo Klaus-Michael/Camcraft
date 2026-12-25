@@ -1,4 +1,4 @@
-//! The plan output of one level: a list of steps - cut, link, entry, exit
+//! The plan output of one level: a list of steps - cut, finish lap, link, entry, exit
 //! (record "What phase 1 keeps open", point 5). The constructor checks the
 //! step law as a transition table (see [`Plan::new`]).
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`).
@@ -8,6 +8,11 @@ use crate::frame::unit;
 use crate::guide::Curve;
 use crate::link::Hop;
 use crate::verdict::{Refusal, Stage};
+use crate::Point2;
+
+mod finish;
+
+pub use finish::{BAD_FINISH_RUN, FINISH_RUNS_APART, FinishRun, FinishStep};
 
 /// One cut along a curve, with an optional tool axis (none = the plane
 /// normal of the recipe).
@@ -35,6 +40,38 @@ impl Cut {
     pub fn axis(&self) -> Option<[f64; 3]> {
         self.axis
     }
+    /// True when each point of the cut is at `depth` or deeper (within
+    /// [`crate::KERNEL_TOL`]): the tool walked all of it at least as deep.
+    #[must_use]
+    pub fn all_at(&self, depth: f64) -> bool {
+        self.curve.pts().iter().all(|q| q.depth() <= depth + crate::KERNEL_TOL)
+    }
+    /// The runs of the cut, in the plane, whose points are all at `depth`
+    /// or deeper (#4556). A helix clears one pitch less each turn up, so
+    /// its upper turns are no cleared ground for a move at its bottom. A
+    /// run has two or more points. A segment with a shallower end is left
+    /// out. A closed cut repeats its start.
+    #[must_use]
+    pub fn runs_at(&self, depth: f64) -> Vec<Vec<Point2>> {
+        let pts = self.curve.pts();
+        let close = if self.curve.closed() { pts.first() } else { None };
+        let mut out: Vec<Vec<Point2>> = Vec::new();
+        let mut run: Vec<Point2> = Vec::new();
+        for q in pts.iter().chain(close) {
+            if q.depth() <= depth + crate::KERNEL_TOL {
+                run.push(q.at());
+            } else if !run.is_empty() {
+                let done = std::mem::take(&mut run);
+                if done.len() >= 2 {
+                    out.push(done);
+                }
+            }
+        }
+        if run.len() >= 2 {
+            out.push(run);
+        }
+        out
+    }
 }
 
 /// One step of a plan. A later phase adds a canned cycle with no path.
@@ -43,6 +80,8 @@ impl Cut {
 pub enum Step {
     Entry(Entry),
     Cut(Cut),
+    /// One finish lap with its leads, as arcs (#7613). It takes the place of a cut in the step law.
+    Finish(FinishStep),
     Link(Hop),
     Exit(Exit),
 }
@@ -57,6 +96,8 @@ pub struct Plan {
 pub const CUT_WITHOUT_ENTRY: &str = "each cut must follow an entry or a stay-down link";
 /// Refusal reason: a plan that does not end with an exit after its last cut.
 pub const NO_EXIT: &str = "the last cut of a plan must be followed by an exit";
+/// Refusal reason: a finish lap with no entry or stay-down link just before it.
+pub const FINISH_WITHOUT_ENTRY: &str = "each finish lap must follow an entry or a stay-down link";
 /// Refusal reason: a link that does not follow a cut.
 pub const STRAY_LINK: &str = "a link must follow a cut";
 /// Refusal reason: an entry while the tool is at depth after a cut, or two entries in a row.
@@ -89,7 +130,9 @@ impl Plan {
     /// | ready    | -      | cut end | -         | -      | -     |
     /// | cut end  | -      | -       | ready     | lifted | clear |
     ///
-    /// A cut consumes the readiness: each next cut needs its own entry or
+    /// A finish lap is a cut in this table (a lap, its leads included, is one
+    /// step: it consumes the readiness and ends at depth). A cut consumes the
+    /// readiness: each next cut needs its own entry or
     /// stay-down link. The plan ends clear. An empty plan is legal (nothing
     /// to cut at this level).
     pub fn new(steps: Vec<Step>) -> Result<Self, Refusal> {
@@ -100,6 +143,8 @@ impl Plan {
                 (_, Step::Entry(_)) => return Err(Refusal::new(Stage::Entry, STRAY_ENTRY)),
                 (At::Ready, Step::Cut(_)) => At::CutEnd,
                 (_, Step::Cut(_)) => return Err(Refusal::new(Stage::Entry, CUT_WITHOUT_ENTRY)),
+                (At::Ready, Step::Finish(_)) => At::CutEnd,
+                (_, Step::Finish(_)) => return Err(Refusal::new(Stage::Entry, FINISH_WITHOUT_ENTRY)),
                 (At::CutEnd, Step::Link(Hop::Stay(_))) => At::Ready,
                 (At::CutEnd, Step::Link(Hop::Lift(_))) => At::Lifted,
                 (_, Step::Link(_)) => return Err(Refusal::new(Stage::Link, STRAY_LINK)),

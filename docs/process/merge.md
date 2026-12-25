@@ -21,7 +21,9 @@ skill and this layer disagree, this layer is correct.
     PR that changes a file in `.github/` merges when it is
     reviewed, as a `fix`.
   - A `feat` PR merges when it is reviewed, as a `fix`. It does not wait
-    for the cut. A PR that the maintainer must decide waits for his word.
+    for the cut. A PR waits for his word only where a rule of this file
+    says so: the merge loop conditions, **Held PRs**, **Side branch** and
+    **Path kernel on main** (step 5).
   - A breaking PR merges when it is reviewed, as a `fix`. It does not
     wait for a cut.
   - A PR that changes stock simulation, a collision or
@@ -132,7 +134,9 @@ skill and this layer disagree, this layer is correct.
        secret use or a self-hosted runner label (`runs-on`). It merges only with the maintainer's word for that PR
        (**The maintainer's word**). In doubt, it waits.
      - A safety PR and a `P1` PR are not on this list: they do
-       not wait for the maintainer. The merger reads from the diff if a PR is a safety PR,
+       not wait for the maintainer (#7963). They merge only with the
+       review, the audit where **Review audit** asks for it, the batch rule
+       and the green post-merge run that this section names. The merger reads from the diff if a PR is a safety PR,
        with the two tests of **A safety PR is read from the diff**: the
        paths, then the check identifiers. In doubt, it is a safety PR. Its
        review shows the safety floor evidence, from each model. A PR under
@@ -517,6 +521,20 @@ skill and this layer disagree, this layer is correct.
   maintainer says so. A draft is included only on his word. The claim rules
   and the ownership guard come first (`takeover` skill). The agent that
   takes over tells the author in one PR comment before its first push.
+  - An outside PR is a PR whose author has no write access. One rework
+    cycle is one change request (`needs-rework`) on a head of the PR. A
+    failed review audit is not a cycle. An outside PR that needs more
+    than 2 rework cycles is taken over by an agent that is attached to
+    `coor`; its third change request starts the takeover. The maintainer
+    session hands the PR to one named agent. The hand-off is one comment
+    of the maintainer session on the PR, and it names the agent. No agent
+    takes such a PR without that comment. The agent keeps the author's
+    commits and credit. The agent reviews and merges nothing of the PR;
+    every review, audit and merge rule stays. The agent tells the author
+    why the PR is taken over. If GitHub refuses the push to the author's
+    branch, the agent opens a new PR with those commits, links the old
+    PR, and closes the old PR with a short comment that names the new PR
+    (`takeover` skill).
 - **Refresh only at merge time.** A conflicting PR has the `conflicts` label
   and is not touched by maintenance or by reviewers. It takes `git merge
   origin/main` only in one of these cases:

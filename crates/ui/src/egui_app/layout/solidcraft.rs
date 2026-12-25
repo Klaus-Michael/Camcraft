@@ -95,6 +95,16 @@ pub(crate) fn kit_menu(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, min_wi
     r
 }
 
+/// The kit's compact dropdown menu (#6302): as wide as `shown` needs, for a
+/// toolbar row where the width is tight. Rows are drawn by the caller.
+pub(crate) fn kit_menu_compact(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, rows: impl FnOnce(&mut Ui)) -> Response {
+    crate::egui_app::icons::ensure_kit_icons();
+    let r = solidcraft_ui_kit::compact_dropdown_menu(ui, id, shown, rows);
+    clear_empty_name(&r);
+    super::shelf_popup::watch(&r);
+    r
+}
+
 /// The kit's dropdown over `(value, words, hint)` rows: a pick writes
 /// `value` and marks the response changed. It is `width` wide at least and
 /// grows to fit its longest row. Same rows and order as the
