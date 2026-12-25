@@ -23,7 +23,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use camcraft_app::clock::Instant;
 
 use crate::state::State;
 

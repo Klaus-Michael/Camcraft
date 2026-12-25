@@ -24,7 +24,9 @@
 use std::ptr::{null, null_mut};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use camcraft_app::clock::Instant;
 
 use solidcraft_space_mouse::Layout;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
