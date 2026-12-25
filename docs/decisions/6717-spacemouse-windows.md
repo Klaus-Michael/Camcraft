@@ -114,7 +114,7 @@ had made (upstream had meanwhile moved the `ThemeOnDisk` shape itself into
 `prefs_disk.rs`). The rework therefore extracts only the theme and
 colour-vision *conversions* into a `prefs_theme.rs` sibling module (the
 file's own established pattern: `prefs_mcp`, `prefs_setups`,
-`prefs_spacemouse`), leaving `prefs.rs` at 366 lines; `state_settings.rs`
+`prefs_spacemouse`), leaving `prefs.rs` at 383 lines; `state_settings.rs`
 gives up its `restore_settings` method to a `state_settings_restore.rs`
 sibling the same way. The files' formats and the round trips are
 unchanged, and the test suites are green over the moves.
@@ -136,7 +136,8 @@ overlay's pole behaviour above).
 
 **Cost to change later:** low for the mapping and the settings (one module
 and the Navigation page); the reader's Win32 half is self-contained in
-`space_mouse/device.rs` (discovery ported from SolidCraft's
-`windows_hid.rs`, the read loop after hidapi's `hid.c`, both attributed at
-the pinned rev, MIT OR Apache-2.0). A second platform is one more cfg-gated
-module publishing into the same slot.
+`space_mouse/device.rs` (the read loop after hidapi's `hid.c`, attributed
+at the pinned rev, MIT OR Apache-2.0), with the Plug and Play discovery in
+`space_mouse/device_pnp.rs` (ported from SolidCraft's `windows_hid.rs`).
+A second platform is one more cfg-gated module publishing into the same
+slot.

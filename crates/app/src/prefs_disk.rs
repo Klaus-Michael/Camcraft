@@ -92,7 +92,8 @@ pub(crate) struct OnDisk {
     /// #6717: written only when it is not the default 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) space_mouse_speed: Option<f32>,
-    /// #6717: written only when an axis is inverted, as a list.
+    /// #6717: written only when the inversions differ from
+    /// `DEFAULT_SPACE_MOUSE_INVERT`, as a list (including all-off).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) space_mouse_invert: Option<Vec<bool>>,
 }

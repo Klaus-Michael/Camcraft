@@ -57,22 +57,87 @@ pub(crate) struct Frame {
 /// The stop flag: [`shutdown`] sets it, the reader thread checks it
 /// between its waits and its reads.
 pub(super) static STOP: AtomicBool = AtomicBool::new(false);
-/// Whether the reader may wake the loop: `update` sets it from the
-/// switch and the focus each frame, so a cap held over with the 3D
-/// mouse off, or in another window, wakes nothing.
-pub(super) static WANT: AtomicBool = AtomicBool::new(false);
-/// The latest report (empty: no device, or the device is gone).
-static FRAME: Mutex<Option<Frame>> = Mutex::new(None);
-/// When the view last moved by the cap: the frame gap of the next
-/// application.
-static LAST_APPLY: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The reader's view state: the latest report (empty: no device, or
+/// the device is gone), when the view last moved by the cap, and
+/// whether the shell wants wakes (the switch on and the window
+/// focused, set by `update_at` each frame). Kept as one value so a
+/// test can drive it directly without touching the process-global
+/// slot below; the reader thread reads `want` through [`want`].
+pub(crate) struct Slot {
+    frame: Option<Frame>,
+    last_apply: Option<Instant>,
+    want: bool,
+}
+
+impl Slot {
+    const fn new() -> Self {
+        Self { frame: None, last_apply: None, want: false }
+    }
+
+    fn publish_at(&mut self, axes: [i16; 6], device: String, at: Instant) {
+        self.frame = Some(Frame { axes, at, device });
+    }
+
+    /// The device is gone: the slot empties and the frame clock goes
+    /// too, so the next report starts a fresh grip.
+    fn clear(&mut self) {
+        self.frame = None;
+        self.last_apply = None;
+    }
+
+    /// One frame of 3D mouse motion, if the cap is moving and the
+    /// window is focused: the latest report (while it is fresh) moves
+    /// the camera by [`mapping::apply`]. `now` is the frame's time,
+    /// so a test can step it deterministically. True when the view
+    /// moved, so the shell can keep repainting between the reader's
+    /// wakes.
+    fn update_at(&mut self, state: &mut State, focused: bool, now: Instant) -> bool {
+        self.want = state.space_mouse_enabled && focused;
+        if !state.space_mouse_enabled || !focused {
+            return false;
+        }
+        let Some(frame) = self.frame.as_ref() else { return false };
+        let (axes, at) = (frame.axes, frame.at);
+        if now.saturating_duration_since(at) > STALE || !mapping::moving(&axes) {
+            return false;
+        }
+        let prev = self.last_apply.replace(now);
+        // The first frame of a grip sets the clock; the motion starts
+        // with the next one, and a stall or a long rest never jumps
+        // the view.
+        let Some(prev) = prev else { return false };
+        let dt = now.saturating_duration_since(prev);
+        if dt.is_zero() || dt > EPISODE_GAP {
+            return false;
+        }
+        mapping::apply(
+            &mut state.cam,
+            &axes,
+            &state.space_mouse_invert,
+            state.space_mouse_roll,
+            state.space_mouse_speed,
+            dt.as_secs_f32(),
+        )
+    }
+}
+
+/// The one process-global slot: the Windows reader publishes into it
+/// and the shell reads from it each frame.
+static SLOT: Mutex<Slot> = Mutex::new(Slot::new());
+
+/// Whether the reader may wake the loop right now (the switch on and
+/// the window focused, as the last `update` saw it).
+pub(super) fn want() -> bool {
+    SLOT.lock().is_ok_and(|slot| slot.want)
+}
 
 /// The reader's one word to the view: the latest six axes, now. Only
 /// the Windows reader calls this; off Windows it has no caller.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(super) fn publish_frame(axes: [i16; 6], device: String) {
-    if let Ok(mut slot) = FRAME.lock() {
-        *slot = Some(Frame { axes, at: Instant::now(), device });
+    if let Ok(mut slot) = SLOT.lock() {
+        slot.publish_at(axes, device, Instant::now());
     }
 }
 
@@ -81,8 +146,8 @@ pub(super) fn publish_frame(axes: [i16; 6], device: String) {
 /// Windows reader calls this; off Windows it has no caller.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(super) fn clear_frame() {
-    if let Ok(mut slot) = FRAME.lock() {
-        *slot = None;
+    if let Ok(mut slot) = SLOT.lock() {
+        slot.clear();
     }
 }
 
@@ -108,38 +173,8 @@ pub(crate) fn shutdown() {
 /// [`mapping::apply`]. True when the view moved, so the shell can keep
 /// repainting between the reader's wakes.
 pub(crate) fn update(state: &mut State, focused: bool) -> bool {
-    WANT.store(state.space_mouse_enabled && focused, Ordering::Relaxed);
-    if !state.space_mouse_enabled || !focused {
-        return false;
-    }
-    let latest = match FRAME.lock() {
-        Ok(slot) => slot.as_ref().map(|f| (f.axes, f.at)),
-        Err(_) => return false,
-    };
-    let Some((axes, at)) = latest else { return false };
-    if at.elapsed() > STALE || !mapping::moving(&axes) {
-        return false;
-    }
-    let now = Instant::now();
-    let prev = match LAST_APPLY.lock() {
-        Ok(mut slot) => slot.replace(now),
-        Err(_) => return false,
-    };
-    // The first frame of a grip sets the clock; the motion starts with
-    // the next one, and a stall or a long rest never jumps the view.
-    let Some(prev) = prev else { return false };
-    let dt = now.saturating_duration_since(prev);
-    if dt.is_zero() || dt > EPISODE_GAP {
-        return false;
-    }
-    mapping::apply(
-        &mut state.cam,
-        &axes,
-        &state.space_mouse_invert,
-        state.space_mouse_roll,
-        state.space_mouse_speed,
-        dt.as_secs_f32(),
-    )
+    let Ok(mut slot) = SLOT.lock() else { return false };
+    slot.update_at(state, focused, Instant::now())
 }
 
 #[cfg(test)]
@@ -150,35 +185,38 @@ mod tests {
     /// #6717: a published frame moves the camera only while the switch
     /// is on and the window is focused. The first call after a publish
     /// sets the frame clock (it does not move); the next one moves.
+    /// Runs on a local `Slot` with stepped instants, so parallel
+    /// `shell_harness()` tests (which call the global `update`) never
+    /// see this deflection and this test never touches the globals.
     #[test]
     fn update_moves_only_when_enabled_and_focused() {
-        clear_frame();
+        let mut slot = Slot::new();
         let mut state = State::new();
         state.space_mouse_enabled = true;
         state.space_mouse_roll = true;
         state.space_mouse_speed = 1.0;
         state.space_mouse_invert = DEFAULT_SPACE_MOUSE_INVERT;
-        let axes = [350, 0, 0, 0, 0, 0];
-        publish_frame(axes, "test".to_owned());
+        let t0 = Instant::now();
+        slot.publish_at([350, 0, 0, 0, 0, 0], "test".to_owned(), t0);
         let before = state.cam.target;
         state.space_mouse_enabled = false;
-        assert!(!update(&mut state, true), "switch off: no motion");
-        assert!(!WANT.load(Ordering::Relaxed), "switch off: the reader wakes nothing");
+        assert!(!slot.update_at(&mut state, true, t0), "switch off: no motion");
+        assert!(!slot.want, "switch off: the reader wakes nothing");
         state.space_mouse_enabled = true;
-        assert!(!update(&mut state, false), "not focused: no motion");
-        assert!(!WANT.load(Ordering::Relaxed), "not focused: the reader wakes nothing");
+        assert!(!slot.update_at(&mut state, false, t0), "not focused: no motion");
+        assert!(!slot.want, "not focused: the reader wakes nothing");
         assert_eq!(state.cam.target, before, "gated calls move nothing");
-        assert!(!update(&mut state, true), "first frame sets the clock");
-        let mut moved = false;
-        for _ in 0..50 {
-            if update(&mut state, true) {
-                moved = true;
-                break;
-            }
-        }
-        assert!(moved, "enabled and focused: the view moves");
-        assert!(WANT.load(Ordering::Relaxed), "enabled and focused: the reader may wake");
+        assert!(!slot.update_at(&mut state, true, t0), "first frame sets the clock");
+        assert!(slot.want, "enabled and focused: the reader may wake");
+        assert!(
+            slot.update_at(&mut state, true, t0 + Duration::from_millis(16)),
+            "enabled and focused: the view moves"
+        );
         assert_ne!(state.cam.target, before, "the pan moved the target");
-        clear_frame();
+        // Clearing (device gone) empties the frame and resets the
+        // clock: the next call only sets it again.
+        slot.clear();
+        assert!(!slot.update_at(&mut state, true, t0 + Duration::from_millis(32)), "cleared: no motion");
+        assert!(slot.last_apply.is_none(), "clear resets the frame clock");
     }
 }

@@ -130,4 +130,3 @@ pub(super) fn devnode_strings(instance: &str, key: &windows_sys::Win32::Foundati
         unsafe { CM_Get_DevNode_PropertyW(devnode, key, kind, buffer, size, 0) }
     })
 }
-

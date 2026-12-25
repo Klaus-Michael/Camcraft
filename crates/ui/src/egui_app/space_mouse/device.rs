@@ -118,9 +118,9 @@ fn run(wake: Arc<dyn Fn() + Send + Sync>) {
         super::publish_frame(dev.last, dev.name.clone());
         let now_moving = super::mapping::moving(&dev.last);
         // Wakes only while the shell wants them: the switch on and the
-        // window focused (see `super::WANT`). A held cap with the 3D
+        // window focused (see `super::want`). A held cap with the 3D
         // mouse off, or in another window, wakes nothing.
-        if super::WANT.load(Ordering::Relaxed) {
+        if super::want() {
             if now_moving {
                 if last_wake.is_none_or(|t| t.elapsed() >= WAKE_PERIOD) {
                     (wake)();
@@ -180,7 +180,11 @@ impl OpenDevice {
             unsafe { CloseHandle(handle) };
             return None;
         }
-        let event = unsafe { CreateEventW(null(), 0, 0, null()) };
+        // Manual-reset: `GetOverlappedResult` with `bWait = 1` in
+        // `cancel_wait` relies on the event staying signalled until
+        // the overlapped read is done (an auto-reset event could
+        // clear between the wait and the result read).
+        let event = unsafe { CreateEventW(null(), 1, 0, null()) };
         if event.is_null() || event == INVALID_HANDLE_VALUE {
             unsafe { CloseHandle(handle) };
             return None;
@@ -209,12 +213,12 @@ impl OpenDevice {
                 match unsafe { WaitForSingleObject(self.event, WAIT_SLICE_MS) } {
                     WAIT_OBJECT_0 => break,
                     WAIT_TIMEOUT if super::STOP.load(Ordering::Relaxed) => {
-                        self.cancel_wait(&mut overlapped);
+                        self.cancel_wait(&mut overlapped, &mut got);
                         return Err(());
                     }
                     WAIT_TIMEOUT => {}
                     _ => {
-                        self.cancel_wait(&mut overlapped);
+                        self.cancel_wait(&mut overlapped, &mut got);
                         return Err(());
                     }
                 }
@@ -242,14 +246,13 @@ impl OpenDevice {
 
     /// Cancel the pending overlapped read and wait until it completes:
     /// the `OVERLAPPED` on the caller's stack must not go out of scope
-    /// while the read could still write to it.
-    fn cancel_wait(&self, overlapped: &mut OVERLAPPED) {
+    /// while the read could still write to it. `GetOverlappedResult`
+    /// with `bWait = 1` waits for the cancellation itself to finish;
+    /// waiting on the event alone would return at once on
+    /// `WAIT_FAILED`, before the kernel stops writing.
+    fn cancel_wait(&self, overlapped: &mut OVERLAPPED, got: &mut u32) {
         unsafe { CancelIoEx(self.handle, overlapped) };
-        loop {
-            if unsafe { WaitForSingleObject(self.event, WAIT_SLICE_MS) } != WAIT_TIMEOUT {
-                break;
-            }
-        }
+        unsafe { GetOverlappedResult(self.handle, overlapped, got, 1) };
     }
 
     /// Release both handles (each once). No read is in flight when this
