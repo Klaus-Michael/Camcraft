@@ -227,7 +227,7 @@ issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919
 id = "sim-verify-m4"
 name = "Clearer verdicts and speed"
 goal = "Messages name the operation and cause; playback and slicing stop stalling."
-issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716, 7858, 7861, 8551, 8543, 8558, 8559, 8570, 8581, 8511, 8615, 8618]
+issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716, 7858, 7861, 8551, 8543, 8558, 8559, 8570, 8581, 8511, 8615, 8618, 9009]
 
 [[area.milestone]]
 id = "sim-verify-m5"

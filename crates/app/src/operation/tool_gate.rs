@@ -437,6 +437,7 @@ pub(super) type JobTool = (
 /// The library tool a generation cuts with, as `collect_job` reads it:
 /// the tool, its modelled body's envelope (#368), its lathe body's
 /// clearance (#369) and its drawn neck (#852) - or the refusal by name.
+/// A Face gets its widest sweep (#8826), so its live gate reads it too.
 /// Kinds that mount no library tool (#532) never come here.
 pub(super) fn job_tool(world: &World, op: &Operation) -> Result<JobTool, crate::machining2d::GenError> {
     use crate::machining2d::GenError;
@@ -465,5 +466,6 @@ pub(super) fn job_tool(world: &World, op: &Operation) -> Result<JobTool, crate::
             op.tool
         )));
     }
-    Ok((crate::tools::Tool { rpm: crate::cutting_rows::rpm_in(world, op.setup.as_deref(), &tool), ..tool }, body, lathe_body, neck)) // #8143: the speed is the op's row's (a tap's feed is pitch x it)
+    let tool = crate::tools::Tool { rpm: crate::cutting_rows::rpm_in(world, op.setup.as_deref(), &tool), ..tool };
+    Ok((super::planned_tool(tool, &op.params), body, lathe_body, neck)) // #8143: the speed is the op's row's (a tap's feed is pitch x it)
 }

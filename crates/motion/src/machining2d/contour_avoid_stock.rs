@@ -10,16 +10,19 @@
 //! cell that is still not proved at the leaf size counts as standing.
 //! Every rounding is thus on the safe side - an extra pass, never a deep
 //! one.
-//! Provenance: the axial check of issue #8397 (a height grid 0.05 mm
-//! inside the tool radius) and plane geometry of a swept disc; no vendor
-//! material consulted.
+//! Provenance: the axial checks of issues #8397 and #8864 (a height grid
+//! read 0.02 mm inside the tool radius) and plane geometry of a swept
+//! disc; no vendor material consulted.
 
 use crate::cl::{Move, MoveKind};
 use crate::geo2d::Point2;
 
 /// The axial check reads the disc this far inside the tool radius. A
-/// graze at exactly the radius leaves that ring of stock standing.
-const OPEN_INSET: f64 = 0.05;
+/// graze at exactly the radius leaves that ring of stock standing. A rest
+/// thinner than this is not seen: at 0.05 a small corner arc of the level
+/// above hid a rest of 0.05 mm that a sharp corner then cut at the full
+/// depth of all levels above (#8864).
+const OPEN_INSET: f64 = 0.02;
 /// Leaf half-diagonal of the cell proof, as a part of the inset. Two of
 /// them and the chord error of a flattened arc fit in the inset, so a
 /// path cut again on its own line always proves.
@@ -257,6 +260,19 @@ mod tests {
         cut(&mut o, (0.0, 0.0), (10.0, 0.0), -4.0);
         cut(&mut o, (18.0, 0.0), (30.0, 0.0), -4.0);
         assert_eq!(planes(&o, &line((2.0, 0.0), (28.0, 0.0))), [-4.0, -8.0]);
+    }
+
+    /// #8864: the level above rounded a corner of 56 degrees with an arc of
+    /// 0.25 mm (two chords here), 0.033 mm short of the sharp point.
+    #[test]
+    fn a_sharp_corner_over_a_thin_rest_of_a_rounded_one_steps_down() {
+        let mut o = Opened::default();
+        let (t1, mid, v, t2) = ((-1.3205, -13.8758), (-1.1996, -13.8852), (-1.194, -13.918), (-1.0884, -13.8364));
+        cut(&mut o, (-9.542, -11.132), t1, -4.0);
+        cut(&mut o, t1, mid, -4.0);
+        cut(&mut o, mid, t2, -4.0);
+        cut(&mut o, t2, (10.25, -5.077), -4.0);
+        assert_eq!(planes(&o, &line((-9.542, -11.132), v)), [-4.0, -8.0]);
     }
 
     #[test]

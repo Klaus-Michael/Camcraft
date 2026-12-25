@@ -95,8 +95,9 @@ pub(super) fn link_at_depth(
              is not proved clear at depth",
             e.x, e.y, d.x, d.y
         ));
-        crate::fed_retract::lift_approach(b, m.hop_z, mat_top, m.hop_z, &m.links.approach);
-        b.push(MoveKind::Rapid, Point3::new(e.x, e.y, m.hop_z), None);
+        let hop = super::start_plane::motion_hop(m);
+        crate::fed_retract::lift_approach(b, hop, mat_top, hop, &m.links.approach);
+        b.push(MoveKind::Rapid, Point3::new(e.x, e.y, hop), None);
         feed_down_over(b, e, z, mat_top, m, m.links.approach.plunge(m.plunge_feed), over_stock);
     }
 }
@@ -159,12 +160,8 @@ pub(super) fn find_clear_helix_raw(
 }
 
 pub(super) fn helix_cross_fallback(b: &mut PathBuilder, l: &Lvl, e: Point2, z: f64, from: f64, tz: f64, m: &Motion) -> Cuts {
-    let safe_tz = if tz < m.hop_z - 1e-9 {
-        crate::fed_retract::lift_approach(b, m.hop_z, l.lift_mat_top, m.hop_z, &m.links.approach);
-        m.hop_z
-    } else {
-        tz
-    };
+    let hop = super::start_plane::motion_hop(m);
+    let safe_tz = if tz < hop - 1e-9 { crate::fed_retract::lift_approach(b, hop, l.lift_mat_top, hop, &m.links.approach); hop } else { tz };
     if let Some(r) = ramp_fallback(l, z, from, m) && moves_clear(b, &r, l, z, safe_tz, m) {
         b.note_once("entry: the helix crosses an earlier cut - ramp along the pass instead");
         return push(b, &r, l, z, safe_tz, m);
@@ -347,25 +344,25 @@ pub(super) fn substituted_dive_at(
 ) -> Option<Point2> {
     let pf = m.links.approach.plunge(m.plunge_feed);
     super::entry_warn::mark_dive(b, m, why);
-    match at {
+    let (target, linked) = match at {
         Some(d) => {
             b.note(format!("entry: {why} - axial dive on the floor instead at ({:.3}, {:.3})", d.x, d.y));
-            let cur = b.at();
-            if cur.x != d.x || cur.y != d.y {
-                b.push(MoveKind::Rapid, Point3::new(d.x, d.y, tz), None);
-            }
-            feed_down(b, d, z, l.mat_top, m, pf);
-            dive_link(b, l, d, e, z, m)
+            (d, true)
         }
         None => {
-            b.note(format!(
-                "entry: {why} - the floor has no dive room either; dived at the pass start"
-            ));
-            b.push(MoveKind::Rapid, Point3::new(e.x, e.y, tz), None);
-            feed_down(b, e, z, l.mat_top, m, pf);
-            None
+            b.note(format!("entry: {why} - the floor has no dive room either; dived at the pass start"));
+            (e, false)
         }
+    };
+    let cur = b.at();
+    if (cur.x != target.x || cur.y != target.y) && cur.z < tz {
+        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, tz), None);
     }
+    if cur.x != target.x || cur.y != target.y || cur.z < tz {
+        b.push(MoveKind::Rapid, Point3::new(target.x, target.y, tz), None);
+    }
+    feed_down(b, target, z, l.mat_top, m, pf);
+    linked.then(|| dive_link(b, l, target, e, z, m)).flatten()
 }
 
 /// How far a plunge at the pass start must stand off the area's wall so

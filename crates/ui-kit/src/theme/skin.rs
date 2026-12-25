@@ -53,8 +53,8 @@ const fn mix(a: Color32, b: Color32, num: u16) -> Color32 {
 }
 
 /// The ribbon geometry of the built-in tables: the SolidCraft kit ribbon's
-/// own numbers (#5889; crates/ui pins them against the kit): the tab row,
-/// the labelled button's height and widest width. The card is 116 points.
+/// own numbers (#5889; crates/ui pins them against the kit): the folded row,
+/// the labelled button's height and widest width. The row is 86 points.
 pub const REVD_TAB_ROW: f32 = 30.0;
 pub const REVD_CELL_H: f32 = 60.0;
 pub const REVD_CELL_W: f32 = 76.0;
@@ -101,10 +101,10 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.radius_widget = sc.radius_sm / 2;
     // SolidCraft's window surface (`Container`, `Surface::Window`).
     t.radius_window = sc.radius_xl;
-    // #5889: the ribbon card is the kit ribbon's: the tab row (30), the
-    // labelled button (60 tall, 76 wide at most, a 26-point icon) and the
-    // group label row under it (26), 116 points in all. The ribbon draws
-    // with the kit's constants; these tokens say the same numbers.
+    // #5889, flow slice 21: the ribbon row is the kit's labelled group: the
+    // button (60 tall, 76 wide at most, a 26-point icon) and the group label
+    // row under it (26), 86 points in all; folded, it is 30 high. The ribbon
+    // draws with the kit's constants; these tokens say the same numbers.
     t.ribbon_tab_h = REVD_TAB_ROW;
     t.ribbon_cell_top_gap = 0.0;
     t.cell_h = REVD_CELL_H;
@@ -291,9 +291,9 @@ mod tests {
             assert_eq!(t.overlay_panel, c.overlay_panel);
             assert_eq!(t.control_height, c.control_height);
             assert_eq!(t.row_height, c.row_height);
-            // #5889: the ribbon card is the kit ribbon's, 116 points tall.
+            // Flow slice 21: the ribbon row is the kit's labelled group, 86 points tall.
             assert_eq!(t.cell_h, REVD_CELL_H);
-            assert!((crate::theme::ribbon_h(&t) - 116.0).abs() < f32::EPSILON);
+            assert!((crate::theme::ribbon_h(&t) - 86.0).abs() < f32::EPSILON);
         }
     }
 

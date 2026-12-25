@@ -37,7 +37,7 @@ fn create_first_setup_shows_the_default_on_its_settings_page() {
     h.state_mut().state.session_prefs.library.default_machine = Some(path.clone());
     h.state_mut().state.session_prefs.library.default_post = Some("Haas".into());
     h.run();
-    h.get_by_role_and_label(Role::Button, "Setups").click();
+    h.get_by_role_and_label(Role::Button, "Setup").click();
     h.run_steps(2);
     h.get_by_label("Create first setup").click();
     h.run_steps(2);
@@ -258,7 +258,7 @@ fn a_missing_default_keeps_the_setup_and_shows_one_warning() {
     let id = "unlisted-6570.mch";
     h.state_mut().state.session_prefs.library.default_machine = Some(id.into());
     h.run();
-    h.get_by_role_and_label(Role::Button, "Setups").click();
+    h.get_by_role_and_label(Role::Button, "Setup").click();
     h.run_steps(2);
     h.get_by_label("Create first setup").click();
     h.run_steps(2);

@@ -3,13 +3,17 @@
 //! holds the whole stock; with its rim over the well's wall, with no
 //! stock known, or off a lattice that may not hold it all, refused.
 
-use super::super::params::Entry3D;
-use super::*;
-use crate::approach::CENTER_CUT_REFUSAL;
-use crate::cl::Move;
-use crate::machining2d::PocketStrategy;
+use std::cell::Cell;
+
 use super::super::feed::subtract_upright;
-use crate::stock_sim::{Backend, Stock};
+use super::super::level_ctx::{LevelCtx, plunge_from_top};
+use super::super::params::{Entry3D, Pocket3DParams};
+use crate::approach::CENTER_CUT_REFUSAL;
+use crate::cl::{Move, MoveKind, PathBuilder};
+use crate::geo2d::{Point2, Region};
+use crate::geometry::Point3;
+use crate::machining2d::PocketStrategy;
+use crate::stock_sim::{Backend, Columns, Stock};
 
 /// A 40 x 40 block 20 tall with a well cut to Z2 over x, y 10..30, and
 /// a slot cut to Z2 out through its -X side over y 13..27.
@@ -71,6 +75,7 @@ fn refused(rest: Option<&Columns>, whole: bool, at: Point2) -> bool {
         field: None,
         rest,
         rest_whole: whole,
+        now: None,
         tz: 25.0,
         kept: false,
         settle: Cell::new(0.0),

@@ -10,9 +10,10 @@ use crate::egui_app::painted;
 use crate::egui_app::theme::Tokens;
 
 use super::TYPES;
-use super::cmd::{Cmd, label_of, tip_of};
-use super::gates::{enabled, follow_gate};
-use super::ribbon_row::{GroupDrawn, MenuKey};
+use super::cmd::{Cmd, label_of, setup_named, tip_of};
+use super::gates::{enabled, follow_gate, toggled};
+use super::ribbon_menus::MenuKey;
+use super::ribbon_row::GroupDrawn;
 use super::run::{run_cmd, toggle_pin};
 
 /// One open group menu, pure geometry (M6.2): the label that owns it and
@@ -23,15 +24,21 @@ pub(in crate::egui_app) struct Drop {
     pub rows: Vec<(Cmd, Rect)>,
 }
 
-/// The menu of `group` under its label, inside `strip` (the window's
-/// width): one theme row per command.
-pub(in crate::egui_app) fn drop_of(group: &GroupDrawn, strip: Rect, pal: &Tokens) -> Option<Drop> {
-    let button = group.label?;
+/// The menu of `group` inside `strip` (the window's width): one theme row
+/// per command. Under the group's label it lists all of them; `at_more`,
+/// under the "More" button, only those without a button in the row. It
+/// always hangs below the ribbon row.
+pub(in crate::egui_app) fn drop_of(group: &GroupDrawn, strip: Rect, pal: &Tokens, at_more: bool) -> Option<Drop> {
+    let label = group.label?;
+    let more = group.more.filter(|_| at_more);
+    let button = more.map_or(label, |m| Rect::from_min_max(m.min, egui::pos2(m.right(), label.bottom())));
     let g = pal.dropdown();
     let width = g.fit_width(g.menu_width, strip.width());
-    let left = g.fit_left(button.left(), strip, width);
-    let rows = group
-        .cmds
+    // Under the name, which stands in the middle of a wide group.
+    let start = if more.is_some() { button.left() } else { button.left().max(button.center().x - width / 2.0) };
+    let left = g.fit_left(start, strip, width);
+    let cmds = if more.is_some() { &group.rest } else { &group.cmds };
+    let rows = cmds
         .iter()
         .enumerate()
         .map(|(k, c)| {
@@ -40,6 +47,16 @@ pub(in crate::egui_app) fn drop_of(group: &GroupDrawn, strip: Rect, pal: &Tokens
         })
         .collect();
     Some(Drop { key: group.key, button, rows })
+}
+
+/// The text of a menu row: the full name of a kind, the name of a setup, or
+/// the command's label.
+pub(in crate::egui_app) fn row_text(c: Cmd, state: &State) -> String {
+    match c {
+        Cmd::Create(i) => TYPES.get(i).copied().unwrap_or("op").to_owned(),
+        Cmd::Activate(n) => setup_named(state, n).unwrap_or_default(),
+        other => label_of(other).to_owned(),
+    }
 }
 
 /// The open group menu's dropdown, drawn by `ribbon` after the row.
@@ -81,11 +98,13 @@ pub(super) fn section_drop(ui: &mut Ui, state: &mut State, pal: &Tokens, base: e
                     p.rect_filled(*r, 0.0, pal.field_hover);
                 }
                 let en = enabled(*cmd, state);
-                let label = match *cmd {
-                    Cmd::Create(i) => TYPES.get(i).copied().unwrap_or("op"),
-                    other => label_of(other),
-                };
-                painted::menu_item(&resp, label, en, None);
+                let label = row_text(*cmd, state);
+                // The rows of the setups say which one is active.
+                let on = matches!(cmd, Cmd::Activate(_)).then(|| toggled(*cmd, state));
+                if on == Some(true) && !resp.hovered() {
+                    p.rect_filled(*r, 0.0, pal.selection_bg);
+                }
+                painted::menu_item(&resp, &label, en, on);
                 // The kind's own glyph at the row's left edge,
                 // in the row's ink - the door lists operations
                 // the way the tree shows them. Headless frames

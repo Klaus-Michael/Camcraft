@@ -30,6 +30,15 @@ impl State {
     pub const fn document_id(&self) -> DocumentId {
         self.documents.active_id
     }
+    /// The document in the window, as an id for what the user types: Open
+    /// puts a document in the blank tab, under the tab's own id, and the
+    /// entities of its world have the numbers of the old ones (#8935).
+    pub(crate) fn document_key(&self) -> String {
+        format!("{:?}|{}", self.documents.active_id, self.documents.installs)
+    }
+    pub(super) const fn note_install(&mut self) {
+        self.documents.installs = self.documents.installs.saturating_add(1);
+    }
     #[must_use]
     pub fn document_count(&self) -> usize {
         self.documents.count()
@@ -226,8 +235,11 @@ impl State {
         id
     }
 
+    /// #8880: a project that is opened from bytes has no path and a clean
+    /// history too, so a page is blank only when its document holds nothing.
     pub(super) fn reusable_blank(&self) -> bool {
         self.project_path.is_none()
+            && camcraft_app::model::named_entities(&self.world).is_empty()
             && self.history.is_empty()
             && self.import.rx.is_none()
             && self.import.queue.is_empty()

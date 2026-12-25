@@ -11,7 +11,9 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
+};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -206,4 +208,53 @@ fn a_toolpath_that_is_not_current_gives_no_entry_position() {
         ],
         "{text}"
     );
+}
+
+/// #8885: when the drill that made the entry hole is suppressed, the
+/// entry line stays (the pocket still plunges there) and says that the
+/// drill is suppressed and not in the program.
+#[test]
+fn a_suppressed_drill_says_it_is_suppressed_and_not_in_the_program() {
+    let (world, mut h) = world();
+    create(&world, &mut h, "D1", "DR-0600", drill(5.0, 3.0), true);
+    create(&world, &mut h, "P1", "EM-0400-2FL", pocket(true), true);
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "D1", true).expect("suppress D1"));
+
+    let text = setup_sheet::render(&world, None).expect("sheet");
+    assert_eq!(text, setup_sheet::render(&world, None).expect("sheet"), "the sheet is deterministic");
+    assert!(super::plain_floats_only(&text), "no scientific notation:\n{text}");
+    assert_eq!(
+        under_pocket(&text),
+        vec![
+            "      PRE-DRILLED ENTRY: drill these holes before this operation runs - the tool plunges down them",
+            "      entry  1  X 0.000  Y 0.000  to Z 12.000  hole D 6.000 by D1 (DR-0600) - suppressed, not in the program",
+        ],
+        "{text}"
+    );
+}
+
+/// #8885: with two drills at the same place and one of them suppressed,
+/// the entry line names the unsuppressed drill in either program order.
+#[test]
+fn with_two_drills_at_one_place_the_entry_line_names_the_active_one() {
+    for (suppressed, active) in [("D1", "D2"), ("D2", "D1")] {
+        let (world, mut h) = world();
+        create(&world, &mut h, "D1", "DR-0600", drill(5.0, 3.0), true);
+        create(&world, &mut h, "D2", "DR-0600", drill(5.0, 3.0), true);
+        create(&world, &mut h, "P1", "EM-0400-2FL", pocket(true), true);
+        h.execute(
+            &world,
+            EditOperationParams::with_suppressed(&world, suppressed, true).expect("suppress drill"),
+        );
+
+        let text = setup_sheet::render(&world, None).expect("sheet");
+        assert_eq!(
+            under_pocket(&text),
+            vec![
+                "      PRE-DRILLED ENTRY: drill these holes before this operation runs - the tool plunges down them",
+                &format!("      entry  1  X 0.000  Y 0.000  to Z 12.000  hole D 6.000 by {active} (DR-0600)"),
+            ],
+            "suppressed={suppressed} active={active}:\n{text}"
+        );
+    }
 }

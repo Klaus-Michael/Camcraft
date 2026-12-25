@@ -7,17 +7,24 @@ use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
 use crate::stock_sim::{Dexel, SimOp};
 use crate::tools::ToolGeom;
+use camcraft_tools::taper::TaperTip;
+use camcraft_tools::tools::{Tool, ToolKind};
+use camcraft_tools::undercut;
 use crate::verify::probe::Cutter;
 
 const R: f64 = 2.0;
 
 fn run(moves: &[Move]) -> RapidStockOut {
+    let geom = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 25.0, shank_radius: R, shank_len: 20.0, holder_radius: 10.0, holder_len: 30.0 };
     // The block is X-20..20, Y-20..20, top Z20, in 0.25 mm columns.
     let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.25).expect("block");
-    let geom = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 25.0, shank_radius: R, shank_len: 20.0, holder_radius: 10.0, holder_len: 30.0 };
+    run_on(&mut dex, moves, Cutter::flat(&geom))
+}
+
+fn run_on(dex: &mut Dexel, moves: &[Move], cutter: Cutter) -> RapidStockOut {
     let op = SimOp { moves, radius: R, ball: false, cone: None, corner: None };
-    let section = StockRapidSection { op, cutter: Cutter::flat(&geom), plunge: None, watch_spindle: true, continue_plunge: false };
-    simulate_stock_and_spindle(&mut dex, &[section], 0.02, 1e-6).expect("sim")
+    let section = StockRapidSection { op, cutter, plunge: None, watch_spindle: true, continue_plunge: false };
+    simulate_stock_and_spindle(dex, &[section], 0.02, 1e-6).expect("sim")
 }
 
 /// A feed along Y at Z10 with the tool centre at `x`.
@@ -60,6 +67,23 @@ fn the_watched_feeds_of_a_program_share_one_station_budget() {
     assert!(out.spindle_hits.is_empty());
     assert!(out.spindle_near.iter().all(|&(_, i)| i < first), "{:?}", out.spindle_near);
     assert!(out.spindle_near.len() >= first - 1, "{:?} before {first}", out.spindle_near);
+}
+
+/// #3370: the widened probe is a flat cutter also when the tool has an
+/// outline. A d4 taper with a d1 flat tip plunges 3 mm beside a 0.5 mm
+/// square pin. It is 1.304 mm in radius at the pin's top and cuts 0.05 mm
+/// of it. Each column of the pin stands past that radius and inside the
+/// nominal one, where the outline is already over the top.
+#[test]
+fn a_thin_cut_of_a_shaped_taper_beside_a_pin_is_named() {
+    let t = Tool { tip_form: TaperTip::Flat, tip_diameter: 1.0, ..undercut::cutter(ToolKind::Taper, 2.0 * R, 10.0, 2.0 * R, 30.0, 30.0) };
+    let c = Cutter::of(&t);
+    assert!(c.outline.is_some(), "the cutter reads the outline");
+    let x = 20.0 - (0.5 + 3.0 * 15f64.to_radians().tan()) + 0.05;
+    let mut pin = Dexel::block(20.0, -0.25, 20.5, 0.25, 20.0, 0.25).expect("pin");
+    let out = run_on(&mut pin, &[Move::new(MoveKind::Plunge, Point3::new(x, 0.0, 25.0), Point3::new(x, 0.0, 17.0), Some(300.0))], c);
+    assert!(out.spindle_hits.is_empty(), "{:?}", out.spindle_hits);
+    assert_eq!(out.spindle_near, vec![(0, 0)]);
 }
 
 #[test]

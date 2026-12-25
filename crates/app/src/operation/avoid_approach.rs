@@ -119,7 +119,7 @@ mod tests {
         let t = Triangle::new(Point3::new(-6.0, y - 6.0, top), Point3::new(6.0, y - 6.0, top), Point3::new(6.0, y + 6.0, top));
         let cutter = Cutter {
             radius: 3.0, corner_r: 0.0, tip_angle: 0.0, flute_len: 15.0, shank_radius: 6.0, shank_len: 12.0,
-            holder_radius: 14.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None,
+            holder_radius: 14.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None, outline: None,
         };
         AvoidSpec { items: vec![AvoidItem { label: "tower face #1".into(), tris: vec![t], edges: vec![] }], cutter, clearance }
     }

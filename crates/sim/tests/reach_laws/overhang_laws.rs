@@ -360,7 +360,7 @@ fn judge_ball(p: &Toolpath, facets: &[Triangle]) -> Vec<Warning> {
         holder_len: tool.holder_len,
         body: None,
         neck: None,
-        undercut: None, pilot: None,
+        undercut: None, pilot: None, outline: None,
     };
     let cx = VerifyContext {
         region: &region,

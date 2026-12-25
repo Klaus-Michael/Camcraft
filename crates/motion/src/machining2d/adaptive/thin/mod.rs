@@ -10,7 +10,7 @@
 //!   half-moon fallback caps.
 //! - [`audit`]: independent sequence replay evaluator for peel/sliver auditing.
 //! - [`plan`]: pre-screened multi-stage planner (`ThinOutcome`, `plan_thin_aware`),
-//!   supported by [`stage0`], [`conformal`], [`ring_ops`], [`morph`], [`zigzag`],
+//!   supported by [`prescreen`], [`stage0`], [`conformal`], [`ring_ops`], [`morph`], [`zigzag`],
 //!   [`channel`], [`fallback`], and [`join`].
 //!
 //! Provenance: clean-room public computational geometry (Held 1991; Felzenszwalb
@@ -30,6 +30,7 @@ mod join;
 mod morph;
 mod plan;
 mod policy;
+mod prescreen;
 mod ring_ops;
 mod stage0;
 mod wall_map;

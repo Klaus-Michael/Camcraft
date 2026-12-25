@@ -41,7 +41,7 @@ fn live_warnings(
     if path.moves.is_empty() {
         return Some(Live::default());
     }
-    let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))?;
+    let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)).map(|t| super::planned_tool(t, &op.params))?;
     let lathe_tool = matches!(
         tool.kind,
         crate::tools::ToolKind::Turning

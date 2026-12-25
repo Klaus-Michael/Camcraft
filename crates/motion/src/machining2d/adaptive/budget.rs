@@ -159,6 +159,27 @@ thread_local! {
     pub(super) static PEAK_LEN: Cell<f64> = const { Cell::new(0.0) };
 }
 
+/// Average half-width (`area / perimeter`) of `r`: matches the true
+/// half-width of a uniform channel (such as a narrow band round a part)
+/// regardless of how close the entry pick stands to a wall (#8298).
+pub(super) fn channel_half_width(r: &Region) -> f64 {
+    let perim: f64 = r
+        .loops()
+        .iter()
+        .map(|l| {
+            let pts = l.points();
+            let n = pts.len();
+            (0..n)
+                .map(|i| {
+                    let (a, b) = (pts[i], pts[(i + 1) % n]);
+                    (b.x - a.x).hypot(b.y - a.y)
+                })
+                .sum::<f64>()
+        })
+        .sum();
+    if perim > 1e-9 { r.area().max(0.0) / perim } else { 0.0 }
+}
+
 /// The channel an area reads as: its length (mm) from its center
 /// `area` and the clearance `clear` at the entry.
 pub(super) fn channel_len(area: f64, clear: f64) -> f64 {
@@ -221,6 +242,34 @@ mod tests {
         assert!(slot < 0.1 * LEAST_WORK_MAX && band > 1.5 * LEAST_WORK_MAX, "slot {slot}, band {band}");
         assert!(too_long(14.0, 275.0, revs).contains("14.0 mm wide"));
         assert_eq!(channel_len(10.0, 0.0), f64::INFINITY);
+    }
+
+    #[test]
+    fn a_t_pocket_pick_near_a_wall_is_not_misread_as_a_narrow_band() {
+        use crate::geo2d::{Loop, Point2};
+        // #8298 T pocket (inset by tool radius 4 mm: bar 92x22, stem 22x66).
+        let t = Loop::new(vec![
+            Point2::new(-11.0, -46.0),
+            Point2::new(11.0, -46.0),
+            Point2::new(11.0, 24.0),
+            Point2::new(46.0, 24.0),
+            Point2::new(46.0, 46.0),
+            Point2::new(-46.0, 46.0),
+            Point2::new(-46.0, 24.0),
+            Point2::new(-11.0, 24.0),
+        ])
+        .expect("T loop");
+        let reg = Region::new(vec![t]).expect("T region");
+        let hw = channel_half_width(&reg);
+        // True average half-width is ~9.6 mm, much wider than a 4 mm wall pick.
+        assert!(hw > 8.0 && hw < 12.0, "unexpected half-width {hw}");
+        let cap = 1.5 * 2.0 * 4.0 * crate::load::DEFAULT_OPTIMAL_LOAD;
+        let (old_work, _) = least_work(channel_len(reg.area(), 4.0), cap, 4.0);
+        let (new_work, _) = least_work(channel_len(reg.area(), hw), cap, 4.0);
+        assert!(old_work > 5.0 * new_work, "average half-width drastically reduces the false channel estimate: old={old_work}, new={new_work}");
+        // At default load (cap ~ 1.8 mm) the inset T still needs ~2.4k tool radii
+        // (> LEAST_WORK_MAX = 2000), recorded in docs/decisions/8298-adaptive-t-pocket-channel.md.
+        assert!(new_work > LEAST_WORK_MAX && new_work < 3_000.0, "unexpected new_work {new_work}");
     }
 
     #[test]

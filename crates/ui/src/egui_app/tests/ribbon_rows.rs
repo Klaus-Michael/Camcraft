@@ -30,15 +30,15 @@ pub(super) fn each_theme() -> [(&'static str, Tokens); 2] {
 #[test]
 fn tab_text_and_caption_text_fit_their_rows_in_each_theme() {
     for (name, t) in each_theme() {
-        // One tab line with 4 px clear above and below.
-        assert!(t.ribbon_tab_h >= line_h(t.font_label) + 8.0, "{name}: tab text does not fit its row");
+        // One line of the folded row with 4 px clear above and below.
+        assert!(t.ribbon_tab_h >= line_h(t.font_label) + 8.0, "{name}: the folded row does not fit its text");
         // One caption line with 2 px clear above and below.
         assert!(t.ribbon_caption_row_h >= line_h(t.font_caption) + 4.0, "{name}: caption text does not fit its row");
         // The caption row starts clear of the button label under the glyph.
         let label_bottom = t.glyph_px + 2.0 + line_h(t.font_label);
         assert!(t.cell_h + t.ribbon_caption_gap >= label_bottom + 2.0, "{name}: caption touches the button label");
-        // The rows stack inside the strip: the sum is the ribbon height.
-        let rows_end = t.ribbon_tab_h + t.ribbon_cell_top_gap + t.cell_h + t.ribbon_caption_gap + t.ribbon_caption_row_h;
+        // The rows stack inside the open ribbon: the sum is its height.
+        let rows_end = t.ribbon_cell_top_gap + t.cell_h + t.ribbon_caption_gap + t.ribbon_caption_row_h;
         assert!((ribbon_h(&t) - (rows_end + t.ribbon_bottom_gap)).abs() < f32::EPSILON, "{name}: stray ribbon space");
     }
 }
@@ -65,20 +65,15 @@ fn a_theme_with_unreadable_ribbon_ink_is_refused() {
 
 #[test]
 fn ribbon_text_rows_stack_top_to_bottom() {
-    // #5889: the button labels and the group names paint from an
-    // 800-point window (the kit's labelled row).
     let mut h = Harness::builder().with_size(Vec2::new(1920.0, 1080.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
     let texts = painted(&h);
     // The group labels paint after the application bar's menus of the same names.
     let find = |want: &str| texts.iter().rev().find(|(t, _)| t == want).map(|(_, p)| *p);
-    // #5500: the tab row holds the machine-mode button and the workflow tabs.
-    let tab = find(crate::machine_modes::MACHINE_MODES[0].1).expect("the machine-mode button paints its mode");
-    let new = find("New").expect("the New cell paints its label");
-    let caption = find("File").expect("the File group label paints");
+    let face = find("Face").expect("the Face button paints its label");
+    let caption = find("2D").expect("the 2D group label paints");
     let pal = theme::current();
-    assert!(new.y - tab.y >= line_h(pal.font_label), "tab text runs into the button labels");
-    assert!(caption.y - new.y >= line_h(pal.font_label) + 2.0, "caption touches the button label");
+    assert!(caption.y - face.y >= line_h(pal.font_label) + 2.0, "caption touches the button label");
 }
 
 
@@ -210,13 +205,14 @@ mod issue_2064_pins {
     }
 
     #[test]
-    fn ribbon_tabs_follow_theme_pad_and_gap() {
-        // #5500: the tab row is the machine-mode button, then the workflow
-        // tabs. The button's padding is `ribbon_tab_pad_x` (half on each
-        // side of its text, half again after its mark), and
-        // `ribbon_tab_gap` stands between the button and the first tab.
+    fn the_machine_type_button_follows_theme_pad_and_gap() {
+        // The machine type button stands left of the Setup group. Its
+        // padding is `ribbon_tab_pad_x` (half on each side of its text, half
+        // again after its mark), and `ribbon_tab_gap` stands between the
+        // button and the group.
         let _g = super::super::snapshot_guard();
         let mut h = super::super::shell_harness();
+        h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
         h.run_steps(3);
         let base_mode = find_text_x(&h, "Milling");
         let base_setup = find_text_x(&h, "Setup");
@@ -233,7 +229,7 @@ mod issue_2064_pins {
         let want_setup = (22.0 - dt.ribbon_tab_pad_x) * 1.5 + (10.0 - dt.ribbon_tab_gap);
         assert!(
             (pad_setup - base_setup - want_setup).abs() <= 1.5,
-            "pad_x and gap must shift the first workflow tab right by {want_setup}px (got {})",
+            "pad_x and gap must shift the Setup group right by {want_setup}px (got {})",
             pad_setup - base_setup
         );
         theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Dark);

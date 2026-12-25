@@ -56,6 +56,7 @@ pub mod fixture_carried;
 pub mod fixture_clash;
 pub mod fixture_housing;
 pub mod fixture_locate;
+pub mod fixture_stack;
 pub mod fixture_struck;
 pub mod fixture_turning;
 pub mod fixture_view;

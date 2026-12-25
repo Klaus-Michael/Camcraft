@@ -3,8 +3,11 @@
 //! plunge finding was never re-read against the program ahead: the rest
 //! pass's plunge through the pocket that the rough of the same setup had
 //! cleared was named "too deep". The plunge law now reads what the ops
-//! ahead in the setup surely cut over the stock that entered it uncut. A
-//! plunge into stock that the rough left is still named.
+//! ahead in the setup surely cut over the stock that entered it uncut.
+//! The rest entry through stock the rough left is a helix whose half-turns
+//! drop at most one stepdown, and the plunge to the old station takes at
+//! most one stepdown below the floor that helix left (#8610). A hand-made
+//! plunge that still bites more than one stepdown is still named.
 //!
 //! Gate map (#7236): covers app::rest (simulate_setup_sure),
 //! app::operation (prior_reread::acquit_dives, drill_prior::PriorCell),
@@ -179,6 +182,83 @@ fn plunge_findings(warns: &[Warning]) -> Vec<(usize, f64, f64)> {
         .collect()
 }
 
+/// Axial feed plunges: no XY change, descending.
+fn axial_plunges(moves: &[Move]) -> Vec<usize> {
+    (0..moves.len())
+        .filter(|&i| {
+            let m = &moves[i];
+            m.kind == MoveKind::Plunge
+                && (m.to.x - m.from.x).abs() < 1e-9
+                && (m.to.y - m.from.y).abs() < 1e-9
+                && m.from.z - m.to.z > 1e-6
+        })
+        .collect()
+}
+
+/// The floor under `(x, y)` before move `i`. Stock the rough left stands
+/// at `rough_bottom` until an earlier feed whose 6 mm disc covers the point.
+fn floor_before(moves: &[Move], i: usize, x: f64, y: f64, rough_bottom: f64) -> f64 {
+    const R: f64 = 3.0;
+    let mut floor = rough_bottom;
+    for p in &moves[..i] {
+        if p.kind == MoveKind::Rapid {
+            continue;
+        }
+        if (p.from.x - x).hypot(p.from.y - y) <= R {
+            floor = floor.min(p.from.z);
+        }
+        if (p.to.x - x).hypot(p.to.y - y) <= R {
+            floor = floor.min(p.to.z);
+        }
+    }
+    floor
+}
+
+/// Stock top Z 0. One axial feed from Z 5 down to one stepdown plus 1 mm
+/// below that top. The generated rest path no longer posts a plunge that
+/// deep (#8610), so the pin feeds this one to `verify` itself.
+fn hand_made_plunge_deeper_than_one_stepdown() -> Vec<Warning> {
+    use camcraft_app::cl::Toolpath;
+    use camcraft_app::geo2d::{Loop, Point2, Region};
+    use camcraft_app::verify::{Mode, ToolGeom, VerifyContext, verify};
+    let region = {
+        let l = Loop::new(vec![
+            Point2::new(-40.0, -40.0),
+            Point2::new(40.0, -40.0),
+            Point2::new(40.0, 40.0),
+            Point2::new(-40.0, 40.0),
+        ])
+        .expect("square");
+        Region::new(vec![l]).expect("stock")
+    };
+    let tool = ToolGeom {
+        radius: 3.0,
+        nose_radius: 0.0,
+        flute_len: 30.0,
+        shank_radius: 3.0,
+        shank_len: 20.0,
+        holder_radius: 3.0,
+        holder_len: 1.0,
+    };
+    let path = Toolpath::new(vec![
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 5.0), None),
+        Move::new(MoveKind::Plunge, Point3::new(0.0, 0.0, 5.0), Point3::new(0.0, 0.0, -(STEP + 1.0)), Some(400.0)),
+    ]);
+    let cx = VerifyContext {
+        region: &region,
+        stock: Some(&region),
+        tool: &tool,
+        mode: Mode::Boundary,
+        stock_top_z: 0.0,
+        clearance_z: 12.0,
+        gouge_tol: 0.01,
+        z_tol: 0.05,
+        plunge_stepdown: Some(STEP),
+        ..Default::default()
+    };
+    verify(&path, &cx)
+}
+
 /// The feed plunges of `moves` that descend more than one stepdown.
 fn deep_plunges(moves: &[Move]) -> Vec<usize> {
     (0..moves.len())
@@ -228,17 +308,60 @@ fn a_plunge_through_air_only_an_earlier_setup_cleared_is_still_named() {
 
 #[test]
 fn a_rest_rough_plunge_into_stock_the_setups_rough_left_is_still_named() {
-    // The rough of Setup2 stops at Z 17.46; the rest pass starts at Z 15,
-    // so its first plunge, to Z 13.73, bites 3.73 mm of the stock the
-    // rough left - deeper than one stepdown - and stays named.
+    // The rough of Setup2 stops at Z 17.46. The rest pass's first level
+    // still ends at Z 13.73 (rest top 15 less one stepdown). Before #8610
+    // one axial feed went there and bit 3.73 mm of the stock the rough
+    // left. On this head that entry is a helix, half a turn at a time,
+    // and the plunge that still ends at Z 13.73 takes one stepdown below
+    // the floor the helix left. Verify stays tested on a hand-made plunge
+    // that is still deeper than one stepdown: emptying the finding on the
+    // generated path would only hide the law.
     let rough_bottom = 20.0 - 2.0 * STEP;
-    let (moves, warns) = rest_in_carried_setup(rough_bottom, 15.0);
-    let named = plunge_findings(&warns);
-    assert!(!named.is_empty(), "a plunge into the stock the rough left is named: {warns:?}");
+    let old_station = 15.0 - STEP;
+    let (world, (moves, _warns)) = rest_on_stock(None, Some(rough_bottom), 15.0);
+    let notes = model::find_by_name(&world, "Rest")
+        .and_then(|e| model::toolpath_of(&world, &e))
+        .expect("cached rest")
+        .path
+        .notes;
+    assert!(notes.iter().any(|n| n.contains("helix entry instead")), "the rest entry through standing stock is a helix: {notes:?}");
+    let helix: Vec<usize> = moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.arc.is_some() && m.kind != MoveKind::Rapid && m.from.z - m.to.z > 1e-6)
+        .map(|(i, _)| i)
+        .collect();
+    assert!(!helix.is_empty(), "the helix is posted");
+    for &i in &helix {
+        let dz = moves[i].from.z - moves[i].to.z;
+        assert!(dz <= STEP + 1e-4, "helix half-turn {i} drops {dz} mm, past one stepdown {STEP}");
+    }
+    assert!(
+        helix.iter().any(|&i| moves[i].from.z > rough_bottom) && helix.iter().any(|&i| moves[i].to.z <= rough_bottom),
+        "the helix crosses the floor the rough left at Z {rough_bottom}"
+    );
+    let axial = axial_plunges(&moves);
+    let station: Vec<usize> = axial.iter().copied().filter(|&i| (moves[i].to.z - old_station).abs() < 0.05).collect();
+    assert!(!station.is_empty(), "a plunge still ends at the old station Z {old_station}");
+    let at = station[0];
+    let raw = moves[at].from.z - moves[at].to.z;
+    assert!(raw > 2.0 * STEP, "the plunge to Z {old_station} is still the long move on the page: {raw} mm");
+    for &i in &axial {
+        let m = &moves[i];
+        let floor = floor_before(&moves, i, m.to.x, m.to.y, rough_bottom);
+        let bite = (m.from.z.min(floor) - m.to.z).max(0.0);
+        assert!(
+            bite <= STEP + 1e-3,
+            "plunge {i} from Z {} to Z {} bites {bite} mm below the floor {floor} the cuts before it left, past one stepdown {STEP}",
+            m.from.z,
+            m.to.z
+        );
+    }
+
+    let named = plunge_findings(&hand_made_plunge_deeper_than_one_stepdown());
+    assert!(!named.is_empty(), "a hand-made plunge deeper than one stepdown into uncut stock is still named: {named:?}");
     for (at, mm, limit_mm) in named {
-        let m = moves.get(at).unwrap_or_else(|| panic!("finding at move {at} names no move"));
-        assert_eq!(m.kind, MoveKind::Plunge, "the finding at move {at} names a feed plunge");
-        assert!(m.to.z < rough_bottom - STEP, "the named plunge at move {at} ends more than a stepdown under the rough: Z {}", m.to.z);
+        assert_eq!(at, 1, "the finding names the hand-made plunge, not move {at}");
         assert!(mm > limit_mm, "the named depth {mm} passes the stepdown {limit_mm}");
         assert!((limit_mm - STEP).abs() < 1e-12, "the op's stepdown is the limit, not {limit_mm}");
         assert!(!Warning::PlungeTooDeep { at, mm, limit_mm }.blocks_post(), "a tool-load note does not hold the post");

@@ -54,6 +54,7 @@ fn crossing_hop(center_cutting: bool, cleared: bool) -> Toolpath {
         field: Some(&field),
         rest: None,
         rest_whole: false,
+        now: None,
         tz: 2.0,
         kept: false,
         settle: Cell::new(0.0),

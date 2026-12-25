@@ -4,6 +4,7 @@
 
 use super::super::v2_parity::old_cell;
 #[path = "planner_compare_face.rs"] mod face; // #4885
+#[path = "planner_compare_circular.rs"] mod circular; // #4888
 use super::{FLOOR, TOOL, floor_pick, pocket_block};
 use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Point3;

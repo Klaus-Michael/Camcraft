@@ -5,11 +5,10 @@
 
 use super::*;
 
-/// The shell on the Simulate tab with a job of four operations, one of them
+/// The shell in a simulation with a job of four operations, one of them
 /// very short.
 fn arm(size: Vec2) -> Harness<'static, ShellUi> {
     let mut h = armed(size);
-    crate::egui_app::panes::select_tab(&mut h.state_mut().state, WorkTab::Simulate);
     let mut sc = job();
     sc.ops[3] = "Drill4".into();
     // An operation of the document: its tool has a change mark (#7968).

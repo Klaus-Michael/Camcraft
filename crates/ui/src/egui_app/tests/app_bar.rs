@@ -85,13 +85,14 @@ fn a_quick_action_runs_the_same_command_as_the_ribbon() {
     }
     h.get_by_role_and_label(Role::Button, "Quick Undo").click();
     h.run();
-    ribbon.get_by_role_and_label(Role::Button, "Undo").click();
+    // The ribbon has no Undo cell; the keyboard runs the same command.
+    panes::run_cmd(panes::Cmd::Undo, &mut ribbon.state_mut().state);
     ribbon.run();
     let quick = &h.state().state;
     assert_eq!(quick.history.done_entry_ids(), before, "Quick Undo took the setup back");
     assert!(quick.history.can_redo(), "the setup waits for a redo");
-    assert_eq!(ribbon.state().state.history.done_entry_ids(), ribbon_before, "the ribbon's Undo took the setup back");
-    assert!(ribbon.state().state.history.can_redo(), "the ribbon's Undo leaves the same redo");
+    assert_eq!(ribbon.state().state.history.done_entry_ids(), ribbon_before, "the command took the setup back");
+    assert!(ribbon.state().state.history.can_redo(), "the command leaves the same redo");
 }
 
 /// #1953: the bar's coarse layout at the supported window. The start zone
@@ -119,7 +120,7 @@ fn layout_window_app_bar() {
         assert!(shown >= r.height().min(bar.height()) - 0.5, "{r:?} shows only {shown} of its height in the bar {bar:?}");
         assert!(r.right() <= width, "{r:?} leaves the window");
     }
-    for cell in ["New", "Save", "Undo", "Tools"] {
+    for cell in ["Setup", "Tools", "Face", "Post"] {
         let r = rect(&h, Role::Button, cell);
         assert!(r.top() >= bar_bottom - 1.0, "ribbon cell {cell} {r:?} must sit under the bar");
     }
@@ -349,14 +350,13 @@ fn layout_window_app_bar_height_and_boundary_row() {
     }
 }
 
-/// The workflow tabs sit under the bar; the Boundary row and Generate of
+/// The ribbon sits under the bar; the Boundary row and Generate of
 /// the open operation page are reachable in the Properties pane.
 fn boundary_row_reachable(h: &mut H) {
     let bar_bottom = 8.0 + panes::menu_bar_h(&theme::current());
-    // #5500: the workflow tabs sit under the bar.
-    for tab in ["Setup", "Simulate"] {
-        let r = h.get_by_role_and_label(Role::Tab, tab).rect();
-        assert!(r.top() >= bar_bottom - 1.0, "ribbon tab {tab} {r:?} sits under the bar");
+    for cell in ["Setup", "Simulate"] {
+        let r = h.get_by_role_and_label(Role::Button, cell).rect();
+        assert!(r.top() >= bar_bottom - 1.0, "ribbon cell {cell} {r:?} sits under the bar");
     }
     super::fit_rule::reachable_at_min_window(h, "operation page", super::fit_rule::Room::Leaf(Tab::Properties), &["Boundary", "Generate"]);
 }

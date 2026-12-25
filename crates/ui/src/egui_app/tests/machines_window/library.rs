@@ -97,7 +97,14 @@ fn layout_window_machines_library() {
         let room = card(h.ctx.content_rect());
         assert!(h.ctx.content_rect().contains_rect(room), "{size:?}: the card {room:?} is on the screen");
         let row = |names: &[(Role, &str)]| {
-            let rects: Vec<egui::Rect> = names.iter().map(|(role, n)| h.get_by_role_and_label(*role, n).rect()).collect();
+            // The ribbon's Run group has a Post button too (flow slice 20): the one in the card.
+            let rects: Vec<egui::Rect> = names
+                .iter()
+                .map(|(role, n)| {
+                    // The lowest match: the window stands below the ribbon.
+                    h.get_all_by_role_and_label(*role, n).map(|x| x.rect()).filter(|r| room.contains_rect(*r)).max_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("{size:?}: {n} in the card"))
+                })
+                .collect();
             for (pair, (_, name)) in rects.windows(2).zip(&names[1..]) {
                 assert!(pair[0].right() <= pair[1].left() + 1.0, "{size:?}: {name} right of the one before it: {pair:?}");
                 assert!((pair[0].center().y - pair[1].center().y).abs() < 4.0, "{size:?}: {name} in one row: {pair:?}");

@@ -1013,7 +1013,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #321: a carried setup's fixtures against the body it is entered
     // with - workholding modelled into material the program carries in.
     gate.add(K::CarriedFixture, crate::fixture_carried::carried_fixture_problems(world));
-
+    gate.add(K::FixtureStack, crate::fixture_stack::stack_problems(world)); // #8329: a fixture modelled over a gap
     // The in-process measurement ask (M5.3 D): a Part op's probe
     // budget is a claim about the FINISHED part, and the finished
     // part is the program's blades composed - so it is judged here,

@@ -107,6 +107,7 @@ pub fn rotary_hits(
         return unjudged(first_cut, EnvelopeUnjudgedWhy::Unjudgeable);
     }
     let fl = cutter.flute_len;
+    let pilot = cutter.pilot_band();
     let mut out = Vec::new();
     let mut at = path.moves.first().map_or(Point3::ZERO, |m| m.from);
     // Letters; the first move starts on its own pose - the path holds
@@ -133,9 +134,9 @@ pub fn rotary_hits(
             let s = k as f64 / n as f64;
             let (tip, a) = (lerp(from, m.to, s), pose(from_pose, to_pose, s));
             if !air {
-                f.carve(&atoms, tip, a, fl);
+                f.carve(&atoms, tip, a, fl, pilot);
             }
-            if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
+            if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, pilot, allow) {
                 hit = Some(hit.map_or(h, |prev| prev.join(h)));
             }
         }
@@ -144,7 +145,7 @@ pub fn rotary_hits(
             for &s in &GRID_PATH {
                 for &t in &TURN_FRACS {
                     let (tip, a) = (lerp(from, m.to, s), pose(from_pose, to_pose, t));
-                    if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
+                    if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, pilot, allow) {
                         swept = Some(swept.unwrap_or(false) || h.part);
                     }
                 }

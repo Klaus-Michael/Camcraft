@@ -123,7 +123,7 @@ pub(super) fn unfold(engine: &mut Engine, folds: &mut Vec<PaneFold>, tab: &Tab) 
     engine.apply(vec![Mutation::Collapse { section, collapsed: false }])
 }
 
-/// Drop `tab` from the folds (the View door closed it while folded).
+/// Drop `tab` from the folds (View > Panels closed it while folded).
 /// Returns whether a fold held it.
 pub(super) fn forget(folds: &mut Vec<PaneFold>, tab: &Tab) -> bool {
     let Some(at) = folds.iter().position(|f| f.tabs.contains(tab)) else { return false };

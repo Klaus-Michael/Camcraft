@@ -1,5 +1,5 @@
-//! The ribbon's command table: the cells, the group plan, captions and
-//! tips, split from panes.rs (#4393, the 400-line law); our own design notes.
+//! The shell's commands: their identity, labels and tips, split from
+//! panes.rs (#4393, the 400-line law); our own design notes.
 
 use camcraft_app::operation;
 
@@ -11,10 +11,9 @@ use super::TYPES;
 use super::table;
 use super::gates::{NO_STOCK_TIP, browser_refusal, has_stock, no_tool_for, tool_law_note};
 
-/// One ribbon cell: command identity plus the state it reads for enabled,
-/// toggled, label and tip. The table is the whole group layout - command
-/// for command since M6.2 divided the Create row into the catalog's
-/// family sections; the only hand-typed group left is the anchors below.
+/// One command of the shell: its identity plus the state it reads for
+/// enabled, toggled, label and tip. The ribbon row (`row_plan`), the menus,
+/// the command search and the keyboard name commands by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::egui_app) enum Cmd {
     New,
@@ -23,17 +22,17 @@ pub(in crate::egui_app) enum Cmd {
     Save,
     SaveAs,
     Post,
-    /// The setups door (#322): opens the Setups page, the one place a
-    /// document's first setup is created - a fresh document has no
-    /// other way there.
+    /// Selects the row of the active setup: the Setup home (#322).
     Setups,
+    /// Setup number `n` in document order: make it the active setup. A row
+    /// of the Setup group's menu when the document has more than one.
+    Activate(usize),
     Stock,
     Origin,
     Tools,
     Create(usize),
-    /// The dropdown button of a folded section (M6.2): it carries the
-    /// section's label, never a faceless chevron - the cell's whole
-    /// caption is that label plus the combo's own arrow glyph.
+    /// The "More" button of a family (flow slice 21): it opens the list of
+    /// all kinds of the family, as the group's caption does.
     More(operation::Section),
     Undo,
     Redo,
@@ -45,13 +44,12 @@ pub(in crate::egui_app) enum Cmd {
     Paths,
     Simulate,
     Deviate,
-    /// The View door: one cell whose list toggles the dock's closable
-    /// panels and resets the layout (layout.rs). View state, no command.
+    /// View > Panels: the submenu that shows or hides the panels. From the
+    /// command search it opens the Panel setups window. View state.
     View,
-    /// The Theme door (#441): the user's look - the built-in and
-    /// discovered themes plus the colour-vision remap - right of the
-    /// View door. Opening it is view state; a pick queues `SelectTheme`
-    /// / `SelectColorVision`, kept as a user preference (#877).
+    /// View > Theme (#441): the submenu of the user's look. From the command
+    /// search it opens the Settings window's Appearance page. A pick queues
+    /// `SelectTheme` / `SelectColorVision`, a user preference (#877).
     Theme,
     /// Menu and keyboard only (#4484): copy the selected operation.
     Copy,
@@ -76,9 +74,8 @@ pub(in crate::egui_app) enum Cmd {
     Nav(Nav),
 }
 
-/// The bar's whole op-shortcut budget (the ribbon law): at most this
-/// many Create cells stand inline, and they are the user's pins. The
-/// rest of the catalog lives behind the section doors at every width.
+/// How many kinds the user can pin: a pinned kind stands first in its
+/// family, so it is in the row at every width that shows the family.
 pub(super) const MAX_PINS: usize = 4;
 
 /// One anchor group from the command table (#4484): file work opens the
@@ -86,16 +83,21 @@ pub(super) const MAX_PINS: usize = 4;
 /// the registry's (`ribbon_geometry`).
 #[cfg(test)]
 fn anchor(title: &'static str) -> Group {
-    Group { title, cells: table::ribbon_group(title), section: None }
+    Group { title, caption: None, cells: table::ribbon_group(title), menu: Vec::new(), section: None }
 }
 
-/// One ribbon group before layout: its caption and every cell it would
-/// show in a row that never ran out of width. `section` marks the
-/// registry-seeded Create groups - only those fold into a dropdown.
+/// One ribbon group: its buttons and its menu.
 #[derive(Clone, Debug)]
 pub(in crate::egui_app) struct Group {
+    /// The group's name: its key, and its caption unless `caption` is set.
     pub title: &'static str,
+    /// Another caption: a name (cut with "…" when it is long) and its tail.
+    pub caption: Option<(String, String)>,
+    /// The buttons, in row order.
     pub cells: Vec<Cmd>,
+    /// Every command of the group, as its caption's menu lists it.
+    pub menu: Vec<Cmd>,
+    /// The operation family of the group, if it is one.
     pub section: Option<operation::Section>,
 }
 
@@ -108,9 +110,9 @@ pub(in crate::egui_app) struct Group {
 /// registry's `section` column is the only seed, and the row order is
 /// the product order, so a section's cells list the kinds in table
 /// sequence.
-/// #5500: the old one-row ribbon. The workflow tabs (`workflow::tab_plan`)
-/// replaced it on screen; the tests keep it as the catalogue that every tab
-/// together must still reach.
+/// The commands of the ribbon before the workflow tabs (#5500) and the one
+/// labelled row (flow slice 21). The tests keep it as the catalogue: each of
+/// its commands must still have a place.
 #[cfg(test)]
 #[must_use]
 pub(in crate::egui_app) fn ribbon_plan(
@@ -155,7 +157,9 @@ fn ribbon_geometry(
     if !pins.is_empty() {
         plan.push(Group {
             title: "Pinned",
+            caption: None,
             cells: pins.iter().copied().map(Cmd::Create).collect(),
+            menu: Vec::new(),
             section: None,
         });
     }
@@ -172,7 +176,9 @@ fn ribbon_geometry(
             .collect();
         (!cells.is_empty()).then_some(Group {
             title: s.label(),
+            caption: None,
             cells,
+            menu: Vec::new(),
             section: Some(s),
         })
     }));
@@ -201,6 +207,7 @@ pub(in crate::egui_app) fn access_name(c: Cmd) -> Option<&'static str> {
 pub(in crate::egui_app) fn label_of(c: Cmd) -> &'static str {
     match c {
         Cmd::Create(_) => "op", // formatted by the group row; ribbon shows TYPES
+        Cmd::Activate(_) => "Setup", // the menu row has the setup's name (`setup_named`)
         Cmd::More(s) => s.label(),
         other => match table::row_of(other) {
             Some(r) => r.label,
@@ -213,15 +220,18 @@ pub(in crate::egui_app) fn label_of(c: Cmd) -> &'static str {
     }
 }
 
-/// The word of a section door on its tab (#5500).
+/// The name of setup number `n` in document order (`Cmd::Activate`).
+pub(super) fn setup_named(state: &State, n: usize) -> Option<String> {
+    camcraft_app::setup::names(&state.world).into_iter().nth(n)
+}
+
+/// The word of the button that opens the rest of a family.
 pub(in crate::egui_app) const MORE_DOOR: &str = "More";
 
 pub(in crate::egui_app) fn text_of(c: Cmd) -> String {
     match c {
-        // #5500: the door stands on its section's own tab, after the
-        // kinds that fit, so it says what it holds there: the rest. The
-        // tip names the section (M6.2: a labeled door, never a faceless
-        // chevron).
+        // The button stands after the kinds of its family that fit, so it
+        // says what it holds: the rest. The tip names the family.
         Cmd::More(_) => MORE_DOOR.to_owned(),
         Cmd::View | Cmd::Theme => label_of(c).to_owned(),
         // The ribbon caption is registry data (M5.0.2) - imgui's strings,
@@ -266,7 +276,9 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Save => with_key("Save the project", c),
         Cmd::SaveAs => with_key("Save the project under a new name", c),
         Cmd::Post => with_key("Post NC program (validation gate), then review it", c),
-        Cmd::Setups => "Setups: create, activate and delete the document's setups".into(),
+        Cmd::Setups => "The page of the active setup: machine, stock, work zero, tools and workholding".into(),
+        Cmd::Activate(n) => setup_named(state, n)
+            .map_or_else(String::new, |name| format!("Make {name} the active setup: the ribbon shows the operations of its machine")),
         Cmd::Stock => "Stock definition".into(),
         Cmd::Origin => "Work offset (WCS)".into(),
         Cmd::Tools => "Tool library".into(),
@@ -283,7 +295,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
             // tip: the gesture a ribbon cell answers to beyond the
             // click, so the tip table is where it belongs.
             if no_tool_for(i, state) {
-                "No tool yet - add one (Setup > Tools)".into()
+                needs_tool(i)
             } else {
                 let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
                 let dark = camcraft_app::operation::KindInfo::ALL
@@ -300,8 +312,8 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
                     )
                 } else if !has_stock(state) {
                     NO_STOCK_TIP.into()
-                } else if let Some(reason) = tool_law_note(i, state) {
-                    reason
+                } else if tool_law_note(i, state).is_some() {
+                    needs_tool(i)
                 } else if i == 0 {
                     "Add a Face mill operation\tRight-click to pin/unpin".into()
                 } else {
@@ -309,7 +321,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
                 }
             }
         }
-        Cmd::More(s) => format!("The rest of the {} kinds", s.label()),
+        Cmd::More(s) => format!("The other {} operations", crate::ribbon_tabs::section_word(s)),
         Cmd::Undo => with_key("Undo", c),
         Cmd::Redo => with_key("Redo", c),
         Cmd::Run => with_key("Generate the selected operation", c),
@@ -325,8 +337,8 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Deviate => {
             "Judge the program's stock against the model (deviation map)".into()
         }
-        Cmd::View => "Show or hide the browser, properties and machines panes, or reset the layout".into(),
-        Cmd::Theme => "Pick the document's theme and colour-vision mode (undoable)".into(),
+        Cmd::View => "Show or hide the panels, or reset the layout".into(),
+        Cmd::Theme => "Pick the theme and the colour-vision mode".into(),
         Cmd::Copy => with_key("Copy the selected operation", c),
         Cmd::Paste => with_key("Paste the copied operation", c),
         Cmd::Quit => with_key("Quit the application", c),
@@ -336,6 +348,15 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::ApplyCutRecipe => "Create an operation from a saved cut recipe".into(),
         Cmd::Nav(kind) => super::super::viewport_bar::tooltip(kind, state),
     }
+}
+
+/// What a greyed kind needs, in shop words: "Chamfer needs a chamfer mill or spot drill;
+/// add one in Tools". A click on it gives the whole reason (`follow_gate`).
+fn needs_tool(i: usize) -> String {
+    let Some(k) = operation::KindInfo::ALL.get(i) else { return String::new() };
+    let tools = operation::tool_gate::kinds_phrase(k.tool_kinds);
+    let a = if tools.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    format!("{} needs {a} {tools}; add one in Tools", k.caption)
 }
 
 /// A tip with the command's shortcut hint from the table after a tab.

@@ -67,11 +67,6 @@ fn the_home_button_is_in_the_top_band_left_of_donate() {
     let donate = h.get_by_role_and_label(Role::Button, "Donate").rect();
     assert!(home.right() <= donate.left(), "Home {home:?} is left of Donate {donate:?}");
     assert!((home.center().y - donate.center().y).abs() < 1.0, "one band: {home:?} {donate:?}");
-    let ver = crate::build_info::toolbar_version();
-    let painted = super::structural::painted(&h);
-    let at = painted.iter().find(|(t, _)| t.starts_with(&ver)).map(|(_, p)| *p);
-    let at = at.unwrap_or_else(|| panic!("the top bar paints the version {ver:?}"));
-    assert!(at.x > h.ctx.content_rect().center().x, "the version stays at the right of the top bar: {at:?}");
     assert!(!page_up(&h), "a fresh shell shows the document, not the page");
 }
 

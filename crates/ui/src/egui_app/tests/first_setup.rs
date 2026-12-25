@@ -31,8 +31,8 @@ fn a_fresh_document_reaches_setups_and_creates_the_first_one_undoably() {
         .expect("the browser shows Setups in a fresh document");
     assert_eq!(rows[row].label, "Setups");
 
-    // The ribbon: a real click on the Setups cell opens the page.
-    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Setups").click();
+    // The ribbon: a real click on Setup opens the page.
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Setup").click();
     harness.run_steps(2);
     assert!(
         matches!(harness.state().state.ui_target, UiTarget::Setups),

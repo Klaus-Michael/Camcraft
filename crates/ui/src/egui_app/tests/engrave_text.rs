@@ -35,7 +35,6 @@ pub(super) fn shell() -> Harness<'static, ShellUi> {
 pub(super) fn new_engrave(h: &mut Harness<'static, ShellUi>) -> String {
     let kind = OpType::Engrave;
     camcraft_app::ribbon::pinned_set(&h.state().state.world, &[kind.ordinal()]);
-    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(kind.info().section));
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, kind.info().label).click();
     h.run_steps(3);

@@ -68,6 +68,7 @@ impl State {
         self.post_window = None; // nor a window for a setup of the old document
         self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
+        self.operation_clipboard = None; // #8880: nor the places of its operation
         self.selection.clear(); self.selection_undo = None; // #6894: ids do not cross worlds
         self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();
@@ -80,6 +81,7 @@ impl State {
         // A later command in the same drain must see the session planner.
         self.sync_planner_choice();
         self.forget_closed_document();
+        self.note_install();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
         self.frame_all();

@@ -155,7 +155,7 @@ pub fn describe(world: &World, name: &str) -> Option<String> {
     })
 }
 
-fn walk_carried_origin(
+pub(crate) fn walk_carried_origin(
     world: &World,
     setup: Option<&str>,
     require_valid_carry: bool,

@@ -51,7 +51,7 @@ pub(crate) const DEBUG_OP_GRAPH: &str = "DEBUG Operation graph";
 /// #7534: the "DEBUG Operation graph" row. Off by default; on, View > Panels
 /// lists the read-only Operation graph panel of the selected operation.
 pub(crate) fn graph_row(ui: &mut egui::Ui, state: &mut State) {
-    let help = "List the Operation graph panel under View > Panels. The panel shows the stages of the selected operation as a read-only graph. It never changes a toolpath or a post.";
+    let help = "List the Operation graph panel in the Panel setups window. The panel shows the stages of the selected operation as a read-only graph. It never changes a toolpath or a post.";
     let mut on = state.debug_op_graph;
     if solidcraft_ui_kit::checkbox(ui, DEBUG_OP_GRAPH, &mut on).on_hover_text(help).changed() {
         set_debug_op_graph(state, on);

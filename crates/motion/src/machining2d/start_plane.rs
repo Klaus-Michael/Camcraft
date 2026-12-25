@@ -34,6 +34,24 @@ pub(super) fn lifted_ramp_top(top_z: f64, plunge_height: f64, prev_z: f64, tz: f
     (top_z + plunge_height).min(tz.max(prev_z)).max(prev_z)
 }
 
+/// Safe traverse plane over carried stock (`entry_top + plunge_height`,
+/// capped at `clearance_z`), never below `plane` (#8810).
+pub(super) fn carried_hop(entry_top: f64, plunge_height: f64, clearance_z: f64, plane: f64) -> f64 {
+    if entry_top > plane {
+        (entry_top + plunge_height.max(0.0)).min(clearance_z).max(plane)
+    } else {
+        plane
+    }
+}
+
+/// [`carried_hop`] for a [`Motion`] envelope (`material_top` over `hop_z`).
+pub(super) fn motion_hop(m: &Motion) -> f64 {
+    match m.links.approach.material_top {
+        Some(top) if top.is_finite() => carried_hop(top, m.links.approach.plunge_height, m.clearance_z, m.hop_z),
+        _ => m.hop_z,
+    }
+}
+
 /// Do the moves posted on `t` after `n0` cross a move of `prior`?
 pub(super) fn crosses_prior(t: &PathBuilder, n0: usize, prior: &PathBuilder) -> bool {
     t.moves().get(n0..).is_none_or(|new| super::arc_cross::moves_cross_prior(new, prior.moves()))

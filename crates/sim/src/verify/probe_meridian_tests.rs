@@ -102,3 +102,136 @@ fn a_spot_drill_at_the_flat_band_edge_keeps_its_cone() {
         assert!(!matches!(cut.atoms()[0].prof, Prof::Cone { .. }), "drill at {angle}: flat");
     }
 }
+
+// #3370: a meridian cutter (a form mill, a flat- or ball-tip taper) is
+// its own outline: the outer split of the tools crate, atom for atom.
+
+fn form(preset: camcraft_tools::form_mill::FormPreset, pilot_len: f64) -> Tool {
+    let mut t = cutter(ToolKind::FormMill, 1.0, 1.0, 12.7, 30.0, 0.0);
+    t.form = camcraft_tools::form_mill::FormSpec::from_preset(preset, pilot_len).ok();
+    camcraft_tools::form_mill::settle(&mut t);
+    t
+}
+
+fn taper(form: camcraft_tools::taper::TaperTip, td: f64, cr: f64) -> Tool {
+    Tool { corner_r: cr, tip_form: form, tip_diameter: td, ..cutter(ToolKind::Taper, 10.0, 15.0, 10.0, 30.0, 60.0) }
+}
+
+fn shaped() -> Vec<(&'static str, Tool, f64)> {
+    use camcraft_tools::form_mill::FormPreset as P;
+    use camcraft_tools::taper::TaperTip;
+    vec![
+        ("roundover", form(P::Roundover { radius: 6.35, pilot_radius: 6.35, height: 9.5 }, 3.0), 3.0),
+        ("cove", form(P::Cove { radius: 6.35, pilot_radius: 6.35, height: 9.5 }, 3.0), 3.0),
+        ("ogee", form(P::Ogee { radius: 4.0, radius2: 4.0, step: 1.5, pilot_radius: 6.35, height: 12.7 }, 3.0), 3.0),
+        ("v-groove", form(P::VGroove { angle: 90.0, tip_radius: 0.0, diameter: 12.7, height: 6.35 }, 0.0), 0.0),
+        ("bead", form(P::Bead { radius: 6.35, step: 1.6, pilot_radius: 6.35, height: 9.5 }, 0.0), 0.0),
+        ("flat-tip taper", taper(TaperTip::Flat, 4.0, 0.5), 0.0),
+        ("ball-tip taper", taper(TaperTip::Ball, 0.0, 1.0), 0.0),
+    ]
+}
+
+#[test]
+fn a_meridian_cutter_is_its_outer_split_with_its_pilot_apart() {
+    for (name, tool, pilot) in shaped() {
+        let m = tool.meridian().unwrap_or_else(|e| panic!("{name}: {e}"));
+        let c = Cutter::of(&tool);
+        assert!(c.outline.is_some(), "{name}: the cutter reads its outline");
+        assert!((c.pilot_top() - pilot).abs() <= TOL, "{name}: pilot top {} vs {pilot}", c.pilot_top());
+        let want: Vec<_> = m
+            .atoms(Bound::Outer, Cutter::OUTLINE_SAG)
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+            .into_iter()
+            .filter(|a| a.z1 > a.z0)
+            .collect();
+        let cut = c.atoms();
+        assert!(!want.is_empty() && want.len() <= cut.len(), "{name}: {} atoms vs {}", want.len(), cut.len());
+        for (a, b) in want.iter().zip(&cut) {
+            same_solid(name, a, b);
+        }
+        // The full radius stands at the outline's top for a form that
+        // widens to it; the judged stack keeps an outline that fits.
+        let top = want.iter().map(|a| a.z1).fold(0.0, f64::max);
+        assert!(c.tip_height() > 0.0 && c.tip_height() <= top + TOL, "{name}: tip height {}", c.tip_height());
+        assert_eq!(Cutter::judged(&tool.geom(), Some(c)), c, "{name}: the judged stack keeps a fitting outline");
+    }
+}
+
+#[test]
+fn a_meridian_outline_that_disagrees_with_the_geometry_is_dropped() {
+    let (_, tool, _) = shaped().swap_remove(0);
+    let c = Cutter::of(&tool);
+    let mut g = tool.geom();
+    g.flute_len += 0.5;
+    assert_eq!(Cutter::judged(&g, Some(Cutter { flute_len: g.flute_len, ..c })).outline, None, "a longer flute than the outline");
+    let mut g = tool.geom();
+    g.radius += 0.5;
+    assert_eq!(Cutter::judged(&g, Some(Cutter { radius: g.radius, ..c })).outline, None, "a wider tool than the outline");
+    // A roundover widens to its full radius at the top of its arc.
+    let r = c.radius;
+    assert!((c.lift_at(r) - c.tip_height()).abs() <= TOL);
+    assert!(c.lift_at(r * 0.5) <= c.lift_at(r));
+}
+
+#[test]
+fn a_shaped_taper_never_falls_back_to_a_sharp_cone() {
+    use camcraft_tools::taper::TaperTip;
+    // #3370 review: with its outline dropped, the flat cylinder of the
+    // tool's diameter stands in; the sharp cone sits inside the real tip.
+    for (name, tool) in [("flat-tip taper", taper(TaperTip::Flat, 4.0, 0.5)), ("ball-tip taper", taper(TaperTip::Ball, 0.0, 1.0))] {
+        let c = Cutter::of(&tool);
+        assert_eq!(c.tip_angle, 0.0, "{name}: the outline is the tip, not the cone angle");
+        let mut g = tool.geom();
+        g.flute_len += 0.5;
+        let j = Cutter::judged(&g, Some(Cutter { flute_len: g.flute_len, ..c }));
+        assert_eq!(j.outline, None, "{name}: the mismatched outline is dropped");
+        let first = j.atoms()[0];
+        assert!(first.is_flat() && (first.rho(0.0) - j.radius).abs() <= TOL, "{name}: the flat cylinder, not a cone: {first:?}");
+    }
+    // A refused meridian: a flat tip that states no tip diameter.
+    let t = taper(TaperTip::Flat, 0.0, 0.0);
+    assert!(t.meridian().is_err(), "the meridian refuses the tip");
+    let c = Cutter::of(&t);
+    assert!(c.outline.is_none() && c.tip_angle == 0.0, "the flat cylinder stands in: {c:?}");
+}
+
+#[test]
+fn a_short_flute_keeps_its_top_shoulder() {
+    use camcraft_tools::taper::TaperTip;
+    // #3370 review: a 60 degree flat-tip taper on a 2 mm flute ends on
+    // its cone at 2 * 3.15 mm and steps out to the 10 mm diameter at the
+    // top, over a 6 mm shank: no atom above holds that shoulder.
+    let t = Tool { tip_form: TaperTip::Flat, tip_diameter: 4.0, ..cutter(ToolKind::Taper, 10.0, 2.0, 6.0, 30.0, 60.0) };
+    let c = Cutter::of(&t);
+    assert!(c.outline.is_some(), "the cutter reads the outline");
+    let top = c.atoms().into_iter().rfind(|a| a.z0 < 2.0).expect("a cutting atom");
+    assert!((top.z1 - 2.0).abs() <= TOL && (top.rho(top.z1) - 5.0).abs() <= TOL, "the shoulder stands at the flute top: {top:?}");
+    assert!((2.0 - top.z0 - Cutter::OUTLINE_SAG).abs() <= TOL, "a band one sag thick: {top:?}");
+    let h = c.tip_height();
+    assert!(h > 2.0 - 0.01 && h <= 2.0, "the full radius stands at the flute top, not the holder: {h}");
+    assert!(c.lift_at(4.0) <= 2.0, "a radius past the cone reads the shoulder");
+}
+
+#[test]
+fn a_frustum_swept_past_its_span_keeps_its_widest_radius() {
+    // #3370 review: a roundover's top chords are near flat (a steep
+    // slope). Stretched over a 20 mm plunge, the slope ran on past the
+    // chord's top: a keep-out of hundreds of mm for a 9.35 mm cutter.
+    let (_, tool, _) = shaped().swap_remove(0);
+    let atoms = Cutter::of(&tool).atoms();
+    let req = 1.0;
+    let widest = atoms.iter().map(|a| a.rho_max()).fold(0.0, f64::max);
+    for a in &atoms {
+        // A small facet just over the swept top of each atom, inside
+        // the clearance: the stretched atom's own end reads it.
+        let z = 20.0 + a.z1 + 0.5 * req;
+        let tri = [[0.0, 0.0, z], [0.1, 0.0, z], [0.0, 0.1, z]];
+        let mut out = Vec::new();
+        super::avoid_poly::add_poly_for_atoms(&tri, 0.0, 20.0, &atoms, req, &mut out).expect("a keep-out");
+        for p in &out {
+            let (lo, hi) = p.bounds().expect("bounds");
+            let far = [lo.x, lo.y, hi.x, hi.y].into_iter().map(f64::abs).fold(0.0, f64::max);
+            assert!(far <= widest + req + 0.2, "a keep-out {far} mm out for a {widest} mm cutter at z {z}");
+        }
+    }
+}

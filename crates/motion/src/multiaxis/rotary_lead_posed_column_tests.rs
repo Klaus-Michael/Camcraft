@@ -15,7 +15,7 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn tool(radius: f64, flute_len: f64, shank_radius: f64) -> Cutter {
-    Cutter { radius, corner_r: radius, tip_angle: 0.0, flute_len, shank_radius, shank_len: 30.0, holder_radius: 10.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None }
+    Cutter { radius, corner_r: radius, tip_angle: 0.0, flute_len, shank_radius, shank_len: 30.0, holder_radius: 10.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None, outline: None }
 }
 
 #[test]

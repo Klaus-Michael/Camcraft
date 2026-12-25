@@ -47,7 +47,6 @@ fn render_menu_evidence_5959() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_5959B_SHOTS_OUT"]
 fn render_app_bar_menu_evidence_5959b() {
     use egui::accesskit::Role;
-    use egui_kittest::kittest::NodeT;
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
     let Some(out) = std::env::var_os("CAMCRAFT_5959B_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
     let _ = std::fs::create_dir_all(&out);
@@ -61,22 +60,7 @@ fn render_app_bar_menu_evidence_5959b() {
     let mut h = fresh();
     h.get_by_role_and_label(Role::Button, super::super::panes::FILE_MENU).click();
     shot(&mut h, &out, "file_menu.png");
-    // Operations > Milling 2D.
-    let mut h = fresh();
-    h.get_by_role_and_label(Role::Button, "Operations menu").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Milling 2D").click();
-    h.run_steps(2);
-    shot(&mut h, &out, "operations_menu.png");
-    // View > Theme.
-    let mut h = fresh();
-    h.get_by_role_and_label(Role::Button, "View menu").click();
-    h.run_steps(2);
-    if let Some(theme) = h.query_all_by_role_and_label(Role::Button, "Theme").find(|n| n.accesskit_node().toggled().is_none()) {
-        theme.click();
-    }
-    shot(&mut h, &out, "view_theme_menu.png");
-    // The recent-projects list under Open.
+    // File > Open recent.
     let mut h = fresh();
     let dir = std::env::temp_dir().join(format!("camcraft-5959b-shots-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
@@ -84,7 +68,7 @@ fn render_app_bar_menu_evidence_5959b() {
     h.state_mut().state.save_project_path(kept.clone());
     h.state_mut().state.recent.add(camcraft_app::recent::RecentKind::Project, &dir.join("gone.camproj"));
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Open").click();
+    super::menu_acts::open_flyout(&mut h, "File", super::super::recent_drop::OPEN_RECENT, (Role::Button, super::super::recent_drop::CLEAR));
     shot(&mut h, &out, "recent_list.png");
     let _ = std::fs::remove_dir_all(&dir);
 }

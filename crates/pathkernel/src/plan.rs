@@ -12,7 +12,7 @@ use crate::Point2;
 
 mod finish;
 
-pub use finish::{BAD_FINISH_RUN, FINISH_RUNS_APART, FinishRun, FinishStep};
+pub use finish::{BAD_FINISH_RUN, FINISH_LINE_NOT_FLAT, FINISH_RUNS_APART, FinishRun, FinishStep};
 
 /// One cut along a curve, with an optional tool axis (none = the plane
 /// normal of the recipe).

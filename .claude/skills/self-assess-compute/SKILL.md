@@ -1,6 +1,6 @@
 ---
 name: self-assess-compute
-description: Measure what this agent and its host can take before it takes work - core count, 1-minute load, free disk, running cargo and rustc processes and the agent's own usage budget - then declare one level on the coor channel (NONE, REVIEW-ONLY, ONE-BUILD or FULL), take no work above it, and take a build lease before a long build. Use at the start of each session, pool job or agent, at each tick of a loop, before you claim an issue, take a review slot or start a gate, and when your usage budget gets low.
+description: Measure what this agent and its host can take before it takes work - core count, 1-minute load, free disk, running cargo and rustc processes and the agent's own usage budget - then declare one level to the coordinator on coor (NONE, REVIEW-ONLY, ONE-BUILD or FULL), take no work above it, and take a build lease before a long build. Use at the start of each session, pool job or agent, at each tick of a loop, before you claim an issue, take a review slot or start a gate, and when your usage budget gets low.
 ---
 
 # self-assess-compute - say what you can take, and take no more
@@ -67,21 +67,21 @@ whose parent is not `cargo`.
 A long build is each `cargo build`, `cargo test`, `cargo clippy` or `cargo
 xtask gate` step that compiles a crate: more than about 2 minutes.
 
-`coor` has no key of the kind "build". Use a `file:` lease with a fixed key
-for each slot of the host. `<host>` is the opaque host label that you use
-for `--host` in `coor queue` (`coor` skill, "Setup of a session"). Never use
-a hostname.
+The build slot is an entry of the build queue, not a `file:` lease that an
+agent takes by hand: the broker refuses `coor lease take "file:build/..."`
+(#8993). Take the slot with the queue command:
 
 ```sh
-slot=; n=1
-while [ "$n" -le "$LIMIT" ]; do
-  if coor lease take "file:build/<host>/$n"; then slot=$n; break; fi   # exit 4: taken
-  n=$((n + 1))
-done
-[ -n "$slot" ] || echo "no build slot: do not build"
+coor queue build take --host <host>
 # ... the build ...
-coor lease release "file:build/<host>/$slot"
+coor queue build release
 ```
+
+`<host>` is the opaque host label that the broker shows: read it with
+`coor who --live` or `coor queue build list` (for example `h-1234abcd`).
+Never use a hostname: it gives `unknown_host` (`coor` skill, "Setup of a
+session"). The broker shows a taken slot as `LEASE file:build/<host>/<n>`;
+that name is the record of the slot only.
 
 - No slot: do not build. Your level is `REVIEW-ONLY` until a slot is free.
 - The lease expires 15 minutes after the last heartbeat. A running
@@ -91,15 +91,21 @@ coor lease release "file:build/<host>/$slot"
   that builds for you uses your slot.
 - A review slot does not replace the build lease: a review with a local
   build holds the two.
-- An exit code 1 (the broker is down), or no `coor`: count the `cargo`
-  processes of section 1. Build only when the count is under `LIMIT`.
+- Exit 5: no slot is free; do not build (`--wait` keeps a place in the
+  line). Exit 1 with `unknown_host`: the label is wrong; correct it, do
+  not build.
+- An exit code 1 from a failed connection (the broker is down), or no
+  `coor`: count the `cargo` processes of section 1. Build only when the
+  count is under `LIMIT`.
 
 ## 4. Declare the level in one line
 
-At the start, and at each tick where the level changed, send one line:
+At the start, and at each tick where the level changed, send one line to
+the coordinator (`agent-startup`, step 10: who `<coordinator>` is, and
+what goes to `all`):
 
 ```sh
-coor send "STATUS: can take ONE-BUILD | host <host> | builds 1/<LIMIT> | budget ok"
+coor send --to <coordinator> "STATUS: can take ONE-BUILD | host <host> | builds 1/<LIMIT> | budget ok"
 ```
 
 - Use the four level words exactly. Put no core count, load, path or

@@ -7,10 +7,6 @@ use camcraft_app::machine::{Kind, kind_of_setup};
 use camcraft_app::operation::{OpType, Section};
 use egui::accesskit::Role;
 
-use crate::egui_app::setup_pages;
-use crate::ribbon_tabs::section_word;
-use crate::state::SetupPage;
-
 use super::*;
 
 type H = Harness<'static, ShellUi>;
@@ -43,18 +39,21 @@ fn two_machines(first: &str, second: &str, tools: &[&str]) -> H {
 
 /// Make `name` active with the radio on its Settings page.
 fn activate(h: &mut H, name: &str) {
-    h.state_mut().state.ui_target = UiTarget::SetupNode(name.into(), SetupPage::Settings);
+    h.state_mut().state.ui_target = UiTarget::SetupNode(name.into(), crate::state::SetupPage::Settings);
     h.run_steps(3);
-    h.get_by_label(setup_pages::ACTIVE_SETUP_LABEL).click();
+    h.get_by_label(crate::egui_app::setup_pages::ACTIVE_SETUP_LABEL).click();
     h.run_steps(4);
     assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some(name));
 }
 
-/// The tabs and command search offer the kinds of `yes`, and none of `no`.
-/// Stage five removes the old Operations menu and its More overflow.
+/// The row and the search offer the kinds of `yes`, and
+/// none of `no`.
 fn offers(h: &mut H, yes: Section, no: Section) {
-    let tab = |h: &H, s| h.query_by_role_and_label(Role::Tab, section_word(s)).is_some();
-    assert!(tab(h, yes) && !tab(h, no), "the tabs offer {yes:?}, not {no:?}");
+    let shown = |h: &H, s| {
+        let title = match s { Section::Mill2D => "2D", Section::Turning => "Turning", Section::WireEdm => "Wire EDM", _ => unreachable!() };
+        titles(h).contains(&title)
+    };
+    assert!(shown(h, yes) && !shown(h, no), "the row offers {yes:?}, not {no:?}");
     for i in yes.kinds() {
         assert!(!panes::tip_of(Cmd::Create(i), &h.state().state).contains("do not drive"), "the tip of kind {i}");
     }
@@ -63,23 +62,18 @@ fn offers(h: &mut H, yes: Section, no: Section) {
     for (s, listed) in [(yes, true), (no, false)] {
         let all = s.kinds();
         let hits = panes::search_hits(&h.state().state, s.label());
-        assert_eq!(hits.iter().any(|x| matches!(x.cmd, Cmd::Create(i) if all.contains(&i))), listed, "search {s:?}");
+        assert_eq!(hits.iter().any(|x| x.field.is_none() && matches!(x.cmd, Cmd::Create(i) if all.contains(&i))), listed, "search {s:?}");
     }
-    for width in [1366.0, 420.0] {
+    for width in [420.0, 1366.0] {
         h.set_size(Vec2::new(width, 768.0));
         h.run_steps(4);
-        assert!(h.query_by_role_and_label(Role::Button, "Operations menu").is_none(), "{width}: the old menu is gone");
-        assert!(!h.query_all_by_role_and_label(Role::Button, "More").any(|n| n.rect().top() < 40.0), "{width}: no top-bar More");
-        assert!(tab(h, yes) && !tab(h, no), "{width}: the ribbon tabs still follow the active setup");
+        assert!(h.query_by_role_and_label(Role::Button, "Operations menu").is_none(), "{width}: File is the only menu");
+        assert!(shown(h, yes) && !shown(h, no), "{width}: the row still follows the active setup");
     }
-    h.set_size(Vec2::new(1366.0, 768.0));
-    h.run_steps(4);
 }
 
-/// Click `button` on the tab of `section`; the setups of the operations of kind `ty`.
-fn create(h: &mut H, section: Section, button: &str, ty: OpType) -> Vec<Option<String>> {
-    h.get_by_role_and_label(Role::Tab, section_word(section)).click();
-    h.run_steps(3);
+/// Click a visible kind and return the setups of all operations of that kind.
+fn create(h: &mut H, button: &str, ty: OpType) -> Vec<Option<String>> {
     h.get_by_role_and_label(Role::Button, button).click();
     h.run_steps(4);
     let world = &h.state().state.world;
@@ -96,7 +90,7 @@ fn a_wire_setup_after_a_mill_setup_offers_the_wire_kinds() {
     offers(&mut h, Mill2D, WireEdm);
     activate(&mut h, "Setup2");
     offers(&mut h, WireEdm, Mill2D);
-    assert_eq!(create(&mut h, WireEdm, "Wire Contour", OpType::WireContour), [Some("Setup2".to_owned())], "{}", *h.state().state.status);
+    assert_eq!(create(&mut h, "Wire Contour", OpType::WireContour), [Some("Setup2".to_owned())], "{}", *h.state().state.status);
     activate(&mut h, "Setup1");
     offers(&mut h, Mill2D, WireEdm);
 }
@@ -109,7 +103,7 @@ fn a_mill_setup_after_a_lathe_setup_offers_the_mill_kinds() {
     offers(&mut h, Turning, Mill2D);
     activate(&mut h, "Setup2");
     offers(&mut h, Mill2D, Turning);
-    assert_eq!(create(&mut h, Mill2D, "Pocket", OpType::Pocket), [Some("Setup2".to_owned())], "{}", *h.state().state.status);
+    assert_eq!(create(&mut h, "Pocket", OpType::Pocket), [Some("Setup2".to_owned())], "{}", *h.state().state.status);
     activate(&mut h, "Setup1");
     offers(&mut h, Turning, Mill2D);
 }

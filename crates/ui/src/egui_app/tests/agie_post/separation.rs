@@ -91,14 +91,19 @@ fn choosing_classic_2s_with_zero_separation_shows_the_word_and_its_reason_and_th
     // Another post is in force: nothing to say.
     assert!(!word_shown(&h), "no word before the post is chosen");
     assert!(row_of(&h).is_none(), "no row before the post is chosen");
+    let before = rows::Counts::of(&h.state().state);
 
     // The default of the post is zero: the word shows on the pane, the reason is in the card.
     choose_classic(&mut h);
     assert!(word_shown(&h), "the Classic 2S post is chosen and the separation is zero");
     let row = row_of(&h).expect("the Issues row");
-    assert_eq!(row.level, Level::Note);
+    assert_eq!(row.level, Level::Failed);
     assert_eq!(row.fix, Fix::SetSeparation(String::new()));
     assert!(row.cause.contains("separationLengthMm") && row.cause.contains("1.0 mm for this closed contour"), "{}", row.cause);
+    let after = rows::Counts::of(&h.state().state);
+    assert_eq!(after.failed, before.failed + 1, "the pill counts a missing separation as failed");
+    assert_eq!(after.notes, before.notes, "a missing separation does not count as a note");
+    assert!(after.text().contains("1 failed"), "the pill shows the stop count: {}", after.text());
     // The pane says only the word: the sentence is not on the page while the card is folded.
     assert_eq!(h.query_all_by_label_contains("closed contour").count(), 0, "no reason on the pane");
     assert_eq!(h.state().state.checks_cache.separation.len(), 1);
@@ -156,6 +161,7 @@ fn an_open_cutoff_needs_zero_so_one_millimetre_is_the_gap_on_either_side() {
         set_separation(&mut h, 1.0);
         assert!(word_shown(&h), "{tag}: one millimetre is right for a closed contour only");
         let row = row_of(&h).expect("the Issues row");
+        assert_eq!(row.level, Level::Failed);
         assert!(row.cause.contains("to zero for an open cutoff"), "{}", row.cause);
     }
 }
@@ -264,8 +270,8 @@ fn wire_side(h: &H) -> WireSide {
 
 #[test]
 fn the_fix_names_its_setup_and_the_implicit_setup_has_none() {
-    let named = rows::IssueRow { level: Level::Note, cause: "c".into(), fix: Fix::SetSeparation("Setup2".into()), op: None };
-    let implicit = rows::IssueRow { level: Level::Note, cause: "c".into(), fix: Fix::SetSeparation(String::new()), op: None };
+    let named = rows::IssueRow { level: Level::Failed, cause: "c".into(), fix: Fix::SetSeparation("Setup2".into()), op: None };
+    let implicit = rows::IssueRow { level: Level::Failed, cause: "c".into(), fix: Fix::SetSeparation(String::new()), op: None };
     assert_eq!(named.subject(), Some("Setup2"));
     assert_eq!(implicit.subject(), None);
     assert_eq!(named.operation(), None);

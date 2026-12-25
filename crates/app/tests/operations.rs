@@ -125,6 +125,9 @@ mod source_face_edges;
 mod source_face_picks;
 #[path = "operations/face_stepover.rs"]
 mod face_stepover;
+// #8825, #8826: a Face under the stock bottom; a face mill typed at its nominal size.
+#[path = "operations/face_floor.rs"]
+mod face_floor;
 #[path = "operations/face_flat_rest.rs"]
 mod face_flat_rest;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.

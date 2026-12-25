@@ -1,13 +1,13 @@
 //! The one dispatch point of the V2 path planner (#7754): a job whose
 //! effective engine is v2 sends a phase-1 kind here, never to the old
-//! planners. 2D Contour (#7774), 2D Pocket (#7786), 2D Adaptive (#7798), 2D Offset (#4884) and Face (#4885) have a v2 path;
-//! each other kind is refused
-//! by name.
+//! planners. 2D Contour (#7774), 2D Pocket (#7786), 2D Adaptive (#7798), 2D Offset (#4884), Trochoidal Slot (#4897), Face (#4885) and
+//! Circular (#4888) have a v2 path; each other kind is refused by name.
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "The one switch"; issue #7754.
 
 use camcraft_motion::pathkernel::PlannerEngine;
 
+pub(in crate::operation) mod circular;
 pub(super) mod contour;
 pub(super) mod face;
 pub(in crate::operation) mod pocket;
@@ -44,11 +44,10 @@ impl V2Kind {
     /// (#8181); a unit test holds the two equal.
     const fn has_arm(self) -> bool {
         match self {
-            Self::Contour | Self::Pocket | Self::Adaptive2D | Self::Offset2D | Self::TrochoidalSlot | Self::Face => true,
+            Self::Contour | Self::Pocket | Self::Adaptive2D | Self::Offset2D | Self::TrochoidalSlot | Self::Face | Self::Circular => true,
             Self::Engrave
             | Self::VCarve
             | Self::Chamfer2D
-            | Self::Circular
             | Self::Slot
             | Self::Trace
             | Self::SlotUndercut
@@ -113,7 +112,7 @@ fn plan(job: GenJob, kind: OpType) -> Result<(Toolpath, Vec<Warning>), GenError>
         // plans with `contour`, so that each verification of the old
         // path runs on the V2 path too. It calls no old planner.
         // #7786, #7798, #4884: so do the Pocket, Adaptive and Offset arms, with `pocket`,
-        // the Trochoidal Slot arm (#4897), with `trochoid`, and the Face arm (#4885), with `face`.
+        // the Trochoidal Slot arm (#4897), with `trochoid`, the Face arm (#4885), with `face`, and the Circular arm (#4888), with `circular`.
         // Each of these arms (`OpParams::<Kind> .. if planner.engine() == New`) joins the checks of the old arms after the match.
         Some(v) if v.has_arm() => run_job_arms(job),
         // A kind added to `PHASE1_KINDS` alone is refused too.

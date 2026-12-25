@@ -18,7 +18,7 @@ refusal means in general, see [Reading a refusal](@/guide/reference/refusals.md)
 >   centre, that also mills with driven tools in its turret, usually with
 >   a C axis and sometimes a Y axis. This is the machine kind that
 >   CamCraft calls **Mill-turn**: the built-in `millturn.mch`
->   (Multitasking 5-axis) and the **Mill-turning** tab on the ribbon.
+>   (Multitasking 5-axis) and the machine type **Mill-turning**.
 > - **Turning on a mill**: a mill used as a lathe. The part turns in the
 >   mill spindle, the lathe tools stand on the table, and each tool has
 >   its own work offset. The setup mode is available through MCP, following

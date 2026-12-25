@@ -45,7 +45,9 @@ These rules save tokens. They are cost rules, not trust rules.
 2. Read `.claude/tmp/coordinator-handover.md` if it exists. It is
    machine-local and can be old. Check each fact at GitHub before you use it.
 3. `ListAgents`. Never start a second coordinator, and never start one
-   while the old one is alive.
+   while the old one is alive. With the coordinator group, each account of
+   the member record has one coordinator (AGENTS.md **Coordinator group**;
+   skill `coordinator-group`): never start a second one for your account.
 4. `gh run list --workflow post-merge.yml --limit 3`. Say if main is red
    and which issue tracks it (AGENTS.md **Red main hold**).
 5. Check the free disk space. One `target/` is 10-20 GB.

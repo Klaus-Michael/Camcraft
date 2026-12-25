@@ -305,6 +305,12 @@ impl ContourParams {
         self.links.approach.entry_top(self.top_z)
     }
 
+    /// Safe traverse plane over carried stock (`entry_top + plunge_height`,
+    /// capped at `clearance_z`), never below `plane` (#8810).
+    pub(super) fn carried_hop(&self, plane: f64) -> f64 {
+        super::start_plane::carried_hop(self.entry_top(), self.links.approach.plunge_height, self.clearance_z, plane)
+    }
+
     /// True if the tool disc centred at `xy` overlaps known stock, or if
     /// no stock footprint was provided ("unseen stock is solid").
     pub(super) fn over_stock(&self, xy: crate::geo2d::Point2) -> bool {

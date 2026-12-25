@@ -1,7 +1,6 @@
 //! #5506: the Simulate playback card, read back through AccessKit: one
-//! timeline segment for each operation in program order, a click on a
-//! segment's name and a press on the bar that move the playhead, the
-//! clock, the Issues card folded to its pill on the Simulate tab, the card
+//! segment per operation in program order, a click or bar press to move the playhead, the
+//! clock, the Issues card folded to its pill during a simulation, the card
 //! under the view (the old top bar gone), the run's lines kept above the
 //! view, and the card at 1366 x 768 and 1024 x 640 in both themes.
 //! Behaviour and coarse layout only: labels, roles, enabled state and
@@ -22,7 +21,6 @@ use camcraft_app::sim::{OpStarts, Script, Traverse, script};
 use crate::egui_app::playback_card::timeline::{self, Rows, SCRUB_NAME};
 use crate::egui_app::playback_card::{self, PLAY, SPEED_NAME, STOP, speed_text};
 use crate::egui_app::sim_steps::{NEXT_OP, PREV_OP};
-use crate::ribbon_tabs::WorkTab;
 use crate::state::Sim;
 
 mod bare;
@@ -159,14 +157,16 @@ fn the_old_top_transport_is_gone() {
 }
 
 #[test]
-fn the_issues_card_is_a_pill_on_the_simulate_tab() {
+fn the_issues_card_is_a_pill_while_a_simulation_runs() {
     let mut h = armed(Vec2::new(1366.0, 768.0));
+    let sim = h.state_mut().state.sim.take();
+    h.run_steps(3);
     h.state_mut().dock.unfold(&Tab::Issues);
     h.run_steps(3);
-    assert!(!h.state().dock.is_folded(&Tab::Issues), "the Issues card is open on the Setup tab");
-    panes::select_tab(&mut h.state_mut().state, WorkTab::Simulate);
+    assert!(!h.state().dock.is_folded(&Tab::Issues), "the Issues card is open without a simulation");
+    h.state_mut().state.sim = sim;
     h.run_steps(3);
-    assert!(h.state().dock.is_folded(&Tab::Issues), "the Simulate tab folds the Issues card to its pill");
+    assert!(h.state().dock.is_folded(&Tab::Issues), "a simulation folds the Issues card to its pill");
     let pill = super::issues_card::pill::issues_pill(&h).expect("the Issues pill");
     let play = h.get_by_role_and_label(Role::Button, PLAY).rect();
     assert!(pill.bottom() <= play.top(), "the Issues pill {pill:?} stands over the playback card");
@@ -174,7 +174,7 @@ fn the_issues_card_is_a_pill_on_the_simulate_tab() {
     let view = view_of(&h);
     assert!(view.contains_rect(pill), "the Issues pill {pill:?} stands in the view {view:?}");
     assert!(pill.height() > 30.0, "the kit's pill, as tall as it draws: {pill:?}");
-    // Only on the switch: the pill opens the card on the Simulate tab too.
+    // Only on the switch: the pill opens the card during the simulation too.
     h.state_mut().dock.unfold(&Tab::Issues);
     h.run_steps(3);
     assert!(!h.state().dock.is_folded(&Tab::Issues), "a click on the pill brings the card back");

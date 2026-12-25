@@ -111,7 +111,7 @@ impl State {
         *self.status = format!("UI scale: {}", next.word());
     }
 
-    /// #5499: fold the ribbon to its tab row, or open it; kept at once.
+    /// #5499: fold the ribbon to the names of its groups, or open it; kept at once.
     pub(crate) fn set_ribbon_folded(&mut self, folded: bool) {
         self.ribbon_view.folded = folded;
         self.persist_view();

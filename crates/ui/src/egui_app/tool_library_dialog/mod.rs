@@ -98,7 +98,9 @@ pub(crate) use window::page_height;
 use egui::Ui;
 
 use crate::actions;
+use crate::egui_app::fields::owner::owned;
 use crate::egui_app::layout::field_find;
+use crate::egui_app::pages;
 use crate::state::{LeaveEditor, LibraryPage, State, ToolEditorTab, UiTarget};
 
 /// The window's title, and its AccessKit name.
@@ -159,6 +161,12 @@ pub(crate) fn width(screen: egui::Rect) -> (f32, f32) {
 /// The page the window shows: the component editor stands in for the
 /// page while it is open (#3898).
 fn page(ui: &mut Ui, state: &mut State) {
+    // #8935: the number fields belong to the tool or the holder that is open.
+    let (id, name) = pages::page_id::in_library(state);
+    owned(ui, &id, &name, |ui| open_page(ui, state));
+}
+
+fn open_page(ui: &mut Ui, state: &mut State) {
     let Some(page) = state.tool_library.as_ref().map(|v| v.page) else {
         return;
     };

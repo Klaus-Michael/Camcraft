@@ -346,3 +346,7 @@ pub(super) fn finalize_avoid(mut path: Toolpath, avoid: &AvoidSpec) -> Result<To
     }
     Ok(path)
 }
+
+#[cfg(test)]
+#[path = "contour_avoid_clip_tests.rs"]
+mod tests;

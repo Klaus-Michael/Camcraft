@@ -268,77 +268,11 @@ impl BodyPicks {
 /// vanish later go Stale at read time, not Invalid at load).
 pub(crate) fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
     if g.entity.is_empty() {
-        return valid_pick_on(world, None, g);
-    }
-    valid_pick_on(world, model::find_by_name(world, &g.entity), g)
-}
-
-/// [`valid_pick`] against an entity the caller already resolved (#7693):
-/// a whole-set pick pays one lookup per body instead of one per pick.
-pub(crate) fn valid_pick_on(
-    world: &World,
-    entity: Option<Entity>,
-    g: &GeoSel,
-) -> Result<(), CommandError> {
-    if g.entity.is_empty() {
         return Err(CommandError::Invalid(
             "a selected feature names no entity".into(),
         ));
     }
-    let Some(e) = entity else {
-        return Err(CommandError::NotFound(g.entity.clone()));
-    };
-    if model::is_wcs(world, &e) {
-        return Err(CommandError::Invalid(format!(
-            "'{}' is a work offset, not a solid",
-            g.entity
-        )));
-    }
-    if let Some(sketch) = crate::sketch::sketch_of(world, &e) {
-        let found = match &g.feature {
-            FeatureSel::SketchChain(id) => sketch.data.chains().find(*id).is_some(),
-            FeatureSel::SketchLayer(layer) => sketch.data.layers().iter().any(|l| l == layer),
-            _ => {
-                return Err(CommandError::Invalid(format!(
-                    "'{}' is a DXF profile - pick a sketch chain or layer, not a {}",
-                    g.entity, g.feature
-                )));
-            }
-        };
-        if !found {
-            return Err(CommandError::Invalid(format!(
-                "{} is not in DXF profile '{}'",
-                crate::pick::geo_label(world, g),
-                g.entity
-            )));
-        }
-        return Ok(());
-    }
-    let Some(features) = model::features_of(world, &e) else {
-        return Err(CommandError::Invalid(format!(
-            "'{}' has no geometry to select from",
-            g.entity
-        )));
-    };
-    let found = match &g.feature {
-        FeatureSel::Face(id) => model::face_ids(&features).contains(id),
-        FeatureSel::Chain(id) => crate::pick::resolve_chain_of(world, &e, &features, *id).is_some(),
-        FeatureSel::Patch(id) => model::patches(&features).iter().any(|p| p.id == *id),
-        FeatureSel::Vertex(id) => feature::resolve_vertex(&features, *id).is_some(),
-        FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
-            return Err(CommandError::Invalid(format!(
-                "'{}' is a model, not a DXF profile",
-                g.entity
-            )));
-        }
-    };
-    if !found {
-        return Err(CommandError::Invalid(format!(
-            "{} is not in the model",
-            crate::pick::geo_label(world, g)
-        )));
-    }
-    Ok(())
+    BodyPicks::resolve(world, &g.entity).check(world, g)
 }
 
 impl Command for SetOperationGeometry {

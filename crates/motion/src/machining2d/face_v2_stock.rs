@@ -45,7 +45,8 @@ impl StockRead for BoxStock {
 /// straight rows `(y, x_from, x_to)`; the flat is `flat_r` each side of a
 /// row. Each row must run over the whole length of the stock.
 pub(super) fn uncovered(rows: &[(f64, f64, f64)], stock: [f64; 4], flat_r: f64) -> Option<String> {
-    const EPS: f64 = 1e-9;
+    // The rows come from the lattice of the kernel, so the last one can stand a little under its exact place.
+    const EPS: f64 = super::rows::LATTICE_TOL;
     let [x0, y0, x1, y1] = stock;
     if let Some(&(y, a, b)) = rows.iter().find(|&&(_, a, b)| a.min(b) > x0 + EPS || a.max(b) < x1 - EPS) {
         return Some(format!("a row at Y{y:.3} stops short of the stock edge (X{:.3} to X{:.3})", a.min(b), a.max(b)));

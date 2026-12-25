@@ -20,6 +20,7 @@ fn tool(radius: f64, flute_len: f64, shank_radius: f64) -> Cutter {
         neck: None,
         undercut: None,
         pilot: None,
+        outline: None,
     }
 }
 

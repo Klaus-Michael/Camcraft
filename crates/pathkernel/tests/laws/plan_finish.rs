@@ -7,9 +7,9 @@
 
 use super::common::{pts, square_region, tool};
 use camcraft_pathkernel::entry::{Area, Entry, EntryChoice, EntryKind, Exit, Proof};
-use camcraft_pathkernel::fit::{FitArc, fit_round};
+use camcraft_pathkernel::fit::{FitArc, FitPart, fit_round};
 use camcraft_pathkernel::link::Hop;
-use camcraft_pathkernel::plan::{BAD_FINISH_RUN, FINISH_RUNS_APART, FINISH_WITHOUT_ENTRY, FinishRun, FinishStep, NO_EXIT, Plan, STRAY_EXIT, Step};
+use camcraft_pathkernel::plan::{BAD_FINISH_RUN, FINISH_LINE_NOT_FLAT, FINISH_RUNS_APART, FINISH_WITHOUT_ENTRY, FinishRun, FinishStep, NO_EXIT, Plan, STRAY_EXIT, Step};
 use camcraft_pathkernel::{PlanePoint, Point2};
 use std::f64::consts::{PI, TAU};
 
@@ -165,4 +165,55 @@ fn the_runs_of_a_lap_join() {
     assert!(join(&a, &b, &c).is_ok());
     assert_eq!(join(&c, &b, &a).unwrap_err(), FINISH_RUNS_APART, "lead in not at the lap start");
     assert_eq!(join(&a, &b, &a).unwrap_err(), FINISH_RUNS_APART, "lead out not at the lap end");
+}
+
+/// #7800: a run of fit parts takes a line part, flat at the depth of its
+/// points, that joins the arc before it; a line part in a run that is not
+/// flat is refused by name, and the join checks hold for line ends.
+#[test]
+fn a_flat_run_takes_line_parts_that_join_its_arcs() {
+    let origin = Point2::new(0.0, 0.0);
+    let q = circle(origin, 20.0, 0.0, PI / 2.0, 0.0);
+    let a = fit(&q);
+    let corner = *q.last().unwrap();
+    let end = PlanePoint::flat(Point2::new(-10.0, 20.0)).unwrap();
+    let mut pts = q.clone();
+    pts.push(end);
+    let parts = vec![FitPart::Arc(a[0]), FitPart::Line(corner.at(), end.at())];
+    let run = FinishRun::with_parts(pts.clone(), parts.clone()).unwrap();
+    assert_eq!(run.parts(), &parts[..]);
+    // The same line in a run whose last point rises is refused by name.
+    let mut risen = pts.clone();
+    risen[pts.len() - 1] = PlanePoint::new(end.at(), 0.1).unwrap();
+    let r = FinishRun::with_parts(risen, parts.clone()).map(|_| ()).map_err(|e| e.reason());
+    assert_eq!(r.unwrap_err(), FINISH_LINE_NOT_FLAT);
+    // And so is a run whose last point is flat but one point inside rises (the check reads every point).
+    let mut inner = pts.clone();
+    inner[pts.len() / 2] = PlanePoint::new(inner[pts.len() / 2].at(), 0.1).unwrap();
+    let r = FinishRun::with_parts(inner, parts.clone()).map(|_| ()).map_err(|e| e.reason());
+    assert_eq!(r.unwrap_err(), FINISH_LINE_NOT_FLAT, "a point inside the run over the depth of the first");
+    // A line that does not start where the arc ends, or that ends off the last point.
+    let off = vec![FitPart::Arc(a[0]), FitPart::Line(Point2::new(0.0, 19.0), end.at())];
+    assert_eq!(FinishRun::with_parts(pts.clone(), off).map(|_| ()).map_err(|e| e.reason()).unwrap_err(), BAD_FINISH_RUN);
+    let short = vec![FitPart::Arc(a[0]), FitPart::Line(corner.at(), Point2::new(-5.0, 20.0))];
+    assert_eq!(FinishRun::with_parts(pts, short).map(|_| ()).map_err(|e| e.reason()).unwrap_err(), BAD_FINISH_RUN);
+}
+
+/// #7800: the flat check reads both ways. In a run at depth 0.3 (a quarter
+/// circle R20, then a line to (-10, 20) through (-5, 20)), a point inside
+/// the line lowered to 0.2 is refused by name, as a raised one is.
+#[test]
+fn a_line_part_over_a_lowered_point_is_refused_by_name() {
+    const UP: f64 = 0.3;
+    let q: Vec<PlanePoint> = circle(Point2::new(0.0, 0.0), 20.0, 0.0, PI / 2.0, 0.0).into_iter().map(|p| PlanePoint::new(p.at(), UP).unwrap()).collect();
+    let a = fit(&q);
+    let (corner, end) = (q.last().unwrap().at(), Point2::new(-10.0, 20.0));
+    let mut pts = q.clone();
+    pts.extend([Point2::new(-5.0, 20.0), end].map(|p| PlanePoint::new(p, UP).unwrap()));
+    let parts = vec![FitPart::Arc(a[0]), FitPart::Line(corner, end)];
+    assert!(FinishRun::with_parts(pts.clone(), parts.clone()).is_ok(), "the flat run at 0.3 is taken");
+    let k = pts.len() - 2;
+    pts[k] = PlanePoint::new(pts[k].at(), 0.2).unwrap();
+    let r = FinishRun::with_parts(pts, parts).map(|_| ()).map_err(|e| e.reason());
+    assert_eq!(r.unwrap_err(), FINISH_LINE_NOT_FLAT, "a point inside the line 0.1 under the depth of the run");
 }

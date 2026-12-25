@@ -2,7 +2,7 @@
 //! body asks for a check when a tag hides the part on one side: nothing says
 //! then how its places go along. Provenance: a pre-read of #8726.
 use super::*;
-use camcraft_app::commands::turn_places::Places;
+use camcraft_app::commands::turn_places::{Places, SHAPE};
 use camcraft_app::commands::{ActivateSetup, CreateSetup, DeleteEntity, ImportDxf, SetOperationSetup};
 use camcraft_app::operation::{FeatureSel, GeoSel, Tilt};
 use camcraft_app::schema::Operation;
@@ -120,6 +120,13 @@ fn is_open(old: &str, new: &str) -> bool {
     !(old == new || known(old) && (known(new) || new == SEVERAL))
 }
 
+/// The questions of a place that goes from `old` to `new`. #8880: "part" and
+/// "other" have different shapes, so that way asks for the shape.
+fn questions(old: &str, new: &str, loose: bool) -> Vec<&'static str> {
+    let shape = old != new && known(old) && known(new);
+    [(loose, LOOSE), (shape, SHAPE)].into_iter().filter_map(|(asks, note)| asks.then_some(note)).collect()
+}
+
 /// Each pair of an old and a new part, each body that moves in between, each
 /// way. The place is right on the new part, or it stays and the user is asked.
 #[test]
@@ -133,7 +140,7 @@ fn a_place_goes_from_part_to_part_or_stays_and_asks() {
                 let place = if known(old) && !TAGGED.contains(&new) { X + to - from } else { X };
                 let question = moved || is_open(old, new);
                 rows += 1;
-                if (got - place).abs() > 1e-9 || asked != vec![LOOSE; usize::from(question)] {
+                if (got - place).abs() > 1e-9 || asked != questions(old, new, question) {
                     bad.push(format!("{old} to {new}, {mover:?} moved, tilted={tilted}, {way}: X{got} for X{place}, {asked:?}, question={question}"));
                 }
             };
@@ -183,7 +190,7 @@ fn a_paste_into_a_setup_with_a_new_stock_is_right_or_asks() {
             places.place(&world, "Cut2", &mut op, &mut said).expect("a paste");
             let place = if known(old) && known(new) { X + x_of_body(&world, new) - x_of_body(&world, old) } else { X };
             rows += 1;
-            if (x_of(&op) - place).abs() > 1e-9 || said != vec![LOOSE; usize::from(is_open(old, new))] {
+            if (x_of(&op) - place).abs() > 1e-9 || said != questions(old, new, is_open(old, new)) {
                 bad.push(format!("{old} to {new}, tilted={tilted}, by_face={by_face}: X{} for X{place}, {said:?}", x_of(&op)));
             }
         }

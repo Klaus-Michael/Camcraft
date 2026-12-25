@@ -53,9 +53,13 @@ pub(super) fn open(h: &mut H, setup: &str) {
 /// #771: the plane orientation dropdown's current entry is `from`; pick
 /// `to` (the other methods' rows wait behind it).
 fn plane_method(h: &mut H, from: &str, to: &str) {
-    h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(from)).click();
+    let combo = h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(from));
+    let at = combo.rect();
+    combo.click();
     h.run_steps(3);
-    h.get_by_label(to).click();
+    // The ribbon has buttons with these words: take the row of the menu.
+    let in_menu = |r: egui::Rect| at.x_range().contains(r.center().x) && (r.top() >= at.bottom() - 1.0 || r.bottom() <= at.top() + 1.0) && (r.center().y - at.center().y).abs() < 400.0;
+    h.query_all_by_label(to).find(|n| in_menu(n.rect())).expect("the method is in the menu").click();
     h.run_steps(3);
 }
 

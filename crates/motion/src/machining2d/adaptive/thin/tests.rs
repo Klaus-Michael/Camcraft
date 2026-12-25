@@ -2,7 +2,7 @@
 //! roughing: cantilever stiffness policy, WallMap & localized peninsula
 //! detection, 2D production PassStart::Auto wiring, named decline notes,
 //! held-out shapes (peninsula, diagonal rib, conventional milling, D4, Plunge),
-//! part-mask gouge guard, large-faceted-slice pre-screen perf bound, and 3D
+//! part-mask gouge guard, large-faceted-slice pre-screen work-count bound, and 3D
 //! thin-rib vs thick-block control. Synthetic geometry only; no customer data.
 
 use crate::cl::MoveKind;
@@ -21,6 +21,7 @@ use crate::machining2d::pocket_started_on;
 
 use super::super::raster::Raster;
 use super::super::{AdaptiveSpec, BITE_LOAD, first_crossing, lift};
+use super::prescreen::{MAX_PART_VERTS, points_read};
 use super::probe_tests::{SynthFixture, all_11_fixtures, assert_zero_part_gouge, disc, rect, rotated_rect};
 use super::{
     ThinOutcome, ThinWallPolicy, WallMap, audit_passes, detect_thin_features, plan_thin_aware, section_feed_scale,
@@ -177,15 +178,27 @@ fn production_2d_auto_engages_thin_wall_and_stiffness_and_prescreens_fast() {
     assert!(planned.recommended_band_mm.is_some(), "expected cantilever height band advisory");
     assert!(planned.plan.notes.iter().any(|n| n.contains("cantilever stiffness recommends Z band height")));
 
-    // Large heavily-faceted slice (> 1,200 part vertices) declines in < 500 ms with a named note.
+    // Large heavily-faceted slice (> 1,200 part vertices) declines at the vertex-budget
+    // gate with a named note. The work of the pre-screen is bounded by the points that its
+    // polygon calls read, not by the clock (#8868): a call in `prescreen` that runs again, or
+    // a new call there, adds to the count. Work that is not a polygon call is not in it.
     let big_part = disc(25.0, 25.0, 8.0, 1_500);
     let big_stock = rect(0.0, 0.0, 50.0, 50.0);
     let big_center = big_stock.offset(5.0).expect("b1").difference(&big_part).expect("b2").offset(-r).expect("b3");
-    let t0 = std::time::Instant::now();
+    let read_before = points_read();
     let outcome = plan_thin_aware(&big_center, &big_stock, &spec, 17.0, ThinWallPolicy::default()).expect("prescreen");
-    let elapsed_ms = t0.elapsed().as_millis();
-    assert!(matches!(outcome, ThinOutcome::Declined(_)), "expected Declined for 1500-vertex slice, got {outcome:?}");
-    assert!(elapsed_ms < 500, "pre-screen took {elapsed_ms} ms (must be < 500 ms)");
+    let read = points_read() - read_before;
+    let ThinOutcome::Declined(note) = &outcome else {
+        panic!("expected Declined for 1500-vertex slice, got {outcome:?}");
+    };
+    assert!(
+        note.contains("vertex budget") && note.contains(&format!("limit {MAX_PART_VERTS}")),
+        "the pre-screen must decline at the vertex-budget gate, got: {note}"
+    );
+    // The limit is the measured count of this slice (docs/decisions/8868-prescreen-work-count.md).
+    const MAX_POINTS_READ: usize = 12_468;
+    assert!(read > 0, "the count must see the polygon calls of the pre-screen");
+    assert!(read <= MAX_POINTS_READ, "the pre-screen read more points than its fixed limit ({read} > {MAX_POINTS_READ})");
     let ((_, decline_notes, _, _, _), _) =
         adaptive_passes_with_feeds(&big_center, &params, "faceted", false, Some(&big_stock), Some(17.0)).expect("fallback");
     assert!(

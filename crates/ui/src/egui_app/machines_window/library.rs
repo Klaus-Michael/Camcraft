@@ -342,7 +342,12 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
     let out = ScrollArea::vertical()
         .id_salt((host, "editor"))
         .auto_shrink([false, true])
-        .show(ui, |ui| file_editor::draw(ui, ed, dir.as_deref(), &pal, inks.error))
+        .show(ui, |ui| {
+            // #8935: a number belongs to the machine file that it was typed for.
+            let name = ed.draft.suggested_name();
+            let id = ed.draft.path.as_ref().map_or_else(|| format!("new {name}"), |p| p.display().to_string());
+            crate::egui_app::fields::owner::owned(ui, &id, &name, |ui| file_editor::draw(ui, ed, dir.as_deref(), &pal, inks.error))
+        })
         .inner;
     if out.close {
         p.editor = None;

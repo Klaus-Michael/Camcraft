@@ -25,6 +25,14 @@ impl Tool {
         let at_tip = self.indexable.as_ref().map_or(self.diameter, |f| f.nominal_diameter.min(self.diameter));
         (at_tip - 2.0 * self.tip_corner_r().max(0.0)).max(0.0)
     }
+
+    /// The widest diameter that this mill's edges sweep, mm (#8826).
+    /// `diameter` can be typed at the nominal size of an indexable body with
+    /// a lead angle; its edges still reach the body's maximum above the tip.
+    #[must_use]
+    pub fn swept_diameter(&self) -> f64 {
+        self.indexable.as_ref().map_or(self.diameter, |f| self.diameter.max(f.max_diameter))
+    }
 }
 
 /// Cutter body material (kept separate from insert grade).

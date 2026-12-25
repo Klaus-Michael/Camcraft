@@ -243,6 +243,24 @@ fn a_plate_0_1_mm_in_the_ridge_of_a_tilted_block_is_held_and_one_millimetre_clea
     assert_posts(&world, "a plate 1 mm clear of the ridge");
 }
 
+/// #8761: a plate below a tilted block, 0.05 mm in its low edge, is not
+/// judged; 1 mm clear below that edge posts. Guards the floor pad.
+#[test]
+fn a_plate_0_05_mm_in_the_low_edge_of_a_tilted_block_is_held_and_one_millimetre_clear_posts() {
+    let low = 19.0 - ridge_z();
+    let (world, mut h) = tilted_block();
+    let body = incoming_body(&world, "Setup2").expect("carried");
+    let (lo, _) = body.bounds().expect("material");
+    let top = low + 0.05;
+    assert!(top < lo.z, "below every column floor ({top} vs {})", lo.z);
+    add_jaws(&world, &mut h, plate_at(&world, top - 4.0));
+    assert_not_judged(&world, "a plate 0.05 mm in the low edge");
+
+    let (world, mut h) = tilted_block();
+    add_jaws(&world, &mut h, plate_at(&world, low - 5.0));
+    assert_posts(&world, "a plate 1 mm clear of the low edge");
+}
+
 /// World Z of the high corner of the faced block (x -30, y 30, z 19)
 /// after a turn about X then Y about the part centre (z 9.5).
 fn corner_z(x_deg: f64, y_deg: f64) -> f64 {
@@ -253,8 +271,7 @@ fn corner_z(x_deg: f64, y_deg: f64) -> f64 {
     pivot_z + 30.0 * sy + z1 * cy
 }
 
-/// A corner tilted about X and about Y rises by both steps. The larger
-/// step alone leaves a plate 0.02 mm in that corner silent (#8503).
+/// A plate 0.02 mm in a two-axis corner is held; 1 mm clear posts (#8503).
 #[test]
 fn a_plate_0_02_mm_in_a_two_axis_corner_is_held_and_one_millimetre_clear_posts() {
     let corner = corner_z(5.0, 7.25);
@@ -279,6 +296,20 @@ fn a_plate_0_02_mm_in_a_two_axis_corner_is_held_and_one_millimetre_clear_posts()
     let (world, mut h) = tilted_about([5.0, 7.25, 0.0]);
     add_jaws(&world, &mut h, plate_at(&world, corner + 1.0));
     assert_posts(&world, "a plate 1 mm clear of the corner");
+}
+
+/// #8761: a corner tilted 4 and 6 degrees rises by the sum of the two steps;
+/// `max` leaves a plate 0.015 mm in that corner silent.
+#[test]
+fn a_plate_0_015_mm_in_a_four_and_six_degree_corner_is_held() {
+    let corner = corner_z(4.0, 6.0);
+    let (world, mut h) = tilted_about([4.0, 6.0, 0.0]);
+    let body = incoming_body(&world, "Setup2").expect("carried");
+    let (_, hi) = body.bounds().expect("material");
+    let into = corner - 0.015;
+    assert!(into > hi.z, "above column centres ({into} vs {})", hi.z);
+    add_jaws(&world, &mut h, plate_at(&world, into));
+    assert_not_judged(&world, "a plate 0.015 mm in the 4 and 6 degree corner");
 }
 
 #[test]

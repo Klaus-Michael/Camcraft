@@ -6,6 +6,7 @@
 use super::*;
 
 use camcraft_app::geometry::{Mesh, Triangle, transform_point};
+use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::probing::{ProbeDir, ProbeMode};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,10 +67,10 @@ fn wedge() -> Mesh {
     Mesh::from_facets(t)
 }
 
-/// The extent in the frame `to` of what the cuts leave of `b`.
-fn extent(b: Block, cuts: &[Cut], to: Location) -> ([f64; 3], [f64; 3]) {
+/// The extent in the frame `to` of what the cuts leave of the facets `surface`.
+fn extent_of(surface: &[[Point3; 3]], cuts: &[Cut], to: Location) -> ([f64; 3], [f64; 3]) {
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for t in surface(b) {
+    for t in surface {
         let mut poly = t.to_vec();
         for (frame, z) in cuts {
             let under = |p: &Point3| z - transform_point(*p, frame.pos, frame.rot).z;
@@ -94,6 +95,11 @@ fn extent(b: Block, cuts: &[Cut], to: Location) -> ([f64; 3], [f64; 3]) {
         }
     }
     (lo, hi)
+}
+
+/// The extent in the frame `to` of what the cuts leave of `b`.
+fn extent(b: Block, cuts: &[Cut], to: Location) -> ([f64; 3], [f64; 3]) {
+    extent_of(&surface(b), cuts, to)
 }
 
 pub(super) fn probe() -> OpParams {
@@ -242,6 +248,9 @@ fn a_plate_is_right_or_not_known() {
 #[test]
 fn a_bar_is_right_or_not_known() {
     table(Block::Bar, &[[[0.0, 0.0, 30.0], [0.0; 3]]], &EACH);
+    // Turned over, each uncut bar has its number: Setup2 and Setup3, about X and about Y.
+    let over = [[[30.0, 0.0, 0.0]; 2], [[0.0, 45.0, 0.0]; 2]];
+    assert_eq!(table(Block::Bar, &over, &[Ops::None]), (4, 0));
 }
 
 #[test]
@@ -250,6 +259,89 @@ fn a_stock_from_a_model_is_right_or_not_known() {
     // On its side after a cut: the simulation has a hull only.
     let (right, said) = table(Block::Model, &[[[90.0, 0.0, 0.0]; 2]], &[Ops::First]);
     assert_eq!((right, said), (0, 4));
+}
+
+/// #8842: the repro of the issue. A prism (X -20..20, Y -20..20, Z 0..16) ends in an
+/// upright edge 1 mm inside the block (X -20..21, Y -20..20, Z -2..18). Setup1 has a
+/// Contour round the prism down to Z -2; Setup2 takes the stock over, turned -90 about
+/// Y, so the contoured side stands up in Z.
+fn side_job() -> World {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, -2.0), Point3::new(20.0, 20.0, 18.0))));
+    let at = Location { pos: Point3::new(0.5, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 41.0, dy: 40.0, dz: 20.0 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == WIDE).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, WIDE, tool).expect("tool"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let wall = OpParams::Contour {
+        floor_stock: 0.0,
+        tilt: None,
+        stock_to_leave: 0.0,
+        clearance_z: Height::fixed(40.0),
+        retract_z: Height::fixed(30.0),
+        top_z: Height::fixed(18.0),
+        bottom_z: Height::fixed(-2.0),
+        stepdown: 8.0,
+        feed: 800.0,
+        plunge_feed: 200.0,
+        climb: true,
+        side: Side::Auto,
+        lead: Lead::None,
+        tolerance: 0.01,
+        tab_count: 0,
+        tab_width: 0.0,
+        tab_height: 0.0,
+        entry: camcraft_app::machining3d::Entry3D::Plunge,
+        helix_radius: 1.0,
+        blend_turns: false, blend_radius: None,
+        links: camcraft_app::links::Links::PLANAR,
+        chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Side", WIDE, SrcRef::Entity("part".into()), wall).expect("contour"));
+    h.execute(&world, GenerateOperation::new(&world, "Side").expect("generate"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, AlignPartToSetup::new(&world, "Setup2", Some(turn([0.0, -90.0, 0.0]))).expect("turn"));
+    if setup_stock::effective(&world, "Setup2") != Some(StockSource::FromPrevious) {
+        pick(&world, &mut h, StockSource::FromPrevious);
+    }
+    world
+}
+
+/// The body the side cut leaves, clipped here and turned: the block less the half-space
+/// of the contour (keep the old X at 20 or less), in the frame of Setup2.
+fn side_body(to: Location) -> ([f64; 3], [f64; 3]) {
+    let surface: Vec<[Point3; 3]> =
+        cube(Point3::new(-20.0, -20.0, -2.0), Point3::new(21.0, 20.0, 18.0)).facets.iter().map(|t| [t.a, t.b, t.c]).collect();
+    let cuts = [(turn([0.0, -90.0, 0.0]), 20.0)];
+    extent_of(&surface, &cuts, to)
+}
+
+/// #8842: a side cut in Setup1, and Setup2 turned so that the cut side stands up in Z.
+/// The height that comes in is a grid read; the sheet must say so, and its numbers must
+/// hold within the figure it states.
+#[test]
+fn a_side_cut_turned_up_into_z_says_the_height_is_not_exact() {
+    let world = side_job();
+    let stock = stock_of(&world, "Setup2");
+    println!("STOCK of Setup2:\n{stock}");
+    // The bug of the issue: a counted cut moved Z after the turn, and the sheet says nothing.
+    assert!(stock.contains("known to"), "the sheet must say the height is not exact: {stock}");
+    let (lo, hi) = side_body(turn([0.0, -90.0, 0.0]));
+    let (size, ends) = (numbers(&stock, "box "), numbers(&stock, "incoming min"));
+    // Every number is judged by the figure the sheet states.
+    let tol = numbers(&stock, "these numbers")[0];
+    for k in 0..3 {
+        assert!(
+            near(ends[k], lo[k], tol) && near(ends[k + 3], hi[k], tol) && near(size[k], ends[k + 3] - ends[k], 2e-3),
+            "axis {k}: really {:.3} to {:.3}: {stock}",
+            lo[k],
+            hi[k],
+        );
+    }
 }
 
 #[test]

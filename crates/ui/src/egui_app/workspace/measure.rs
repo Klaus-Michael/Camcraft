@@ -12,7 +12,7 @@ use crate::egui_app::shell::Tab;
 use crate::state::PanelsOpen;
 
 impl Workspace {
-    /// The closable panels' presence, for the View door's checkmarks.
+    /// The closable panels' presence, for the checkmarks of View > Panels.
     pub(crate) fn panels_open(&self) -> PanelsOpen {
         PanelsOpen {
             browser: self.is_open(&Tab::Browser),

@@ -233,13 +233,15 @@ fn render_stock_reports_the_uncut_outer_ring() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Facing below the stock's floor leaves no material: a named refusal,
-/// never a picture of a sheet hanging under the block.
+/// Facing to the stock's floor leaves no material: a named refusal,
+/// never a picture of a sheet hanging under the block. #8956: Cut Z at
+/// the bottom itself is legal (#8872), so the face reaches the floor
+/// and the sim stands empty; below it the face is refused at generate.
 #[test]
 fn render_stock_refuses_when_no_material_stands() {
     let dir = tmp_dir("through");
     let mut s = faced_job(&dir);
-    face_to(&mut s, -25.0);
+    face_to(&mut s, -20.0);
     let msg = refused(&mut s, "render_stock", json!({}));
     assert!(msg.starts_with("render_stock: the simulated stock has no surface to render"), "{msg}");
     let _ = std::fs::remove_dir_all(&dir);

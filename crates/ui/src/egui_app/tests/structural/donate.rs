@@ -114,8 +114,9 @@ fn layout_donate_top_right() {
         harness.run_steps(3);
         let rect = harness.get_by_label("Donate").rect();
         assert!(
-            rect.left() > width * 0.75,
-            "Donate stays in the right quarter at {width}"
+            // Flow slice 26: the command search stands right of it.
+            rect.left() > width * 0.6,
+            "Donate stays in the right part of the bar at {width}"
         );
         // #5232: a pill in the application bar, the window's top row.
         let bar = panes::menu_bar_h(&theme::current());

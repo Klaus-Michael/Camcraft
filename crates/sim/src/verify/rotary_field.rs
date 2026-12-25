@@ -239,9 +239,9 @@ impl Field {
     /// The flute's pieces (ball, flute cylinder) are one solid: per ray
     /// their intervals are merged before the carve rule reads them, so
     /// the ball's reach below the cylinder is never lost.
-    pub(super) fn carve(&mut self, atoms: &[Atom], tip: Point3, a: V3, fl: f64) {
+    pub(super) fn carve(&mut self, atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) {
         let mut per: std::collections::HashMap<usize, Vec<(f64, f64)>> = std::collections::HashMap::new();
-        for (s, flute, carve) in shapes(atoms, tip, a, fl) {
+        for (s, flute, carve) in shapes(atoms, tip, a, fl, pilot) {
             if !(flute && carve) {
                 continue;
             }
@@ -275,12 +275,12 @@ impl Field {
     /// inside it, and, where the part was touched, the same read on the
     /// part's own surface `P`. The part-hit stop can cut a worse cell
     /// off; the stock readings are exact.
-    pub(super) fn check(&self, atoms: &[Atom], tip: Point3, a: V3, from_z: f64, allow: f64) -> Option<Hit> {
+    pub(super) fn check(&self, atoms: &[Atom], tip: Point3, a: V3, from_z: f64, pilot: f64, allow: f64) -> Option<Hit> {
         let mut part = false;
         let mut convicted = false;
         let mut worst: Option<Spot> = None;
         let mut worst_part: Option<Spot> = None;
-        for (s, flute, _) in shapes(atoms, tip, a, from_z.max(1e-12)) {
+        for (s, flute, _) in shapes(atoms, tip, a, from_z.max(1e-12), pilot) {
             if from_z > 0.0 && flute {
                 continue; // a cut's flute is the cut itself
             }

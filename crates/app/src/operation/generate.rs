@@ -104,6 +104,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         post_order,
         posed_turn_refusal,
         carried_overhang: _,
+        floor_note: _,
         op_name: _,
         wire,
         wire_ruled,
@@ -3545,12 +3546,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
             }
         }
-        // Circular interpolation (M2.4 B): concentric rings about an
-        // authored center - the pocket family's heights and doors
-        // with the region authored like the slot's, and the kernel
-        // needs no tool-kind gate: the rings are the disc law, and a
-        // ball on them would just be the 3D finish's job (which
-        // refuses non-balls at its own door).
+        // #4888: the V2 path planner has its own arm. The old one: concentric rings, any tool kind (`machining2d::circular`).
+        OpParams::Circular { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
+            let gen_v2 = v2::circular::Gen { d, hl, links: lk, tool: &tool, framed: frame.is_some(), yawed: yaw_ctx.is_some(), planner: &planner, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), picked: matches!(&src, SrcRef::Selection(s) if !s.is_empty()), unit,
+                aabb: stock_aabb, stack: verify::steel_stack(&steel_geom, &holder, spindle), fixtures: &fixtures, names: &fixture_names, unread: &unread_steel };
+            v2::circular::plan(&params, gen_v2, (&ls, &mut verify_prior, &mut lk.approach.stock_top), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?
+        }
         OpParams::Circular {
             center,
             radius,

@@ -64,6 +64,9 @@ mod circular_picks;
 mod circular_rings;
 pub(super) use circular_rings::{ring_loop, ring_walk};
 pub use circular_picks::{CIRCULAR_PICK_Z_UNREAD, CircularPicks};
+#[path = "circular_v2.rs"]
+pub(super) mod circular_v2; // #4888: Circular on the V2 path planner
+pub use circular_v2::{CircularV2Job, V2_CIRCULAR, circular_v2_settings};
 
 /// One circular ride's numbers. The circle is authored (center and
 /// radius), not picked - this is the interpolation kernel, and a

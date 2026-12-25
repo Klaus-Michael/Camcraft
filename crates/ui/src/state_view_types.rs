@@ -144,15 +144,15 @@ impl PostView {
     }
 }
 
-/// A dock panel the ribbon's View door can close and reopen. The
+/// A dock panel that View > Panels can close and reopen. The
 /// viewport is not one of them: it is permanent (the dock refuses to
 /// close it), so the type cannot even name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
     Browser,
     Properties,
-    /// The in-app AI Chat pane (#1946): closed by default, opened from the
-    /// View door beside the properties pane.
+    /// The in-app AI Chat pane (#1946): closed by default, opened from
+    /// View > Panels beside the properties pane.
     AiChat,
     /// #7534: the read-only "Operation graph" pane. Closed by default; its
     /// View > Panels row is listed only while the "DEBUG Operation graph"
@@ -160,7 +160,7 @@ pub enum Panel {
     OperationGraph,
 }
 
-/// A dock-layout ask from the View door, applied by the shell on the
+/// A dock-layout ask from View > Panels, applied by the shell on the
 /// same frame (the dock lives beside `State`, not in it). Layout is
 /// view state like the camera - immediate-mode, never a command, never
 /// saved - so this is a one-frame mailbox, not a history entry.
@@ -190,8 +190,8 @@ pub enum PanelSetupAsk {
 }
 
 /// Which closable panels the dock holds this frame - mirrored from the
-/// dock by the shell before the ribbon draws, so the View door's
-/// checkmarks read the truth without the ribbon touching the dock.
+/// dock by the shell before the ribbon draws, so the checkmarks
+/// of View > Panels read the truth without touching the dock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PanelsOpen {
     pub browser: bool,

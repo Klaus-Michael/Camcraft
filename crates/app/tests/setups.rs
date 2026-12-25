@@ -17,8 +17,8 @@ mod trunnion_mount;
 #[path = "setups/wcs_from_pivot.rs"]
 mod wcs_from_pivot;
 // #6645: setup "Probe work offset" choice adds/removes a leading Probe op.
-#[path = "setups/probe_work_offset.rs"]
-mod probe_work_offset;
+#[path = "setups/probe_work_offset.rs"] mod probe_work_offset;
+#[path = "setups/probe_work_offset_turn.rs"] mod probe_work_offset_turn; // #8684
 #[path = "setups/probe_stock_surface.rs"]
 mod probe_stock_surface;
 // #8618: the setup probe on carried stock - target, clearance, refusals.

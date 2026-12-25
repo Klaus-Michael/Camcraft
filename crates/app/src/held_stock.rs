@@ -140,7 +140,7 @@ pub fn rough(world: &World, declared: Option<&str>) -> Result<Option<Held>, Stri
             return piece::keep(world, &name, &from, body, Some(whole));
         }
         stock_sim::refuse_unjudged(&planned)?;
-        let w = stock_sim::carry::walk(world, &planned, Some(&name), false)?;
+        let w = stock_sim::carry::walk(world, &planned, Vec::new(), Some(&name), false)?;
         piece::keep(world, &name, &from, w.held.into_carried(world, w.origin.as_deref())?.into_body()?, None)
     };
     let kept = memo::or_read(memo::Key::of(world, &origin, &name, &ops), read).map_err(unknown)??;

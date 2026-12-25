@@ -35,7 +35,7 @@ tests are in `crates/ui/tests/`; they start the real app through
 
   | Tier | When | Target | Runs |
   |---|---|---|---|
-  | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; the whole-file steps of one test root run in one process; clippy -D warnings for the crates the diff touches; debug; no heavy lanes |
+  | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; the whole-file steps of one test root run in one process; clippy -D warnings for the crates the diff touches; debug; no heavy lanes. A diff in `crates/app/src/commands/` or of `posting*` or `post_*` in `crates/app/src/` runs the whole `camcraft-app` suite and the `camcraft-ui` lib, about 18 min (#8915), if it does not fall back to batch |
   | batch | before a batch is committed; each push to `main` | ≤ 20 min | one build for each crate, then one step for each debug test binary that is not slow (kernel and ui included), in parallel lanes; clippy |
   | release | only at a cut | - | one step for each debug test binary and the `--ignored` heavy lanes in release |
 - **The light lane** (#2569, #6194). `cargo xtask gate light` runs the light
@@ -175,7 +175,8 @@ tests are in `crates/ui/tests/`; they start the real app through
   - A `push` trigger is permitted only on `main`, and only for a workflow
     whose jobs run on a self-hosted runner (`post-merge.yml`).
   - Never add a `push`, `pull_request` or `schedule` trigger without the
-    maintainer's approval.
+    maintainer's approval (with the coordinator group on: **Council stands
+    in**, all votes and 24 hours).
   - Never add a trigger that a fork PR can start to a workflow whose jobs
     run on a self-hosted runner. A fork PR must not run code on the
     maintainer's machine.

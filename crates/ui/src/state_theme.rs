@@ -86,10 +86,10 @@ impl State {
         rows
     }
 
-    /// The rows of the short theme lists (the ribbon's Theme door and View >
-    /// Theme): `theme_options` without the kit's themes (#5964), which only
-    /// the Settings window's list offers - thirty rows would run the door's
-    /// list off a 720-point window. The door adds one row that opens it.
+    /// The rows of the short theme list (View > Theme): `theme_options`
+    /// without the kit's themes (#5964), which only the Settings window's
+    /// list offers - thirty rows would run the menu off a 720-point window.
+    /// The menu adds one row that opens it.
     #[must_use]
     pub fn theme_door_options(&self) -> Vec<(String, CommandKind)> {
         self.theme_options()

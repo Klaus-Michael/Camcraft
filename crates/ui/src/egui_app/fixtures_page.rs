@@ -61,7 +61,9 @@ fn holding(
     for (name, entity) in fixtures {
         let loc = model::transform_of(&state.world, &entity).unwrap_or_default();
         let fixed = fixture::def_of(&state.world, &entity).is_some_and(|d| d.fixed);
-        super::fixture_rows::row(ui, state, &name, &loc, fixed);
+        // #8935: the row below takes this place when the fixture is deleted.
+        let id = super::pages::page_id::named(state, &name);
+        super::fields::owner::owned(ui, &id, &name, |ui| super::fixture_rows::row(ui, state, &name, &loc, fixed));
         ui.separator();
     }
     if let Some(t) = table {

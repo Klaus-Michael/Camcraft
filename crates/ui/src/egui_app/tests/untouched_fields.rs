@@ -9,6 +9,10 @@ use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::egui_app::test_harness::Harness;
 
+// #8935: a number that is typed for one thing never lands in the next one.
+#[path = "number_owner.rs"]
+mod number_owner;
+
 /// How a focused field is left without typing.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::egui_app) enum Leave {

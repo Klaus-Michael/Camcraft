@@ -323,7 +323,7 @@ pub(super) fn emit_rings_seamed(
                 // tilted steep walls, or exact-certified helical/zig-zag ramp along
                 // the ring on vertical walls).
                 let ramped = if p.entry_ramp {
-                    match ramp::plan_entry(facets, &poly, closed, z_tip, r, p, &approach_z_at) {
+                    match ramp::plan_entry(facets, &poly, closed, z_tip, r, p, &approach_z_at, trim_columns.then(|| b.moves())) {
                         Ok(plan) => ramp::emit_entry(b, plan, entry, z_tip, p, *last),
                         Err(why) => {
                             b.note(format!("ramp entry at z {z_tip:.4} refused: {why}"));

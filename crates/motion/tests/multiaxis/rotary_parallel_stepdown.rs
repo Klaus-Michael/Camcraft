@@ -322,7 +322,7 @@ fn every_level_stands_its_stock_to_leave_off_the_part() {
 /// A d4 ball with 2.5 mm of flute under a d4 shank: the shank's foot
 /// stands 2.5 mm above the tip, as wide as the cut.
 fn short_flute() -> Cutter {
-    Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 2.5, shank_radius: R, shank_len: 30.0, holder_radius: R, holder_len: 5.0, body: None, neck: None, undercut: None, pilot: None }
+    Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 2.5, shank_radius: R, shank_len: 30.0, holder_radius: R, holder_len: 5.0, body: None, neck: None, undercut: None, pilot: None, outline: None }
 }
 
 fn shank_strikes(path: &Toolpath, stock: &[Triangle]) -> usize {

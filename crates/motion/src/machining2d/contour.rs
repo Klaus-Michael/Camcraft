@@ -176,8 +176,9 @@ pub(super) fn emit_band(
             let link_leads: Vec<Vec<Point2>> = std::mem::replace(&mut last_leads, here.clone()).into_iter().chain(here).collect();
             let lf = ap.lead_feed(p.feed);
             // The vertical lead-in's top (M11.3 C): a dive at the lead's
-            // start stops this high and the lead descends along itself.
-            let lead_top = if ap.lead_height > 0.0 && !lead.is_empty() { z + ap.lead_height } else { z };
+            // start stops this high and the lead descends along itself -
+            // not above a level that lands on its cut plane (#8367).
+            let lead_top = super::contour_step::lead_top(p, &lead, z, rz.get(rzi + 1), is_tabbed, inside, lead_notes);
             // Stayed down: the tool stands on the seam at the level
             // above (back from its lead-out); descend on the ring.
             if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i)))

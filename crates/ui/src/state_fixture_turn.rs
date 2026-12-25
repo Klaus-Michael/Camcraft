@@ -4,7 +4,7 @@
 //! status line; a clash or held-body warning follows the done line.
 //! Provenance: our own routing over our own commands; no vendor material.
 
-use camcraft_app::commands::{MoveFixture, TurnFixture, from_euler_degrees};
+use camcraft_app::commands::{Command, MoveFixture, TurnFixture, from_euler_degrees};
 use camcraft_app::commands::fixture_turn::settle_rot;
 use camcraft_app::geometry::{Point3, quat_to_euler};
 use camcraft_app::model;
@@ -14,6 +14,12 @@ use super::locate_ui::with_warning;
 use super::{ErrorScope, State};
 
 impl State {
+    /// Land one edit of a placed fixture: one undo step.
+    pub(crate) fn land_fixture_edit(&mut self, command: impl Command + 'static) {
+        self.history.execute(&self.world, command);
+        self.doc_version += 1;
+    }
+
     /// Apply the place draft: `deg` is roll, pitch, yaw. A draft whose
     /// angles still name the orientation the fixture has writes that
     /// orientation unchanged - no float dust from the round trip (#2177).
@@ -33,8 +39,7 @@ impl State {
         match MoveFixture::new(&self.world, name, location) {
             Ok(command) => {
                 let warning = command.warning().map(str::to_owned);
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
+                self.land_fixture_edit(command);
                 *self.status = with_warning(format!("moved fixture {name}"), warning);
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("fixture not moved: {err}")),
@@ -47,8 +52,7 @@ impl State {
         match TurnFixture::new(&self.world, name, axis, degrees) {
             Ok(command) => {
                 let warning = command.warning().map(str::to_owned);
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
+                self.land_fixture_edit(command);
                 let about = ["X", "Y", "Z"].get(axis).copied().unwrap_or("?");
                 *self.status = with_warning(format!("turned fixture {name} {degrees} degrees about {about}"), warning);
                 if self.fixture_ui.name == name

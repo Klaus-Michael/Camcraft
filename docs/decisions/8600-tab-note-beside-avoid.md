@@ -25,3 +25,10 @@ arc that stays has the same check against the item as a whole fit has.
 through its points, as before.
 
 **Cost to change later.** Small: one note and one function.
+
+**Saved paths (#8889).** A saved 2D Contour beside a "Do not touch" item keeps
+its short lines and its old note until the user generates it again. It has no
+stamp salt. The salts of #8397 and #8472 hold a path that can cut wrong; the
+old path here is in tolerance and clear of the item, and only longer. A salt
+would hold each such program at the post for no gain in safety. Dropped: a
+salt for each cut with an item.

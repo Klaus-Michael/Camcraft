@@ -4,7 +4,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::geometry::{Point3, transform_point};
+use crate::geometry::{Point3, transform_inverse_point, transform_point};
 use crate::schema::Location;
 use crate::setup_stock;
 use crate::stock::StockShape;
@@ -70,7 +70,40 @@ pub(super) fn own_other_block(world: &World, from: &str, setup: &str) -> bool {
         return false;
     }
     let origin = setup_stock::effective_stock_setup(world, Some(from)).unwrap_or_else(|| from.to_owned());
-    crate::setup_relative::transform_between(world, &origin, setup).map_or(true, |turn| !same_block(world, Some(setup), &origin, turn))
+    differs(world, &origin, setup)
+}
+
+/// Whether the own block of `setup` is another one than the own block of
+/// `from`, whoever set it. Two holds with no turn between them read `true`.
+pub(super) fn differs(world: &World, from: &str, setup: &str) -> bool {
+    crate::setup_relative::transform_between(world, from, setup).map_or(true, |turn| !same_block(world, Some(setup), from, turn))
+}
+
+/// Whether the own stock of `setup` is a model that is all inside the box or the
+/// bar of `from`. A clip to it leaves the model, so its height is known (#8911).
+/// A box and a bar are convex: when each point of the mesh is inside, each
+/// facet is.
+pub(super) fn model_inside(world: &World, from: &str, setup: &str) -> bool {
+    let stock = |setup: &str| {
+        let e = crate::setup::stock_entity(world, Some(setup))?;
+        let at = crate::model::transform_of(world, &e).unwrap_or_default();
+        Some((crate::model::stock_def_of(world, &e)?, at, e))
+    };
+    let Some((StockShape::FromModel { .. }, at, own)) = stock(setup) else { return false };
+    let Some((block, stands, _)) = stock(from) else { return false };
+    let Ok(turn) = crate::setup_relative::transform_between(world, from, setup) else { return false };
+    let Some(facets) = crate::model::facets_of(world, &own).filter(|f| !f.is_empty()) else { return false };
+    let within = |v: f64, low: f64, high: f64| v >= low - SAME && v <= high + SAME;
+    let inside = |p: Point3| {
+        let there = transform_inverse_point(transform_point(p, at.pos, at.rot), turn.pos, turn.rot);
+        let q = transform_inverse_point(there, stands.pos, stands.rot);
+        match block {
+            StockShape::Box { dx, dy, dz } => within(q.x, -dx * 0.5, dx * 0.5) && within(q.y, -dy * 0.5, dy * 0.5) && within(q.z, 0.0, dz),
+            StockShape::Cylinder { diameter, height } => q.x.hypot(q.y) <= diameter * 0.5 + SAME && within(q.z, 0.0, height),
+            StockShape::FromModel { .. } => false,
+        }
+    };
+    facets.iter().all(|f| inside(f.a) && inside(f.b) && inside(f.c))
 }
 
 /// Whether the own block of `setup` is the one of `from`, turned by `turn`.

@@ -1,5 +1,5 @@
 //! The dock layout law's frame tests: the viewport is permanent, a
-//! closed pane comes back through the ribbon's View door at its default
+//! closed pane comes back through View > Panels at its default
 //! side, Reset layout restores all three, and none of it touches the
 //! command queue or the history (layout is view state).
 //! Provenance: our own tests, specced from the workspace seam and
@@ -41,7 +41,7 @@ fn the_viewport_tab_is_permanent() {
 }
 
 #[test]
-fn a_closed_browser_comes_back_through_the_view_door() {
+fn a_closed_browser_comes_back_through_view_panels() {
     let mut h = blank_harness();
     h.run();
     let vp = leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport laid out");
@@ -50,12 +50,7 @@ fn a_closed_browser_comes_back_through_the_view_door() {
     h.run_steps(2);
     assert!(!h.state().dock.is_open(&Tab::Browser));
     assert!(!h.state().state.panels_open.browser, "the mirror follows the dock");
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
-    h.run_steps(2);
-    assert!(h.state().state.ribbon_view_open, "pressing the door opens its list");
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Browser").click();
-    h.run_steps(2);
-    assert!(!h.state().state.ribbon_view_open, "a choice closes the list");
+    super::menu_acts::pick_panel(&mut h, "Browser");
     let dock = &h.state().dock;
     assert!(dock.is_open(&Tab::Browser), "the toggle reopens the browser");
     assert!(h.state().state.panels_open.browser);
@@ -64,10 +59,7 @@ fn a_closed_browser_comes_back_through_the_view_door() {
     assert!(br.right() <= vp_now.left() + 1.0, "the browser returns at the left: {br:?} vs {vp_now:?}");
     assert!((vp_now.width() - vp.width()).abs() < 2.0, "the viewport gets its width back");
     // And the same toggle closes it again.
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Browser").click();
-    h.run_steps(2);
+    super::menu_acts::pick_panel(&mut h, "Browser");
     assert!(!h.state().dock.is_open(&Tab::Browser));
     assert_no_commands(&h);
 }
@@ -78,10 +70,7 @@ fn a_closed_properties_pane_returns_at_the_right() {
     h.run();
     h.state_mut().dock.apply(LayoutRequest::Toggle(Panel::Properties));
     h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Properties").click();
-    h.run_steps(2);
+    super::menu_acts::pick_panel(&mut h, "Properties");
     let dock = &h.state().dock;
     let pr = leaf_rect(dock, &Tab::Properties).expect("properties reopened");
     let vp = leaf_rect(dock, &Tab::Viewport).expect("viewport laid out");
@@ -100,10 +89,8 @@ fn reset_layout_restores_all_three_panes() {
     h.state_mut().dock.apply(LayoutRequest::Toggle(Panel::Browser));
     h.state_mut().dock.apply(LayoutRequest::Toggle(Panel::Properties));
     h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Reset layout").click();
-    h.run_steps(2);
+    super::menu_acts::in_panel_setups(&mut h, |h| h.get_by_role_and_label(egui::accesskit::Role::Button, "Reset to default").click());
+    h.run_steps(3);
     let dock = &h.state().dock;
     for (t, w) in [Tab::Browser, Tab::Viewport, Tab::Properties].iter().zip(&want) {
         let got = leaf_rect(dock, t).expect("reset reopens every pane");
@@ -115,30 +102,17 @@ fn reset_layout_restores_all_three_panes() {
     assert_no_commands(&h);
 }
 
+/// The panels list has no row for the view: it is always open.
 #[test]
-fn the_viewport_row_is_inert_and_the_door_dismisses_outside() {
+fn the_view_has_no_row_in_the_panels_list() {
+    use egui::accesskit::Role;
     let mut h = blank_harness();
     h.run();
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Viewport").click();
-    h.run_steps(2);
-    assert!(h.state().state.ribbon_view_open, "the always-open row keeps the list up");
+    super::menu_acts::in_panel_setups(&mut h, |h| {
+        assert!(h.query_by_role_and_label(Role::CheckBox, "Browser").is_some());
+        assert!(h.query_by_role_and_label(Role::CheckBox, "Viewport").is_none());
+    });
     assert!(h.state().dock.is_open(&Tab::Viewport));
-    // A press on the status strip, away from the door, dismisses it
-    // (the viewport would pick, and a pick is a command).
-    let panel_button = h
-        .get_by_role_and_label(egui::accesskit::Role::Button, "Panels")
-        .rect();
-    let away: Vec<egui::Rect> = std::iter::once(panel_button)
-        .chain(
-            h.query_all_by_role(egui::accesskit::Role::MenuItem)
-                .map(|node| node.rect()),
-        )
-        .collect();
-    let outside = super::anchors::chrome_point(&h, &away);
-    click(&mut h, outside);
-    assert!(!h.state().state.ribbon_view_open, "an outside press closes the list");
     assert_no_commands(&h);
 }
 

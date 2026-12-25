@@ -278,6 +278,11 @@ pub const KEEP_DOWN_DIVE_REFUSAL: &str = "entry refused: the keep-down ring-to-r
 /// start) where the level above cleared the tool disc.
 pub const CONTOUR_DIVE_REFUSAL: &str = "entry refused: the stand-in axial dive has no column the level above opened";
 
+/// #8610: a 3-D rough's straight feed would take more than one stepdown of
+/// the stock that stands there now, no helix or ramp stands in, and the tool
+/// is not centre-cutting, so it may not go down in steps.
+pub const DEEP_PLUNGE_REFUSAL: &str = "entry refused: a straight plunge would take more than one stepdown of standing stock";
+
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
 pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
@@ -293,6 +298,7 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
                 PREDRILLED_ONLY_REFUSAL,
                 KEEP_DOWN_DIVE_REFUSAL,
                 CONTOUR_DIVE_REFUSAL,
+                DEEP_PLUNGE_REFUSAL,
                 crate::feed_start::FEED_START_REFUSAL,
             ]
             .iter()

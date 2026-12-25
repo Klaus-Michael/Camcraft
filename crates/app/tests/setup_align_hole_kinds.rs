@@ -290,12 +290,16 @@ fn a_hole_list_from_the_turned_setup_never_drills_the_part_as_modelled_silently(
     assert!(held, "a stale hole list drilled the part as modelled and posted: {:?}", cached.warnings);
 }
 
+#[path = "setup_align_hole_kinds/paste_shape.rs"]
+mod paste_shape;
 #[path = "setup_align_hole_kinds/turn.rs"]
 mod turn;
 #[path = "setup_align_hole_kinds/turn_carried.rs"]
 mod turn_carried;
 #[path = "setup_align_hole_kinds/turn_pattern.rs"]
 mod turn_pattern;
+#[path = "setup_align_hole_kinds/turn_pattern_older_part.rs"]
+mod turn_pattern_older_part;
 #[path = "setup_align_hole_kinds/turn_review.rs"]
 mod turn_review;
 #[path = "setup_align_hole_kinds/turn_fixture.rs"]

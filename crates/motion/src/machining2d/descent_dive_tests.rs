@@ -6,7 +6,7 @@
 
 use super::super::descent::Lvl;
 use super::super::levels::{Cert, Motion};
-use super::{helix_cross_fallback, link_at_depth};
+use super::{helix_cross_fallback, link_at_depth, substituted_dive_at};
 use crate::approach::{CENTER_CUT_REFUSAL, RAMP_ENTRY_REFUSAL};
 use crate::cl::{MoveKind, PathBuilder};
 use crate::entry::Entry3D;
@@ -102,4 +102,39 @@ fn link_at_depth_allows_or_refuses_second_dive_by_stock_footprint() {
             b.notes()
         );
     }
+}
+
+#[test]
+fn substituted_dive_at_lifts_vertically_before_traverse_and_skips_down_rapid_over_target() {
+    let pts = vec![Point2::new(0.0, 0.0), Point2::new(40.0, 0.0), Point2::new(40.0, 30.0), Point2::new(0.0, 30.0)];
+    let Ok(region) = Loop::new(pts).and_then(|l| Region::new(vec![l])) else {
+        panic!("region");
+    };
+    let cen = Cert::Region(&region);
+    let target = Point2::new(20.0, 15.0);
+    let passes = vec![vec![target, Point2::new(35.0, 15.0)]];
+    let l = Lvl { cen: &cen, passes: &passes, pass: &passes[0], walk: None, mat_top: 20.0, lift_mat_top: 20.0 };
+    let approach = Approach { center_cutting: true, plunge_height: 0.5, ..Approach::DEFAULT };
+    let m = Motion::new(35.0, Some(27.0), 500.0, 100.0).with_links(Links { approach, ..Links::PLANAR }, 2.0);
+
+    // Below `tz` and away from `target`: must lift vertically to `tz` first before traversing in XY.
+    let mut b_low = PathBuilder::new(Point3::new(10.0, 15.0, 10.0));
+    substituted_dive_at(&mut b_low, &l, target, 15.0, &m, "test lift", 32.5, Some(target));
+    let mv = b_low.moves();
+    assert!(mv.len() >= 3, "expected lift, traverse, rapid_stop/plunge: {mv:?}");
+    assert_eq!(mv[0].kind, MoveKind::Rapid);
+    assert!((mv[0].to.x - 10.0).abs() < 1e-6 && (mv[0].to.y - 15.0).abs() < 1e-6 && (mv[0].to.z - 32.5).abs() < 1e-6, "first move must be vertical lift: {:?}", mv[0]);
+    assert_eq!(mv[1].kind, MoveKind::Rapid);
+    assert!((mv[1].to.x - 20.0).abs() < 1e-6 && (mv[1].to.y - 15.0).abs() < 1e-6 && (mv[1].to.z - 32.5).abs() < 1e-6, "second move must be horizontal traverse at tz: {:?}", mv[1]);
+
+    // Already over `target` XY above `tz`: must not post an extra rapid down to `tz` before `feed_down`.
+    let mut b_high = PathBuilder::new(Point3::new(target.x, target.y, 35.0));
+    substituted_dive_at(&mut b_high, &l, target, 15.0, &m, "test over target", 27.0, Some(target));
+    let rapids: Vec<_> = b_high.moves().iter().filter(|m| m.kind == MoveKind::Rapid).collect();
+    assert!(
+        rapids.iter().all(|m| (m.to.z - 27.0).abs() > 1e-6),
+        "must not rapid down to tz=27.0 when already over target XY: {rapids:?}"
+    );
+    assert_eq!(rapids.len(), 1, "only feed_down rapid_to_feed_start expected: {rapids:?}");
+    assert!((rapids[0].to.z - 20.5).abs() < 1e-6, "rapid_to_feed_start should drop directly to 20.5: {:?}", rapids[0]);
 }

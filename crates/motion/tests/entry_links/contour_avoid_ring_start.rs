@@ -14,7 +14,7 @@
 //! (contour_avoid_start, contour_avoid_emit).
 //! Provenance: the input of issue #8529, our own test; no vendor material.
 
-use camcraft_motion::approach::Compensation;
+use camcraft_motion::approach::{Compensation, refusal};
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -310,15 +310,13 @@ fn sweep(entry: Entry3D, lead: Lead, level: Link, limit: f64) -> Vec<String> {
     places().filter_map(run).collect()
 }
 
-/// The feeds of the Plunge entry are not judged here: its dive point can
-/// move at a lower level (#8399).
 fn assert_no_rapid_in_stock(lead: Lead) {
     let cases = [
         (Entry3D::Ramp, Link::Clearance, STEP),
         (Entry3D::Ramp, Link::KeepDown, STEP),
         (Entry3D::Helix, Link::Clearance, STEP),
         (Entry3D::Helix, Link::KeepDown, STEP),
-        (Entry3D::Plunge, Link::Clearance, f64::INFINITY),
+        (Entry3D::Plunge, Link::Clearance, STEP),
     ];
     std::thread::scope(|s| {
         let runs = cases.map(|(entry, level, limit)| (entry, level, s.spawn(move || sweep(entry, lead, level, limit))));
@@ -347,4 +345,20 @@ fn an_item_anywhere_never_puts_a_rapid_in_stock_with_a_linear_lead() {
 #[test]
 fn an_item_anywhere_never_puts_a_rapid_in_stock_with_a_perpendicular_lead() {
     assert_no_rapid_in_stock(Lead::Perpendicular { length: 3.0 });
+}
+
+/// #8399: the stand-in plunge of a ramp that does not fit, beside a box at any
+/// place, with a perpendicular lead and an overlap. No entry here is refused.
+#[test]
+fn the_plunge_in_place_of_a_ramp_cuts_one_stepdown_beside_a_box_at_any_place() {
+    let mut p = params(Entry3D::Ramp, Lead::Perpendicular { length: 5.0 }, Link::Clearance);
+    p.links.approach.overlap = 3.0;
+    let bad: Vec<String> = places()
+        .chain([(-13.0, -13.0)])
+        .filter_map(|(x, y)| {
+            let t = contour_avoid(&square(20.0), &p, &item(x, y, -5.0)).expect("a path at each place");
+            refusal(&t).or_else(|| fault(&t, STEP)).map(|why| format!("({x}, {y}): {why}"))
+        })
+        .collect();
+    assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));
 }

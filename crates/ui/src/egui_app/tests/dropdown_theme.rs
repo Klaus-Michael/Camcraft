@@ -4,11 +4,8 @@
 
 use camcraft_app::machine::Kind as MachineKind;
 use camcraft_app::operation::Section;
-use camcraft_app::recent::RecentKind;
 use egui::{CornerRadius, Pos2, Rect, Stroke, TextureId, Vec2};
-use egui_kittest::kittest::Queryable;
 
-use super::super::recent_drop;
 use super::*;
 
 #[test]
@@ -130,32 +127,29 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
     let narrow = Rect::from_min_size(Pos2::ZERO, Vec2::new(160.0, super::super::shell::RIBBON_H));
     let near_right = Rect::from_min_size(Pos2::new(100.0, 24.0), Vec2::new(50.0, 30.0));
 
-    let view_rows = panes::view_rows_of(near_right, narrow, &pal, false);
-    assert!(view_rows.iter().all(|(_, r)| r.width() <= narrow.width() && r.right() <= narrow.right()));
-    assert!(view_rows[0].1.width() >= 80.0);
-
-    // #5957: the Theme door is the kit's menu popup; the kit sizes and
-    // places it (the screen clamp is the kit's own).
-
-    // #5889: a group menu (here the 2D Create group's) under a label near
-    // the right edge.
-    let plan = panes::tab_plan(crate::ribbon_tabs::WorkTab::Ops(Section::Mill2D), MachineKind::Mill, &[]);
+    // #5889: a group menu (here the 2D family's) under a label, or under a
+    // More button, near the right edge.
+    let kinds = crate::ribbon_tabs::kinds_of(Section::Mill2D, MachineKind::Mill, &[]);
     let group = panes::GroupDrawn {
-        title: panes::CREATE,
+        title: "2D",
         key: panes::MenuKey::Section(Section::Mill2D),
-        cmds: plan[0].cells.clone(),
+        cmds: kinds.into_iter().map(Cmd::Create).collect(),
         rect: Some(near_right),
         label: Some(near_right),
+        more: Some(near_right),
+        rest: vec![Cmd::Create(0)],
         shown: 0,
     };
-    let d = panes::drop_of(&group, narrow, &pal).expect("a drawn group has a menu");
-    assert!(!d.rows.is_empty(), "the group menu has rows");
-    for (_, r) in d.rows {
-        assert!(r.width() <= narrow.width() && r.right() <= narrow.right(), "group menu row overflowed {narrow:?}: {r:?}");
+    for at_more in [false, true] {
+        let d = panes::drop_of(&group, narrow, &pal, at_more).expect("a drawn group has a menu");
+        assert!(!d.rows.is_empty(), "the group menu has rows");
+        for (_, r) in d.rows {
+            assert!(r.width() <= narrow.width() && r.right() <= narrow.right(), "group menu row overflowed {narrow:?}: {r:?}");
+        }
     }
 
-    // #5959: the recent list is the kit's menu popup; the kit sizes and
-    // places it (the screen clamp is the kit's own).
+    // #5959: the menus of the application bar are the kit's menu popup; the
+    // kit sizes and places them (the screen clamp is the kit's own).
 
     // #5952: the Browser row menus are the kit's menu popup; the kit places
     // them inside the screen (its own tests), so no panel is measured here.
@@ -180,7 +174,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     let custom_pal = parsed.tokens;
     let path = custom_theme_file("all_drawers", json);
 
-    // #5500: a 900-point window, so that the 2D tab is trimmed.
+    // A 900-point window, so that the 2D family is trimmed.
     const NARROW: f32 = 900.0;
     let mut h = Harness::builder().with_size(Vec2::new(NARROW, 720.0)).build_ui_state(frame, ShellUi::seeded());
     theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::File(path.to_string_lossy().into_owned()));
@@ -188,27 +182,14 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     let pal = theme::current();
     assert_eq!(pal, custom_pal, "custom dropdown theme is active");
 
-    // `Harness::build_ui_state` wraps the frame in an 8 px CentralPanel
-    // margin, and the menu bar (#4484) stands over the ribbon card.
-    let top = 8.0 + panes::menu_bar_h(&pal);
-    let panel = Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(NARROW - 16.0, panes::ribbon_panel_h(&pal, 720.0)));
-    let strip = panes::card_rect(panel);
-    // #5889: the buttons and the group menu rows are the ones the frame drew.
-    use crate::ribbon_tabs::WorkTab;
-    panes::select_tab(&mut h.state_mut().state, WorkTab::Setup);
-    h.run_steps(2);
-    // A door's list anchors under the card (its button down to the row's bottom).
-    let cells = super::ribbon_kit_row::drawn(&h).anchors;
-    let btn = |cmd: Cmd| cells.iter().find(|c| c.cmd == cmd).expect("ribbon button").rect;
-
-    // 1. the group menu (the 2D tab's Create group)
+    // The group menu (the 2D family's). The other lists are the kit's.
     h.state_mut().state.ribbon_more = Some(Section::Mill2D);
     h.run_steps(2);
     let rows = super::ribbon_kit_row::drop_rows(&h);
     let label = super::ribbon_kit_row::drawn(&h)
         .group_of(panes::MenuKey::Section(Section::Mill2D))
         .and_then(|g| g.label)
-        .expect("the Create group's label is drawn");
+        .expect("the 2D group's label is drawn");
     assert!((rows[0].1.width() - 260.0).abs() < 0.01);
     assert!((rows[0].1.top() - label.bottom() - 10.0).abs() < 0.01);
     let first_sec_label = match rows[0].0 {
@@ -229,53 +210,6 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     let (txt_pos, _) = text_entry(&drawn, first_sec_label, panel);
     assert!((txt_pos.x - (panel.left() + 40.0)).abs() < 0.5, "section text x: {txt_pos:?} vs panel {panel:?}");
     h.state_mut().state.ribbon_more = None;
-
-    // 2. layout::view_rows / view_drop (width, gap, checkbox inset, text inset, expand hit zone)
-    let view_btn = btn(Cmd::View);
-    let vrows = panes::view_rows_of(view_btn, strip, &pal, false);
-    assert!((vrows[0].1.width() - 260.0).abs() < 0.01);
-    assert!((vrows[0].1.top() - view_btn.bottom() - 10.0).abs() < 0.01);
-    h.state_mut().state.ribbon_view_open = true;
-    h.run_steps(2);
-    let drawn = collect_drawn(&h);
-    let panel = popup_panel(&drawn, &pal, "Viewport");
-    assert!((panel.width() - 260.0).abs() < 0.01);
-    assert!((panel.top() - view_btn.bottom() - 10.0).abs() < 0.01);
-    let (txt_pos, _) = text_entry(&drawn, "Viewport", panel);
-    assert!((txt_pos.x - (panel.left() + 40.0)).abs() < 0.5, "view text x: {txt_pos:?}");
-    let vp_row = vrows[0].1;
-    let cbox = drawn
-        .rects
-        .iter()
-        .find(|r| r.fill == pal.accent && vp_row.contains(r.rect.center()))
-        .expect("Viewport checkbox fill drawn")
-        .rect;
-    assert!((cbox.center().x - (panel.left() + 20.0)).abs() < 0.5, "checkbox center x: {cbox:?}");
-    // Pressing inside the 10px menu_gap (8px below button bottom) must NOT close the View door.
-    let gap_click = Pos2::new(view_btn.center().x, view_btn.bottom() + 8.0);
-    set_pos(&mut h, gap_click);
-    button_at(&mut h, egui::PointerButton::Primary, gap_click, true);
-    button_at(&mut h, egui::PointerButton::Primary, gap_click, false);
-    assert!(h.state().state.ribbon_view_open, "button.expand(gap) keeps View door open in 10px gap");
-    h.state_mut().state.ribbon_view_open = false;
-
-    // 3. The Theme door is the kit's menu popup (#5957): it sizes and places itself.
-
-    // 4. recent_drop
-    let dummy = path.with_file_name("sample.camproj");
-    std::fs::write(&dummy, b"{}").ok();
-    h.state_mut().state.recent.add(RecentKind::Project, &dummy);
-    let open_btn = btn(Cmd::Project);
-    h.state_mut().state.ribbon_recent_open = Some(RecentKind::Project);
-    h.run_steps(2);
-    // #5959: the list is the kit's menu popup, sized by the kit (the
-    // `recent_width` token no longer applies); it opens under the button.
-    let clear = h.get_by_label(recent_drop::CLEAR).rect();
-    assert!(clear.top() >= open_btn.bottom(), "the recent list opens under Open: {clear:?} vs {open_btn:?}");
-    h.state_mut().state.ribbon_recent_open = None;
-
-    // #5952: the tree and fixture menus are the kit's menu popup, sized and
-    // placed by the kit; the dropdown tokens no longer apply to them.
 
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }

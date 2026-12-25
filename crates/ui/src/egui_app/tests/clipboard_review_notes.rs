@@ -63,3 +63,43 @@ fn copy_refuses_managed_setup_probe_and_keeps_clipboard_empty() {
         shell.state.status
     );
 }
+
+/// The seeded document as the bytes of a project file, opened by `state`.
+fn open_bytes(state: &mut crate::state::State, name: &str) {
+    use crate::file_pick::{PickFor, PickedFile};
+    let bytes = camcraft_app::project::save_text(&ShellUi::seeded().state.world).expect("project text").into_bytes();
+    state.open_picked(PickedFile { purpose: PickFor::Project, owner: None, name: name.into(), bytes: Ok(bytes) });
+    assert!(state.status.starts_with("opened"), "{}", *state.status);
+}
+
+/// #8880: a project that is opened from bytes has no path and a clean
+/// history, but it is not a blank page. The next open keeps it, and its
+/// clipboard does not reach the new document.
+#[test]
+fn a_project_opened_from_bytes_keeps_its_document_and_its_clipboard() {
+    let mut shell = ShellUi::blank();
+    let state = &mut shell.state;
+    open_bytes(state, "a.camproj");
+    assert_eq!(state.document_summaries().len(), 1, "the blank page is used");
+    state.copy_operation("Contour1");
+    assert!(state.operation_clipboard.is_some(), "{}", *state.status);
+    let first = state.document_id();
+    open_bytes(state, "b.camproj");
+    assert!(state.operation_clipboard.is_none(), "the places of the first document reached the second");
+    assert_eq!(state.document_summaries().len(), 2, "the first document stays open");
+    assert!(state.activate_document(first), "{}", *state.status);
+    assert!(state.operation_clipboard.is_some(), "the first document keeps its own clipboard");
+}
+
+/// #8880: a page that is used again gives no old copy to the new document.
+#[test]
+fn a_document_that_is_replaced_drops_its_clipboard() {
+    let mut source = ShellUi::seeded();
+    source.state.copy_operation("Contour1");
+    let mut shell = ShellUi::blank();
+    shell.state.operation_clipboard = source.state.operation_clipboard.clone();
+    assert!(shell.state.operation_clipboard.is_some());
+    open_bytes(&mut shell.state, "a.camproj");
+    assert_eq!(shell.state.document_summaries().len(), 1, "the page is used again");
+    assert!(shell.state.operation_clipboard.is_none());
+}

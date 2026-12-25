@@ -3,7 +3,7 @@
 //! last setup returns at the next start. The kit's window over the dock
 //! (#5958), the shell's one kind of extra surface; closed by default
 //! (`state.panel_setups_open` is false on a fresh State), so no panel
-//! below it moves until the View door opens it.
+//! below it moves until View > Panels opens it.
 //!
 //! The dock belongs to the shell, so this window never reads or swaps it:
 //! Save, Load and Delete file one `PanelSetupAsk`, and `workspace::setups`
@@ -15,6 +15,8 @@
 
 use egui::{Button, Context, Id, RichText, TextEdit};
 
+use super::layout::{self, ViewRow};
+use super::panes::RIBBON;
 use crate::state::{LayoutRequest, PanelSetupAsk, State};
 
 pub(crate) fn window(ctx: &Context, state: &mut State) {
@@ -28,8 +30,30 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
     }
 }
 
+/// Which panels are open, and the ribbon: the rows of View > Panels, as the
+/// application bar has no View menu (#7030).
+fn panels(ui: &mut egui::Ui, state: &mut State) {
+    ui.label("Shown");
+    for row in layout::ROWS {
+        let ViewRow::Panel(p) = row else { continue };
+        if !layout::listed(row, state.debug_op_graph) {
+            continue;
+        }
+        let mut open = state.panels_open.get(p);
+        if ui.checkbox(&mut open, layout::row_label(row)).changed() {
+            state.layout_request = Some(LayoutRequest::Toggle(p));
+        }
+    }
+    let mut ribbon = !state.ribbon_view.folded;
+    if ui.checkbox(&mut ribbon, RIBBON).on_hover_text("Off: the ribbon is folded to the names of its groups").changed() {
+        state.set_ribbon_folded(!ribbon);
+    }
+}
+
 fn body(ui: &mut egui::Ui, state: &mut State) {
     ui.set_max_width(400.0);
+    panels(ui, state);
+    ui.separator();
     ui.label("Save the open panels as they stand, or put a saved setup back.");
     ui.add_space(6.0);
     let named = !state.setup_name_draft.trim().is_empty();

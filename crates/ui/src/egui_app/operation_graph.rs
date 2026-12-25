@@ -120,7 +120,10 @@ pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider)
         camcraft_app::commands::EditOperationParams::new(world, &name, p.clone()).map(|_| ()).map_err(|e| edit::refusal_text(&e))
     };
     let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None };
-    if let Some(params) = view::show(ui, &trace, &mut state.op_graph_layout, Some(cx)) {
+    // #8935: a number belongs to the operation that it was typed for.
+    let id = super::pages::page_id::named(state, &name);
+    let layout = &mut state.op_graph_layout;
+    if let Some(params) = super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
         state.pending.push_back(CommandKind::EditOperationParams { name, params });
     }
 }

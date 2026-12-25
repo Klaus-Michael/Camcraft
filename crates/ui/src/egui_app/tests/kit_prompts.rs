@@ -55,7 +55,7 @@ fn enter_on_the_overwrite_prompt_answers_nothing() {
 #[test]
 fn the_save_as_button_answers_save_as() {
     let mut h = held_overwrite();
-    // The ribbon has a Save As too: click the prompt's own button.
+    // Click the prompt's own button.
     let modal = h.ctx.memory(|m| m.area_rect(egui::Id::unique("overwrite-prompt"))).expect("the prompt is laid out");
     h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Save As")
         .find(|b| modal.contains_rect(b.rect()))

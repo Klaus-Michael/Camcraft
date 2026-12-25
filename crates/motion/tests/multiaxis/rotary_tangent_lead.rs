@@ -25,7 +25,7 @@ const LEAD: f64 = 1.0;
 /// than the ball, as on the catalog's small balls) 30 mm long, and a
 /// 10 mm holder above it.
 fn cutter() -> Cutter {
-    Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 2.0, shank_radius: 1.5, shank_len: 30.0, holder_radius: 10.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None }
+    Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 2.0, shank_radius: 1.5, shank_len: 30.0, holder_radius: 10.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None, outline: None }
 }
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {

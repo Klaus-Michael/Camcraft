@@ -16,7 +16,7 @@ use crate::state::{DocumentId, DocumentSummary, State};
 
 use super::cmd::{Cmd, tip_of};
 use super::gates::{disabled_reason, enabled};
-use super::run::run_direct;
+use super::run::run_cmd;
 
 /// One quick action: its command, its AccessKit name, its glyph and its text when the glyph is not loaded.
 pub(in crate::egui_app) struct Quick {
@@ -42,7 +42,7 @@ const TAB_GAP: f32 = 4.0;
 const PLUS_WIDTH: f32 = 26.0;
 
 /// Draw each quick action at the centre that the kit gave it. A click runs
-/// `run_direct`, the path of the ribbon cell and the menu row.
+/// `run_cmd`, the path of the ribbon cell and the menu row.
 pub(super) fn quick_actions(ui: &mut Ui, state: &mut State, bar: Rect, slots: &[(usize, f32)], icons: Option<&IconSet>, ink: Color32) {
     for &(i, x) in slots {
         let Some(q) = QUICK.get(i) else { continue };
@@ -68,7 +68,7 @@ pub(super) fn quick_actions(ui: &mut Ui, state: &mut State, bar: Rect, slots: &[
         let resp = slot.put(rect, button).on_hover_text(&hover).on_disabled_hover_text(&hover);
         ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(q.name));
         if resp.clicked() {
-            run_direct(q.cmd, state);
+            run_cmd(q.cmd, state);
         }
     }
 }

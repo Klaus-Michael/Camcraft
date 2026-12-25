@@ -53,6 +53,7 @@ fn ctx<'a>(cen: &'a Region, p: &'a Pocket3DParams) -> LevelCtx<'a> {
         field: None,
         rest: None,
         rest_whole: false,
+        now: None,
         tz: 20.0,
         kept: false,
         settle: Cell::new(0.0),

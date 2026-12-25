@@ -50,6 +50,7 @@ fn watched_probe(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64, z_tol: f64, b
         neck: None,
         undercut: None,
         pilot: None,
+        outline: None,
         ..*cutter
     };
     let near = rapid_probe(dex, m, &wide, 0.0, z_tol, budget);

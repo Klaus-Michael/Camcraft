@@ -173,3 +173,7 @@ fn used_by(ui: &mut Ui, state: &State, users: &[String]) -> Option<String> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "holder_view_tests.rs"]
+mod holder_view_tests;

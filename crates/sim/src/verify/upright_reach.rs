@@ -59,6 +59,7 @@ mod tests {
             neck: None,
             undercut: None,
             pilot: None,
+            outline: None,
         }
     }
 

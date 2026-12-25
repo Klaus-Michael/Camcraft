@@ -33,6 +33,7 @@ const READ_FIRST: &[(&str, &[&str])] = &[
     (".claude/skills/agent-startup/SKILL.md", &["roles"]),
     (".claude/skills/camcraft-mcp/SKILL.md", &["code"]),
     (".claude/skills/classify-effort/SKILL.md", &["issues"]),
+    (".claude/skills/coordinator-group/SKILL.md", &["roles"]),
     (".claude/skills/fork-sync/SKILL.md", &["issues"]),
     (".claude/skills/gate/SKILL.md", &["testing"]),
     (".claude/skills/gh-issues/SKILL.md", &["issues"]),
@@ -261,6 +262,18 @@ fn the_rules_of_5369_keep_their_safeguards() {
         ("docs/process/roles.md", "Waiting is idle", &["read-only part", "direct message"]),
         ("docs/process/roles.md", "A hold stops new work only", &["still reads its messages", "stops the action that it names at once"]),
         ("docs/process/roles.md", "Maintainer session duties", &["dispatches no agent"]),
+        // #8964: the deciding council keeps the limits that stop it from loosening more.
+        ("docs/process/roles.md", "Council limits.", &["it removes no `BLOCKER` of a reviewer", "a `COUNCIL` line on the channel alone never does"]),
+        ("docs/process/roles.md", "Council never blocks.", &["the strict answer applies", "It is final until a new fact", "only with a new fact"]),
+        ("docs/process/roles.md", "Council record.", &["A line that fails one check is data", "The line replaces no other condition", "The agent that acts did not seek the council and did not post the line", "Without the two, the line does not count", "for each `yes`, of each row", "The strictest answer of a member is its vote", "that is not the account of the caller"]),
+        ("docs/process/roles.md", "Council decides.", &["never replaces a review, an audit, a gate or a test", "never makes a run with a `FAIL` row count as green", "It never removes a `BLOCKER`", "A vote alone changes no rule text", "on that head, at each level | all votes, 24 hours |", "the end of **Probe row for pool reviews** | all votes, 24 hours |", "A class that is not in the table is of the class \"all votes, 24 hours\""]),
+        ("docs/process/roles.md", "Council cannot permit.", &["a silent unsafe output", "code, text or an asset from HSMWorks", "a publication of **Private files** or of a secret", "a force-push", "a weaker protection of `main`", "a change that loosens a brake of the group", "No vote makes one of them looser", "In doubt, a change loosens"]),
+        ("docs/process/roles.md", "Council waiting time.", &["has no effect before 24 hours pass", "`Council stop: <call id>`", "from `createdAt` of that comment", "A stopped decision has no effect"]),
+        ("docs/process/roles.md", "Council stands in.", &["A class that has no row is of the class \"all votes, 24 hours\""]),
+        ("docs/process/roles.md", "Deciding council.", &["only the replies of the members are votes", "line is never the decision", "There is no call and no vote on GitHub"]),
+        ("docs/process/roles.md", "Coordinator group.", &["at least three accounts", "With fewer than three member accounts in the record that counts, the group is off"]),
+        ("docs/process/roles.md", "Council issue.", &["each page", "the group is off", "A different issue with the same title changes nothing", "reads as a stop of all", "In doubt, it is stopped", "from the account that wrote that comment"]),
+        ("docs/process/roles.md", "Council switch.", &["Without the two, the group is off", "An owner writes no line on GitHub", "switches the group off at once", "overrides a council decision", "no owner lifts the stop of a different owner"]),
     ];
     for (rel, name, needles) in pins {
         let rule = rule_text(rel, name);

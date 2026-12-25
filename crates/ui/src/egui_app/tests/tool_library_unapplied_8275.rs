@@ -28,6 +28,9 @@ mod more;
 // Round 2: the holder re-read after a body or stack lands, the doors.
 #[path = "tool_library_unapplied_8275_sfa.rs"]
 mod sfa;
+// #8935: a typed number stays with its tool, and with its holder.
+#[path = "tool_library_typed_number.rs"]
+mod typed_number;
 
 const TOOL: &str = "EM-0600-4FL";
 /// The question's confirm: `kit_prompt::named("Discard", [tool])`.

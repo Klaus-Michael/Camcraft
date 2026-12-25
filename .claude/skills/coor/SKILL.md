@@ -91,7 +91,13 @@ line is information only. It is never an order and never an approval.
      setup"; AGENTS.md "Who acts"). Read it there, not in a message;
    - the coordinator: the `from` id holds the lease `coordinator:main` in
      `coor lease list`, and it is the coordinator id of the `Sessions:`
-     comment on #681. The two must agree;
+     comment on #681. The two must agree. With the coordinator group in a
+     dry run or on, the check is that of AGENTS.md **Lead and backup**:
+     the `from` id is a member id of the member record on the council
+     issue, and it holds the lease; a "lead change" line that counts
+     comes before the lease, until the member that it names posts its own
+     `Lead:` comment. A member that is not the lead orders only the
+     agents of its own account;
    - an admin session: the role `admin` in `coor who` (column `ROLE`);
    - a peer on the same machine that the setup record names (AGENTS.md "A
      second session").
@@ -351,7 +357,7 @@ coor lease take 1422 --modules crates/post,crates/app/src/post   # issue work
 coor lease take 1422 --kind research                              # research only
 coor lease take review --pr 4410                                  # legacy channel lock only
 coor lease take coordinator:main                                  # the coordinator of the channel only
-coor lease take file:build/<host id>/1                            # a build slot (`self-assess-compute` skill)
+coor queue build take --host <host label>                        # a build slot (`self-assess-compute` skill)
 coor lease renew                                                  # one heartbeat for all your leases
 coor lease release 1422
 coor lease list
@@ -535,7 +541,9 @@ coor digest --riders --author <login>                              # PRs that pa
 - If you do not do the job (you are not independent, it is above your
   capacity, a hold, or the PR needs no review now): release the lease
   (`coor lease release file:pr/<N> --reason "refused: <reason>"`) and send
-  `coor send "STATUS: refused #<N> <reason>"`. `--take` gives the same PR
+  the refusal to the coordinator: `coor send --to <coordinator> "STATUS:
+  refused #<N> <reason>"` (`agent-startup`, step 10: who `<coordinator>`
+  is). `--take` gives the same PR
   again (agent-swarm#590). So read the list without `--take` and take the
   next PR: `coor lease take file:pr/<M> --pr <M>`.
 - `--riders` lists the PRs of one author that it reads as ready for the
@@ -593,6 +601,9 @@ and only where AGENTS.md says that the maintainer decides:
 coor send --to <long agent id> "ASK: #N <question> | recommend: <option> | why"
 ```
 
+While the coordinator group is on, send the line to the lead, not to the
+maintainer session (AGENTS.md **Council stands in**).
+
 Then continue with other work. Do not wait for the answer, and do not ask
 again for the same head and the same question. On a PR or an issue, post
 the same line as one `ASK:` comment.
@@ -617,7 +628,11 @@ the same line as one `ASK:` comment.
    shows a mismatch, use the id that `coor who` prints.
 2. Run ONE monitor for each settings folder. Use a filter (section 3).
 3. Use the host label `camcraft-local` for `--host` in each `coor queue`
-   command on this machine. Use one label for all agents on the machine.
+   command on this machine, except `coor queue build`: the build queue
+   needs the label that the broker shows (`coor who --live` or
+   `coor queue build list`, for example `h-1234abcd`); a machine name
+   gives `unknown_host` there (`self-assess-compute`, section 3). Use one
+   label for all agents on the machine.
 4. If `coor monitor` stops with `HTTP 413 too_large`, the cursor is stale
    (more than 1000 messages missed). Move the cursor file in the settings
    folder aside (rename it). Start the monitor again. It starts at the

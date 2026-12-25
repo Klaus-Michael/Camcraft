@@ -123,6 +123,7 @@ mod picked;
 mod predrilled;
 mod reentry;
 mod rest;
+mod rest_standing;
 mod shell;
 mod short_moves;
 mod skin_lift;

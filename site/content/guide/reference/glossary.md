@@ -69,7 +69,7 @@ the turning operation groups. The built-in machine is `millturn.mch`
 mill, which is a different setup: see that entry. See [Setups](@/guide/set-up/setups.md#machines).
 
 **Model.** An imported 3D mesh, STEP file or SolidCraft design (STL, OBJ,
-STEP, `.sc` or `.solidcraft`) that describes the part. Import it with **Model** on the File group. See [First run](@/guide/getting-started/first-run.md#a-first-toolpath).
+STEP, `.sc` or `.solidcraft`) that describes the part. Import it with **File > Import model…**. See [First run](@/guide/getting-started/first-run.md#a-first-toolpath).
 
 **Native file.** A CAD program's own file (`.f3d`, `.sldprt`), with its
 editable feature history. CamCraft does not open it: export STEP, or convert

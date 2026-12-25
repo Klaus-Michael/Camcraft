@@ -119,6 +119,7 @@ impl TagFixture {
                 mod_jaw: prev.as_ref().and_then(|d| d.mod_jaw.clone()),
                 accessory: prev.as_ref().and_then(|d| d.accessory.clone()),
                 profile: prev.as_ref().and_then(|d| d.profile.clone()),
+                gap_word: prev.as_ref().and_then(|d| d.gap_word.clone()),
                 hangs: None, // #8305: the word was given in the setup before
             },
             prev,

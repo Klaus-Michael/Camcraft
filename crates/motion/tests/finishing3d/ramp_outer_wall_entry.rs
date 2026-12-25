@@ -18,7 +18,7 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 /// Closed prism: counter-clockwise `(y, z)` profile extruded along `x in [0, length]`.
-fn prism(profile: &[(f64, f64)], length: f64) -> Vec<Triangle> {
+pub(crate) fn prism(profile: &[(f64, f64)], length: f64) -> Vec<Triangle> {
     let mut tris = Vec::new();
     let ear_fan = |x: f64, flip: bool, out: &mut Vec<Triangle>| {
         let mut idx: Vec<usize> = (0..profile.len()).collect();
@@ -68,7 +68,7 @@ fn prism(profile: &[(f64, f64)], length: f64) -> Vec<Triangle> {
     tris
 }
 
-fn ramp_params(top_z: f64, bottom_z: f64) -> Finish3DParams {
+pub(crate) fn ramp_params(top_z: f64, bottom_z: f64) -> Finish3DParams {
     Finish3DParams {
         pattern: FinishPattern::Parallel,
         stepover: Some(0.5),
@@ -192,7 +192,7 @@ fn ramp_finishes_stepped_block_with_waterlines_on() {
 
 /// Closed solid of revolution around +Z for a `(radius, z)` profile starting
 /// and ending on the Z axis (`r = 0`).
-fn revolved_solid(profile: &[(f64, f64)], sides: usize) -> Vec<Triangle> {
+pub(crate) fn revolved_solid(profile: &[(f64, f64)], sides: usize) -> Vec<Triangle> {
     let mut tris = Vec::new();
     let ring_pt = |r: f64, z: f64, i: usize| {
         let a = std::f64::consts::TAU * (i % sides) as f64 / sides as f64;

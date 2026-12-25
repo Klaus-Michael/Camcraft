@@ -45,6 +45,8 @@ pub struct Documents {
     pub(super) active: usize,
     pub(super) active_id: DocumentId,
     pub(super) next_id: u64,
+    /// How many documents were put in a tab that was open already.
+    pub(super) installs: u64,
     pub(super) quitting: bool,
     pub(super) quit_approved: HashSet<DocumentId>,
 }
@@ -56,6 +58,7 @@ impl Default for Documents {
             active: 0,
             active_id: DocumentId::new(1),
             next_id: 2,
+            installs: 0,
             quitting: false,
             quit_approved: HashSet::new(),
         }

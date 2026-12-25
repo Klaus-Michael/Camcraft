@@ -24,6 +24,9 @@ pub struct LibraryPrefs {
     /// Whether the one-time migration ran that stars the machine files that
     /// the user already had (UI owner, 19 Dec). Once it ran, an unstar stays.
     pub machine_stars_seeded: bool,
+    /// D32 (slice 43c): the machine type button stands at the left of the
+    /// ribbon. Off by default; a view preference, never in the document.
+    pub show_machine_type: bool,
 }
 
 /// The keys of the file, each written only when it holds something.
@@ -40,6 +43,8 @@ pub(crate) struct LibraryDisk {
     default_post: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     machine_stars_seeded: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    show_machine_type: bool,
 }
 
 /// `ids` without a blank or a repeat.
@@ -61,6 +66,7 @@ impl LibraryPrefs {
             favorite_posts: self.favorite_posts.clone(),
             default_post: self.default_post.clone(),
             machine_stars_seeded: self.machine_stars_seeded,
+            show_machine_type: self.show_machine_type,
         }
     }
 
@@ -73,6 +79,7 @@ impl LibraryPrefs {
             favorite_posts: clean(d.favorite_posts),
             default_post: d.default_post.filter(|i| !i.trim().is_empty()),
             machine_stars_seeded: d.machine_stars_seeded,
+            show_machine_type: d.show_machine_type,
         }
     }
 

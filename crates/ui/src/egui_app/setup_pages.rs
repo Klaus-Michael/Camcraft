@@ -76,10 +76,20 @@ fn hint(ui: &mut Ui, key: &str, words: &str) {
 /// commands as the page that stood in Properties before; only the host moved.
 pub(super) fn machine_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     if editable(ui, state, ctx) {
-        super::machine_page::machine_page(ui, state, ctx);
-        super::setup_rotary_page::section(ui, state, ctx);
-        super::setup_trunnion_page::section(ui, state, ctx);
+        let machine = setup_mount::machine_label(&camcraft_app::machine::of(&state.world));
+        of_setup(ui, state, ctx, &machine, |ui, state| {
+            super::machine_page::machine_page(ui, state, ctx);
+            super::setup_rotary_page::section(ui, state, ctx);
+            super::setup_trunnion_page::section(ui, state, ctx);
+        });
     }
+}
+
+/// Draw `add` with number fields that belong to the setup and to its
+/// `mounted` machine or post (#8935).
+fn of_setup(ui: &mut Ui, state: &mut State, ctx: Option<&str>, mounted: &str, add: impl FnOnce(&mut Ui, &mut State)) {
+    let id = format!("{}|{mounted}", pages::page_id::named(state, ctx.unwrap_or_default()));
+    super::fields::owner::owned(ui, &id, ctx.unwrap_or("The setup"), |ui| add(ui, state));
 }
 
 /// The line for a setup that is not the active one: the machine and post
@@ -210,5 +220,6 @@ pub(super) fn post_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     pages::post_section(ui, state);
     ui.add_space(8.0);
     super::setup_post_page::options_ownership(ui, state, ctx);
-    super::post_script_options::section(ui, state);
+    let post = camcraft_app::posting::post_ref_label(&camcraft_app::posting::post_of(&state.world));
+    of_setup(ui, state, ctx, &post, super::post_script_options::section);
 }

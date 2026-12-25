@@ -25,6 +25,8 @@ const GUIDE_TOL: f64 = 0.001;
 /// The relative slack of the stepover that the guide gets, so that `N - 1` gaps of one pitch are not read as `N`:
 /// the regions are kept on a lattice of one micron, which moves a row by up to 0.5 um.
 const PITCH_SLACK: f64 = 1e-6;
+/// How far (mm) the lattice of the kernel can move a row from its exact place: each check of the rows allows it.
+pub(super) const LATTICE_TOL: f64 = 1e-6;
 
 /// The rows of one Face: `n` rows, `pitch` apart, in the rectangle of the tool centres.
 #[derive(Clone, Copy, Debug)]
@@ -145,8 +147,8 @@ pub(super) fn cuts(lead: &str, l: &Layout, region: &KernelRegion, climb: bool) -
 fn check_rows(lead: &str, l: &Layout, guide: &GuideSet, curves: &[Curve]) -> Result<(), GenError> {
     let [_, v_lo, _, v_hi] = l.centres();
     let ys: Vec<f64> = curves.iter().filter_map(|c| c.pts().first()).map(|p| p.at().y).collect();
-    let even = ys.windows(2).all(|w| (w[1] - w[0] - l.pitch).abs() < 2e-6 && w[1] - w[0] <= 2.0 * l.f + 1e-9);
-    let ends = ys.first().is_some_and(|y| (y - v_lo).abs() < 1e-6) && ys.last().is_some_and(|y| (y - v_hi).abs() < 1e-6);
+    let even = ys.windows(2).all(|w| (w[1] - w[0] - l.pitch).abs() < 2.0 * LATTICE_TOL && w[1] - w[0] <= 2.0 * l.f + 1e-9);
+    let ends = ys.first().is_some_and(|y| (y - v_lo).abs() < LATTICE_TOL) && ys.last().is_some_and(|y| (y - v_hi).abs() < LATTICE_TOL);
     if l.pitch > l.step + 1e-9 || l.pitch > 2.0 * l.f + 1e-9 {
         return Err(refused(lead, "found rows that are farther apart than the stepover or the flat"));
     }

@@ -94,7 +94,7 @@ fn a_clicked_tilted_face_is_turned_flat_onto_g17_not_only_moved() {
         .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Axes"))
         .click();
     harness.run();
-    harness.get_by_label("Face").click();
+    super::menu_acts::click_off_ribbon(&mut harness, "Face");
     harness.run();
     harness.get_by_label("Pick a face").click();
     harness.run();

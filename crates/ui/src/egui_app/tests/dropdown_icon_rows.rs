@@ -35,13 +35,13 @@ fn icons_and_texts(h: &Harness<'static, ShellUi>) -> (Vec<Rect>, Vec<(String, Po
     (icons, texts)
 }
 
-/// The window width of these tests (#5500: narrow enough to trim the 2D tab).
+/// The window width of these tests (narrow enough to trim the 2D family).
 const NARROW: f32 = 900.0;
 
 /// Open the Mill2D section drop under the active theme and measure its
 /// first row: the row rect, the icon rect in it, the label x.
 fn first_op_row(h: &mut Harness<'static, ShellUi>) -> (Rect, Rect, f32) {
-    // #5889: the Create group's menu lists every kind; the rows are the
+    // #5889: the 2D group's menu lists every kind; the rows are the
     // ones the frame drew.
     h.state_mut().state.ribbon_more = Some(Section::Mill2D);
     h.run_steps(2);
@@ -54,7 +54,8 @@ fn first_op_row(h: &mut Harness<'static, ShellUi>) -> (Rect, Rect, f32) {
     h.run_steps(1);
     let icon = icons
         .into_iter()
-        .find(|r| row.contains(r.center()))
+        // The list paints last; an icon of a card under it can be in the row too.
+        .rfind(|r| row.contains_rect(*r))
         .unwrap_or_else(|| panic!("an operation icon is drawn in the row {row:?}"));
     let x = texts
         .iter()

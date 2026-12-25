@@ -1,0 +1,25 @@
+## #8810 - Bore stand-in and ring-to-ring traverses clear carried stock at the hop plane
+
+**What was decided.**
+- Added `ContourParams::carried_hop(plane)` returning `(entry_top + plunge_height.max(0.0)).min(clearance_z).max(plane)` whenever `entry_top > plane`, else `plane`.
+- Used `carried_hop` for `engage_level` traverses (`contour_step`), `ring_dive` traverses (`contour_ring_link`), and `bore_entry` stand-in dives (`contour_bore`), with vertical lift to `tz` before horizontal traverse inside `substituted_dive_at` (`descent_dive`) and `cur.z < tz` (instead of `cur.z != tz`) so an over-target dive never posts an extra rapid down to `tz`.
+- On `Entry3D::Ramp` in `contour_bore`, skipped the straight-chord clearance exit (`!chord_clears`) when `!s.first && p.entry != Entry3D::Ramp` (`on_path_only`) so Ramp transitions after Helix/Plunge/Arc zig-zag along the already-cut path around islands instead of falling back to an axial dive.
+- Split `helix_onto`, `orbit_crosses`, and `earlier_orbits` from `contour_bore.rs` into `contour_bore_helix.rs` along the helix-placement domain seam to keep `contour_bore.rs` under the 400-line limit.
+- Added a scoped `#3704` stamp salt in `crates/app/src/operation/stamp_8810.rs` covering every 2D Contour (`Side::Inside`, `Side::Outside`, `Side::Auto`, and chain rows) whose level or pass link is `Retract`, `Clearance`, `KeepDown`, or `Auto` (leaving `GENERATOR_OUTPUT_VERSION` at `8`).
+- The same module salts each 2D Pocket, 2D Adaptive, 2D Offset and Circular, with a text of its own (`level-dive-carried-hop-8810`), so the Contour stamps of this PR do not move again. Every other kind keeps its stamp.
+- Renewed the stamp of 11 operations in 7 example projects. Each one read `Ok` before the salt, and a new generation gives the moves that the file holds. Example operations that were `Stale` on `main` before this PR keep their old stamp.
+
+**Why.**
+- Carried stock from earlier operations can stand above `retract_z` (`material_top > retract_z`), causing horizontal rapids at `retract_z` in `engage_level`, `ring_dive`, and `substituted_dive_at` to cross through uncut carried stock. Raising the traverse plane to `carried_hop` (and lifting vertically first) clears carried stock up to `clearance_z` while leaving paths without carried stock above `plane` unchanged byte-for-byte in `carried_hop`.
+- Skipping the straight-chord check on non-Ramp-entry lower levels allows `zig_segs_onto` to ramp along the cleared lead-in and ring around islands instead of forcing a stand-in dive, while keeping `entry: Entry3D::Ramp` straight-chord behavior intact. Because `on_path_only` depends on `!s.first && p.entry != Entry3D::Ramp` rather than `material_top`, lower-level Ramp transitions around islands or with leads no longer plunge at an interior `dive_room` stand-in point `d` and cut an at-depth `dive_link` `d -> e2` across the pocket floor. That eliminates those interior stand-in dive holes and links (explaining the 66 probe cases with up to 11% fewer interior visited cells, including cases with no carried stock), while keeping the contour wall-band cut cells identical.
+- Salting 2D Contours in `stamp_8810.rs` ensures any project saved before #8810 with a low carried-stock rapid or old stand-in dive path reads `OpStatus::Stale` once and refuses to post until regenerated.
+- `link_at_depth` and `helix_cross_fallback` are shared code, so the higher plane also changes the paths of other kinds. `generate` gives a carried top to 2D Pocket, 2D Adaptive, 2D Offset, Circular and 3D Pocket. The first four run this descent; a 3D Pocket has its own. A Slot and a Bore run this descent, but never with a carried top. A comparison with the motion code of `main` over seeded areas agrees: with carried stock, paths of Zigzag pockets, offset rings and Circular change; with none, no path changes, and no Slot or Bore path changes. A review measured a change of a 2D Adaptive path.
+
+**What was considered and dropped.**
+- Raising all `Retract` traverses unconditionally to `entry_top + plunge_height` even when `entry_top <= retract_z`: dropped because `DEFAULT_PLUNGE_HEIGHT` (2 mm) would move `retract_z` planes on ordinary contours without carried stock.
+- Removing the `chord_clears` check for all `Entry3D::Ramp` contours: dropped because explicit `Entry3D::Ramp` multi-bore contours rely on `"the ramp's chord is blocked"` when moving between disconnected bores.
+- Bumping `GENERATOR_OUTPUT_VERSION` globally: dropped in favor of a scoped salt (`stamp_8810.rs`) so unaffected operation kinds keep their cached stamps.
+- Keeping the old plane (`m.hop_z`) in the two shared functions for the kinds other than the Contour: dropped, because the old plane crosses through carried stock in those kinds also (`second_dive_carried_hop` pins it).
+
+**Cost to change later.**
+- Localized to `ContourParams::carried_hop`, `contour_step`, `contour_ring_link`, `descent_dive`, `contour_bore`, and `stamp_8810`. Any future per-operation stock-height traverse rule only needs to adjust `carried_hop` or `stamp_8810`.

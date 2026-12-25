@@ -35,62 +35,51 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
   for the open document with a close button. At its right are **Donate**,
   **Feedback**, **Help** and **Settings**. Each menu is built from the same
   command table as the ribbon, so a command is on one menu only, and a row that
-  opens a dialog ends with "…". **Operations** lists Setups, Stock and Origin,
+  opens a dialog ends with "…". **File** also lists the recent projects (**Open
+  recent**) and models (**Import recent**). **Operations** lists Setup, Stock and Origin,
   one submenu for each operation section, Generate, and Simulate, Paths and
   Deviate. **View** has the **Panels** submenu (show or hide the browser,
-  properties, machines and AI Chat panes, panel setups, reset layout) and the
+  properties and AI Chat panes, fold the ribbon, panel setups, reset layout) and the
   **Theme** submenu (the themes, **Browse…** and the colour-vision modes).
   When the window is too narrow, the menus that do not fit move behind a
   **More** menu.
-- **The ribbon** is a card under the application bar. Its tabs follow the
-  order of the work: **Setup**, one tab for each operation section that the
-  machine can run, **Simulate** and **Post**. A milling machine has Setup, 2D,
-  3D, Drill, Multi-axis, Simulate and Post; a lathe has Setup, Drill, Turn,
-  Simulate and Post. Opening an operation selects the tab of its section.
-  Each group has its name under its buttons (on the Setup tab File, Setup,
-  Edit and View; on a section tab Create, Toolpath, Inspect and Output; on
-  Simulate Playback, Stock and View; on Post Output and File). Click a
-  group's name to open a menu of all the group's commands. In a window at
-  least 800 points high the buttons carry labels; in a lower window the row
-  shows icons only, and each button's tip gives its command. In a narrow
-  window the buttons get narrower, then a group folds into one button, and
-  then into the **»** menu at the end of the row; no command is dropped. The
-  Left and Right keys move between the tabs.
-  - **Setup:** the File group has {{ <icon name="file-plus" /> }} **New** (Ctrl+N),
-    {{ <icon name="folder-open" /> }} **Model** (import a model, Ctrl+I),
-    {{ <icon name="file-import" /> }} **Open** (a project, Ctrl+O),
-    {{ <icon name="device-floppy" /> }} **Save** (Ctrl+S) and **Save As** (Ctrl+Shift+S).
-    The Setup group has {{ <icon name="tree-setup" /> }} **Setups**,
-    {{ <icon name="tree-stock" /> }} **Stock**, {{ <icon name="tree-wcs" /> }} **Origin**
-    (the work offset) and {{ <icon name="tools" /> }} **Tools**.
-    The Edit group has **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y).
-    The View group has **Panels** and **Theme**. **Panels** shows or hides
-    Browser, Properties, Machines and AI Chat. **Panel setups...** saves panel
-    arrangements; **Reset layout** restores the default layout.
-  - **The machine mode** (Milling, Turning, Mill-turning) is one button at
-    the left of the tab row. Click it, then a row, to switch the workspace.
-  - **Operation tabs** depend on the machine mode. Milling has **2D**, **3D**,
-    **Drill** and **Multi-axis**; a lathe has **Turn**. The Create group lists
-    the operations. Right-click an operation to pin it (up to four pins).
-    The Toolpath group has {{ <icon name="act-generate" /> }} **Generate** (Ctrl+G)
-    and **Delete**. Inspect has {{ <icon name="act-show-paths" /> }} **Paths**,
-    {{ <icon name="act-simulate" /> }} **Simulate** (Ctrl+M) and
-    {{ <icon name="act-frame-all" /> }} **Frame** (F). Output has **Post** (Ctrl+P).
-  - A section tab shows its operations in a row. If the tab is too narrow, the
-    last ones fold behind a **More** door that lists all of them. A greyed
-    operation says why in its tooltip.
-  - **Simulate:** play the toolpath with **Simulate**, compare the machined stock
-    with **Deviate**, show **Paths**, or **Frame** the scene.
-  - **Post:** {{ <icon name="act-post" /> }} **Post** writes the program;
-    **Save** and **Save As** save the project.
-  - **Search commands** is the field at the right end of the tab row. Press
-    **S** (when no text field has the keyboard) or click it, type a part of a
-    name, a tab, a group or a menu path, and press Enter or click a row to run
-    the command, whichever tab it is on. A command that cannot run now is
-    listed greyed.
-  - **Fold** folds the ribbon to its tab row so that the view gains the
-    command row; **Open** brings it back. CamCraft keeps the choice for the
-    next start.
+- **The ribbon** is a card under the application bar: one row of buttons with
+  their names. It has no tabs. The machine of the active setup decides what is
+  in it, so it stays the same while you select operations.
+  - **Setup** has {{ <icon name="tree-setup" /> }} **Setup** (the page of the
+    active setup) and {{ <icon name="tools" /> }} **Tools** (the Tool library).
+  - **The operation groups** come next. A mill has 2D, Drill, 3D and Probe, and
+    also Multi-axis when the machine file has a rotary axis. A lathe has
+    Turning and Drill. A wire EDM machine has Wire EDM. One click on a button
+    makes the operation. A document without a machine shows the groups of a
+    3-axis mill.
+  - The kinds that you use most stand first. A wide window shows more of them.
+    The others are under **More** of their own group. A greyed operation says
+    why in its tooltip. Right-click an operation to pin it: it then stands
+    first in its group (up to four pins).
+  - **Run** is always at the right: {{ <icon name="act-generate" /> }} **Generate**
+    (Ctrl+G), {{ <icon name="act-simulate" /> }} **Simulate** (Ctrl+M) and
+    {{ <icon name="act-post" /> }} **Post** (Ctrl+P). The lower half of
+    **Generate** opens a menu with **Regenerate stale** and **Regenerate all**.
+  - Click the name of a group to open a menu of all its commands. Setup then
+    also has **Stock** and **Origin** (the work offset), and Run has
+    **Deviate**.
+  - A document with more than one setup shows the active setup and its machine
+    type as the name of the Setup group, for example "Setup2 · Wire EDM". The
+    menu of that group makes another setup active.
+  - In a narrow window the last groups move into the **»** menu at the end of
+    the row; no command is dropped.
+  - **View > Panels > Ribbon** folds the ribbon to the names of its groups, so
+    that the view gains the room. Each name still opens its menu. **Open
+    ribbon** brings the buttons back. CamCraft keeps the choice for the next
+    start.
+  - **Show machine type on the ribbon** (Settings > Appearance) adds a button
+    at the left of the row. It names the machine type of the active setup, and
+    its list changes that setup's machine.
+- **Search commands** is the field at the right of the application bar. Press
+  **S** (when no text field has the keyboard) or click it, type a part of a
+  name, a group or a menu path, and press Enter or click a row to run the
+  command. A command that cannot run now is listed greyed.
 - **The browser** lists the document: {{ <icon name="tree-part" /> }} models, {{ <icon name="tree-setup" /> }} setups with their {{ <icon name="tree-stock" /> }} stock,
   {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post, {{ <icon name="tree-fixture" /> }} fixtures and {{ <icon name="tools" /> }} tools, and the {{ <icon name="tree-op-group" /> }} operations.
   - Each operation row has a state word: **current**, **never** (not
@@ -161,7 +150,7 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
   holds **Display** and, by default, the view controls: the front, top,
   right and isometric views, orbit, pan, zoom and fit all. Toolpaths and
   the wireframe switch are not on the default bar. Show the toolpaths with
-  **Paths** in the Inspect group of the ribbon, and pick the wireframe look
+  **Operations > Paths**, and pick the wireframe look
   in the Display menu, under **Display mode**. You can put both buttons
   back on the bar. Right-click the toolbar, or open
   **Settings > Viewport toolbar**, to add a button (other views,
@@ -196,7 +185,7 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
   "R".
 - **The Move types key** at the top left lists the kinds of move of the
   toolpaths that the view shows (Feed, Plunge, Rapid), each with its path
-  colour. It shows when paths show, and on the Simulate tab. It gives way to
+  colour. It shows when paths show, and while a simulation runs. It gives way to
   the heights key while the Heights group of an operation is open, so the two
   cards never stand together.
 - **Direction arrows** on a path are small filled arrows in a second colour
@@ -225,9 +214,11 @@ and menus have a hairline border, rounder corners and a shadow, and the
 form controls (check boxes, buttons, drop-downs, number fields) are the kit's;
 a number field that you leave without typing keeps its exact value.
 
-Hover any ribbon button to read what it does. A greyed-out operation says
-why in its tooltip, for example "No tool yet - add one (Setup > Tools)" or
-"No stock yet - set up stock first (Setup > Stock)".
+Hover any ribbon button to read what it does. An operation that has no tool yet
+is not grey: its tooltip says what it needs, for example "Chamfer needs a chamfer
+mill or spot drill; add one in Tools", and a click opens the tool library.
+A greyed-out operation says why, for example "No stock yet - set up stock first
+(Setup > Stock)".
 
 Every keyboard shortcut and mouse gesture, for Windows, Linux and macOS, is
 on the [Keyboard and mouse](@/guide/getting-started/keyboard-and-mouse.md) page.
@@ -246,13 +237,12 @@ The **Home** button on the application bar shows the page again at any time. Pre
 return to your document. The page closes by itself when the document
 changes, for example when a project opens. Opening a project from the
 page asks first if you have unsaved changes, as any project open does.
-The ribbon shows the version number when there is room.
+**Help > About CamCraft** shows the version number.
 
 ### Open an example project
 
 A release package ships example projects in an `examples` folder beside
-the program. Choose {{ <icon name="file-import" /> }} **Open** in the File
-group on the **Setup** tab, then **Open example**, and pick a project. The list shows the
+the program. Choose **File > Open example** and pick a project. The list shows the
 project files (`.cc` and `.camproj`) in that folder in name order. If the folder holds none,
 the entry reads **No example projects**. The entry is absent when the
 folder is missing and in the browser build. Opening an example asks first
@@ -289,7 +279,7 @@ not the work offset or the posted program.
 
 The desktop app checks GitHub Releases at startup, at most once in
 24 hours. When it finds a newer version, **Update available: vX.Y.Z**
-appears in the ribbon. Select it to open the release notes in your
+appears over the view. Select it to open the release notes in your
 browser. To turn off startup checks, clear **Check for updates** in
 **Settings**.
 
@@ -305,7 +295,7 @@ Autodesk, which owns the HSMWorks trademark.
 
 ### Themes and screen readers
 
-The ribbon, its group captions, the operation tabs and the browser tree
+The ribbon, its group captions and the browser tree
 take their sizes and colours from the theme, so text and glyphs read
 clearly in both Horizon Day and Teal Night. Browser rows, their eye
 toggles and context-menu rows carry accessibility labels, so a screen
@@ -313,8 +303,8 @@ reader or an automated test can name them.
 
 The theme list on the **Appearance** page of **Settings** has **Dark** and
 **Light** first, then the built-in themes of SolidCraft's look, such as
-Nord, Gruvbox, Tokyo Night and SolidCraft 95. The short theme lists
-(**View > Theme** and the ribbon's theme button) end in **More themes…**,
+Nord, Gruvbox, Tokyo Night and SolidCraft 95. The short theme list
+(**View > Theme**) ends in **More themes…**,
 which opens that page. A theme changes the windows, menus and panels; the
 3D view keeps the ground of Dark or Light, so toolpaths, moves and
 warnings read the same in every theme. **Browse…** loads a theme file in
@@ -415,7 +405,7 @@ issues go when their causes are fixed.
 
 ## A first toolpath
 
-1. **Import a model.** Click {{ <icon name="folder-open" /> }} **Model** and pick an STL, OBJ or STEP file. If
+1. **Import a model.** Choose **File > Import model…** and pick an STL, OBJ or STEP file. If
    an imported mesh has holes, the model's page has **Repair mesh**, which
    welds vertices and fills holes and reports what it changed.
    Closed STL and OBJ shells with inward winding are turned outward on
@@ -433,7 +423,7 @@ issues go when their causes are fixed.
    [Tools and tool libraries](@/guide/set-up/tools.md) for holders, tool numbers,
    and import and export of `.camtools` libraries.
 5. **Add an operation.** Pick one from an operation group, for example
-   {{ <icon name="op-face" /> }} **Face** on the **2D** tab. Its page opens with tabs: Geometry, Heights,
+   {{ <icon name="op-face" /> }} **Face** in the 2D group. Its page opens with tabs: Geometry, Heights,
    Passes, Lead in / Lead out, Feeds (and Machine for a few kinds). A kind
    only shows the tabs it has settings for.
 6. **Generate.** Click {{ <icon name="act-generate" /> }} **Generate** at the bottom of the page. **Apply**

@@ -87,6 +87,29 @@ fn most_of(tool: &Tool, how: PocketStrategy, step: f64, pocket: bool, rest: bool
     }
 }
 
+/// #8798: clamps a newly seeded stepover to the reach limit of `tool` for
+/// 3D Pocket, Rotary Offset and Multi-Axis Rough, so a small ball or narrow
+/// tool is not refused before the user changes a value. Larger tools and
+/// unusable tool diameters stay unchanged.
+pub(super) fn seed_stepover_for_tool(params: &mut OpParams, tool: &Tool) {
+    let (how, stepover) = match params {
+        OpParams::Pocket3D { strategy, stepover, .. }
+        | OpParams::RotaryOffset { strategy, stepover, .. }
+        | OpParams::MultiAxisRough { strategy, stepover, .. } => (*strategy, stepover),
+        _ => return,
+    };
+    if !(tool.diameter.is_finite() && tool.diameter > 0.0) {
+        return;
+    }
+    let Some((bound, _)) = most_of(tool, how, *stepover, false, false) else {
+        return;
+    };
+    if bound.is_finite() && bound > 0.0 && *stepover > bound {
+        let rounded = (bound * 1e3 + 1e-6).floor() * 1e-3;
+        *stepover = if rounded > 0.0 { rounded.min(tool.diameter) } else { bound };
+    }
+}
+
 /// Whether the Waterline stepover of a 3D kind is over the limit of `tool`
 /// (#8136's salt; the 2D Pocket carries the #8540 salt).
 pub(super) fn rings_too_wide(tool: &Tool, params: &OpParams) -> bool {

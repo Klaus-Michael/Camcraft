@@ -191,6 +191,8 @@ mod f0_fixture_profiles;
 mod f0_fixture_route;
 #[path = "../fixture_smoothing.rs"]
 mod f0_fixture_smoothing;
+#[path = "../fixture_stack.rs"]
+mod f0_fixture_stack;
 #[path = "../fixture_step_library.rs"]
 mod f0_fixture_step_library;
 #[path = "../fixture_turn.rs"]

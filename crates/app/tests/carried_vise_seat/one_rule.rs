@@ -37,7 +37,10 @@ fn parallels_that_are_lifted_off_the_vise_floor_do_not_hide_the_gap() {
     h.execute(&world, cmd);
     op(&world, &mut h, "Outline", part(), contour(27.0, 19.0));
     let lines = held_lines(&world);
-    assert!(lines.len() == 1 && lines[0].contains("2.000 mm off its floor"), "{lines:?}");
+    // #8329: the stack check holds the gap by name beside the seat check.
+    let stack = lines.iter().any(|l| l.contains("stands on nothing"));
+    let seat = lines.iter().any(|l| l.contains("2.000 mm off its floor"));
+    assert!(lines.len() == 2 && stack && seat, "{lines:?}");
     assert!(posting::post_setup_unwritten(&world).is_err());
     let why = refusal(ConfirmHang::new(&world, &vise));
     assert!(why.contains("covers only a gap"), "loose parallels are no height: {why}");

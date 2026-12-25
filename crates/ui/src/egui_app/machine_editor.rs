@@ -46,6 +46,40 @@ const KIND_WORDS: [&str; 9] = [
     "laser",
 ];
 
+/// The rows of the editor, over the draft of one machine.
+fn body(ui: &mut Ui, u: Unit, machine: &mut Machine) {
+    ui.horizontal_wrapped(|ui| {
+        list_row(ui, "Model");
+        fields::named(text_field(ui, TextEdit::singleline(&mut machine.model).desired_width(150.0)), "Machine model");
+        list_row(ui, "Vendor");
+        fields::named(text_field(ui, TextEdit::singleline(&mut machine.vendor).desired_width(110.0)), "Machine vendor");
+    });
+    draw_kind(ui, machine);
+    // #535: a wire EDM has no spindle, tool changer or coolant -
+    // its own section (the wire keys, codes and conditions) stands
+    // in their place.
+    // #548: a sinker EDM likewise (`Machine::edm_sane`: no
+    // spindle or coolant) - its keys, orbits, conditions and codes.
+    match machine::kind(Some(machine)) {
+        Kind::WireEdm => {
+            super::machine_edm::section(ui, u, machine);
+            draw_axes(ui, u, machine);
+        }
+        Kind::SinkerEdm => {
+            super::machine_edm_editor::draw(ui, u, machine);
+            draw_axes(ui, u, machine);
+        }
+        _ => {
+            draw_spindle(ui, u, machine);
+            draw_axes(ui, u, machine);
+            draw_tooling(ui, u, machine);
+            draw_coolants(ui, machine);
+        }
+    }
+    ui.separator();
+    super::machine_table::machine_table(ui, "machine_editor_overview", machine, u);
+}
+
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // Take the draft out for the frame: the draw wants `&mut` on it
     // while the buttons want `&mut` on the queue, and egui windows
@@ -67,36 +101,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         940.0,
         ("Apply", Some("Revert to mounted")),
         |ui| {
-            ui.horizontal_wrapped(|ui| {
-                list_row(ui, "Model");
-                fields::named(text_field(ui, TextEdit::singleline(&mut ed.machine.model).desired_width(150.0)), "Machine model");
-                list_row(ui, "Vendor");
-                fields::named(text_field(ui, TextEdit::singleline(&mut ed.machine.vendor).desired_width(110.0)), "Machine vendor");
-            });
-            draw_kind(ui, &mut ed.machine);
-            // #535: a wire EDM has no spindle, tool changer or coolant -
-            // its own section (the wire keys, codes and conditions) stands
-            // in their place.
-            // #548: a sinker EDM likewise (`Machine::edm_sane`: no
-            // spindle or coolant) - its keys, orbits, conditions and codes.
-            match machine::kind(Some(&ed.machine)) {
-                Kind::WireEdm => {
-                    super::machine_edm::section(ui, u, &mut ed.machine);
-                    draw_axes(ui, u, &mut ed.machine);
-                }
-                Kind::SinkerEdm => {
-                    super::machine_edm_editor::draw(ui, u, &mut ed.machine);
-                    draw_axes(ui, u, &mut ed.machine);
-                }
-                _ => {
-                    draw_spindle(ui, u, &mut ed.machine);
-                    draw_axes(ui, u, &mut ed.machine);
-                    draw_tooling(ui, u, &mut ed.machine);
-                    draw_coolants(ui, &mut ed.machine);
-                }
-            }
-            ui.separator();
-            super::machine_table::machine_table(ui, "machine_editor_overview", &ed.machine, u);
+            // #8935: a number belongs to the machine that it was typed for.
+            let id = format!("machine {}", ed.path);
+            fields::owner::owned(ui, &id, &title, |ui| body(ui, u, &mut ed.machine));
         },
     );
     let (apply, revert, open) = (answer == Action::Ok, answer == Action::Apply, !closed);

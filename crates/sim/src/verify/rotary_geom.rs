@@ -104,11 +104,13 @@ fn clip(lo: f64, hi: f64) -> Option<(f64, f64)> {
 }
 
 /// The assembly's solids at a pose: (shape, is_flute, for_carving).
-pub(super) fn shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64) -> Vec<(Shape, bool, bool)> {
+/// The atoms of the pilot band up to `pilot` (#3370 review) are steel
+/// that does not cut: never flute, never carved.
+pub(super) fn shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) -> Vec<(Shape, bool, bool)> {
     let t = p3(tip);
     let mut v = Vec::with_capacity(atoms.len() + 1);
     for at in atoms {
-        let flute = at.z0 < fl - 1e-12;
+        let flute = at.z0 < fl - 1e-12 && !(pilot > 0.0 && at.z1 <= pilot + 1e-9);
         let cyl = |r: f64, z0: f64, z1: f64| Shape::Cyl { p0: add_s(t, a, z0), ax: a, len: (z1 - z0).max(0.0), r };
         match at.prof {
             Prof::Flat(r) => v.push((cyl(r, at.z0, at.z1), flute, flute)),
@@ -120,6 +122,13 @@ pub(super) fn shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64) -> Vec<(Shape,
             Prof::Bull { flat, .. } => {
                 v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false));
                 v.push((cyl(flat, at.z0, at.z1), flute, flute));
+            }
+            // #3370 review: an outline frustum carves with its narrowest
+            // circle (exact for a cylinder), as a bull nose carves with
+            // its flat: never more than it cut, so it can only over-report.
+            Prof::Frus { r0, k } => {
+                v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false));
+                v.push((cyl(r0.min(r0 + k * (at.z1 - at.z0)).max(0.0), at.z0, at.z1), flute, flute));
             }
             Prof::Cone { .. } | Prof::Dove { .. } | Prof::Zone { .. } => v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false)),
             Prof::Ball(r) => v.push((Shape::Sph { c: add_s(t, a, at.z0 + r), r }, flute, flute)),

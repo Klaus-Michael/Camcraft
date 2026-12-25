@@ -91,12 +91,9 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
 pub(super) fn assert_shell_layout(h: &H) {
     let texts = painted(h);
     let tab_y = at(&texts, "Browser").y;
-    for t in ["New", "Open", "Save", "Tools", "Stock", "Origin", "Undo", "Redo", "Panels"] {
+    for t in ["Setup", "Tools", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
         assert!(h.get_by_role_and_label(egui::accesskit::Role::Button, t).rect().top() < tab_y, "shell: ribbon {t:?} above the dock tabs");
     }
-    let ver = crate::build_info::toolbar_version();
-    let build = texts.iter().find(|(t, _)| t.starts_with(&ver)).map(|(_, p)| *p);
-    assert!(build.is_some_and(|b| b.y < tab_y), "shell: the build identity sits on the ribbon");
     // #5229 (revD): the view has no tab title; its room starts right of
     // the Browser card.
     let (b, p) = (at(&texts, "Browser"), at(&texts, "Properties"));

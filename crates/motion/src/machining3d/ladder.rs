@@ -7,7 +7,7 @@ use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 use super::descent::{self, Ask};
 use super::{coarse_cross, developed_entry, level_exit};
 use super::hsm;
-use super::level_ctx::{LevelCtx, feed_leg, rest_top, walk_pass};
+use super::level_ctx::{LevelCtx, feed_leg, walk_pass};
 use super::params::{Entry3D, Pocket3DParams};
 use super::predrilled;
 use super::reentry;
@@ -15,6 +15,7 @@ use super::level_seam::{self, LevelSeam};
 use super::level_side::{lead_in, ring_arcs, ring_lead, seat_in_air};
 use super::open_side::OpenStock;
 use super::rest::{level_target, mask_center, rest_target};
+use super::rest_standing::{StockNow, rest_top};
 use super::shell::Field;
 use super::thin_rest::Thin;
 use super::short_moves;
@@ -116,6 +117,7 @@ pub(super) fn ladder(
     };
 
     let mut b = PathBuilder::new(start);
+    let now = StockNow::new(); // #8610: `rest` or `mask`, less this run's cuts
     // The last level that actually cut: its plane and center area, the
     // most crowded the entry motions of the next level can meet (a
     // deeper level's target only grows). None until one has cut.
@@ -299,6 +301,7 @@ pub(super) fn ladder(
             // caller hands both), whose lattice holds the whole stock.
             rest: rest.or(mask),
             rest_whole: rest.is_none() && mask.is_some(),
+            now: Some(&now),
             tz: p.clearance_z,
             kept: false,
             settle: std::cell::Cell::new(0.0),
@@ -374,6 +377,7 @@ pub(super) fn ladder(
             lvl.settle.set(p.tool_diameter);
         }
         let mark = b.notes().len();
+        now.mark(&b);
         let dove = predrilled::descend(&mut b, &lvl, &ask, hole);
         developed_entry::name_level(&mut b, mark, seam, p, z); // #7479: the level is named
         if let Some(sm) = picks {
@@ -401,6 +405,7 @@ pub(super) fn ladder(
             let Some(&next_entry) = pass.first() else {
                 continue;
             };
+            now.mark(&b);
             // The HSM plan's microlift return (M11.4): proved by the plan
             // over the stock it cleared, posted as feeds over the floor.
             // Its fallback descends as the plain join below does (the

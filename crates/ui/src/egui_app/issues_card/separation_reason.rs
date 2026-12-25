@@ -61,7 +61,7 @@ pub(crate) fn gap(state: &State) -> Option<Arc<IssueRow>> {
     cache.built.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let g = separation_gap_of(&state.world, &inputs).map(|g| {
         Arc::new(IssueRow {
-            level: Level::Note,
+            level: Level::Failed,
             cause: g.cause,
             fix: Fix::SetSeparation(g.setup),
             op: None,

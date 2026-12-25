@@ -380,6 +380,9 @@ pub struct FixtureDto {
     /// Editable 2D profile (spun / extruded, #744); same lenient read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<serde_json::Value>,
+    /// #8329: the word that the gap under it is right; same lenient read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap_word: Option<serde_json::Value>,
     /// #8305: the word that the part hangs in the jaws; an older build ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hangs: Option<serde_json::Value>,

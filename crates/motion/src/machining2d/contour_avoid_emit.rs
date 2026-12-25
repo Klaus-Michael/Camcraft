@@ -73,10 +73,10 @@ pub(super) fn emit_band_avoid(
         let l = &band.loops[li];
         let tabbed = is_tabbed(z);
         let hop_z = if tabbed { hop.max(p.bottom_z + p.tab_height) } else { hop };
-        let same_level = si > 0 && sched[si - 1].0.to_bits() == z.to_bits();
         if prior_at_z.0.to_bits() != z.to_bits() {
             prior_at_z = (z, Vec::new());
         }
+        let same_level = !prior_at_z.1.is_empty(); // #8902: a blocked ring cut nothing to link from
 
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
         let rz = lad.ring(li);
@@ -242,7 +242,7 @@ pub(super) fn emit_band_avoid(
             let here = vec![flatten(e2, &lead), flatten(poly.last().copied().unwrap_or(e2), &lead_off)];
             let link_leads: Vec<Vec<Point2>> = std::mem::replace(&mut last_leads, here.clone()).into_iter().chain(here).collect();
             let lf = ap.lead_feed(p.feed);
-            let lead_top = if ap.lead_height > 0.0 && !lead.is_empty() { z + ap.lead_height } else { z };
+            let lead_top = super::contour_step::lead_top(p, &lead, z, rz.get(rzi + 1), is_tabbed, inside, &mut sink.lead_notes);
 
             if let (Some(s), Some(&zp)) = (stay_in, rzi.checked_sub(1).and_then(|i| rz.get(i))) {
                 let ko_stay = avoid.keepout_region(z, zp, pad).map_err(GenError::Invalid)?;

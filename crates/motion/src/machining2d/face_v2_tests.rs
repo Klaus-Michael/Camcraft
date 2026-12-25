@@ -198,3 +198,19 @@ fn a_stack_with_no_flute_is_refused_and_the_shank_is_never_the_edge() {
     // With the flute the same job plans.
     assert!(face_v2(&params(), &job(&b, &[])).is_ok());
 }
+
+/// #8900: the last row comes from the lattice of the kernel and stands up to one of its steps under its
+/// exact place. The proof of cover read that as a band left uncut and refused 32 of the 256 inch widths here.
+#[test]
+fn every_inch_width_is_planned_and_a_real_gap_is_still_refused() {
+    let b = [Band { name: "flute".into(), lo: 0.0, hi: 15.0, r: 3.175 }];
+    let p = FaceParams { tool_diameter: 6.35, stepover: 3.0, ..params() };
+    let width = |w: f64| face_v2(&p, &FaceV2Job { stock: [-50.8, -0.5 * w, 50.8, 0.5 * w], flat_width: 6.35, ..job(&b, &[]) });
+    let refused: Vec<String> = (64..320).map(|k| f64::from(k) * 25.4 / 64.0).filter_map(|w| width(w).err().map(|e| format!("{w}: {e}"))).collect();
+    assert!(refused.is_empty(), "{} of 256 widths are refused: {:?}", refused.len(), refused.first());
+    assert!(width(27.384_375).is_ok(), "1 5/64 in");
+    // The same rows with a gap of 0.01 mm: between two rows, and at the far edge.
+    let rows = [(0.0, -5.0, 85.0), (4.0, -5.0, 85.0)];
+    assert!(stock::uncovered(&rows, [0.0, 0.0, 80.0, 4.0], 1.995).is_some_and(|w| w.contains("Y1.995 to Y2.005")));
+    assert!(stock::uncovered(&rows, [0.0, 0.0, 80.0, 6.01], 2.0).is_some_and(|w| w.contains("Y6.000 to Y6.010")));
+}

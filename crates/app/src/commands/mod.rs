@@ -14,7 +14,7 @@ pub mod builtin_vise; pub mod seat_fixture; // #8305
 pub mod cutting_data;
 pub mod delete_entity;
 pub mod duplicate_model;
-pub mod fixture;
+pub mod confirm_gap; pub mod fixture;
 pub mod fixture_move;
 pub mod fixture_plate;
 // #2174: a fixture turned about a world axis (quarter turns, typed angles).
@@ -153,7 +153,7 @@ pub use duplicate_model::DuplicateModel;
 pub use fixture::{
     AddFixtureModel, DeleteFixture, MoveFixture, SetFixtureFixed, TagFixture, UntagFixture,
 };
-pub use fixture_turn::TurnFixture;
+pub use confirm_gap::ConfirmFixtureGap; pub use fixture_turn::TurnFixture;
 pub use fixture_plate::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlate, SetPlateGrid};
 pub use mod_vise::PlaceModVisePair;
 pub use mod_vise_edit::{RefitModVise, SetModJaw};

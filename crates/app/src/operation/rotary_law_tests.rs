@@ -24,7 +24,7 @@ fn bar(r: f64) -> Vec<Triangle> {
 /// A 6 mm ball on a 3 mm flute under a 10 mm shank: the shank's bottom
 /// stands 3 mm above the tip, wider than the cut.
 fn cutter() -> verify::Cutter {
-    verify::Cutter { radius: 3.0, corner_r: 3.0, tip_angle: 0.0, flute_len: 3.0, shank_radius: 5.0, shank_len: 20.0, holder_radius: 5.0, holder_len: 5.0, body: None, neck: None, undercut: None, pilot: None }
+    verify::Cutter { radius: 3.0, corner_r: 3.0, tip_angle: 0.0, flute_len: 3.0, shank_radius: 5.0, shank_len: 20.0, holder_radius: 5.0, holder_len: 5.0, body: None, neck: None, undercut: None, pilot: None, outline: None }
 }
 
 /// The law's warnings for one upright move along the bar's crown with
@@ -178,7 +178,7 @@ fn side_pass_verdict(tip: f64, push: f64, g: f64) -> Vec<Warning> {
     let m = Move { rotary: None, kind: MoveKind::Feed, from: a, to: b, feed: Some(300.0), arc: None, axis: Some([ax0.x, ax0.y, ax0.z]) };
     let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
     // The project's 1/4 in ball: a 22 mm flute, 16 mm of shank, a 32 mm holder.
-    let cut = verify::Cutter { radius: 3.175, corner_r: 3.175, tip_angle: 0.0, flute_len: 22.0, shank_radius: 3.175, shank_len: 16.0, holder_radius: 16.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None };
+    let cut = verify::Cutter { radius: 3.175, corner_r: 3.175, tip_angle: 0.0, flute_len: 22.0, shank_radius: 3.175, shank_len: 16.0, holder_radius: 16.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None, outline: None };
     let ax = verify::RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] };
     let stock = obround(g);
     let mut warns = Vec::new();

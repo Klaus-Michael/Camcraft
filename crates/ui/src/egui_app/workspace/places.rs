@@ -1,6 +1,6 @@
 //! The placement law of the panes, behind the workspace seam (#5229): the
 //! default layout (Browser left, Properties right, the view the ground
-//! between), the permanence law and the View door's asks (open, close,
+//! between), the permanence law and the asks of View > Panels (open, close,
 //! toggle, reset) as panel-layout mutations. Layout is view state -
 //! immediate-mode, never a command, never written to the project file.
 //! Provenance: our own code (the rules of #287, #667 and #5228, moved from

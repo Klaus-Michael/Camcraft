@@ -4,7 +4,7 @@
 
 use std::f64::consts::PI;
 
-use super::probe::Atom;
+use super::probe::{Atom, Prof};
 use super::swept;
 use crate::geo2d::{Loop, Point2, Region};
 
@@ -24,7 +24,14 @@ pub(super) fn add_poly_for_atoms(
     for a in atoms {
         // #1444: no cap allowance - a protected item is never cut. (The
         // keep-out reads only `rho_expanded`, which never reads `cap`.)
-        let swept_atom = Atom { z0: z_lo + a.z0, z1: z_hi + a.z1, prof: a.prof, cap: false, seat: false };
+        // #3370 review: a meridian frustum's radius follows its own span;
+        // stretched over the move, its slope would run on past its top.
+        // Its widest cylinder holds it at every height instead.
+        let prof = match a.prof {
+            Prof::Frus { .. } => Prof::Flat(a.rho_max()),
+            p => p,
+        };
+        let swept_atom = Atom { z0: z_lo + a.z0, z1: z_hi + a.z1, prof, cap: false, seat: false };
         let slab_lo = swept_atom.z0 - req;
         let slab_hi = swept_atom.z1 + req;
         if f_zhi < slab_lo || f_zlo > slab_hi {

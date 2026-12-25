@@ -1,5 +1,5 @@
 //! The workspace layout seam (#5228, UI revD slice 3). The shell, the
-//! View door and the tests call only this module to open, close, fold,
+//! View > Panels and the tests call only this module to open, close, fold,
 //! reset, measure, save, load and draw the panes. The seam's types are our
 //! own (`Workspace`, `Tab`, `PaneBody`, `PaneRect`, egui's `Rect`); no
 //! file outside it names the panel engine.
@@ -106,7 +106,7 @@ pub(crate) struct Workspace {
     refusal: Option<String>,
     /// A refusal not yet on the status line.
     tell: Option<String>,
-    /// Whether the last settle saw the Simulate tab (#5506).
+    /// Whether the last settle saw a simulation (#5506).
     on_simulate: bool,
     /// The Issues pill's kit state (#5953): view state, never saved.
     issues_pill: solidcraft_ui_kit::StatusPresentation,
@@ -283,12 +283,11 @@ impl Workspace {
 
     /// #5506 (`docs/decisions/5506-playback-card.md`; the pill is
     /// `docs/decisions/5503-issues-card.md`): the Issues card folds to its pill
-    /// when the Simulate tab opens, so the playback card has the bottom of
+    /// when a simulation starts, so the playback card has the bottom of
     /// the view. Only on the switch: a click on the pill brings the card
-    /// back on the Simulate tab, and the counts stay on the pill.
+    /// back during the simulation, and the counts stay on the pill.
     fn fold_issues_on_simulate(&mut self, state: &State) {
-        let machine = camcraft_app::machine::kind_of(&state.world);
-        let on = state.ribbon_view.active(machine) == crate::ribbon_tabs::WorkTab::Simulate;
+        let on = state.sim.is_some();
         if on && !self.on_simulate && self.engine.as_ref().is_some_and(|e| !issues_fold::is_pilled(e)) {
             // Fold, not close: the card keeps its place and size for the pill.
             self.fold(&Tab::Issues);

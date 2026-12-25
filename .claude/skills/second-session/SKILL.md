@@ -138,7 +138,9 @@ accounts read them there (AGENTS.md "Who acts", **Startup**):
   #681: `Sessions: maintainer session <agent id> · coordinator <agent id> ·
   second session <agent id> · <UTC time>`. If the issue "Second session
   setup" exists, it writes the same line there. Write it again when an id
-  changes.
+  changes. The members of a coordinator group are not in this
+  comment: they are in the member record on the council issue (skill
+  `coordinator-group`, step 4).
 - The roster record of the `agent-startup` skill (section 2): one comment
   on the issue "Second session setup", `Swarm setup: <UTC time> · <agent
   id> = <role> · ... · work: <the answer>`. It has the role of the second

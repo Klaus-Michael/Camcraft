@@ -80,7 +80,7 @@ pub(super) type Read = Result<Arc<Kept>, String>;
 /// It is in pieces and the one with the part cannot be told: by name.
 fn of_the_part(world: &World, name: &str, from: &str, body: &Body) -> Result<(Vec<Spans>, usize), String> {
     let d = &body.dex;
-    let mut columns: Vec<Spans> = (0..d.nx.saturating_mul(d.ny)).into_par_iter().map(|k| material(body, k)).collect();
+    let mut columns = read_columns(body);
     let labels = label(&columns, d.nx);
     let mut size = std::collections::BTreeMap::<usize, f64>::new();
     for (spans, ids) in columns.iter().zip(&labels) {
@@ -106,6 +106,23 @@ fn of_the_part(world: &World, name: &str, from: &str, body: &Body) -> Result<(Ve
         spans.retain(|_| ids.next() == Some(&keep));
     }
     Ok((columns, pieces))
+}
+
+/// Into how many blocks the columns go at most, for a grid of each size.
+///
+/// A worker that waits for a block takes the next one on top of its own stack, so
+/// the number of blocks is the bound on that stack. With no bound, a debug build ran
+/// out of the 2 MB of a worker.
+const BLOCKS: usize = 64;
+
+/// The numbers below `n`, in at most [`BLOCKS`] blocks.
+fn in_blocks(n: usize) -> impl IndexedParallelIterator<Item = usize> {
+    (0..n).into_par_iter().with_min_len(n.div_ceil(BLOCKS).max(1))
+}
+
+/// The material of each column, in the order of the grid.
+fn read_columns(body: &Body) -> Vec<Spans> {
+    in_blocks(body.dex.nx.saturating_mul(body.dex.ny)).map(|k| material(body, k)).collect()
 }
 
 /// The material of column `k`, without films. A column whose exact read
@@ -197,3 +214,7 @@ fn with_the_part(world: &World, name: &str, body: &Body, columns: &[Spans], labe
     }
     held.map(|(id, _)| id).ok_or_else(|| "no part model stands in one of them".to_owned())
 }
+
+#[cfg(test)]
+#[path = "held_stock_piece_tests.rs"]
+mod tests;

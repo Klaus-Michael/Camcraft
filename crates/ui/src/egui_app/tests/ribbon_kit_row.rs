@@ -1,9 +1,9 @@
-//! #5889 P1: the ribbon's buttons in the SolidCraft kit's ribbon row. The
-//! 800-point switch between the labelled row and the icon-only row (decided
-//! by the UI owner on 2026-12-06), the reach of every command at every
-//! size (#5493's acceptance: directly, through its group's menu or "»"),
-//! one label size, and the PNG bridge's empty kit icon.
-//! Gate map: covers ui::egui_app::panes::ribbon_row, ui::egui_app::panes::ribbon_strip, ui::egui_app::panes::section_drop.
+//! #5889, flow slice 21: the ribbon's one labelled row in the SolidCraft
+//! kit's ribbon row. The reach of every command at every size (#5493's
+//! acceptance: directly, through its group's menu or "»"), the fit at the
+//! design's window sizes, whole names, one label size, and the PNG bridge's
+//! empty kit icon.
+//! Gate map: covers ui::egui_app::panes::ribbon_row, ui::egui_app::panes::ribbon_fit, ui::egui_app::panes::ribbon_strip, ui::egui_app::panes::ribbon_menus, ui::egui_app::panes::section_drop.
 //! Provenance: our own structural tests over our own egui ribbon; no HSMWorks material.
 
 use camcraft_app::machine::Kind;
@@ -12,7 +12,7 @@ use egui::{Rect, Shape, TextureId};
 use egui_kittest::kittest::NodeT;
 use solidcraft_ui_kit::ribbon as kit;
 
-use crate::ribbon_tabs::{WorkTab, tabs_for};
+use camcraft_app::operation::Section;
 
 use super::panes::Cmd;
 use super::*;
@@ -35,8 +35,16 @@ pub(super) fn drop_rows(h: &Harness<'static, ShellUi>) -> Vec<(Cmd, Rect)> {
         .expect("a group menu is open")
 }
 
-/// A shell `w` x `h` points on `kind`'s `tab`.
-fn shell_on(w: f32, h: f32, kind: Kind, tab: WorkTab) -> Harness<'static, ShellUi> {
+/// Click `row` in the menu of the Run group.
+pub(super) fn pick_run(h: &mut Harness<'static, ShellUi>, row: &str) {
+    h.get_by_role_and_label(Role::Button, &panes::group_name("Run")).click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::MenuItem, row).click();
+    h.run_steps(2);
+}
+
+/// A shell `w` x `h` points on a machine of `kind`.
+pub(super) fn shell_on(w: f32, h: f32, kind: Kind) -> Harness<'static, ShellUi> {
     let mut hs = Harness::builder().with_size(Vec2::new(w, h)).build_ui_state(frame, ShellUi::seeded());
     hs.run();
     if kind != Kind::Mill {
@@ -45,8 +53,6 @@ fn shell_on(w: f32, h: f32, kind: Kind, tab: WorkTab) -> Harness<'static, ShellU
         crate::machine_modes::resolve_machine_mode(&mut hs.state_mut().state, true);
         hs.run_steps(3);
     }
-    panes::select_tab(&mut hs.state_mut().state, tab);
-    hs.run_steps(2);
     hs
 }
 
@@ -90,66 +96,86 @@ fn unreachable(h: &Harness<'static, ShellUi>, row: &panes::RowDrawn) -> Vec<Cmd>
 fn every_ribbon_command_is_reachable_at_every_size() {
     // #5493's acceptance at 1024 x 640, and the plan's 1920, 1366 and 600.
     for (w, h) in [(1024.0, 640.0), (1920.0, 1080.0), (1366.0, 768.0), (600.0, 640.0)] {
-        for kind in [Kind::Mill, Kind::Lathe, Kind::MillTurn] {
-            let mut hs = shell_on(w, h, kind, WorkTab::Setup);
-            for tab in tabs_for(kind) {
-                panes::select_tab(&mut hs.state_mut().state, tab);
-                hs.run_steps(2);
-                let row = drawn(&hs);
-                let plan = panes::tab_plan(tab, kind, &camcraft_app::ribbon::pinned_of(&hs.state().state.world));
-                let want: Vec<Cmd> = plan.iter().flat_map(|g| g.cells.iter().copied()).collect();
-                let have: Vec<Cmd> = row.groups.iter().flat_map(|g| g.cmds.iter().copied()).collect();
-                assert_eq!(have, want, "{kind:?} {tab:?} at {w}x{h}: the row holds the plan");
-                let lost = unreachable(&hs, &row);
-                assert!(lost.is_empty(), "{kind:?} {tab:?} at {w}x{h}: unreachable {lost:?}");
-                for g in &row.groups {
-                    assert!(g.shown <= g.cmds.len(), "{kind:?} {tab:?}: {} shows more than it has", g.title);
-                }
-            }
+        for kind in [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::WireEdm] {
+            let hs = shell_on(w, h, kind);
+            let row = drawn(&hs);
+            let facts = panes::RowFacts::read(&hs.state().state);
+            let mut plan = panes::left_groups(&facts, &[]);
+            plan.push(panes::run_group());
+            let want: Vec<Cmd> = plan.iter().flat_map(|g| g.menu.iter().copied()).collect();
+            let have: Vec<Cmd> = row.groups.iter().flat_map(|g| g.cmds.iter().copied()).collect();
+            assert_eq!(have, want, "{kind:?} at {w}x{h}: the row holds the plan");
+            let lost = unreachable(&hs, &row);
+            assert!(lost.is_empty(), "{kind:?} at {w}x{h}: unreachable {lost:?}");
         }
     }
 }
 
-#[test]
-fn at_1366_by_768_no_2d_group_is_in_the_more_menu() {
-    let h = shell_on(1366.0, 768.0, Kind::Mill, WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
-    let row = drawn(&h);
-    assert!(!row.labels, "1366 x 768 is the compact row");
-    assert!(!row.more, "no group in the » menu");
-    assert!(row.groups.iter().all(|g| g.label.is_some()), "every group stands on the row");
+/// The kinds in the row, by caption.
+fn kinds_in_row(row: &panes::RowDrawn, title: &str) -> Vec<&'static str> {
+    let g = row.groups.iter().find(|g| g.title == title).expect("the group");
+    row.cells
+        .iter()
+        .filter(|c| g.rect.is_some_and(|r| r.contains(c.rect.center())))
+        .filter_map(|c| if let Cmd::Create(i) = c.cmd { Some(camcraft_app::operation::KindInfo::ALL[i].caption) } else { None })
+        .collect()
 }
 
+/// Flow v1 2.2: the fit of the row at the two window sizes of the design.
 #[test]
-fn the_800_point_switch_labels_the_row_or_not() {
-    use camcraft_app::operation::Section;
-    // The harness frame margin (16) is inside the window, as in the shell:
-    // 815 and 816 are where the shell sees 799 and 800 (the live edge).
-    let cases = [(1920.0, 1080.0, true), (1366.0, 768.0, false), (1024.0, 640.0, false), (1366.0, 815.0, false), (1366.0, 816.0, true)];
-    for (w, h, labelled) in cases {
-        for tab in [WorkTab::Setup, WorkTab::Ops(Section::Mill2D)] {
-            let hs = shell_on(w, h, Kind::Mill, tab);
+fn the_row_shows_the_common_kinds_at_1366_and_all_of_them_at_1920() {
+    let h = shell_on(1366.0, 768.0, Kind::Mill);
+    let row = drawn(&h);
+    assert!(!row.more, "no group in the » menu");
+    let two_d = kinds_in_row(&row, "2D");
+    assert_eq!(two_d[..6], ["Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer"], "{two_d:?}");
+    assert_eq!(kinds_in_row(&row, "Drill"), ["Drill", "Bore", "Thread"]);
+    assert_eq!(kinds_in_row(&row, "3D")[..2], ["3D Pocket", "3D Finish"]);
+    assert_eq!(kinds_in_row(&row, "Probe"), ["Probe"]);
+    assert!(row.cells.iter().any(|c| c.cmd == Cmd::More(Section::Mill2D)), "the rest of 2D is under More");
+    let wide = drawn(&shell_on(1920.0, 1080.0, Kind::Mill));
+    assert_eq!(kinds_in_row(&wide, "2D").len(), 13, "1920 points show every 2D kind");
+    assert!(!wide.cells.iter().any(|c| matches!(c.cmd, Cmd::More(_))), "so no family needs More");
+    let lathe = drawn(&shell_on(1366.0, 768.0, Kind::Lathe));
+    let turning = kinds_in_row(&lathe, "Turning");
+    assert_eq!(turning[..7], ["Facing", "Profile Rough", "Profile Finish", "Groove Rough", "Groove Finish", "Threading", "Part"]);
+}
+
+/// No room is left that a hidden kind could fill: the free part between the
+/// last family and Run is narrower than one more button, or nothing is
+/// hidden.
+#[test]
+fn no_gap_stays_that_a_kind_could_fill() {
+    for kind in [Kind::Mill, Kind::Lathe, Kind::MillTurn] {
+        for w in [1024.0, 1280.0, 1366.0, 1600.0, 1920.0] {
+            let row = drawn(&shell_on(w, 768.0, kind));
+            let hidden = row.cells.iter().any(|c| matches!(c.cmd, Cmd::More(_)));
+            let run = row.groups.last().and_then(|g| g.rect).expect("Run");
+            let end = row.groups.iter().rev().skip(1).filter_map(|g| g.rect).map(|r| r.right()).fold(0.0_f32, f32::max);
+            assert!(!hidden || run.left() - end < kit::BUTTON_MAX_WIDTH + 12.0, "{kind:?} at {w}: {} points are free", run.left() - end);
+        }
+    }
+}
+
+/// The names of the buttons are never cut, at each window size of the design.
+#[test]
+fn every_button_has_its_whole_name_and_a_tip() {
+    for (w, h) in [(1366.0, 768.0), (1920.0, 1080.0), (1024.0, 640.0)] {
+        for kind in [Kind::Mill, Kind::Lathe, Kind::WireEdm] {
+            let hs = shell_on(w, h, kind);
             let row = drawn(&hs);
-            assert_eq!(row.labels, labelled, "{w}x{h} {tab:?}");
-            let pal = theme::current();
-            let card = panes::ribbon_panel_h(&pal, h - 16.0) - 2.0 * panes::RIBBON_GAP_Y;
-            assert!((card - if labelled { 116.0 } else { 92.0 }).abs() < 0.01, "{w}x{h}: card {card}");
-            let button_h = if labelled { kit::BUTTON_HEIGHT } else { kit::ICON_BUTTON_HEIGHT };
             let painted = texts(&hs);
-            assert!(!row.cells.is_empty(), "{w}x{h} {tab:?}: buttons drawn");
+            assert!(!row.cells.is_empty(), "{w}x{h}: buttons drawn");
             for cell in &row.cells {
-                assert!((cell.rect.height() - button_h).abs() < 0.5, "{:?}: height {}", cell.cmd, cell.rect.height());
-                // A label may wrap or end in an ellipsis: any text in the button.
+                assert!((cell.rect.height() - kit::BUTTON_HEIGHT).abs() < 0.5, "{:?}: height {}", cell.cmd, cell.rect.height());
                 let label = panes::text_of(cell.cmd);
-                let shown = painted.iter().any(|(t, p, _)| !t.is_empty() && cell.rect.contains(*p));
-                assert_eq!(shown, labelled, "{w}x{h}: the label of {label} painted: {shown}");
-                // Every button keeps its name and its tip (the compact row's
-                // only words).
+                let shown = painted.iter().any(|(t, p, _)| t.replace('\n', " ") == label && cell.rect.contains(*p));
+                assert!(shown, "{kind:?} {w}x{h}: {label:?} stands whole under its icon");
                 let node = hs
                     .query_all_by_role(Role::Button)
-                    .find(|n| (n.rect().center() - cell.rect.center()).length() < 1.0)
-                    .unwrap_or_else(|| panic!("{label}: no AccessKit button at {:?}", cell.rect));
+                    .find(|n| cell.rect.contains(n.rect().center()) && n.accesskit_node().description().is_some_and(|d| !d.is_empty()))
+                    .unwrap_or_else(|| panic!("{label}: no AccessKit button with a tip at {:?}", cell.rect));
                 assert!(node.accesskit_node().label().is_some_and(|l| !l.is_empty()), "{label}: a name");
-                assert!(node.accesskit_node().description().is_some_and(|d| !d.is_empty()), "{label}: a tip");
             }
         }
     }
@@ -157,41 +183,34 @@ fn the_800_point_switch_labels_the_row_or_not() {
 
 #[test]
 fn every_ribbon_label_has_one_font_size() {
-    // Labelled at 1920 x 1080, and a 1024-point window tall enough for
-    // labels (the one size of #5493: a label never shrinks, it wraps).
     for w in [1920.0, 1024.0] {
-        for tab in [WorkTab::Setup, WorkTab::Ops(camcraft_app::operation::Section::Mill2D)] {
-            let hs = shell_on(w, 1080.0, Kind::Mill, tab);
-            let row = drawn(&hs);
-            assert!(row.labels);
-            let sizes: Vec<f32> = texts(&hs)
-                .into_iter()
-                .filter(|(_, p, _)| row.cells.iter().any(|c| c.rect.contains(*p)))
-                .map(|(_, _, s)| s)
-                .collect();
-            assert!(!sizes.is_empty(), "{w} {tab:?}: labels painted");
-            let first = sizes[0];
-            assert!(sizes.iter().all(|s| (s - first).abs() < 0.01), "{w} {tab:?}: label sizes {sizes:?}");
-        }
+        let hs = shell_on(w, 1080.0, Kind::Mill);
+        let row = drawn(&hs);
+        let sizes: Vec<f32> = texts(&hs)
+            .into_iter()
+            .filter(|(_, p, _)| row.cells.iter().any(|c| c.rect.contains(*p)))
+            .map(|(_, _, s)| s)
+            .collect();
+        assert!(!sizes.is_empty(), "{w}: labels painted");
+        let first = sizes[0];
+        assert!(sizes.iter().all(|s| (s - first).abs() < 0.01), "{w}: label sizes {sizes:?}");
     }
 }
 
+/// crates/ui/AGENTS.md "Frame cost": a still frame does not fit the row
+/// again; another width and another pin do.
 #[test]
-fn every_admitted_kind_has_one_home_on_its_tabs() {
-    // The reach law (M6.2) on the tabs: every kind the machine runs is in
-    // exactly one group of its tabs (its section's Create group; its menu
-    // lists it whether or not it is drawn), and a kind it cannot run in none.
-    for machine in [Kind::Mill, Kind::Lathe, Kind::MillTurn] {
-        let cells: Vec<Cmd> = tabs_for(machine)
-            .into_iter()
-            .flat_map(|t| panes::tab_plan(t, machine, &[]))
-            .flat_map(|g| g.cells)
-            .collect();
-        for (i, k) in camcraft_app::operation::KindInfo::ALL.iter().enumerate() {
-            let homes = cells.iter().filter(|c| **c == Cmd::Create(i)).count();
-            assert_eq!(homes, usize::from(k.admits(machine)), "kind {i} ({}) on a {}", k.label, machine.word());
-        }
-    }
+fn a_still_frame_does_not_fit_the_row_again() {
+    let mut h = shell_on(1366.0, 768.0, Kind::Mill);
+    let fits = |h: &Harness<'static, ShellUi>| h.ctx.data(|d| d.get_temp::<u64>(egui::Id::unique(panes::FITS_KEY))).unwrap_or(0);
+    let start = fits(&h);
+    assert!(start > 0, "the row was fitted");
+    h.run_steps(5);
+    assert_eq!(fits(&h), start, "still frames read the kept fit");
+    panes::toggle_pin(&mut h.state_mut().state, camcraft_app::operation::OpType::Engrave.ordinal());
+    h.run_steps(3);
+    assert_eq!(fits(&h), start + 1, "a pin is a changed input");
+    assert_eq!(kinds_in_row(&drawn(&h), "2D")[0], "Engrave", "the pinned kind stands first");
 }
 
 /// The textured meshes (not the font atlas) that the frame painted in `inside`.
@@ -228,7 +247,7 @@ fn an_empty_kit_icon_paints_nothing_and_a_compact_row_no_label() {
                 label: "Probe label",
                 name: "Probe",
                 icon: "",
-                size: if labels { kit::ButtonSize { width: 76.0, min_width: 54.0 } } else { panes::COMPACT },
+                size: if labels { kit::ButtonSize { width: 76.0, min_width: 54.0 } } else { kit::ButtonSize { width: 40.0, min_width: 36.0 } },
                 enabled: true,
                 planned: false,
                 pressed: false,
@@ -275,5 +294,28 @@ fn an_empty_kit_icon_paints_nothing_and_a_compact_row_no_label() {
         assert_eq!(icon_meshes(&h, button), 0, "labels {labels}: the empty icon painted a mesh");
         let painted = h.output().shapes.iter().any(|c| matches!(&c.shape, Shape::Text(t) if t.galley.text() == "Probe label"));
         assert_eq!(painted, labels, "the label paints only on the labelled row");
+    }
+}
+
+/// Flow slice 20: Generate, Simulate and Post stand in the Run group at the
+/// same place at the right on every machine, right of every other group.
+#[test]
+fn the_run_group_stands_at_one_place_at_the_right() {
+    for (w, h) in [(1366.0, 768.0), (1920.0, 1080.0)] {
+        let mut at = None;
+        for kind in [Kind::Mill, Kind::Lathe, Kind::WireEdm] {
+            let hs = shell_on(w, h, kind);
+            let row = drawn(&hs);
+            let run = row.groups.iter().find(|g| g.title == "Run").expect("the Run group");
+            for c in [Cmd::Run, Cmd::Simulate, Cmd::Post] {
+                assert!(row.cells.iter().any(|x| x.cmd == c), "{c:?} is a button");
+            }
+            let rect = run.rect.expect("the Run group is drawn, never in the » menu");
+            for g in row.groups.iter().filter(|g| g.title != "Run") {
+                assert!(g.rect.is_none_or(|r| r.right() <= rect.left() + 0.5), "{kind:?} at {w}: {} stands left of Run", g.title);
+            }
+            assert!(rect.right() > w - 24.0, "{w}: at the right end: {rect:?}");
+            assert_eq!(*at.get_or_insert(rect), rect, "{kind:?} at {w}: the same place on every machine");
+        }
     }
 }

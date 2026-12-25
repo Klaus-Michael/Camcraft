@@ -218,7 +218,7 @@ pub fn stylus_cutter(tool: &Tool, stack: Option<&HolderStack>) -> Cutter {
         body: None,
         neck: None,
         undercut: None,
-        pilot: None,
+        pilot: None, outline: None,
     };
     Cutter { body: stack.and_then(|s| stylus_body(&g, &c, s)), ..c }
 }

@@ -149,3 +149,43 @@ fn the_time_table_breaks_each_tool_down_by_operation() {
     assert!(between(&harness, "Contour1"), "an operation row under its tool");
     assert!(between(&harness, "tool change(s)"), "the allowance line");
 }
+
+/// #8885: suppressing an operation drops it from the tools table as well as
+/// from the time-and-travel readout beside it, so both count the same
+/// active operations.
+#[test]
+fn a_suppressed_operation_leaves_the_tools_table_and_the_readout_in_agreement() {
+    let mut harness = shell_harness();
+    open_tools(&mut harness);
+    let has_tool = |h: &Harness<'static, ShellUi>| {
+        h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties")
+            .query_all_by_label("EM-0600-4FL")
+            .next()
+            .is_some()
+    };
+    assert!(has_tool(&harness), "before suppress: the tools table lists the tool");
+    {
+        let s = &mut harness.state_mut().state;
+        let cmd = camcraft_app::commands::EditOperationParams::with_suppressed(&s.world, "Contour1", true)
+            .expect("suppress Contour1");
+        s.history.execute(&s.world, cmd);
+    }
+    harness.run_steps(2);
+    assert!(
+        harness.query_by_label("No operation in this setup uses a tool yet.").is_some(),
+        "the tools table excludes the suppressed operation"
+    );
+    assert!(
+        harness.query_by_label("Tool list: no generated operation in this setup yet.").is_some(),
+        "the readout beside it excludes the suppressed operation"
+    );
+    assert!(!has_tool(&harness), "the suppressed operation's tool does not appear in either table");
+    {
+        let s = &mut harness.state_mut().state;
+        let cmd = camcraft_app::commands::EditOperationParams::with_suppressed(&s.world, "Contour1", false)
+            .expect("unsuppress Contour1");
+        s.history.execute(&s.world, cmd);
+    }
+    harness.run_steps(2);
+    assert!(has_tool(&harness), "after unsuppress: the tool returns to the tools table");
+}

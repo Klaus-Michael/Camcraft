@@ -1,9 +1,9 @@
 //! The app bar menus as SolidCraft kit items (#5959): each menu of the
 //! command table becomes a `Vec<Item>` for the kit's menu popup, and each
 //! row records what it runs. A pick runs the same path as the row it
-//! replaces: `run_direct` for a table command (the keyboard's path into
-//! `crate::actions`), the View door's layout requests, the Theme door's
-//! commands, and the Help rows' windows and link.
+//! replaces: `run_cmd` for a table command (the keyboard's path into
+//! `crate::actions`), the layout requests, the theme
+//! commands, the recent files, and the Help rows' windows and link.
 //! Provenance: our own host code over SolidCraft's public kit API (used
 //! with the maintainers' permission, decision 655); no vendor material.
 
@@ -12,23 +12,32 @@ use camcraft_app::operation;
 use egui::Ui;
 use solidcraft_ui_kit::{Item, MenuOutput};
 
+use crate::egui_app::recent_drop::{self, RecentRow};
 use crate::state::{CommandKind, LayoutRequest, State};
 
 use super::cmd::{Cmd, text_of, tip_of};
 use super::gates::{disabled_reason, enabled};
-use super::run::run_direct;
+use super::run::run_cmd;
 use super::table::{self, Menu};
 use super::view_menus;
 
 /// What a picked row does.
-pub(super) enum Act {
-    /// A table command, through `run_direct`.
+pub(in crate::egui_app) enum Act {
+    /// A table command, through `run_cmd`.
     Run(Cmd),
-    /// A View > Panels row: the door's layout request.
+    /// A View > Panels row: its layout request.
     Layout(LayoutRequest),
     /// View > Panels > Panel setups….
     PanelSetups,
-    /// A command of the Theme door.
+    /// View > Panels > Ribbon: fold the ribbon or open it.
+    FoldRibbon,
+    /// File > Open recent or Import recent: a recent file, or Clear recent.
+    Recent(camcraft_app::recent::RecentKind, RecentRow),
+    /// File > Open example: an installed example project.
+    Example(std::path::PathBuf),
+    /// Help > About CamCraft: the About page of the Settings window.
+    About,
+    /// A command of View > Theme.
     Queue(Box<CommandKind>),
     /// A row that shows the state in force: a pick changes nothing.
     Nothing,
@@ -50,7 +59,7 @@ const BRANCH_ID: &str = "camcraft-menu-branch:";
 /// names that differ from a row's text. Built each frame in the same order,
 /// so the ids stay the same while the menu is open.
 #[derive(Default)]
-pub(super) struct Rows {
+pub(in crate::egui_app) struct Rows {
     acts: Vec<Act>,
     branches: usize,
     names: Vec<(String, &'static str)>,
@@ -58,14 +67,14 @@ pub(super) struct Rows {
 
 impl Rows {
     /// A row that runs `act`.
-    pub(super) fn item(&mut self, label: &str, act: Act) -> Item {
+    pub(in crate::egui_app) fn item(&mut self, label: &str, act: Act) -> Item {
         let id = format!("{ROW_ID}{}", self.acts.len());
         self.acts.push(act);
         Item::action(&id, label, "")
     }
 
     /// A submenu row: `label` opens `children`.
-    pub(super) fn submenu(&mut self, label: &str, children: Vec<Item>) -> Item {
+    pub(in crate::egui_app) fn submenu(&mut self, label: &str, children: Vec<Item>) -> Item {
         let id = format!("{BRANCH_ID}{}", self.branches);
         self.branches += 1;
         Item::submenu(&id, label, "", children)
@@ -73,7 +82,7 @@ impl Rows {
 
     /// The menu was drawn (`out`): name the rows whose AccessKit name is not
     /// their text, then run the picked row.
-    pub(super) fn run(mut self, ui: &Ui, state: &mut State, out: &MenuOutput) {
+    pub(in crate::egui_app) fn run(mut self, ui: &Ui, state: &mut State, out: &MenuOutput) {
         for (item, resp) in &out.rows {
             if let Some((_, name)) = self.names.iter().find(|(id, _)| *id == item.id) {
                 ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(*name));
@@ -82,9 +91,15 @@ impl Rows {
         let Some(picked) = &out.picked else { return };
         let k = picked.id.strip_prefix(ROW_ID).and_then(|k| k.parse::<usize>().ok()).filter(|k| *k < self.acts.len());
         match k.map(|k| self.acts.swap_remove(k)) {
-            Some(Act::Run(c)) => run_direct(c, state),
+            Some(Act::Run(c)) => run_cmd(c, state),
             Some(Act::Layout(r)) => state.layout_request = Some(r),
             Some(Act::PanelSetups) => state.panel_setups_open = true,
+            Some(Act::FoldRibbon) => state.set_ribbon_folded(!state.ribbon_view.folded),
+            Some(Act::Recent(kind, row)) => recent_drop::pick(state, kind, row),
+            Some(Act::Example(path)) => recent_drop::open_example(state, path),
+            Some(Act::About) => {
+                crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::About);
+            }
             Some(Act::Queue(k)) => state.pending.push_back(*k),
             Some(Act::Tips) => state.tips_open = true,
             Some(Act::Shortcuts) => state.shortcuts_open = true,
@@ -127,6 +142,12 @@ pub(super) fn menu_items(rows: &mut Rows, state: &State, m: Menu, machine: Kind)
             c => cmd_item(rows, state, c, r.menu_label),
         };
         out.push(item);
+        // #662: the recent files stand under the command that opens a file.
+        match r.cmd {
+            Cmd::Project => out.extend(recent_drop::project_items(rows, state)),
+            Cmd::Model => out.push(recent_drop::model_item(rows, state)),
+            _ => {}
+        }
     }
     if m == Menu::Help {
         out.extend(help_items(rows));
@@ -161,7 +182,7 @@ pub(super) fn sections(machine: Kind) -> Vec<(operation::Section, Vec<usize>)> {
 /// One command row: the table's menu text (#4498) or else the ribbon's
 /// label, the table's shortcut hint, the ribbon's enabled rule, and the
 /// reason on hover when it is greyed. Its AccessKit name is its label alone.
-fn cmd_item(rows: &mut Rows, state: &State, c: Cmd, menu_text: Option<&str>) -> Item {
+pub(super) fn cmd_item(rows: &mut Rows, state: &State, c: Cmd, menu_text: Option<&str>) -> Item {
     let text = menu_text.map_or_else(|| text_of(c), str::to_owned);
     let mut item = rows.item(&text, Act::Run(c));
     if let Some(k) = table::key_hint(c) {
@@ -180,9 +201,17 @@ fn cmd_item(rows: &mut Rows, state: &State, c: Cmd, menu_text: Option<&str>) -> 
     }
 }
 
+/// The version, the build time and the source commit are on this page.
+pub(in crate::egui_app) const ABOUT: &str = "About CamCraft";
+
 /// The Help rows, in the kit's Help button and in the Help menu (#4498).
 pub(super) fn help_items(rows: &mut Rows) -> Vec<Item> {
-    vec![rows.item("Tips", Act::Tips), rows.item("Keyboard shortcuts", Act::Shortcuts), rows.item("User guide", Act::Guide)]
+    vec![
+        rows.item("Tips", Act::Tips),
+        rows.item("Keyboard shortcuts", Act::Shortcuts),
+        rows.item("User guide", Act::Guide),
+        rows.item(ABOUT, Act::About),
+    ]
 }
 
 #[cfg(test)]

@@ -66,6 +66,9 @@ use crate::state::{CommandKind, ErrorScope, ModelUi, State, UiTarget};
 use super::layout::hint;
 use super::theme::Tokens;
 
+#[path = "page_id.rs"]
+pub(in crate::egui_app) mod page_id;
+
 // The value widgets graduated to `fields` with the property grid (user
 // review 2026-11-06); the setup pages below and the sibling modules keep
 // reading them through this path.
@@ -80,6 +83,12 @@ pub(crate) use super::fields::{captioned, field, num, num_plain};
 /// The Setups page's pick rows mark themselves drawn; the shell's
 /// per-frame sweep (#664, #667) disarms the rest after the dock.
 pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
+    // The number fields of the page belong to the thing it edits (#8935).
+    let (page, label) = (page_id::of(state), page_id::label(state));
+    super::fields::owner::owned(ui, &page, &label, |ui| properties_inner(ui, state, pal));
+}
+
+fn properties_inner(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     // The pane's own room, before the page draws: a page that widens its
     // content must not widen what AccessKit reports as the pane (#5962).
     let room = ui.available_rect_before_wrap();
@@ -268,7 +277,8 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State, c
             if err.is_some() {
                 super::issues_card::tool_library_reasons::refusal_word(ui, state);
             }
-            super::tool_profile_page::editor(ui, state, exists, unit);
+            let (id, name) = (page_id::named(state, &state.tool_ui.name), state.tool_ui.name.clone());
+            super::fields::owner::owned(ui, &id, &name, |ui| super::tool_profile_page::editor(ui, state, exists, unit));
         },
     );
     if closed {

@@ -35,7 +35,7 @@ the leases, and the brief gives them the rest.
 3. **Find the others.** Who runs on this machine, and who is the maintainer
    session:
    `coor who --live` (each agent with an open stream) · `ListAgents` (local
-   sessions; never start a second coordinator) · `git worktree list` (the
+   sessions; never start a second coordinator; with the coordinator group, never a second one of your account) · `git worktree list` (the
    tasks that have a tree) · `coor lease list` (who holds what) ·
    `gh issue view 681 --comments` (the newest `Sessions:` comment of the
    account `NeoTech` has the agent ids of the maintainer session and of the
@@ -126,10 +126,16 @@ the leases, and the brief gives them the rest.
    or tree**): `git fetch origin && git worktree add --no-track -b
    issue/N-<slug> .claude/worktrees/issue-N origin/main`. Work only in that
    tree. A sub-PR of a side branch starts from `origin/side/<name>`.
-10. **Report one STATUS line.** `coor send "STATUS: can take <level> | host
-    <host label> | builds <n>/<limit> | budget <ok|low|n/a>"`
-    (`self-assess-compute`, section 4). A subagent gives the line to its
-    caller. No load, core count, path or hostname in the line.
+10. **Report one STATUS line.** `coor send --to <coordinator> "STATUS: can
+    take <level> | host <host label> | builds <n>/<limit> | budget
+    <ok|low|n/a>"` (`self-assess-compute`, section 4). `<coordinator>` is
+    the agent id of the coordinator of the newest `Sessions:` comment on
+    #681; if there is none, the main session of the agent's account. The
+    line goes to the coordinator, not to all agents: to `all` goes only
+    what many agents must act on (`HOLD`, `GO`, `FREEZE`, a red or green
+    main, a rule or host change, `COUNCIL` lines), and what `AGENTS.md`
+    sends to `all`. A subagent gives the line to its caller. No load,
+    core count, path or hostname in the line.
 11. **Keep the heartbeat.** At each tick (the 60-minute nudge of the main
     session, the coordinator's stall check, each wake of a monitor):
     - measure again (step 5) and send `STATUS` only if the level changed;

@@ -65,6 +65,7 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
 
     let _g = snapshot_guard();
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    h.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     assert!(h.query_by_label("Part in spindle").is_some());
     assert!(h.query_by_label("Length offset register (H)").is_some());
     assert!(h.query_by_label("Collet stick-out").is_some());
@@ -94,6 +95,8 @@ fn part_in_spindle_rows_and_ribbon_gating_on_mill_setup() {
     assert!(h.query_by_label("Machine mode: Turning").is_none());
     let wk = part_in_spindle::active_work_kind(&h.state().state.world);
     assert_eq!(wk, Kind::Lathe);
+    let row: Vec<&str> = super::ribbon_kit_row::drawn(&h).groups.iter().map(|g| g.title).collect();
+    assert_eq!(row, ["Setup", "Turning", "Drill", "Run"], "the row of a part in the spindle is the lathe's");
     let drill = KindInfo::ALL.iter().find(|k| k.ty == OpType::Drill).expect("drill");
     let contour = KindInfo::ALL.iter().find(|k| k.ty == OpType::Contour).expect("contour");
     let turn = KindInfo::ALL.iter().find(|k| k.family() == Family::Turn).expect("turn");
@@ -117,8 +120,6 @@ fn wcs_evidence(h: &mut Harness<'static, ShellUi>, name: &str) {
 #[test]
 fn layout_page_wcs_probe_work_offset() {
     use camcraft_app::commands::SetSetupProbeWorkOffset;
-    use camcraft_app::operation::Section;
-    use crate::ribbon_tabs::WorkTab;
 
     let mut h = Harness::builder()
         .with_size(Vec2::new(1366.0, 860.0))
@@ -129,7 +130,6 @@ fn layout_page_wcs_probe_work_offset() {
         .pending
         .push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     h.run_steps(2);
-    panes::select_tab(&mut h.state_mut().state, WorkTab::Ops(Section::Probing));
     crate::actions::target(&mut h.state_mut().state, UiTarget::Wcs);
     h.run_steps(4);
 

@@ -226,7 +226,13 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
     // the edge never passed the finish surface - but steel rubbing the
     // part, said as such (ShankHit on the part), and said once.
     let fl = cutter.flute_len;
-    let (edge, body): (Vec<_>, Vec<_>) = atoms.iter().copied().partition(|a| a.z0 < fl);
+    // #3370: a pilot band is steel too; its contact is no cut. It is its
+    // own query, so no grant of the shank hides it, and no relief is its.
+    let top = cutter.pilot_top();
+    let (pilot, rest): (Vec<_>, Vec<_>) = atoms.iter().copied().partition(|a| top > 0.0 && a.z1 <= top + 1e-9);
+    let (edge, body): (Vec<_>, Vec<_>) = rest.into_iter().partition(|a| a.z0 < fl);
+    let steel: [(&[Atom], &[CornerReliefZone]); 2] = [(&pilot, &[]), (&body, reliefs)];
+    let cut: [(&[Atom], &[CornerReliefZone]); 1] = [(&edge, reliefs)];
     // The pose along each move by the modal rule (M13.7, mid-move):
     // a move whose pose CHANGES is also judged at the poses between
     // its ends, interval by interval; every other move pays nothing.
@@ -264,8 +270,8 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
             (allow, allow)
         };
         let grow_mid = if m.arc.is_some() { ARC_SAG } else { 0.0 };
-        let mut hits = |set: &[Atom], (tip, allow): (f64, f64), cut_opening: bool| {
-            !set.is_empty()
+        let mut hits = |sets: &[(&[Atom], &[CornerReliefZone])], (tip, allow): (f64, f64), cut_opening: bool| {
+            sets.iter().any(|&(set, reliefs)| !set.is_empty()
                 && (pieces(m, law.step).into_iter().any(|(a, b, grow)| {
                     let fr = Frame::new(a, axis);
                     index.hits_lo(&fr, fr.local(b), set, tip, allow, grow, &axes_in(&fr, walls), bores, cut_opening, reliefs)
@@ -277,14 +283,14 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
                     // laws' posed sweep.
                     let fr = Frame::new(iv.p0, normalize_axis(iv.am).filter(|a| !is_upright(a)));
                     index.hits_lo(&fr, fr.local(iv.p1), set, tip, allow, grow_mid, &axes_in(&fr, walls), bores, cut_opening, reliefs)
-                }))
+                })))
         };
         if m.kind == MoveKind::Rapid {
             if stopped.contains(&i) {
                 // #1445: a fine bore's stopped rapid. Its edge zone stays in
                 // the cylinder the feed in cut ([`super::fine_bore`]); the
                 // shank and holder are read where the shift puts them.
-                if hits(&body, (allow, allow), false) {
+                if hits(&steel, (allow, allow), false) {
                     out.push(Warning::RapidInPart { at: i });
                 }
                 continue;
@@ -305,17 +311,17 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
                 // Out of the kerf that cut made: the edge's start pose is
                 // the caller's; everything the lift enters is ours.
                 let (fr, column) = (Frame::new(m.from, axis), rise(&edge, h));
-                if hits(&body, (allow, allow), false) || (!column.is_empty() && index.hits(&fr, [0.0; 3], &column, allow, 0.0, &[], &[], false, &[])) {
+                if hits(&steel, (allow, allow), false) || (!column.is_empty() && index.hits(&fr, [0.0; 3], &column, allow, 0.0, &[], &[], false, &[])) {
                     out.push(Warning::RapidInPart { at: i });
                 }
                 continue;
             }
-            if hits(&body, (allow, allow), false) || hits(&edge, edge_allow, false) {
+            if hits(&steel, (allow, allow), false) || hits(&cut, edge_allow, false) {
                 out.push(Warning::RapidInPart { at: i });
             }
-        } else if !stack_only && hits(&edge, (allow, allow), m.arc.is_some()) {
+        } else if !stack_only && hits(&cut, (allow, allow), m.arc.is_some()) {
             out.push(Warning::Gouge { at: i });
-        } else if hits(&body, (allow, allow), false) {
+        } else if hits(&steel, (allow, allow), false) {
             out.push(Warning::ShankHit { at: i, part: true, point: None, short_mm: 0.0 });
         }
     }

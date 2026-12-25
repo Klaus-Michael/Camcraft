@@ -292,15 +292,13 @@ pub(super) const RAMP_PROBE_MAX: i64 = 4096;
 /// The ramp law in one question: may the tool feed in a straight line
 /// from where it stands (`from`, tip) to the next run's start (`to`,
 /// tip) without ever cutting deeper than the terrain promises? At
-/// each probe the center height is `z_lin + r`; it must meet
-/// `support_at`'s own floor - resting within `tol` of tangent is the
-/// finish's whole promise - and the support must exist at all (open
-/// air or a flank outside the region ends the diagonal). Endpoints
-/// need no probe: both are run samples, legal by the march's own
-/// construction. A zero-XY diagonal is a vertical feed between two
-/// legal centers - linear z between them can only ride ABOVE a
-/// constant support, so the loop proves it and no special case is
-/// needed. Too long to certify within the probe cap: refused, hop.
+/// each probe the support must exist (open air or a flank outside the
+/// region ends the diagonal), and the center height `z_lin + r` must
+/// stay at or above the support to float epsilon only. After the
+/// probes, [`gaplink::straight_ok`](super::gaplink::straight_ok) checks
+/// the exact segment-triangle distance so a ridge narrower than the
+/// probe spacing can never let the link cut below the model (#8416).
+/// Too long to certify within the probe cap: refused, hop.
 pub(super) fn diagonal_ok(from: Point3, to: Point3, r: f64, p: &Finish3DParams, sups: &SupSet) -> bool {
     let d = (to.x - from.x).hypot(to.y - from.y);
     if !(d.is_finite() && to.x.is_finite() && to.y.is_finite() && to.z.is_finite()) {
@@ -333,11 +331,11 @@ pub(super) fn diagonal_ok(from: Point3, to: Point3, r: f64, p: &Finish3DParams, 
         let qy = from.y + (to.y - from.y) * t;
         let cz = from.z + (to.z - from.z) * t + r;
         match support_at(qx, qy, r, p.bottom_z, sups) {
-            Some(s) if cz >= s - p.tolerance => {}
+            Some(s) if cz >= s - super::params::TOUCH_EPS => {}
             _ => return false,
         }
     }
-    true
+    super::gaplink::straight_ok(from, to, r, sups)
 }
 
 pub(super) fn emit_runs(

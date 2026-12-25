@@ -54,6 +54,13 @@ pub(crate) fn route(world: &World, frame: Option<&str>, to: Option<&str>) -> Vec
     way.unwrap_or_else(|| vec![name.to_owned()]).into_iter().map(Some).collect()
 }
 
+/// Whether a clip from the block of `from` to the own block of `to` can leave
+/// another stock than the block of `to` (#8911). A model that is all inside the
+/// block of `from` is what the clip leaves.
+pub(crate) fn blocks_differ(world: &World, from: Option<&str>, to: Option<&str>) -> bool {
+    from.zip(to).is_some_and(|(from, to)| !old_copy::model_inside(world, from, to) && old_copy::differs(world, from, to))
+}
+
 fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
     if !old_copy::is_old(world, Some(name)) {
         return None;

@@ -194,13 +194,13 @@ pub struct Tokens {
     pub menu_pad_x: f32,
 }
 
-/// The ribbon strip's height: the tab row, its gap, the cell box, the
-/// caption gap, the caption row and the bottom gap, all from the theme
-/// (88 at the built-in tables). A theme that grows a row grows the ribbon.
+/// The height of the ribbon's one labelled row: the gap above the cell box,
+/// the box, the caption gap, the caption row and the bottom gap, all from
+/// the theme (86 at the built-in tables, the kit's labelled group). The
+/// folded ribbon is `ribbon_tab_h` high.
 #[must_use]
 pub const fn ribbon_h(t: &Tokens) -> f32 {
-    t.ribbon_tab_h
-        + t.ribbon_cell_top_gap
+    t.ribbon_cell_top_gap
         + t.cell_h
         + t.ribbon_caption_gap
         + t.ribbon_caption_row_h

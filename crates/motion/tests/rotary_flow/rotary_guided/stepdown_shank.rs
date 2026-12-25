@@ -32,7 +32,7 @@ fn short_flute() -> Cutter {
         body: None,
         neck: None,
         undercut: None,
-        pilot: None,
+        pilot: None, outline: None,
     }
 }
 

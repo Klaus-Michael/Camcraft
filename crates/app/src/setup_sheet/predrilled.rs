@@ -36,7 +36,7 @@ struct Descent {
 }
 
 /// A drilled hole ahead: where, how deep it is open at `diameter`, by
-/// which operation, with which drill.
+/// which operation, with which drill, and whether that drill is suppressed.
 struct Drilled {
     x: f64,
     y: f64,
@@ -46,6 +46,7 @@ struct Drilled {
     diameter: f64,
     by: String,
     tool: String,
+    suppressed: bool,
 }
 
 fn same(ax: f64, ay: f64, bx: f64, by: f64) -> bool {
@@ -104,7 +105,16 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         };
         let by = model::operation_label(world, &n, &e);
         for d in descents(&path.path.moves) {
-            out.push(Drilled { x: d.x, y: d.y, bottom: d.z + lift, cot, diameter, by: by.clone(), tool: op.tool.clone() });
+            out.push(Drilled {
+                x: d.x,
+                y: d.y,
+                bottom: d.z + lift,
+                cot,
+                diameter,
+                by: by.clone(),
+                tool: op.tool.clone(),
+                suppressed: op.suppressed,
+            });
         }
     }
     out
@@ -118,16 +128,26 @@ fn is_open(h: &Drilled, d: &Descent, tool_d: f64) -> bool {
 }
 
 /// The hole that the entry `d` of a tool of diameter `tool_d` goes down:
-/// the widest one there that takes the tool and is open to the entry's
-/// depth, else the widest one there (the first of equals).
+/// the widest active one there that takes the tool and is open to the
+/// entry's depth, else a suppressed open one, else the widest active one
+/// there, else the widest suppressed one (the first of equals).
 fn hole_of<'a>(holes: &'a [Drilled], d: &Descent, tool_d: f64) -> Option<&'a Drilled> {
-    let widest = |open: bool| {
+    let widest = |active_only: bool, open: bool| {
         holes
             .iter()
-            .filter(|h| same(h.x, h.y, d.x, d.y) && (!open || is_open(h, d, tool_d)))
-            .fold(None::<&Drilled>, |best, h| if best.is_some_and(|b| b.diameter >= h.diameter) { best } else { Some(h) })
+            .filter(|h| {
+                same(h.x, h.y, d.x, d.y)
+                    && (!active_only || !h.suppressed)
+                    && (!open || is_open(h, d, tool_d))
+            })
+            .fold(None::<&Drilled>, |best, h| {
+                if best.is_some_and(|b| b.diameter >= h.diameter) { best } else { Some(h) }
+            })
     };
-    widest(true).or_else(|| widest(false))
+    widest(true, true)
+        .or_else(|| widest(false, true))
+        .or_else(|| widest(true, false))
+        .or_else(|| widest(false, false))
 }
 
 /// The pre-drilled entry lines under one operation row. Silent unless the
@@ -171,8 +191,13 @@ pub(super) fn render_predrilled(
     }
     out.push_str("      PRE-DRILLED ENTRY: drill these holes before this operation runs - the tool plunges down them\n");
     for (i, (d, h)) in entries.iter().enumerate() {
+        let note = if h.suppressed {
+            " - suppressed, not in the program"
+        } else {
+            ""
+        };
         out.push_str(&format!(
-            "      entry {:>2}  X {}  Y {}  to Z {}  hole D {} by {} ({})\n",
+            "      entry {:>2}  X {}  Y {}  to Z {}  hole D {} by {} ({}){note}\n",
             i + 1,
             mm(d.x),
             mm(d.y),

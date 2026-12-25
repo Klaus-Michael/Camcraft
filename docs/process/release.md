@@ -173,7 +173,9 @@ in time: `main` continues while the cut runs on its own branch. The
   previous tag to the split point, plus the cut fixes. A commit that the
   previous cut copied (its `-x` line is between the previous split point and
   the previous tag) is not listed again.
-- Cuts and tags stay with the maintainer.
+- Cuts and tags stay with the maintainer. While the coordinator group is
+  on, the council stands in for him, with all votes (**Council stands
+  in**).
 
 **Every cut tag is published.** A cut is not complete until its tag is on
 GitHub, `release.yml` (through its `build-*.yml` workflows) has attached the

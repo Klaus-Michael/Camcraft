@@ -84,7 +84,7 @@ fn wcs_yaw_rotates_avoid_spec_into_wgen_and_restores_saved_s() {
         items: vec![crate::verify::AvoidItem { label: "tower face".into(), tris: vec![tri], edges: vec![edge] }],
         cutter: crate::verify::Cutter {
             radius: 3.0, corner_r: 0.0, tip_angle: 0.0, flute_len: 15.0, shank_radius: 6.0,
-            shank_len: 12.0, holder_radius: 14.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None,
+            shank_len: 12.0, holder_radius: 14.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None, outline: None,
         },
         clearance: 1.5,
     };

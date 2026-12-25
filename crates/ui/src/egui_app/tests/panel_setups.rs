@@ -101,16 +101,13 @@ fn save_then_load_restores_the_panel_setup() {
     arrange(&mut h.state_mut().dock);
     h.run_steps(2);
     let saved = snap(&h.state().dock);
-    // The window opens from the View door, the way the user opens it.
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels")
-        .click();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Panel setups...")
-        .click();
-    h.run_steps(2);
+    // The window opens from the command search, the way the user opens it.
+    let hit = panes::search_hits(&h.state().state, "Panels").into_iter().find(|x| x.cmd == Cmd::View).expect("a result");
+    assert!(panes::search_run(&mut h.state_mut().state, &hit));
+    h.run_steps(3);
     assert!(
         h.state().state.panel_setups_open,
-        "the door opens the window"
+        "the row opens the window"
     );
     h.state_mut().state.setup_name_draft = String::from("Bench");
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Save current setup")

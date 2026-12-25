@@ -13,7 +13,9 @@ merge back", "Every cut tag is published". This skill has the procedure. If
 the two disagree, that layer is correct.
 
 Cuts and tags stay with the maintainer. Do not start a cut without his
-instruction. Only minor and major versions are cut: there are no patch cuts.
+instruction. While the coordinator group is on, a `Council:` line with all
+votes stands in for his instruction and his answers in this skill, and the
+question dialog is not used (AGENTS.md **Council stands in**). Only minor and major versions are cut: there are no patch cuts.
 
 A cut holds nothing on `main` (**No cut freeze**). Merges, reviews, workers,
 post-merge runs and PR tests continue. Send no `FREEZE`. Set no manual hold.

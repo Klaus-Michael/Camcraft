@@ -1,34 +1,33 @@
-//! The recent-files drop-downs (issue #662) under the ribbon's Open
-//! (projects) and Model (models) buttons. With a recent list on hand
-//! the button opens its list - the files newest first by name (full
-//! path on hover; a gone file greyed with "(missing)" and refused by
-//! name), "Clear recent", and "Browse…" for today's file dialog ("Import…"
-//! on the Model list, #1876: a model is imported, not opened). With
-//! no recents the button opens the dialog, unless installed examples
-//! provide an "Open example" submenu. A pick queues `OpenRecent` / `ClearRecent`
-//! / the dialog command, so the unsaved-changes prompt and the import
-//! worker are Open's and Model's own; the door itself is view state.
-//! Since #5959 the list is SolidCraft's kit menu popup.
+//! The recent files (issue #662) in the File menu: "Open recent" under
+//! Open… (projects) and "Import recent" under Import model… (models; #1876:
+//! a model is imported, not opened), and "Open example" when example
+//! projects are installed beside the program. A list has the files newest
+//! first by name (full path on hover; a gone file says "(missing)" and is
+//! refused by name), then "Clear recent". Before flow slice 21 the lists
+//! hung under the ribbon's Open and Model buttons. A pick queues
+//! `OpenRecent` / `ClearRecent`, so the unsaved-changes rule and the import
+//! worker are Open's and Import's own. The rows are the kit's (#5959).
 //! Provenance: our own host code over SolidCraft's public kit API (used
 //! with the maintainers' permission, decision 655); no HSMWorks material.
 
 use std::path::{Path, PathBuf};
 
 use camcraft_app::recent::{RecentEntry, RecentKind};
-use egui::{Rect, Ui};
-use solidcraft_ui_kit::{Item, Menu, MenuAnchor};
+use solidcraft_ui_kit::Item;
 
-use super::panes::{Cell, Cmd};
-use crate::actions;
+use super::panes::menu_rows::{Act, Rows};
 use crate::state::{CommandKind, State};
 
-/// The bottom rows' captions (also their AccessKit labels).
+/// The submenus of the File menu.
+pub(super) const OPEN_RECENT: &str = "Open recent";
+pub(super) const IMPORT_RECENT: &str = "Import recent";
+pub(super) const OPEN_EXAMPLE: &str = "Open example";
+/// The last row of a recent list.
 pub(super) const CLEAR: &str = "Clear recent";
-pub(super) const BROWSE: &str = "Browse…";
 /// The hover of a greyed Open example row: the folder has no project.
 pub(super) const NO_EXAMPLES: &str = "No example projects";
-/// #1876: the Model list's dialog row.
-pub(super) const IMPORT: &str = "Import…";
+/// The hover of a greyed recent list.
+pub(super) const NO_RECENT: &str = "No recent files";
 
 /// One row of a recent-files list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,168 +36,65 @@ pub(super) enum RecentRow {
     Entry(RecentEntry),
     /// Empty this list.
     Clear,
-    /// Today's file dialog.
-    Browse,
-    /// The Model list's import dialog (#1876).
-    Import,
-    /// Installed projects beside the executable.
-    Examples,
 }
 
-impl RecentRow {
-    /// What the row reads (and its AccessKit label).
-    pub(super) fn label(&self) -> String {
-        match self {
-            RecentRow::Entry(e) if e.missing => format!("{} (missing)", e.name),
-            RecentRow::Entry(e) => e.name.clone(),
-            RecentRow::Clear => CLEAR.to_owned(),
-            RecentRow::Browse => BROWSE.to_owned(),
-            RecentRow::Import => IMPORT.to_owned(),
-            RecentRow::Examples => "Open example".to_owned(),
+/// The submenu of one recent list; one greyed row with its reason when the
+/// list is empty.
+fn recent(rows: &mut Rows, state: &State, kind: RecentKind, label: &str) -> Item {
+    let entries = state.recent_entries(kind);
+    if entries.is_empty() {
+        return rows.item(label, Act::Nothing).off_because(Some(NO_RECENT.to_owned()));
+    }
+    let mut items = Vec::with_capacity(entries.len() + 2);
+    for e in entries {
+        // A gone file stays pickable: the pick refuses it by name.
+        let text = if e.missing { format!("{} (missing)", e.name) } else { e.name.clone() };
+        let tip = Some(e.path.display().to_string());
+        items.push(Item { tip, ..rows.item(&text, Act::Recent(kind, RecentRow::Entry(e))) });
+    }
+    items.push(Item::sep());
+    items.push(rows.item(CLEAR, Act::Recent(kind, RecentRow::Clear)));
+    rows.submenu(label, items)
+}
+
+/// The rows under File > Open…: the recent projects, and the examples when
+/// their folder is installed.
+pub(super) fn project_items(rows: &mut Rows, state: &State) -> Vec<Item> {
+    let mut out = vec![recent(rows, state, RecentKind::Project, OPEN_RECENT)];
+    if let Some(dir) = example_directory(state) {
+        let mut files = Vec::new();
+        for path in example_projects(&dir) {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            files.push(rows.item(&name, Act::Example(path)));
         }
+        // An empty folder greys the row and says why on hover.
+        out.push(if files.is_empty() {
+            rows.item(OPEN_EXAMPLE, Act::Nothing).off_because(Some(NO_EXAMPLES.to_owned()))
+        } else {
+            rows.submenu(OPEN_EXAMPLE, files)
+        });
     }
-
+    out
 }
 
-/// Which list a ribbon cell carries.
-pub(super) fn kind_of(c: Cmd) -> Option<RecentKind> {
-    match c {
-        Cmd::Project => Some(RecentKind::Project),
-        Cmd::Model => Some(RecentKind::Model),
-        _ => None,
-    }
+/// The row under File > Import model…: the recent models.
+pub(super) fn model_item(rows: &mut Rows, state: &State) -> Item {
+    recent(rows, state, RecentKind::Model, IMPORT_RECENT)
 }
 
-/// The cell a list hangs under.
-fn cmd_of(kind: RecentKind) -> Cmd {
-    match kind {
-        RecentKind::Project => Cmd::Project,
-        RecentKind::Model => Cmd::Model,
-    }
-}
-
-/// The dialog the Browse row (and an empty list's button) opens.
-fn browse(state: &mut State, kind: RecentKind) {
-    match kind {
-        RecentKind::Project => actions::open_project(state),
-        RecentKind::Model => actions::open_model_dialog(state),
-    }
-}
-
-/// The Open / Model button: toggle its list for recents or examples, else
-/// the dialog as before. Opening a list closes every other door.
-pub(super) fn press(state: &mut State, kind: RecentKind) {
-    if state.recent.list(kind).is_empty() && !has_examples(state, kind) {
-        state.ribbon_recent_open = None;
-        browse(state, kind);
-        return;
-    }
-    if state.ribbon_recent_open == Some(kind) {
-        state.ribbon_recent_open = None;
-        return;
-    }
-    state.ribbon_recent_open = Some(kind);
-    state.ribbon_more = None;
-    state.ribbon_view_open = false;
-    state.ribbon_theme_open = false;
-}
-
-/// The list's rows, in order: the files newest first, Clear recent, the
-/// dialog row, and Open example when examples are installed.
-pub(super) fn rows_of(state: &State, kind: RecentKind) -> Vec<RecentRow> {
-    let mut rows: Vec<RecentRow> = state.recent_entries(kind).into_iter().map(RecentRow::Entry).collect();
-    rows.push(RecentRow::Clear);
-    rows.push(match kind {
-        RecentKind::Project => RecentRow::Browse,
-        RecentKind::Model => RecentRow::Import,
-    });
-    if has_examples(state, kind) {
-        rows.push(RecentRow::Examples);
-    }
-    rows
-}
-
-/// Draw the open list, if any, under its button in `cells`. A list
-/// whose button or entries are gone closes itself.
-pub(super) fn draw(ui: &mut Ui, state: &mut State, id: egui::Id, cells: &[Cell], strip: Rect) {
-    let ctx = ui.ctx().clone();
-    let was = ctx.data(|d| d.get_temp::<Option<RecentKind>>(id.with("open"))).flatten();
-    let button = state.ribbon_recent_open.and_then(|kind| cells.iter().find(|c| c.cmd == cmd_of(kind)).map(|c| (kind, c.rect)));
-    let shown = button.filter(|(kind, _)| !state.recent.list(*kind).is_empty() || has_examples(state, *kind));
-    ctx.data_mut(|d| d.insert_temp(id.with("open"), shown.map(|(kind, _)| kind)));
-    let Some((kind, button)) = shown else {
-        state.ribbon_recent_open = None;
-        Menu::dismiss(&ctx, id);
-        return;
-    };
-    if was != Some(kind) {
-        Menu::dismiss(&ctx, id);
-    }
-    show(&ctx, state, kind, id, button, strip, was != Some(kind));
-}
-
-/// The id prefixes of the list's rows and of the example rows.
-const ROW: &str = "recent:";
-const EXAMPLE: &str = "recent-example:";
-
-/// The open list on the kit's menu popup (#5959), under the button. A pick
-/// acts and closes the list; Escape or a press outside it closes it.
-fn show(ctx: &egui::Context, state: &mut State, kind: RecentKind, id: egui::Id, button: Rect, strip: Rect, just_opened: bool) {
-    let rows = rows_of(state, kind);
-    let examples = if rows.contains(&RecentRow::Examples) {
-        example_directory(state).map(|dir| example_projects(&dir)).unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let mut items = Vec::with_capacity(rows.len() + 1);
-    for (k, row) in rows.iter().enumerate() {
-        let row_id = format!("{ROW}{k}");
-        let item = match row {
-            RecentRow::Examples => {
-                let children: Vec<Item> = examples
-                    .iter()
-                    .enumerate()
-                    .map(|(k, path)| Item::action(&format!("{EXAMPLE}{k}"), &path.file_name().unwrap_or_default().to_string_lossy(), ""))
-                    .collect();
-                // An empty folder greys the row and says why on hover.
-                let empty = children.is_empty().then(|| NO_EXAMPLES.to_owned());
-                Item::submenu(&row_id, &row.label(), "", children).off_because(empty)
-            }
-            // A gone file stays pickable: the pick refuses it by name.
-            RecentRow::Entry(e) => Item { tip: Some(e.path.display().to_string()), ..Item::action(&row_id, &row.label(), "") },
-            _ => Item::action(&row_id, &row.label(), ""),
-        };
-        if matches!(row, RecentRow::Clear) {
-            items.push(Item::sep());
-        }
-        items.push(item);
-    }
-    // The popup may grow below the ribbon strip, down the window.
-    let bounds = ctx.content_rect().intersect(Rect::everything_below(strip.top()));
-    let out = Menu::popup_with_bounds(ctx, id, MenuAnchor::Rect(button), &items, just_opened, bounds);
-    if out.close {
-        state.ribbon_recent_open = None;
-    }
-    let Some(picked) = out.picked else { return };
-    if let Some(path) = picked.id.strip_prefix(EXAMPLE).and_then(|k| k.parse::<usize>().ok()).and_then(|k| examples.get(k)) {
-        state.ribbon_recent_open = None;
-        state.pending.push_back(CommandKind::OpenRecent(RecentKind::Project, path.clone()));
-        return;
-    }
-    let Some(row) = picked.id.strip_prefix(ROW).and_then(|k| k.parse::<usize>().ok()).and_then(|k| rows.get(k)) else { return };
-    state.ribbon_recent_open = None;
-    match row.clone() {
+/// A picked row of a recent list.
+pub(super) fn pick(state: &mut State, kind: RecentKind, row: RecentRow) {
+    match row {
         // Refused by name, never a crash: the file is gone.
         RecentRow::Entry(e) if e.missing => state.fail("Open", "open refused", e.refusal(kind)),
         RecentRow::Entry(e) => state.pending.push_back(CommandKind::OpenRecent(kind, e.path)),
         RecentRow::Clear => state.pending.push_back(CommandKind::ClearRecent(kind)),
-        RecentRow::Browse | RecentRow::Import => browse(state, kind),
-        RecentRow::Examples => {}
     }
 }
 
-fn has_examples(state: &State, kind: RecentKind) -> bool {
-    kind == RecentKind::Project && example_directory(state).is_some()
+/// A picked example project: it opens as a recent project does.
+pub(super) fn open_example(state: &mut State, path: PathBuf) {
+    state.pending.push_back(CommandKind::OpenRecent(RecentKind::Project, path));
 }
 
 /// Installed packages keep examples beside the executable, independent of CWD.

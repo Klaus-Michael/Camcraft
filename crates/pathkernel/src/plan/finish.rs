@@ -1,26 +1,31 @@
 //! The finish step of a plan (#7613): one finish lap of the finish stage
 //! (stage 7) with its lead in, its lap and its lead out, each run held as the
-//! proved points and the arcs that the fit stage (stage 8) made of them.
+//! proved points and the arcs (and, #7800, the line parts of a straight
+//! run) that the fit stage (stage 8) made of them.
 //! Provenance: our own design record `docs/design/path-kernel-k0-rev3.md`
 //! 4.5, 4.6 and 7.2, and `docs/decisions/7613-plan-finish-step.md`.
 
-use crate::fit::FitArc;
+use crate::fit::{FitArc, FitPart};
 use crate::frame::PlanePoint;
 use crate::verdict::{Refusal, Stage};
 
-/// Refusal reason: a finish run without two points and an arc, or whose arcs do not run from its first point to its last.
+/// Refusal reason: a finish run without two points and a part, or whose parts do not run from its first point to its last.
 pub const BAD_FINISH_RUN: &str =
-    "a finish run needs two points or more and arcs that run from its first point to its last, each from the end of the one before";
+    "a finish run needs two points or more and parts (arcs or lines) that run from its first point to its last, each from the end of the one before";
+/// Refusal reason: a line part in a finish run whose points are not all at one depth (#7800).
+pub const FINISH_LINE_NOT_FLAT: &str = "a finish run with a line part must be flat: each of its points at one depth";
 /// Refusal reason: finish runs that do not join: the lead in must end where the lap starts, and the lap where the lead out starts.
 pub const FINISH_RUNS_APART: &str = "the lead in of a finish lap must end where the lap starts, and the lap must end where the lead out starts";
 
 /// One run of a finish lap: the points that the stage proved (the chords),
-/// and the arcs that replace them within the fit tolerance. A run keeps no
-/// chord as a move: the converter writes each arc as one G2/G3 move.
+/// and the parts that replace them within the fit tolerance: an arc that
+/// the converter writes as one G2/G3 move, or (#7800) a line part of an
+/// exactly straight run (`fit::fit_lap`), written as one G1 move. A run
+/// keeps no chord of a round run as a move.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FinishRun {
     pts: Vec<PlanePoint>,
-    arcs: Vec<FitArc>,
+    parts: Vec<FitPart>,
 }
 
 fn joins(a: &PlanePoint, b: &PlanePoint) -> bool {
@@ -28,36 +33,58 @@ fn joins(a: &PlanePoint, b: &PlanePoint) -> bool {
 }
 
 impl FinishRun {
-    /// Refused ([`BAD_FINISH_RUN`]) for fewer than two points, no arc, a
-    /// first arc that does not start at the first point, a last arc that
-    /// does not end at the last point, or two arcs that do not meet.
+    /// A run of arcs only. Refused ([`BAD_FINISH_RUN`]) for fewer than two
+    /// points, no arc, a first arc that does not start at the first point, a
+    /// last arc that does not end at the last point, or two arcs that do not
+    /// meet.
     pub fn new(pts: Vec<PlanePoint>, arcs: Vec<FitArc>) -> Result<Self, Refusal> {
+        Self::with_parts(pts, arcs.into_iter().map(FitPart::Arc).collect())
+    }
+
+    /// A run of fit parts (#7800), with the checks of [`FinishRun::new`]. A
+    /// line part has no depth of its own: a run with a line part is flat
+    /// (each point at the depth of the first), else it is refused
+    /// ([`FINISH_LINE_NOT_FLAT`]); its line parts are at that depth.
+    pub fn with_parts(pts: Vec<PlanePoint>, parts: Vec<FitPart>) -> Result<Self, Refusal> {
         let bad = || Refusal::new(Stage::Finish, BAD_FINISH_RUN);
-        let (Some(first), Some(last), Some(a0), Some(a1)) = (pts.first(), pts.last(), arcs.first(), arcs.last()) else {
+        let (Some(first), Some(last)) = (pts.first(), pts.last()) else {
             return Err(bad());
         };
-        let start = |a: &FitArc| PlanePoint::new(a.from(), a.start_depth());
-        let end = |a: &FitArc| PlanePoint::new(a.to(), a.end_depth());
-        let ends = |a: &FitArc| Ok::<_, Refusal>((start(a)?, end(a)?));
-        if pts.len() < 2 || !joins(first, &ends(a0)?.0) || !joins(last, &ends(a1)?.1) {
+        if pts.len() < 2 || parts.is_empty() {
             return Err(bad());
         }
-        for w in arcs.windows(2) {
+        let flat = first.depth();
+        if parts.iter().any(FitPart::is_line) && pts.iter().any(|p| (p.depth() - flat).abs() > crate::KERNEL_TOL) {
+            return Err(Refusal::new(Stage::Finish, FINISH_LINE_NOT_FLAT));
+        }
+        let ends = |a: &FitPart| -> Result<(PlanePoint, PlanePoint), Refusal> {
+            match *a {
+                FitPart::Arc(a) => Ok((PlanePoint::new(a.from(), a.start_depth())?, PlanePoint::new(a.to(), a.end_depth())?)),
+                FitPart::Line(from, to) => Ok((PlanePoint::new(from, flat)?, PlanePoint::new(to, flat)?)),
+            }
+        };
+        let (Some(p0), Some(p1)) = (parts.first(), parts.last()) else {
+            return Err(bad());
+        };
+        if !joins(first, &ends(p0)?.0) || !joins(last, &ends(p1)?.1) {
+            return Err(bad());
+        }
+        for w in parts.windows(2) {
             if !joins(&ends(&w[0])?.1, &ends(&w[1])?.0) {
                 return Err(bad());
             }
         }
-        Ok(Self { pts, arcs })
+        Ok(Self { pts, parts })
     }
     /// The proved points, in the order of motion.
     #[must_use]
     pub fn pts(&self) -> &[PlanePoint] {
         &self.pts
     }
-    /// The arcs from the first point to the last.
+    /// The parts from the first point to the last.
     #[must_use]
-    pub fn arcs(&self) -> &[FitArc] {
-        &self.arcs
+    pub fn parts(&self) -> &[FitPart] {
+        &self.parts
     }
     fn first(&self) -> Option<&PlanePoint> {
         self.pts.first()

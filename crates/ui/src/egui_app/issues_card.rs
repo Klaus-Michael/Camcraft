@@ -20,6 +20,7 @@ pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
 pub(crate) mod seat_rows;
 pub(crate) mod fixture_cover;
+pub(crate) mod gap_rows;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod page_reasons;
@@ -227,6 +228,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
+        Fix::ConfirmGap(n) => format!("The gap under {n} is there on the machine too. Another gap asks again"),
         Fix::SeatFixture(n) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
         Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHeld(n) => format!("Something that is not in the model holds the part over {n}. The post says it with each program. A change of the stock or of {n} asks again"),
@@ -252,6 +254,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             actions::target(state, UiTarget::Wcs);
         }
         Fix::ToolLibrary(_) => state.open_tool_library(),
+        Fix::ConfirmGap(name) => state.confirm_fixture_gap(&name),
         Fix::SeatFixture(name) => state.seat_fixture(&name),
         Fix::ConfirmHang(name) | Fix::ConfirmHeld(name) => state.confirm_hang(&name, false),
         Fix::ConfirmSeat(name) => state.confirm_hang(&name, true),

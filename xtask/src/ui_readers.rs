@@ -1,7 +1,8 @@
 //! Quick tier: the named tests that read an area without being in it (#8427). A change in
 //! `crates/app/src/` or of a built-in post runs the UI lib tests that read the area, and a change below
 //! `crates/app/tests/` runs the xtask Gate map pin. The full `ui suites: lib` step takes 7 to 15
-//! minutes, so quick names the readers and batch keeps the full step.
+//! minutes, so quick names the readers and batch keeps the full step. A change of the commands or of the
+//! post gate runs the full step in quick too (#8915, `quick_app_rules`).
 //! Provenance: our own build law (AGENTS.md "Test the change, not everything"); the red main #8422 (from
 //! #8233), the trial merge of #6435 and the batch failure of #8455; libtest's CLI (a test runs when its
 //! path contains one of the filters).

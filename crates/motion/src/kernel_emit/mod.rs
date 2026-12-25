@@ -19,7 +19,9 @@
 //!   that fallback to the notes.
 //! - A finish lap (#7613) is one G2/G3 move for each arc of its lead in, lap
 //!   and lead out, at the cut feed, each within 0.005 of its arc and of the
-//!   proved points (`entry_arcs`); a failed check is refused by name.
+//!   proved points (`entry_arcs`); a line part of a straight run (#7800) is
+//!   one G1 move, with each proved point it replaces within 0.005 of it; a
+//!   failed check is refused by name.
 //! - A cut whose curve holds an exact circle becomes arcs (G2/G3); each other
 //!   cut, lead and descent is the plan's chords, as feeds.
 //! - An entry with exact arcs (`Entry::arcs()`, #4895 a1) is one G2/G3 move
@@ -36,6 +38,8 @@ mod arcs;
 mod entry_arcs;
 #[cfg(test)]
 mod entry_tests;
+#[cfg(test)]
+mod finish_line_tests;
 #[cfg(test)]
 mod finish_tests;
 mod pen;
@@ -99,6 +103,11 @@ pub const FINISH_ARC_FIT: &str = "an arc of the finish lap cannot be written as 
 /// Refusal reason: an arc of a finish lap that the path would hold as a
 /// straight move (an arc under the arc floor): never a silent chord (#7613).
 pub const FINISH_ARC_CHORD: &str = "an arc of the finish lap would be written as a straight move: the converter keeps each finish arc as G2/G3";
+
+/// Refusal reason: a line part of a finish lap (#7800) whose proved points
+/// do not lie on it within the fit tolerance, or that ends on no point of
+/// its run.
+pub const FINISH_LINE_FIT: &str = "a line of the finish lap does not run along the proved moves it replaces within 0.005 mm";
 
 /// The heights that the converter reads, in setup Z: the clearance height
 /// (the plane of each lateral rapid and of each lift) and the stock top.

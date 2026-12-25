@@ -133,7 +133,9 @@ pub(super) fn rho_expanded(atom: &super::probe::Atom, w: f64, m: f64) -> f64 {
         // `Dove` is widest (r) at its bottom and `Ball` has radius r, so
         // the cylinder holds the head at each Z stretch of `avoid_poly`,
         // and the keep-out can only over-report, never under-report.
-        Prof::Flat(r) | Prof::Dove { r, .. } | Prof::Ball(r) => {
+        // #3370: a meridian frustum, likewise, as its widest cylinder.
+        Prof::Flat(_) | Prof::Dove { .. } | Prof::Ball(_) | Prof::Frus { .. } => {
+            let r = atom.rho_max();
             if w < atom.z0 {
                 r + (m * m - (atom.z0 - w).powi(2)).max(0.0).sqrt()
             } else if w > atom.z1 {

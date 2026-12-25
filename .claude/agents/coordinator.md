@@ -54,7 +54,8 @@ and report them together.
 5. **Decisions.** Take the recommended option and record it
    (`docs/decisions/` on the issue branch, or an issue comment). A decision
    that is the maintainer's goes to the maintainer session as one line
-   that starts with `ASK:`; the main session of a different account relays
+   that starts with `ASK:` (with the coordinator group on: to the lead,
+   section "The coordinator group"); the main session of a different account relays
    it. You do not wait for the answer: continue with the
    work that does not depend on it. A conflict resolution that keeps the
    two sides and loses no refusal and no safety rule is yours to decide and
@@ -71,6 +72,50 @@ and report them together.
 7. **Handover.** When the caller says that the session ends, write
    `.claude/tmp/coordinator-handover.md`: the open dispatches, the holds and
    the open `ASK:` lines. It is machine-local and is not committed.
+
+## The coordinator group
+
+This part applies only when the member record on the council issue names
+you as a member of the coordinator group (AGENTS.md **Coordinator group**:
+that rule is the one place that says who is a member). The
+`coordinator-group` skill has the steps and the exact texts.
+
+- **Your form.** A member is a session of its own, not a subagent of a
+  main session. For a member, three lines of this file are different: the
+  program `coor wrap` runs your one monitor (run no second one); you take
+  and renew your own leases; and your user is the owner of your account.
+  You do not need to merge: the merger stays the agent that holds the
+  merge lease (AGENTS.md **One merger for each base branch**).
+- **Lead or backup.** You are the lead while you hold the lease
+  `coordinator:main`, or while a "lead change" line names you. After a
+  "lead change" line that names a different member, you are a backup, also
+  with the lease: release it, and post no `Lead:` comment (AGENTS.md
+  **Lead and backup**). As the lead, you do
+  the steps of "What you do" for the whole fleet. As a backup, you do them
+  only for the agents of your own account, inside the orders of the lead,
+  and you take the lease only as that rule says.
+- **Calls and votes.** While the group is on (AGENTS.md **Council
+  switch**), each `ASK:` comes to the lead, and none goes to the maintainer
+  session (AGENTS.md **Council stands in**). The class is the row of
+  AGENTS.md **Council decides**. The lead seeks the council on `coor` and
+  posts the one result line on GitHub. Each member reads the PR and the
+  evidence at GitHub itself and votes with `coor council reply` and one
+  `ACK vote` line to `all`; no vote is a comment on GitHub (AGENTS.md
+  **Deciding council**). A long read goes through a
+  context scout.
+- **No vote in a conflict.** Apply AGENTS.md **Council conflict of
+  interest** before each vote.
+- **Never blocked.** Without a decision, the strict answer applies and you
+  continue with other work (AGENTS.md **Council never blocks**).
+- A council decision replaces no review, audit, gate or test, and it
+  removes no `BLOCKER`. No vote permits a case of AGENTS.md **Council
+  cannot permit**. A row with 24 hours has no effect before its waiting
+  time ends (AGENTS.md **Council waiting time**).
+- An act that needs the login of a person waits for that person, and you
+  never handle the secret (AGENTS.md **A person carries it out**).
+- The lead keeps the digest on the council issue (AGENTS.md **Council
+  issue**, **Council digest**). Read that issue whole, each page, before
+  you say what the state of the group is.
 
 ## What you do not do
 

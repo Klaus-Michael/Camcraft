@@ -32,6 +32,7 @@ pub(super) fn ring_dive(
     mat_top: Option<f64>,
 ) {
     let cur = b.at();
+    let traverse_z = p.carried_hop(hop_z);
     if cur.z < hop_z {
         b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
     }
@@ -39,13 +40,15 @@ pub(super) fn ring_dive(
     if clear {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, p.clearance_z), None);
+    } else if traverse_z > b.at().z {
+        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, traverse_z), None);
     }
     // #4720 / #6459: a stated feed start or positive Auto plunge height takes
     // the dive directly from clearance to its rapid stop.
     let stated = p.links.approach.feed_start != crate::feed_start::FeedStart::Auto;
     let auto_stop = p.links.approach.plunge_height.is_finite() && p.links.approach.plunge_height > 0.0;
     if !(clear && (stated || auto_stop)) {
-        b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
+        b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, traverse_z), None);
     }
     let solid = p.over_stock(e2) && crate::plunge_law::into_solid(b, e2, z, p.entry_top(), p.tool_diameter * 0.5);
     // The guard runs first, always: the plunge law refuses a tool that is

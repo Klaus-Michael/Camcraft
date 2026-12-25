@@ -84,7 +84,13 @@ pub fn fixture_def(f: &FixtureDto, model: &str, notes: &mut Vec<String>) -> Fixt
     let plate = super::plate_dto::link_from(f.plate.as_ref(), f.on_plate.as_ref(), model, notes);
     // #820: the mod-vise jaw key keeps its own drop-and-log read.
     let mod_jaw = super::modvise_dto::params_from(f.mod_jaw.as_ref(), model, notes);
+    // #8329: a word that does not read is no word: the post asks again.
+    let gap_word = f.gap_word.as_ref().and_then(|v| {
+        serde_json::from_value(v.clone())
+            .inspect_err(|why| notes.push(format!("fixture '{model}': gap_word key not understood, the gap under it is asked again: {why}")))
+            .ok()
+    });
     // #8305: a word that does not read is no word: the post asks again.
     let hangs = f.hangs.as_ref().and_then(|v| serde_json::from_value(v.clone()).inspect_err(|why| tracing::warn!("fixture '{model}': hangs key not understood: {why}")).ok());
-    FixtureDef { setup: f.setup.clone(), fixed: f.fixed, vise, plate, mod_jaw, accessory, profile, hangs }
+    FixtureDef { setup: f.setup.clone(), fixed: f.fixed, vise, plate, mod_jaw, accessory, profile, gap_word, hangs }
 }

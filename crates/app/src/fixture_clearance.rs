@@ -261,6 +261,7 @@ pub fn for_setup_with_threshold(
                 continue;
             }
         };
+        let tool = crate::operation::planned_tool(tool, &op.params); // #8826
         let neck = camcraft_tools::neck::shank_with_body(&stored, body.as_ref(), neck);
         let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
         let geom = crate::undercut::fixture_geom(&tool);

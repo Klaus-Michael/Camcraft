@@ -20,7 +20,7 @@ use crate::approach::CENTER_CUT_REFUSAL;
 
 use super::contour_bore::{BoreStep, bore_entry};
 use super::contour_entry::{Engage, OpenedArc};
-use super::contour_params::Lead;
+use super::contour_params::{ContourParams, Lead};
 use super::contour_peck;
 use super::contour_wall_ramp::wall_ramp;
 use super::descent::feed_down_over;
@@ -144,6 +144,33 @@ pub(super) fn column_opened(rzi: usize, arm: Entry3D, entry: Entry3D) -> bool {
     arm != Entry3D::Arc && (rzi >= 2 || (rzi == 1 && arm == entry))
 }
 
+/// Where the dive of a ring's level at `z` stops ([`Step::lead_top`]): the
+/// vertical lead-in's height over the cut plane, from which the lead-in
+/// descends along itself (M11.3 C).
+///
+/// #8367: that descent leaves a ridge under the lead-in, and only a dive on
+/// the next level down (`below`, the ring's next plane) steps over it again.
+/// An arc, a ramp or a helix lands on the cut plane at the lead-in's start:
+/// its flat lead-in cut the ridge and a full stepdown in one move, or its
+/// rapid met the ridge. Above such a level the height stands down, by name:
+/// the dive goes to the plane and the lead-in is flat. A tabbed level below
+/// is always entered by a dive, so the height rides above it.
+pub(super) fn lead_top(p: &ContourParams, lead: &[Seg], z: f64, below: Option<&f64>, tabbed: impl Fn(f64) -> bool, inside: bool, notes: &mut Vec<String>) -> f64 {
+    let height = p.links.approach.lead_height;
+    if height <= 0.0 || lead.is_empty() {
+        return z;
+    }
+    let next = p.links.arm(p.entry);
+    if inside || next == Entry3D::Plunge || below.is_none_or(|&zb| tabbed(zb)) {
+        return z + height;
+    }
+    super::contour_entry::say(
+        notes,
+        format!("lead: the vertical lead-in height stands down above a level entered by the {} - it would leave a ridge under that level's lead-in", word(next)),
+    );
+    z
+}
+
 /// Structural refusals, each said once per path.
 #[derive(Default)]
 pub(super) struct Said {
@@ -179,12 +206,13 @@ pub(super) fn engage_level(
     // The level link's plane. Keep down reaches here only where the
     // stay-down descent could not be planned (a new ring, a tab, a ring
     // too short): retract and re-enter, as before the option.
-    let tz = match (s.first, p.links.level, s.traverse) {
+    let raw_tz = match (s.first, p.links.level, s.traverse) {
         (_, _, Some(plane)) => plane,
         (true, _, _) => p.clearance_z,
         (false, Link::Retract, _) => eng.m.hop_z,
         (false, _, _) => p.clearance_z,
     };
+    let tz = p.carried_hop(raw_tz);
     let cur = b.at();
     if !s.first {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, tz), None);

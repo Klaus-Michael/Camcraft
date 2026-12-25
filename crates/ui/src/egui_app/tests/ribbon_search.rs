@@ -1,12 +1,9 @@
-//! #5499 (UI revD slice 7a): the ribbon's command search and its Fold /
-//! Open button, at the right end of the tab row.
-//! Gate map: covers ui::egui_app::panes::ribbon_search, ui::egui_app::panes::ribbon_search_ui, ui::ribbon_tabs.
+//! #5499 (UI revD slice 7a): the command search in the application bar.
+//! Gate map: covers ui::egui_app::panes::ribbon_search, ui::egui_app::panes::ribbon_search_ui.
 //! Provenance: our own tests over our own egui ribbon; no HSMWorks material.
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
-
-use crate::ribbon_tabs::WorkTab;
 
 use super::panes::Cmd;
 use super::*;
@@ -27,15 +24,16 @@ fn search_for(h: &mut Harness<'static, ShellUi>, text: &str) {
 }
 
 #[test]
-fn search_finds_a_command_on_another_tab_and_runs_it() {
+fn search_finds_a_command_that_is_not_in_the_row_and_runs_it() {
     let mut h = shell();
-    assert_eq!(h.state().state.ribbon_view.active(camcraft_app::machine::Kind::Mill), WorkTab::Setup);
-    assert!(h.query_by_role_and_label(Role::Button, "Paths").is_none(), "Paths is not on the Setup tab");
+    assert!(h.query_by_role_and_label(Role::Button, "Paths").is_none(), "Paths is not in the row");
     let found = panes::search_hits(&h.state().state, "paths");
     assert_eq!(found.first().map(|x| x.cmd), Some(Cmd::Paths), "{found:?}");
     assert!(found[0].live);
-    assert!(found[0].path.ends_with("Inspect"), "the row names its place: {}", found[0].path);
-    // By keyword (the tab's word) and by name, the type-ahead list.
+    assert!(found[0].path.starts_with("Operations"), "the row names its place: {}", found[0].path);
+    let pocket = panes::search_hits(&h.state().state, "pocket").into_iter().find(|x| x.name == "Pocket").expect("Pocket");
+    assert_eq!(pocket.path, "Ribbon › 2D", "a kind names its group");
+    // By keyword (the group's word) and by name, the type-ahead list.
     assert!(panes::search_hits(&h.state().state, "contour").iter().any(|x| x.name == "Contour"));
     assert!(panes::search_hits(&h.state().state, "drill").iter().any(|x| matches!(x.cmd, Cmd::Create(_))));
     assert!(panes::search_hits(&h.state().state, "   ").is_empty());
@@ -89,8 +87,7 @@ fn a_disabled_command_cannot_run_from_search() {
     assert!(!redo.live);
     assert_eq!(redo.why.as_deref(), Some("Nothing to redo"));
     search_for(&mut h, "redo");
-    // The Redo cell of the Setup tab and the search row share the name:
-    // the row is the one that carries the reason.
+    // The row carries the reason.
     let rows: Vec<_> = h
         .get_all_by_role_and_label(Role::Button, "Redo")
         .filter(|n| n.accesskit_node().description().is_some_and(|d| d.contains("Nothing to redo")))
@@ -140,76 +137,16 @@ fn s_focuses_search_and_does_not_fire_while_typing_in_another_field() {
     assert!(!h.state().0.state.ribbon_view.search_open, "S did not open the search while typing");
 }
 
+/// Flow slice 26: the search field stands in the application bar, above the
+/// ribbon; its list at the right edge stays in the window.
 #[test]
-fn fold_hides_the_command_row_and_open_brings_it_back() {
-    let mut h = shell();
-    let open_h = h.state().viewport_points[1];
-    h.get_by_role_and_label(Role::Button, "Tools").rect();
-    h.get_by_role_and_label(Role::Button, panes::FOLD_NAME).click();
-    h.run_steps(4);
-    assert!(h.state().state.ribbon_view.folded);
-    assert!(h.query_by_role_and_label(Role::Button, "Tools").is_none(), "the command row is gone");
-    h.get_by_role_and_label(Role::Tab, "Setup");
-    h.get_by_role_and_label(Role::Button, panes::OPEN_NAME);
-    let pal = theme::current();
-    let gain = h.state().viewport_points[1] - open_h;
-    // #5889: the command row is the kit's group (icon-only under 800 points).
-    let row = panes::ribbon_panel_h(&pal, 768.0) - panes::ribbon_panel_h_for(&pal, 768.0, true);
-    assert!(gain >= row - 1.0, "the view gains the command row: {gain} of {row}");
-    assert!(
-        (panes::ribbon_panel_h_for(&pal, 768.0, true) - pal.ribbon_tab_h - 2.0 * panes::RIBBON_GAP_Y).abs() < 0.5,
-        "the panel is the tab row and the gaps"
-    );
-    h.get_by_role_and_label(Role::Button, panes::OPEN_NAME).click();
-    h.run_steps(4);
-    assert!(!h.state().state.ribbon_view.folded);
-    h.get_by_role_and_label(Role::Button, "Tools");
-    assert!((h.state().viewport_points[1] - open_h).abs() < 1.0, "the view gives the room back");
-}
-
-#[test]
-fn the_fold_state_stays_for_the_session() {
-    let mut h = shell();
-    h.state_mut().state.ribbon_view.folded = true;
-    h.run_steps(3);
-    // A tab pick, a mode switch and a search keep the fold.
-    h.get_by_role_and_label(Role::Tab, "Simulate").click();
-    h.run_steps(2);
-    crate::machine_modes::set_machine_mode(&mut h.state_mut().state, camcraft_app::machine::Kind::Lathe);
-    // #5489: the seed has operations, so the switch asks first.
-    crate::machine_modes::resolve_machine_mode(&mut h.state_mut().state, true);
-    h.run_steps(3);
-    assert!(h.state().state.ribbon_view.folded);
-    // Search still runs a command on a folded ribbon.
-    search_for(&mut h, "paths");
-    h.key_press(egui::Key::Enter);
-    h.run_steps(3);
-    assert!(h.state().state.show_all_paths);
-    assert!(h.state().state.ribbon_view.folded);
-}
-
-#[test]
-fn the_search_and_fold_stand_at_the_right_of_the_tab_row_at_1366_and_1024() {
+fn the_search_stands_in_the_application_bar_above_the_ribbon() {
     for (w, hgt) in [(1366.0, 768.0), (1024.0, 640.0)] {
-        let mut h = Harness::builder()
-            .with_size(Vec2::new(w, hgt))
-            .build_ui_state(frame, ShellUi::seeded());
+        let mut h = Harness::builder().with_size(Vec2::new(w, hgt)).build_ui_state(frame, ShellUi::seeded());
         h.run();
-        let fold = h.get_by_role_and_label(Role::Button, panes::FOLD_NAME).rect();
-        let tabs: Vec<egui::Rect> = ["Setup", "Post"].iter().map(|t| h.get_by_role_and_label(Role::Tab, t).rect()).collect();
-        let pal = theme::current();
-        assert!(fold.right() <= w - 8.0 + 0.5 && fold.right() > w - 80.0, "{w}: Fold at the right end: {fold:?}");
-        assert!(fold.top() >= 0.0 && fold.bottom() <= pal.ribbon_tab_h + 60.0, "{w}: in the tab row");
-        for t in &tabs {
-            assert!(t.right() <= fold.left(), "{w}: the tabs end before Fold");
-            assert!((t.center().y - fold.center().y).abs() < 8.0, "{w}: one row");
-        }
-        // The search field is left of Fold and clear of the tabs.
-        let field = super::structural::painted(&h);
-        assert!(field.iter().any(|(t, _)| t == "Search commands"), "{w}: the hint stands in the field");
-        let hint = field.iter().find(|(t, _)| t == "Search commands").map(|(_, p)| *p).expect("hint");
-        assert!(hint.x < fold.left() && hint.x > tabs[1].right(), "{w}: the field is between the tabs and Fold ({hint:?})");
-        // The open list at the right edge stays in the window.
+        let hint = super::structural::painted(&h).into_iter().find(|(t, _)| t == "Search commands").map(|(_, p)| p).expect("the hint stands in the field");
+        let setup = h.get_by_role_and_label(Role::Button, "Setup").rect();
+        assert!(hint.y < setup.top(), "{w}: the field is above the ribbon ({hint:?})");
         search_for(&mut h, "p");
         let row = h.get_all_by_role(Role::Button).find(|b| b.accesskit_node().description().is_some_and(|d| d.contains('›')));
         if let Some(r) = row {
@@ -220,29 +157,13 @@ fn the_search_and_fold_stand_at_the_right_of_the_tab_row_at_1366_and_1024() {
 }
 
 #[test]
-fn the_tabs_overflow_door_stays_left_of_the_search_and_fold_in_a_narrow_window() {
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(600.0, 640.0))
-        .build_ui_state(frame, ShellUi::seeded());
-    h.run();
-    let fold = h.get_by_role_and_label(Role::Button, panes::FOLD_NAME).rect();
-    let door = h.get_by_role_and_label(Role::Button, panes::OVERFLOW_NAME).rect();
-    assert!(door.right() <= fold.left(), "the \"»\" door ends before Fold: {door:?} {fold:?}");
-    let hint = super::structural::painted(&h).into_iter().find(|(t, _)| t == "Search commands").map(|(_, p)| p);
-    if let Some(p) = hint {
-        assert!(p.x > door.right() && p.x < fold.left(), "the field stands between the door and Fold ({p:?})");
-    }
-}
-
-#[test]
-fn s_opens_the_search_while_a_workflow_tab_holds_the_focus() {
+fn s_opens_the_search_after_a_click_on_a_ribbon_button() {
     let mut h = shell();
-    h.get_by_role_and_label(Role::Tab, "2D").click();
+    h.get_by_role_and_label(Role::Button, "Setup").click();
     h.run_steps(3);
-    assert!(h.ctx.memory(|m| m.focused().is_some()), "the clicked tab holds the focus");
     h.key_press(egui::Key::S);
     h.run_steps(3);
-    assert!(h.state().state.ribbon_view.search_open, "S opens the search from a focused tab");
+    assert!(h.state().state.ribbon_view.search_open, "S opens the search");
     assert!(h.state().state.ribbon_view.search.is_empty(), "the S itself is not typed");
 }
 

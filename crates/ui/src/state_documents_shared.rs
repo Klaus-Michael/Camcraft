@@ -101,9 +101,6 @@ impl State {
         self.look_at_armed = false;
         self.look_at_plane_armed = false;
         self.ribbon_more = None;
-        self.ribbon_view_open = false;
-        self.ribbon_theme_open = false;
-        self.ribbon_recent_open = None;
         self.tree_menu = None;
         self.geo_hover = None;
         self.geo_hover_drawn = None;

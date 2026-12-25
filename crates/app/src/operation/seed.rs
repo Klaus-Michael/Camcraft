@@ -10,6 +10,7 @@
 use super::finish3d_tool::seed_finish3d_for_tool;
 use super::kinds::seed_helix_for_tool;
 use super::slot_pick::seed_slot_for_tool;
+use super::waterline_reach::seed_stepover_for_tool;
 use super::{retype_params, Height, HeightReference, OpParams};
 use super::wire_op::{condition_of, conditions_of};
 use crate::cutting_rows::seed_feed_for_tool;
@@ -64,17 +65,19 @@ pub fn seed_face_plane(world: &World, setup: Option<&str>, params: &mut OpParams
 
 /// The one seed chain of a NEW operation made for its tool (#6882): the
 /// finish plane of a Face (#7910, from the active setup, where a new
-/// operation lands), the helix radius (M11.3), the slot width (#3475), the 3D Finish pattern
-/// (#1531) and the cutting feed (#890), each from the tool, in this
-/// order. Every seed is a no-op for a kind it does not speak to, so the
-/// full chain gives every site the same params for the same tool; the
-/// sites that chained a subset before land on the numbers they had.
+/// operation lands), the helix radius (M11.3), the slot width (#3475), the
+/// 3D roughing stepover (#8798), the 3D Finish pattern (#1531) and the
+/// cutting feed (#890), each from the tool, in this order. Every seed is a
+/// no-op for a kind it does not speak to, so the full chain gives every site
+/// the same params for the same tool; the sites that chained a subset before
+/// land on the numbers they had.
 /// A retype is not a creation: it keeps its own rule
 /// (`commands::operation::ChangeOperationKind`).
 pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     seed_face_plane(world, crate::setup::active(world).as_deref(), params);
     seed_helix_for_tool(params, tool.diameter);
     seed_slot_for_tool(params, tool.diameter);
+    seed_stepover_for_tool(params, tool);
     seed_finish3d_for_tool(params, tool.kind);
     seed_feed_for_tool(world, params, tool);
 }

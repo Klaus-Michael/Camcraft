@@ -17,6 +17,7 @@ use crate::suites;
 #[path = "quick_describe.rs"]
 mod describe;
 #[path = "quick_subs.rs"] mod subs;
+#[path = "quick_app_rules.rs"] mod app_rules; // #8915
 #[path = "quick_run.rs"] pub(crate) mod run; // #7764: the quick executor
 
 use describe::{by_fn, describe};
@@ -73,9 +74,7 @@ pub fn plan(root: &Path, diff: &Diff, heavy: bool) -> Result<Quick, String> {
         .iter()
         .any(|f| f.starts_with("xtask/") || f == "AGENTS.md" || f.starts_with("docs/process/"));
     for f in diff.changed {
-        let Some(c) = in_crate.captures(f) else {
-            continue;
-        };
+        let Some(c) = in_crate.captures(f) else { continue };
         let (d, rest) = (c[1].to_string(), c[2].to_string());
         if !ALL_CRATES.contains(&d.as_str()) {
             continue;
@@ -179,6 +178,7 @@ pub fn plan(root: &Path, diff: &Diff, heavy: bool) -> Result<Quick, String> {
     p.mods.dedup();
     map_modules(root, &mut p, &mut plan.notes)?;
     let unmapped = map_assets(root, diff.changed, &mut p)?;
+    app_rules::map(root, diff.changed, &mut p);
     crate::example_suites::map(root, diff.changed, &mut p.whole, &mut p.why);
     crate::fixture_inputs::map(root, diff.changed, &mut p.libs, &mut p.whole, &mut p.why)?;
     subs::settle(&mut p);
@@ -374,7 +374,7 @@ fn steps(mut p: Picks, heavy: bool, xtask: bool) -> Vec<Step> {
         for (set, is_ign) in [(&p.fns, false), (&p.ign, true)] {
             let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for (k, f) in by_fn(set) {
-                if mine(&k) && !p.whole.contains(&k) {
+                if mine(&k) && (is_ign || !p.whole.contains(&k)) { // a whole suite does not run its ignored tests
                     groups.entry(k).or_default().push(f);
                 }
             }

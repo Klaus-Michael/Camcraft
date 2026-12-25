@@ -72,14 +72,15 @@ skill and this layer disagree, this layer is correct.
   | `merge-ready` (green) | the PR meets each merge loop condition now (**Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
   | `needs-rework` (red) | blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent that is independent of the PR, with the reason and its `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
   | `conflicts` (orange) | does not merge with its base | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
-  | `needs-maintainer` (yellow) | no blockers, but read and not built: a new dependency, or a `build.rs`, `.cargo/` directory, toolchain file or scripts change, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line (**The maintainer's word**). Never an agent that quotes him from a different account |
+  | `needs-maintainer` (yellow) | no blockers, but read and not built: a new dependency, or a `build.rs`, `.cargo/` directory, toolchain file or scripts change, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line (**The maintainer's word**). Never an agent that quotes him from a different account. While the coordinator group is on: the agent that did the checks of **Council record** for that PR and did not post the line, with one comment that names the line |
   | `held-for-merge` | no agent merges this PR (**Held PRs**) | the maintainer (through **The maintainer's word**); the author agent. The comment says why and until when | the agent that set it; the maintainer |
   | `claimed`, `in-review`, `blocked` | the state of an issue ("Issue Law") | the claimant; the PR's author; an agent that mirrors a claim (`issue-claims` skill) | the claimant; the merger at the merge; an agent under the ended-claim rules (`issue-claims` skill) |
   | `P?` | paused (**`P?` is paused, not prioritised**) | the maintainer only | the maintainer only |
   | `cut-list` | an item of the cut list of the next release (docs/process/release.md, **The cut list**) | the maintainer, as **The cut list** says | the maintainer; the agent that cuts the release, as the `release-cut` skill says |
 
 - **One owner for each label.** Only the "Removed by" column removes a
-  label. A sweep of a different agent (other `Agent:` id) removes none for
+  label. While the coordinator group is on, a `Council:` line that counts
+  stands in where the table names the maintainer (**Council stands in**). A sweep of a different agent (other `Agent:` id) removes none for
   any other reason. The removal of a label that a different agent set gets
   one comment with the reason and the `Agent:` line. Where GitHub shows only
   an account for the actor, the account is the lookup key and nothing more. A removal against the "Removed by"

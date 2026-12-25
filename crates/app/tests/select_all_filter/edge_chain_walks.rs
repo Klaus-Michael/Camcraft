@@ -6,7 +6,7 @@
 //! app::model::chain_memo (chain_index_in, resolve_chain_in), and
 //! app::commands::operation::geometry (SetOperationGeometry batch validation).
 
-use camcraft_app::commands::CommandError;
+use camcraft_app::commands::{CommandError, CreateGeometry};
 
 use super::*;
 
@@ -58,37 +58,58 @@ fn select_all_source_face_edges_walks_once() {
 #[test]
 fn batch_validation_keeps_refusal_parity() {
     let (world, _h) = grid_doc(2, OpType::Contour);
-    let mut edges = pick::all_pickable(&world, PickKinds::EDGES, |_| false);
+    let edges = pick::all_pickable(&world, PickKinds::EDGES, |_| false);
     assert!(edges.len() >= 20);
 
-    // An unknown chain id among valid picks is refused as Invalid.
-    edges.push(GeoSel { entity: "grid".into(), feature: FeatureSel::Chain(u64::MAX) });
-    assert!(matches!(
-        SetOperationGeometry::new(&world, "Grid1", edges.clone()),
-        Err(CommandError::Invalid(ref msg)) if msg.contains("not in the model")
-    ));
+    // Valid picks succeed in both SetOperationGeometry (batch BodyPicks::check)
+    // and CreateGeometry (single valid_pick).
+    assert!(SetOperationGeometry::new(&world, "Grid1", edges.clone()).is_ok());
+    assert!(CreateGeometry::new(&world, None, &edges).is_ok());
 
-    // An unknown entity is refused as NotFound.
-    edges.pop();
-    edges.push(GeoSel { entity: "no_such_body".into(), feature: FeatureSel::Chain(1) });
-    assert!(matches!(
-        SetOperationGeometry::new(&world, "Grid1", edges.clone()),
-        Err(CommandError::NotFound(ref name)) if name == "no_such_body"
-    ));
+    type Check = fn(&CommandError) -> bool;
+    let cases: [(&str, GeoSel, Check); 5] = [
+        (
+            "unknown chain id",
+            GeoSel { entity: "grid".into(), feature: FeatureSel::Chain(u64::MAX) },
+            |e| matches!(e, CommandError::Invalid(msg) if msg.contains("not in the model")),
+        ),
+        (
+            "unknown entity",
+            GeoSel { entity: "no_such_body".into(), feature: FeatureSel::Chain(1) },
+            |e| matches!(e, CommandError::NotFound(name) if name == "no_such_body"),
+        ),
+        (
+            "empty entity name",
+            GeoSel { entity: String::new(), feature: FeatureSel::Chain(1) },
+            |e| matches!(e, CommandError::Invalid(msg) if msg.contains("names no entity")),
+        ),
+        (
+            "entity with no geometry",
+            GeoSel { entity: "Grid1".into(), feature: FeatureSel::Chain(1) },
+            |e| matches!(e, CommandError::Invalid(msg) if msg.contains("has no geometry to select from")),
+        ),
+        (
+            "sketch feature on solid model",
+            GeoSel { entity: "grid".into(), feature: FeatureSel::SketchLayer("0".into()) },
+            |e| matches!(e, CommandError::Invalid(msg) if msg.contains("not a DXF profile")),
+        ),
+    ];
 
-    // An empty entity name is refused as Invalid.
-    edges.pop();
-    edges.push(GeoSel { entity: String::new(), feature: FeatureSel::Chain(1) });
-    assert!(matches!(
-        SetOperationGeometry::new(&world, "Grid1", edges.clone()),
-        Err(CommandError::Invalid(ref msg)) if msg.contains("names no entity")
-    ));
-
-    // A sketch feature on a solid model is refused as Invalid.
-    edges.pop();
-    edges.push(GeoSel { entity: "grid".into(), feature: FeatureSel::SketchLayer("0".into()) });
-    assert!(matches!(
-        SetOperationGeometry::new(&world, "Grid1", edges),
-        Err(CommandError::Invalid(ref msg)) if msg.contains("not a DXF profile")
-    ));
+    for (label, bad, check) in cases {
+        let mut batch = edges.clone();
+        batch.push(bad.clone());
+        let batch_err = SetOperationGeometry::new(&world, "Grid1", batch)
+            .err()
+            .unwrap_or_else(|| panic!("{label}: batch command must refuse"));
+        let single_err = CreateGeometry::new(&world, None, &[bad])
+            .err()
+            .unwrap_or_else(|| panic!("{label}: shared geometry command must refuse"));
+        assert!(check(&batch_err), "{label}: unexpected batch error: {batch_err:?}");
+        assert!(check(&single_err), "{label}: unexpected single error: {single_err:?}");
+        assert_eq!(
+            batch_err.to_string(),
+            single_err.to_string(),
+            "{label}: batch and single pick validation must produce identical refusal text"
+        );
+    }
 }

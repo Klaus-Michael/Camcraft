@@ -121,9 +121,6 @@ impl Section {
 pub(crate) fn open(state: &mut State) {
     state.settings.open = true;
     state.ribbon_more = None;
-    state.ribbon_view_open = false;
-    state.ribbon_theme_open = false;
-    state.ribbon_recent_open = None;
 }
 
 /// Open the window on one section (#4494: the links of the moved rows).
@@ -255,7 +252,7 @@ const PAGES: &[Page<State>] = &[
 ];
 
 /// Theme and colour vision. A pick runs the same `SelectTheme` /
-/// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
+/// `SelectColorVision` that View > Theme queues (panes/view_menus.rs), at
 /// once (`State::settings_pick`).
 fn appearance(ui: &mut Ui, state: &mut State) {
     let theme = theme_of(&state.session_prefs);
@@ -299,7 +296,7 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     });
     language_row(ui, state);
     ui_scale_row(ui, state);
-    reopen_last_project_row(ui, state);
+    reopen_last_project_row(ui, state); super::panes::machine_type_row(ui, state); // D32, slice 43c
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.settings_pick(cmd);
     }

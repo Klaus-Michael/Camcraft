@@ -22,6 +22,7 @@ mod failed_slice;
 mod gouge_overcut;
 mod envelope_unjudged;
 mod hidden_rest_tangent_rib;
+mod meridian_cutters;
 mod model_excess;
 mod posed_bullnose_swing;
 mod posed_flat_gouge;

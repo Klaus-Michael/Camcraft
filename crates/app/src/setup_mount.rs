@@ -80,6 +80,19 @@ pub fn kind_of_setup(world: &World, declared: Option<&str>) -> crate::machine::K
         .unwrap_or(crate::machine::Kind::Mill)
 }
 
+/// Whether the machine of a declared setup context states a rotary axis:
+/// only then can it turn the part or lean the tool, which the multi-axis
+/// kinds need. No machine states none. Reads the singleton without a clone,
+/// as [`kind_of_setup`] does; the ribbon asks on each frame.
+#[must_use]
+pub fn has_rotary(world: &World, declared: Option<&str>) -> bool {
+    let turns = |m: Option<&Machine>| m.is_some_and(|m| m.axes.iter().any(|a| a.rotary));
+    if let Some(own) = own_machine(world, declared) {
+        return turns(own.machine.as_ref());
+    }
+    world.try_get::<&MachineDef>(|d| turns(d.machine.as_ref())).unwrap_or(false)
+}
+
 /// The setup's own machine, `None` when it follows the document.
 #[must_use]
 pub fn own_machine(world: &World, declared: Option<&str>) -> Option<MachineDef> {

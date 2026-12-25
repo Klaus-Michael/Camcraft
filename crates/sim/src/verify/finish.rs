@@ -95,6 +95,14 @@ pub(super) fn finish_envelope(
             .iter()
             .position(|m| m.kind != MoveKind::Rapid)
             .unwrap_or(0);
+        // #3370 review: a cutter read by its drawn outline is neither the
+        // flat or bull nose the laws below measure nor the ball the scan
+        // rolls, upright or about a rotary axis. Its rest is not measured:
+        // said by name, the post held.
+        if !nose_centers && cx.cutter.is_some_and(|c| c.outline.is_some()) {
+            warns.push(Warning::EnvelopeUnjudged { at: first_cut, why: EnvelopeUnjudgedWhy::Unjudgeable });
+            return;
+        }
         // #7523: the radial law of the rotary kinds measures a ball; a
         // flat or bull-nose cutter there is swept on its real shape below
         // (#7520's posed sweep), its rest unjudged - never read as a ball.

@@ -5,7 +5,7 @@ weight = 3
 aliases = ["guide/operations-probing/"]
 +++
 
-This page is the reference for **Probe**, in the **Drilling** group of
+This page is the reference for **Probe**, in the **Probe** group of
 the [operations](@/guide/operations/_index.md) ribbon. For the tabs themselves
 and what a click picks, see that page; for what a refusal means in
 general, see [Reading a refusal](@/guide/reference/refusals.md).

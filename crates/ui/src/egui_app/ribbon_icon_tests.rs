@@ -1,8 +1,8 @@
 //! Issue #207: on a fresh install (no pins) every ribbon cell wore its
 //! glyph except the operation-section doors and the machine door, so the
 //! whole Create run read as text - "missing icons" on Windows and Fedora.
-//! Every cell of every workspace's ribbon now names a glyph, except the
-//! View and Theme doors (lists captioned by their own words).
+//! Every command of every workspace's catalogue now names a glyph, except
+//! the View and Theme submenus (lists captioned by their own words).
 //! Provenance: our own tests over our own ribbon.
 
 use super::panes::{Cmd, icon_of, ribbon_plan};

@@ -54,8 +54,8 @@ refuses by name any operation or move that it cannot express.
 
 ## Mill
 
-The default. The ribbon shows the milling sections (2D, 3D, Drilling,
-Multi-axis). Rotary axes in the file unlock the rotary and multi-axis
+The default. The ribbon shows the milling groups (2D, Drill, 3D, Probe).
+Rotary axes in the file add the Multi-axis group with the rotary and multi-axis
 operations; an axis that states a leaning direction (a tilting head or
 trunnion) tilts the cutter, while a C table only turns the part. A program
 that asks for a tilt the machine cannot hold is refused by name.
@@ -307,8 +307,8 @@ notes for RichAuto DSP A11), see
 
 ## Lathe
 
-The work spindle turns the part; X is a diameter. The ribbon shows Drilling
-(the axial Drill) and Turning. Milling operations are refused on a lathe,
+The work spindle turns the part; X is a diameter. The ribbon shows Turning
+and Drill (the axial Drill). Milling operations are refused on a lathe,
 and the Drill is admitted only because a hole down the spindle axis is the
 turret's simplest hole: a hole off the axis is refused by name.
 

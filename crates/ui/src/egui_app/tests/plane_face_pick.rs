@@ -158,7 +158,7 @@ fn picked_faces_fill_points_are_discs_and_edges_are_bold() {
     let method = |h: &mut Harness<'static, ShellUi>, from: &str, to: &str| {
         h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(from)).click();
         h.run();
-        h.get_by_label(to).click();
+        super::menu_acts::click_off_ribbon(h, to);
         h.run();
     };
     let [r, g, b] = PICK_RGB8;
