@@ -1418,7 +1418,7 @@ pub struct State {
     /// #6717: the overall 3D mouse speed, 0.1 to 5; 1 is the default.
     pub space_mouse_speed: f32,
     /// #6717: invert each of the six cap axes (X, Y, Z, Rx, Ry, Rz);
-    /// none inverted is the default.
+    /// X, Y and Z inverted is the default.
     pub space_mouse_invert: [bool; 6],
     /// #7534: "DEBUG Operation graph" - lists the Operation graph panel
     /// under View > Panels. A per-user preference, off by default; while it

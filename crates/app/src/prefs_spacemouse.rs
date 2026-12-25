@@ -2,9 +2,15 @@
 //! file - the on/off switch, the roll switch, the overall speed and the
 //! per-axis invert - split out of `prefs` to keep that file under the
 //! 400-line rule. The four keys are written only away from their
-//! defaults (enabled false, roll off, speed not 1, an axis inverted);
-//! absent reads as on, roll on, 1 and no invert.
+//! defaults (enabled false, roll off, speed not 1, an axis inverted
+//! differently from [`DEFAULT_SPACE_MOUSE_INVERT`]); absent reads as
+//! on, roll on, 1 and [`DEFAULT_SPACE_MOUSE_INVERT`].
 //! Provenance: our own design, specced from issue #6717.
+
+/// The default per-axis invert, in the device's axis order (X, Y, Z, Rx,
+/// Ry, Rz): X (left and right), Y (front and back - in and out) and Z
+/// (up and down) are inverted by default; the rotational axes are not.
+pub const DEFAULT_SPACE_MOUSE_INVERT: [bool; 6] = [true, true, true, false, false, false];
 
 /// The four 3D mouse keys as the file carries them, from the current
 /// choices: each key is written only away from its default, so a default
@@ -19,7 +25,7 @@ pub(super) fn to_disk(
     let enabled = (!enabled).then_some(false);
     let roll = (!roll).then_some(false);
     let speed = (speed.is_finite() && speed != 1.0).then_some(speed);
-    let invert = invert.iter().any(|v| *v).then(|| invert.to_vec());
+    let invert = (*invert != DEFAULT_SPACE_MOUSE_INVERT).then(|| invert.to_vec());
     (enabled, roll, speed, invert)
 }
 
@@ -55,12 +61,12 @@ pub(super) fn from_disk(
         }
         Some(v) => {
             notes.push(format!(
-                "3D mouse invert has {} axes, not six - using none inverted",
+                "3D mouse invert has {} axes, not six - using the default (X, Y and Z inverted)",
                 v.len()
             ));
-            [false; 6]
+            DEFAULT_SPACE_MOUSE_INVERT
         }
-        None => [false; 6],
+        None => DEFAULT_SPACE_MOUSE_INVERT,
     };
     (enabled, roll, speed, invert)
 }
@@ -68,9 +74,10 @@ pub(super) fn from_disk(
 #[cfg(test)]
 mod tests {
     use super::super::ViewPrefs;
+    use super::DEFAULT_SPACE_MOUSE_INVERT;
 
     /// #6717: the defaults write no 3D mouse keys, and a file without
-    /// them reads as on, roll on, speed 1, nothing inverted.
+    /// them reads as on, roll on, speed 1, with X, Y and Z inverted.
     #[test]
     fn the_3d_mouse_defaults_are_quiet() {
         let text = ViewPrefs::default().to_json();
@@ -84,7 +91,8 @@ mod tests {
         assert!(prefs.space_mouse_enabled);
         assert!(prefs.space_mouse_roll);
         assert_eq!(prefs.space_mouse_speed, 1.0);
-        assert_eq!(prefs.space_mouse_invert, [false; 6]);
+        assert_eq!(prefs.space_mouse_invert, DEFAULT_SPACE_MOUSE_INVERT);
+        assert_eq!(prefs.space_mouse_invert, [true, true, true, false, false, false]);
     }
 
     /// #6717: a changed 3D mouse choice survives the round trip.
@@ -130,7 +138,7 @@ mod tests {
             "the speed and the invert list are each named: {notes:?}"
         );
         assert_eq!(prefs.space_mouse_speed, 1.0);
-        assert_eq!(prefs.space_mouse_invert, [false; 6]);
+        assert_eq!(prefs.space_mouse_invert, DEFAULT_SPACE_MOUSE_INVERT);
         assert!(!prefs.space_mouse_enabled, "the good key stands");
         assert!(prefs.space_mouse_roll, "the absent roll key reads as on");
     }

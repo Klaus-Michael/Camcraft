@@ -18,7 +18,7 @@ use super::layout;
 use super::nav_presets::{self, NAV_PRESETS};
 use super::settings_rows::row;
 use crate::state::State;
-use camcraft_app::prefs::{WheelPrefs, clamp_wheel_speed};
+use camcraft_app::prefs::{DEFAULT_SPACE_MOUSE_INVERT, WheelPrefs, clamp_wheel_speed};
 
 /// #7558: the wheel rows' names (and what the search finds them by).
 pub(crate) const REVERSE_ZOOM: &str = "Reverse zoom direction";
@@ -50,13 +50,13 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
 }
 
 /// Restore page defaults: the default mapping and the default 3D mouse
-/// choices (on, roll on, speed 1, no axis inverted).
+/// choices (on, roll on, speed 1, X, Y and Z inverted).
 pub(crate) fn defaults(state: &mut State) {
     set(state, None);
     state.space_mouse_enabled = true;
     state.space_mouse_roll = true;
     state.space_mouse_speed = 1.0;
-    state.space_mouse_invert = [false; 6];
+    state.space_mouse_invert = DEFAULT_SPACE_MOUSE_INVERT;
     state.wheel = camcraft_app::prefs::WheelPrefs::default();
     state.persist_prefs();
 }

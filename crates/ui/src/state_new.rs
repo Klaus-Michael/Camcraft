@@ -142,7 +142,7 @@ impl State {
             space_mouse_enabled: true,
             space_mouse_roll: true,
             space_mouse_speed: 1.0,
-            space_mouse_invert: [false; 6],
+            space_mouse_invert: camcraft_app::prefs::DEFAULT_SPACE_MOUSE_INVERT,
             debug_op_graph: false,
             language: None,
             language_pinned: false,

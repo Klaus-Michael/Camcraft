@@ -67,21 +67,46 @@ fn the_3d_mouse_rows_are_on_the_page_and_an_invert_is_kept() {
     for name in SPACE_MOUSE_INVERT {
         assert!(h.query_all_by_label(name).next().is_some(), "the row {name:?} is drawn");
     }
-    assert_eq!(h.state().state.space_mouse_invert, [false; 6], "none inverted by default");
+    assert_eq!(
+        h.state().state.space_mouse_invert,
+        prefs::DEFAULT_SPACE_MOUSE_INVERT,
+        "X, Y and Z inverted by default"
+    );
+    assert_eq!(
+        h.state().state.space_mouse_invert,
+        [true, true, true, false, false, false],
+        "X (left/right), Y (front/back) and Z (up/down) inverted by default"
+    );
     h.get_by_label(SPACE_MOUSE_INVERT[2]).click();
     h.run_steps(2);
-    assert_eq!(h.state().state.space_mouse_invert, [false, false, true, false, false, false], "shows at once");
-    assert_eq!(prefs::load(&file).0.space_mouse_invert, [false; 6], "held until Apply or OK");
+    assert_eq!(
+        h.state().state.space_mouse_invert,
+        [true, true, false, false, false, false],
+        "shows at once: un-inverting Z"
+    );
+    assert_eq!(
+        prefs::load(&file).0.space_mouse_invert,
+        prefs::DEFAULT_SPACE_MOUSE_INVERT,
+        "held until Apply or OK"
+    );
     apply(&mut h);
     assert_eq!(
         prefs::load(&file).0.space_mouse_invert,
-        [false, false, true, false, false, false],
+        [true, true, false, false, false, false],
         "Apply writes it"
     );
     press(&mut h, settings::RESET);
-    assert_eq!(h.state().state.space_mouse_invert, [false; 6], "the reset inverts nothing");
+    assert_eq!(
+        h.state().state.space_mouse_invert,
+        prefs::DEFAULT_SPACE_MOUSE_INVERT,
+        "the reset restores the default inversions"
+    );
     press(&mut h, settings::OK);
-    assert_eq!(prefs::load(&file).0.space_mouse_invert, [false; 6], "the reset is kept");
+    assert_eq!(
+        prefs::load(&file).0.space_mouse_invert,
+        prefs::DEFAULT_SPACE_MOUSE_INVERT,
+        "the reset is kept"
+    );
 }
 
 /// A file that states a 3D mouse choice shows it on the page: the file's

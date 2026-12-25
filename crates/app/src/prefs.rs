@@ -39,7 +39,7 @@
 //!
 //! #6717 adds the 3D mouse (3Dconnexion SpaceMouse) choices: on/off,
 //! overall speed and per-axis invert (`prefs_spacemouse`; written only
-//! away from their defaults, absent reads as on, 1 and no invert).
+//! away from their defaults, absent reads as on, 1 and X, Y, Z inverted).
 //!
 //! Provenance: our own design, specced from issue #877; the folder and
 //! the atomic write are `app::recent`'s (#662).
@@ -53,6 +53,8 @@ use crate::schema::{ColorVision, ThemeRef};
 // convention: `#[path]`, as `state_settings.rs` does).
 #[path = "prefs_spacemouse.rs"]
 mod prefs_spacemouse;
+
+pub use prefs_spacemouse::DEFAULT_SPACE_MOUSE_INVERT;
 
 pub use crate::prefs_library::LibraryPrefs;
 
@@ -168,7 +170,7 @@ impl Default for ViewPrefs {
             space_mouse_enabled: true,
             space_mouse_roll: true,
             space_mouse_speed: 1.0,
-            space_mouse_invert: [false; 6],
+            space_mouse_invert: DEFAULT_SPACE_MOUSE_INVERT,
             debug_op_graph: false,
             language: None,
             language_pinned: false,
