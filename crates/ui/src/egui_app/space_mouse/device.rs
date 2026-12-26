@@ -153,7 +153,8 @@ struct OpenDevice {
 impl OpenDevice {
     /// Open the interface at `path` for reading: it must be a known
     /// vendor's multi-axis controller (the wire format is assumed, not
-    /// parsed). Anything refused is `Err` and the caller tries the next.
+    /// parsed). Anything refused returns `None` and the caller tries
+    /// the next.
     fn open(path: &str) -> Option<Self> {
         let path = wide(path);
         let handle = unsafe {

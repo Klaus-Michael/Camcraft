@@ -18,7 +18,7 @@
 //!
 //! Provenance: the tuning and the dead zone are SolidCraft's (see
 //! [`mapping`]); the discovery and the read loop are ported with
-//! attribution in [`device`]. The wiring and the axis mapping are
+//! attribution in `device`. The wiring and the axis mapping are
 //! CamCraft's own.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -67,6 +67,9 @@ pub(super) static STOP: AtomicBool = AtomicBool::new(false);
 pub(crate) struct Slot {
     frame: Option<Frame>,
     last_apply: Option<Instant>,
+    /// Only the Windows reader reads this (through [`want`]); off
+    /// Windows `update_at` still writes it each frame.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     want: bool,
 }
 
@@ -75,12 +78,17 @@ impl Slot {
         Self { frame: None, last_apply: None, want: false }
     }
 
+    /// Only the Windows reader publishes a frame; off Windows this is
+    /// called from no live code (tests still drive it directly).
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     fn publish_at(&mut self, axes: [i16; 6], device: String, at: Instant) {
         self.frame = Some(Frame { axes, at, device });
     }
 
     /// The device is gone: the slot empties and the frame clock goes
-    /// too, so the next report starts a fresh grip.
+    /// too, so the next report starts a fresh grip. Only the Windows
+    /// reader clears it; off Windows tests still drive it directly.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     fn clear(&mut self) {
         self.frame = None;
         self.last_apply = None;
@@ -95,6 +103,10 @@ impl Slot {
     fn update_at(&mut self, state: &mut State, focused: bool, now: Instant) -> bool {
         self.want = state.space_mouse_enabled && focused;
         if !state.space_mouse_enabled || !focused {
+            // Drop the frame clock, so resuming after a disabled or
+            // unfocused stretch starts with a priming frame, never
+            // a jump from a stale timestamp.
+            self.last_apply = None;
             return false;
         }
         let Some(frame) = self.frame.as_ref() else { return false };
@@ -127,7 +139,9 @@ impl Slot {
 static SLOT: Mutex<Slot> = Mutex::new(Slot::new());
 
 /// Whether the reader may wake the loop right now (the switch on and
-/// the window focused, as the last `update` saw it).
+/// the window focused, as the last `update` saw it). Only the Windows
+/// reader calls this; off Windows it has no caller.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(super) fn want() -> bool {
     SLOT.lock().is_ok_and(|slot| slot.want)
 }
@@ -213,6 +227,14 @@ mod tests {
             "enabled and focused: the view moves"
         );
         assert_ne!(state.cam.target, before, "the pan moved the target");
+        // A disabled frame drops the frame clock: resuming starts
+        // with a priming frame, not a move from the stale timestamp.
+        state.space_mouse_enabled = false;
+        assert!(!slot.update_at(&mut state, true, t0 + Duration::from_millis(32)), "switch off again: no motion");
+        assert!(slot.last_apply.is_none(), "switch off drops the frame clock");
+        state.space_mouse_enabled = true;
+        assert!(!slot.update_at(&mut state, true, t0 + Duration::from_millis(32)), "resumed: first frame primes the clock");
+        assert!(slot.update_at(&mut state, true, t0 + Duration::from_millis(48)), "resumed: next frame moves");
         // Clearing (device gone) empties the frame and resets the
         // clock: the next call only sets it again.
         slot.clear();
