@@ -8,8 +8,10 @@
 
 use super::*;
 use crate::egui_app::nav_presets;
+use crate::egui_app::settings_navigation::MOUSE_MAPPING;
+#[cfg(target_os = "windows")]
 use crate::egui_app::settings_navigation::{
-    MOUSE_MAPPING, SPACE_MOUSE, SPACE_MOUSE_INVERT, SPACE_MOUSE_ROLL, SPACE_MOUSE_SPEED,
+    SPACE_MOUSE, SPACE_MOUSE_INVERT, SPACE_MOUSE_ROLL, SPACE_MOUSE_SPEED,
 };
 
 /// Every setting of every page, as the state holds it.
@@ -132,6 +134,8 @@ fn change_every_page(h: &mut H, dir: &std::path::Path) {
     // #7558: the three wheel checkboxes and the speed slider.
     super::navigation_page::wheel_edits(h);
     // #6717: the 3D mouse switch, the roll switch and one invert row.
+    // Windows only: the rows are drawn there, the only platform with a reader.
+    #[cfg(target_os = "windows")]
     space_mouse_edits(h);
     tab(h, Section::Updates);
     h.get_by_label(settings::CHECK_FOR_UPDATES).click();
@@ -141,12 +145,9 @@ fn change_every_page(h: &mut H, dir: &std::path::Path) {
     pick(h, settings::UI_SCALE, "125 %");
 }
 
-/// #6717: the 3D mouse edits through the page: the switch, the roll
-/// switch, one invert row and the speed field, each showing at once.
-/// The speed goes through the numeric field like a person types it: a
-/// direct state write would read as an outside change and Cancel would
-/// (correctly) keep it.
-/// The numeric field drawn on the 3D mouse speed row.
+/// The numeric field drawn on the 3D mouse speed row. Windows only,
+/// with the rows.
+#[cfg(target_os = "windows")]
 fn speed_field<'a>(h: &'a H) -> egui_kittest::Node<'a> {
     let bounds = h.get_by_role_and_label(Role::Label, SPACE_MOUSE_SPEED).rect();
     h.query_all_by_role(Role::SpinButton)
@@ -154,6 +155,12 @@ fn speed_field<'a>(h: &'a H) -> egui_kittest::Node<'a> {
         .expect("the 3D mouse speed field on its row")
 }
 
+/// #6717: the 3D mouse edits through the page: the switch, the roll
+/// switch, one invert row and the speed field, each showing at once.
+/// The speed goes through the numeric field like a person types it: a
+/// direct state write would read as an outside change and Cancel would
+/// (correctly) keep it. Windows only, with the rows.
+#[cfg(target_os = "windows")]
 fn space_mouse_edits(h: &mut H) {
     h.get_by_label(SPACE_MOUSE).click();
     h.run_steps(2);
@@ -195,7 +202,7 @@ fn cancel_puts_every_setting_back_and_writes_nothing() {
     change_every_page(&mut h, &dir);
     let changed = values(&h);
     // Every field moved, so a restore line that is left out goes red.
-    for (what, same) in [
+    let mut moved: Vec<(&str, bool)> = vec![
         ("theme", changed.theme == before.theme),
         ("vision", changed.vision == before.vision),
         ("ui scale", changed.ui_scale == before.ui_scale),
@@ -210,13 +217,21 @@ fn cancel_puts_every_setting_back_and_writes_nothing() {
         ("toolbar", changed.toolbar == before.toolbar),
         ("mapping", changed.mapping == before.mapping),
         ("wheel", changed.wheel == before.wheel),
-        ("3D mouse", changed.space_mouse_enabled == before.space_mouse_enabled),
-        ("3D mouse roll", changed.space_mouse_roll == before.space_mouse_roll),
-        ("3D mouse speed", changed.space_mouse_speed == before.space_mouse_speed),
-        ("3D mouse invert", changed.space_mouse_invert == before.space_mouse_invert),
         ("cadmpeg", changed.cadmpeg == before.cadmpeg),
         ("notice", changed.notice == before.notice),
-    ] {
+    ];
+    // Windows only: the 3D mouse rows are drawn there, the only
+    // platform with a reader; off Windows they never move. A runtime
+    // cfg! (not a cfg attribute) keeps `mut` used in every build.
+    if cfg!(target_os = "windows") {
+        moved.extend([
+            ("3D mouse", changed.space_mouse_enabled == before.space_mouse_enabled),
+            ("3D mouse roll", changed.space_mouse_roll == before.space_mouse_roll),
+            ("3D mouse speed", changed.space_mouse_speed == before.space_mouse_speed),
+            ("3D mouse invert", changed.space_mouse_invert == before.space_mouse_invert),
+        ]);
+    }
+    for (what, same) in moved {
         assert!(!same, "{what} shows the change at once: {changed:?}");
     }
     assert!(!dir.join(prefs::FILE_NAME).exists() && !dir.join(view::FILE_NAME).exists(), "nothing written while open");
@@ -289,10 +304,18 @@ fn ok_writes_every_change_and_closes() {
         (changed.theme, changed.vision, changed.ui_scale, LineWidth::Heavy, Antialias::Off, true, true, false)
     );
     assert_eq!((p.skip_tool_holders, p.ai_offline_only, p.check_for_updates), (true, true, false));
+    #[cfg(target_os = "windows")]
     assert_eq!(
         (p.space_mouse_enabled, p.space_mouse_roll, p.space_mouse_speed, p.space_mouse_invert),
         (false, false, changed.space_mouse_speed, changed.space_mouse_invert),
         "the 3D mouse edits are kept on OK"
+    );
+    // No 3D mouse rows off Windows: the defaults are kept.
+    #[cfg(not(target_os = "windows"))]
+    assert_eq!(
+        (p.space_mouse_enabled, p.space_mouse_roll, p.space_mouse_speed, p.space_mouse_invert),
+        (true, true, 1.0, prefs::DEFAULT_SPACE_MOUSE_INVERT),
+        "no 3D mouse rows off Windows: the defaults are kept on OK"
     );
     assert_eq!((p.viewport_toolbar, p.cadmpeg_path), (changed.toolbar, changed.cadmpeg));
     assert_eq!(p.mouse_mapping.as_deref(), Some("fusion"));

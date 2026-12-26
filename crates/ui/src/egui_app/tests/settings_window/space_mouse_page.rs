@@ -8,10 +8,13 @@
 //! Provenance: our own tests over our own page; no vendor material.
 
 use super::*;
+#[cfg(target_os = "windows")]
 use crate::egui_app::settings_navigation::{SPACE_MOUSE, SPACE_MOUSE_INVERT, SPACE_MOUSE_ROLL, SPACE_MOUSE_SPEED};
 
 /// The switch: on by default, a click shows at once and waits for Apply
-/// or OK, the page's reset turns it on again.
+/// or OK, the page's reset turns it on again. Windows only: the rows
+/// are drawn there, the only platform with a reader.
+#[cfg(target_os = "windows")]
 #[test]
 fn the_3d_mouse_switch_is_kept_and_reset() {
     let dir = temp_dir("spacemouse-switch");
@@ -34,7 +37,8 @@ fn the_3d_mouse_switch_is_kept_and_reset() {
 
 /// The roll switch: on by default (the cap's Ry spins the view), a click
 /// shows at once and waits for Apply or OK, the page's reset turns it on
-/// again.
+/// again. Windows only, with the rows.
+#[cfg(target_os = "windows")]
 #[test]
 fn the_roll_switch_is_kept_and_reset() {
     let dir = temp_dir("spacemouse-roll");
@@ -56,7 +60,8 @@ fn the_roll_switch_is_kept_and_reset() {
 
 /// The six invert rows, the speed row and the roll row are on the page,
 /// and one invert click shows at once, waits for Apply and comes back on
-/// the reset.
+/// the reset. Windows only, with the rows.
+#[cfg(target_os = "windows")]
 #[test]
 fn the_3d_mouse_rows_are_on_the_page_and_an_invert_is_kept() {
     let dir = temp_dir("spacemouse-invert");
@@ -112,7 +117,8 @@ fn the_3d_mouse_rows_are_on_the_page_and_an_invert_is_kept() {
 /// Opt-in: writes PNGs only when `CAMCRAFT_6717_SHOTS_OUT` names a folder.
 /// The before shot is the same Navigation page on `main` (no 3D mouse
 /// rows); these are the after shots, with the rows on and one invert
-/// toggled.
+/// toggled. Windows only, with the rows.
+#[cfg(target_os = "windows")]
 #[test]
 #[ignore = "evidence generator: opt-in with CAMCRAFT_6717_SHOTS_OUT"]
 fn render_3d_mouse_evidence_6717() {

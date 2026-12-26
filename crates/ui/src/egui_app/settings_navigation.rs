@@ -8,7 +8,8 @@
 //! page: the on/off switch, the roll switch, the overall speed and the
 //! invert of each of the six cap axes (the device's order: X, Y, Z, Rx,
 //! Ry, Rz). They are per-user preferences too (`spaceMouse*` in
-//! `prefs.json`), held and written by the window like the rest.
+//! `prefs.json`), held and written by the window like the rest. The
+//! rows are drawn on Windows only, the only platform with a reader.
 //!
 //! Provenance: our own page; the list is SolidCraft's (`nav_presets`).
 
@@ -29,10 +30,15 @@ pub(crate) const SMOOTH_ZOOM: &str = "Smooth wheel zoom";
 /// The row's name (and what the search finds it by).
 pub(crate) const MOUSE_MAPPING: &str = "Mouse mapping";
 /// #6717: the 3D mouse rows' names (and what the search finds them by).
+/// Windows only, with the rows that draw them.
+#[cfg(target_os = "windows")]
 pub(crate) const SPACE_MOUSE: &str = "3D mouse navigation";
+#[cfg(target_os = "windows")]
 pub(crate) const SPACE_MOUSE_ROLL: &str = "3D mouse roll (Ry)";
+#[cfg(target_os = "windows")]
 pub(crate) const SPACE_MOUSE_SPEED: &str = "3D mouse speed";
 /// #6717: the six invert rows, in the device's axis order.
+#[cfg(target_os = "windows")]
 pub(crate) const SPACE_MOUSE_INVERT: [&str; 6] = [
     "3D mouse invert X (left and right)",
     "3D mouse invert Y (in and out)",
@@ -79,11 +85,14 @@ fn draw(ui: &mut Ui, state: &mut State) {
         set(state, Some(pick));
     }
     wheel_rows(ui, state);
+    #[cfg(target_os = "windows")]
     space_mouse(ui, state);
 }
 
 /// #6717: the 3D mouse rows - the switch, the roll, the speed and the
-/// six inversions.
+/// six inversions. Windows only: no other platform has a reader, so
+/// the rows would be a switch that does nothing.
+#[cfg(target_os = "windows")]
 fn space_mouse(ui: &mut Ui, state: &mut State) {
     let help = "Tilt and twist to orbit, push sideways and up/down to pan, push in and pull out \
                 to zoom, and roll to spin the view. A 3Dconnexion SpaceMouse (or another \
